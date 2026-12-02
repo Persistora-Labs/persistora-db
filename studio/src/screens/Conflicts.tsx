@@ -55,6 +55,8 @@ export function Conflicts() {
   }, [facts.data]);
   const open = groups.filter((g) => new Set(g.current.map((m) => m.fact?.value.toLowerCase())).size > 1);
   const [selected, setSelected] = useState<string | null>(null);
+  // Kept here, not in the group panel: a resolved group disappears from the list.
+  const [done, setDone] = useState<{ text: string; memoryId: string } | null>(null);
   const active = groups.find((g) => g.key === selected) ?? open[0] ?? null;
 
   return (
@@ -68,6 +70,15 @@ export function Conflicts() {
           </>
         }
       />
+      {done && (
+        <p role="status" className="mb-4 rounded-md bg-emerald-50 p-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" data-testid="resolution-done">
+          {done.text} History is kept:{" "}
+          <Link className="underline" to={`/temporal/${done.memoryId}`}>
+            see the timeline
+          </Link>
+          .
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="space-y-3">
           <Card title={`Facts with more than one current value (${open.length})`}>
@@ -104,17 +115,16 @@ export function Conflicts() {
           </Card>
           <ProposedCheck />
         </div>
-        <div>{active ? <GroupDetail group={active} /> : <Empty>Select a fact to review.</Empty>}</div>
+        <div>{active ? <GroupDetail group={active} onDone={setDone} /> : <Empty>Select a fact to review.</Empty>}</div>
       </div>
     </>
   );
 }
 
-function GroupDetail({ group }: { group: Group }) {
+function GroupDetail({ group, onDone }: { group: Group; onDone: (d: { text: string; memoryId: string }) => void }) {
   const { client, agent, isAdmin } = useClient();
   const qc = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   // Assess each currently valid statement against the others (read-only).
   const assessments = useQuery({
     queryKey: ["assess", group.key, group.current.map((m) => `${m.id}:${m.version}`)],
@@ -141,7 +151,11 @@ function GroupDetail({ group }: { group: Group }) {
       return client.memories.relate(act.source, { target_id: act.target, relation_type: "contradicts", reason: "Studio: flagged as contradiction" });
     },
     onSuccess: (_r, act) => {
-      setDone(act.kind === "supersede" ? `Superseded ${shortId(act.olderId)} by ${shortId(act.newerId)}.` : `Recorded a contradicts relationship.`);
+      onDone(
+        act.kind === "supersede"
+          ? { text: `Superseded ${shortId(act.olderId)} by ${shortId(act.newerId)}.`, memoryId: act.newerId }
+          : { text: "Recorded a contradicts relationship.", memoryId: act.source },
+      );
       setAction(null);
       void qc.invalidateQueries();
     },
@@ -151,11 +165,6 @@ function GroupDetail({ group }: { group: Group }) {
 
   return (
     <Card title={<span><Mono>{group.entity}</Mono> · <Mono>{group.attribute}</Mono></span>}>
-      {done && (
-        <p role="status" className="mb-3 rounded-md bg-emerald-50 p-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" data-testid="resolution-done">
-          {done} History is kept; see the timeline.
-        </p>
-      )}
       <ErrorNotice error={assessments.error} />
       {assessments.isPending && <Loading label="Assessing" />}
       {assessments.data?.length === 0 && <Empty>The server found no conflict among these statements.</Empty>}
