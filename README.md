@@ -1,13 +1,13 @@
 # Cognivex DB
 
-**The Database for Autonomous Intelligence.**
+**Open-source memory infrastructure for autonomous AI agents.**
 
-Cognivex DB is an open-source (Apache-2.0), AI-native database for autonomous agents.
+Cognivex DB is open-source (Apache-2.0) memory infrastructure for autonomous AI agents.
 It is a **persistent agent-memory service** written in Rust and built on top of
 PostgreSQL + pgvector: stateless API replicas in front of one PostgreSQL database. It gives every agent an authenticated identity,
 stores its memories with full bitemporal version history, and retrieves them with
-deterministic, explainable hybrid search — over a REST API, a CLI, a Python SDK and an
-MCP server.
+deterministic, explainable hybrid search — over a REST API, TypeScript and Python SDKs,
+a CLI, an MCP server and **Studio**, a browser console for operators.
 
 > **Status: pre-release 0.2.0-alpha.1 (unreleased until a maintainer tags it).** Not
 > production-ready: a working Kubernetes install is not a production-readiness claim.
@@ -53,7 +53,10 @@ MCP server.
 | Container image `ghcr.io/vsakati6691/cognivex` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
 | Helm chart `oci://ghcr.io/vsakati6691/charts/cognivex` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
 | Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented (docs; EKS guide not executed on AWS) |
-| TypeScript SDK, Kubernetes operator, Terraform | Planned |
+| Read-only listing, statistics and audit (`GET /v1/memories`, `/v1/stats`, `/v1/audit`): keyset-paginated, one snapshot, never count what the caller cannot read | Implemented on branch; DB-tested in CI |
+| TypeScript SDK (`sdk/typescript`, generated types, safe retries, credentials never logged) | Implemented on branch; unit + live tests in CI; not published |
+| **Studio** browser console: dashboard, memory explorer, temporal timelines, conflict resolution, context playground, memory graph, agent management, audit ([docs/STUDIO.md](docs/STUDIO.md)) | Implemented on branch; Playwright (security, accessibility, 11-step demo) against the real container in CI; image not published |
+| Kubernetes operator, Terraform | Planned |
 | Consolidation proposals, confidence decay, branching, time-series, SQL interface | Planned (see [ROADMAP](docs/ROADMAP.md)) |
 
 ## Architecture
@@ -89,7 +92,18 @@ pre-created Secrets. Guides: [Kubernetes](docs/deployment/KUBERNETES.md) ·
 [chart README](charts/cognivex/README.md). Until the first release is tagged, build the
 image yourself and install the chart from the repository.
 
-## Quickstart (Docker Compose)
+## Quickstart (Docker Compose, about five minutes)
+
+```bash
+bash scripts/quickstart.sh    # generates .env secrets, starts PostgreSQL + Cognivex + Studio,
+                              # seeds a demo tenant and prints its agent keys once
+```
+
+Open Studio at http://127.0.0.1:3000 and sign in with the printed admin key; the seeded
+data contains a real conflict to resolve ([docs/DEMO.md](docs/DEMO.md)). CI runs this
+script from a clean checkout on every change (job `quickstart`).
+
+Manual steps instead of the script:
 
 ```bash
 cp .env.example .env          # then replace every value with a generated secret
@@ -138,11 +152,26 @@ hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results
     "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "cvx_..." } } } }
 ```
 
-Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`
-(and `memory_delete` only with `COGNIVEX_MCP_ALLOW_DELETE=true`). No SQL, purge or admin
+Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`,
+`memory_context`, `memory_conflicts`, `memory_supersede` (and `memory_delete` only with
+`COGNIVEX_MCP_ALLOW_DELETE=true`). More integrations: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md). No SQL, purge or admin
 operations are exposed to models.
 
+### Studio
+
+![Conflict Resolution in Studio](docs/images/studio/05-conflict-assessment.png)
+
+Studio holds the agent key in memory only (never in browser storage, URLs or logs), locks
+when idle or when the key is rejected, and sees exactly what that key may read. Threat
+model and screens: [docs/STUDIO.md](docs/STUDIO.md).
+
 ### Demo
+
+**AI agents that remember correctly** ([docs/DEMO.md](docs/DEMO.md)): two agents record
+contradictory facts; Cognivex flags the conflict instead of guessing, an operator
+supersedes in Studio, and timelines, as-of reads, context, graph and audit all reflect
+it, while a reader agent cannot see another agent's private note. It is an automated
+Playwright test in CI with a screenshot per step.
 
 [`examples/agent_demo.py`](examples/agent_demo.py) shows an agent storing memories,
 correcting a fact, surviving a server restart, and answering "what did I believe before
@@ -179,6 +208,8 @@ provides and what the test suite verifies.
 [Distributed design](docs/DISTRIBUTED_DESIGN.md) · [Benchmarks](docs/BENCHMARKS.md) ·
 [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) · [Roadmap](docs/ROADMAP.md) ·
 [Development status](docs/DEVELOPMENT_STATUS.md) · [ADRs](docs/adr/) ·
+[Studio](docs/STUDIO.md) · [TypeScript SDK](docs/SDK_TYPESCRIPT.md) · [Integrations](docs/INTEGRATIONS.md) ·
+[Demo](docs/DEMO.md) · [Positioning](docs/business/PRODUCT_POSITIONING.md) ·
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [AGENTS.md](AGENTS.md)
 
 ## License

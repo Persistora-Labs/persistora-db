@@ -36,6 +36,31 @@ docs/CONTEXT_ENGINE.md, docs/MEMORY_GRAPH.md, docs/AI_PROVIDER_MODEL.md, ADR 000
 - DB tests: 11 memory-intelligence tests (authorization, history, concurrency, budgets);
   P1 regression extended to `memory_relations` privileges.
 
+### Added — Phase 4: Studio, developer experience (PRs #6, #7)
+- `GET /v1/memories` (keyset-paginated listing with type/owner/fact filters),
+  `GET /v1/stats` and `GET /v1/audit`: read-only, one snapshot, scoped to what the caller
+  can read (admins: the tenant), never counting unreadable records; 3 DB tests.
+- TypeScript SDK `@cognivex/sdk` (`sdk/typescript`): types generated from the OpenAPI
+  document, safe-only retries, cursors as async iterators, credentials in private fields.
+  Not published.
+- **Cognivex Studio** (`studio/`): React + TypeScript console on the TypeScript SDK with
+  dashboard, memory explorer, temporal intelligence, conflict resolution, context
+  playground, memory graph, agent management and security/audit. In-memory credentials
+  only, idle and 401 lock, strict CSP, same-origin proxy. Container
+  (`studio/Dockerfile`: nginx-unprivileged, read-only root, amd64 + arm64) and an optional
+  Helm component (`studio.enabled`, default off). Playwright suites (security,
+  accessibility in both themes, explorer, 11-step demo) run in CI against the container.
+- Five-minute quickstart: `scripts/quickstart.sh` (generated secrets, Compose with Studio,
+  `scripts/seed-demo.py`), exercised in CI.
+- Python SDK: `memories.list/iter_all`, `stats`, `audit/iter_audit`, `py.typed`, package
+  build and `twine check` in CI (not published).
+- `examples/integrations/offline_agent.py` (no external AI service), docs/STUDIO.md,
+  docs/DEMO.md, docs/INTEGRATIONS.md, docs/business/.
+
+### Fixed — Phase 4
+- `Store::connect` kept the cause of a failed connection (TLS certificate or host-name
+  rejection, pg_hba refusal) instead of reporting only "database unavailable" (PR #5).
+
 ### Known gaps
 - No consolidation proposals or confidence decay yet; free-text contradictions without
   facts are not detected; no evaluation results yet (see BENCHMARKS.md §3c).

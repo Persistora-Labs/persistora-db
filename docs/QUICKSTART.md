@@ -1,10 +1,32 @@
 # Quickstart
 
-Two paths: **Docker Compose** (recommended) or **from source** against your own
-PostgreSQL. Both end with an agent storing and recalling memories.
+Three paths: the **five-minute script** (Compose + Studio + demo data), **Docker
+Compose** by hand, or **from source** against your own PostgreSQL. All end with an agent
+storing and recalling memories.
 
-> Verification status: the Compose stack and the end-to-end script are exercised in CI;
-> at the time of writing those CI runs are pending. Report problems via GitHub issues.
+> Verification: `scripts/quickstart.sh` runs from a clean checkout in CI on every change
+> (job `quickstart`: generated secrets, all services ready, seed, Studio serving and
+> proxying the API). The from-source path is exercised by `scripts/e2e.sh` in the
+> `integration` job. Report problems via GitHub issues.
+
+## 0. Five minutes: `scripts/quickstart.sh`
+
+Requirements: Docker with Compose v2, `python3`, `curl`.
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+bash scripts/quickstart.sh
+```
+
+It writes `.env` with random secrets (mode 600, git-ignored; an existing `.env` is kept),
+builds and starts PostgreSQL, the migration job, the server and Studio, waits for
+readiness, and runs `scripts/seed-demo.py`, which creates a tenant with an admin, two
+writer agents and a reader, plus the synthetic memories of the Studio demo. The agent
+keys are printed once and stored nowhere. Then open http://127.0.0.1:3000 and sign in
+with the admin key. `--no-seed` skips the demo data; `docker compose down -v` removes
+everything.
+
+On Kubernetes, enable Studio with `--set studio.enabled=true` (see docs/STUDIO.md).
 
 ## A. Docker Compose
 
