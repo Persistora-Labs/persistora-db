@@ -7,7 +7,7 @@ Read it before changing code. If you change an invariant, change this file in th
 
 | Path | Responsibility | I/O? |
 |---|---|---|
-| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), offline hash embeddings (`embedding.rs`) | none |
+| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`) | none |
 | `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter | none |
 | `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry | PostgreSQL |
 | `crates/cognivex-server` | Axum HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary | HTTP, DB |
@@ -70,6 +70,17 @@ Read it before changing code. If you change an invariant, change this file in th
     Service or Ingress; liveness never touches the database.
 16. **Per-replica state is documented as such** (rate limits, pre-auth limiter); anything
     that must be global goes through PostgreSQL.
+18. **Memory intelligence decides deterministically and never widens access.** Conflict
+    decisions use structured facts only (never vector/keyword similarity as proof);
+    model output is an untrusted proposal; conflicts, context compilation and graph
+    traversal see only what the caller can read (checked per hop); supersession requires
+    modify rights on the superseded memory and runs in one transaction with a version row,
+    a `supersedes` edge and an audit event.
+19. **`memory_relations` is append-only and tenant-closed.** The runtime role has SELECT and
+    INSERT only; composite FKs prevent cross-tenant edges; `supersedes`, `derived_from`,
+    `duplicate_of` stay acyclic; only `/supersede` creates `supersedes` edges.
+20. **Token counts are labelled approximate** (`approx_chars_div_4`); context never
+    truncates a memory.
 
 ## 3. Task template (every change)
 

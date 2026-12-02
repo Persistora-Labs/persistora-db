@@ -65,6 +65,9 @@ Output JSON includes parameters, Python/OS/machine info and the server `/health`
 | `as_of` search vs. current search | Cost of unindexed history scans as history grows |
 | hash vs. external embeddings | Retrieval quality on a labeled agent-memory dataset (dataset TBD) |
 | Other memory stores / vector DBs | Only under rule 5 |
+| Conflict detection (v0.3) | Precision/recall on a labeled set of fact pairs (contradiction / duplicate / temporal change / unrelated), vs. an LLM-judged baseline; LLM calls per decision; run-to-run agreement |
+| Temporal correctness (v0.3) | Fraction of `valid_at` queries returning exactly the facts valid at that instant after N supersessions |
+| Context compilation (v0.3) | Tokens used and answer-relevant facts included vs. naive top-k at equal budget; p50/p95/p99 latency |
 
 ## 3a. Query plans
 
@@ -97,6 +100,8 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 | Qdrant on the same hardware with equivalent recall targets | Not run |
 | Filtered recall: one agent among many / tenant visibility filters | Not run |
 | Concurrent read/write mix, soak, history growth for `as_of` | Not run |
+| v0.3 memory-intelligence evaluations (conflict P/R, temporal correctness, context tokens) | Not run — no labeled dataset yet; correctness is covered by DB tests only |
+| Clustered vs. uniform recall gap investigation | Not run in v0.3 (see §3b for the observation) |
 
 ## 4. Known gaps in the harness
 

@@ -1,0 +1,143 @@
+# Memory intelligence: facts, conflicts and supersession
+
+Status: v0.3.0-alpha (unreleased). Code: `crates/cognivex-core/src/intelligence.rs`
+(pure rules), `crates/cognivex-storage/src/intelligence.rs` (transactions),
+`crates/cognivex-server/src/routes/intelligence.rs` (HTTP). Tests:
+`tests/intelligence/memory_intelligence.rs` (PostgreSQL-backed) plus unit tests in the
+core module.
+
+Cognivex decides when two memories disagree **deterministically, from structured
+facts**. A language model can *propose* a fact (see [AI_PROVIDER_MODEL.md](AI_PROVIDER_MODEL.md)),
+but no model output makes the decision, and no model output can bypass authorization.
+
+## 1. Structured facts
+
+A memory can carry an optional fact: `{"entity", "attribute", "value"}`.
+
+```json
+{"entity": "customer:acme-corp", "attribute": "billing_preference", "value": "annual"}
+```
+
+| Rule | Detail |
+|---|---|
+| Storage | `memories.fact_entity/fact_attribute/fact_value`. All three are set or none is (`memories_fact_complete` check). History rows copy them. |
+| Canonical form | Surrounding whitespace is trimmed and internal whitespace runs collapse to one space. Case is kept. |
+| Comparison | Case-insensitive (`lower()`), on the canonical form. `"Annual"` equals `"annual "`. |
+| Limits | Entity and attribute are 1–256 characters, value is 1–1024 characters, and no field may contain NUL. Validation is in `cognivex-core::validation::validate_fact`. |
+| Index | `memories_fact_key (tenant_id, lower(fact_entity), lower(fact_attribute))` on live rows. |
+| Search | `filters.entity` / `filters.attribute` (exact, case-insensitive). |
+
+A fact is **not** extracted from content by Cognivex. The writer supplies it: an
+agent, an application, or a reviewed model proposal. Memories without a fact are never
+reported as conflicting. This is a deliberate trade-off, covered in §6.
+
+## 2. Conflict detection — `POST /v1/memories/conflicts`
+
+Input is either a **proposed** fact (with optional validity period and confidence) or
+the id of a **stored** memory to check against the others. Cognivex compares it with
+the caller's *readable*, live (not deleted, not expired) memories about the same
+entity and attribute. It reads at most 500 candidates, newest first, in one
+REPEATABLE READ snapshot.
+
+| Same value? | Validity periods overlap? | Type | Base score | Recommended resolution |
+|---|---|---|---|---|
+| yes | — | `duplicate` | 0.95 | `skip_duplicate` |
+| no | no | `temporal_change` | 0.10 | `keep_both` (the value changed over time) |
+| no | yes, proposal newer and at least as confident | `contradiction` | 0.90 | `supersede_existing` |
+| no | yes, proposal not newer | `contradiction` | 0.90 | `review` |
+| no | yes, proposal newer but less confident | `contradiction` | 0.90 | `review` |
+
+- **Periods** are half-open `[valid_from, valid_to)`, and an unset `valid_to` means
+  "still valid". A proposal without `valid_from` is treated as starting at the
+  database's `now()`. A proposal without a confidence is treated as 1.0.
+- **Score** = base × min(existing confidence, proposal confidence). It is a
+  **rule-based heuristic for ordering, not a calibrated probability**, and must not be
+  presented as "x% likely to conflict".
+- **Order** is total and deterministic: contradiction, then duplicate, then
+  temporal change; then score descending, existing `valid_from` descending, id
+  ascending. The same database state and request always give the same response.
+- **Basis**: every assessment carries `basis: "structured_fact_match"` and a
+  human-readable `explanation` naming the stored memory and the rule that fired.
+- **Not inputs**: vector similarity, keyword overlap and content wording. Similar
+  wording is not evidence of contradiction. "Acme prefers monthly billing" and "Acme
+  no longer prefers monthly billing" embed close together.
+- **Authorization**: candidates are filtered by the same read predicate as search.
+  An agent never learns that an unreadable memory exists, not even through a count
+  (`compared` counts readable candidates only). Checking a stored memory the caller
+  cannot read returns 404.
+- **Audit**: `memory.conflicts` with counts only, when read auditing is enabled.
+
+The response is advice. Detecting a conflict changes nothing; the caller decides,
+then stores, skips or supersedes.
+
+## 3. Supersession — `POST /v1/memories/{id}/supersede`
+
+`{"superseded_by": "<new id>", "expected_version": 3, "reason": "customer confirmed by email"}`
+
+Within **one transaction**:
+
+1. A per-tenant advisory lock serializes supersession graph changes. Both memories
+   are then locked `FOR UPDATE` in id order, so concurrent calls cannot deadlock.
+2. Checks, in order:
+   - both memories exist and are readable (404 otherwise);
+   - the caller may modify the **old** memory (403 otherwise);
+   - `expected_version` matches when given (409 `version_conflict`);
+   - the old memory is not already superseded by a different memory (409 `already_superseded`);
+   - the new memory's validity starts after the old one's (409 `invalid_supersession`);
+   - no cycle is formed, checked by a recursive walk bounded at depth 256 (409 `supersession_cycle`);
+   - a memory cannot supersede itself (400).
+3. The old memory's `valid_to` is set to the new memory's `valid_from`. A new version
+   row is recorded with `change_reason = "superseded by <id>[: reason]"`, and the
+   previous version gets its `superseded_at`.
+4. A `supersedes` relationship (new → old) is inserted. A unique index allows **one
+   successor** per memory.
+5. One audit event `memory.supersede` records ids and the version only.
+
+Repeating the same supersession returns `200 {"status": "already_applied"}` and
+changes nothing, so retries are safe. Under concurrency exactly one of N competing
+supersessions of the same memory wins. The others get `already_superseded`; the DB
+test `concurrent_supersessions_have_exactly_one_winner` runs 8.
+
+Nothing is deleted. A query with `filters.valid_at` inside the old period still
+returns the old memory, and its version history shows why it ended.
+
+## 4. Who may approve
+
+The server enforces authorization exactly as for any update. A *writer* may supersede
+only memories it may modify (its own); an *admin* may supersede any memory in its
+tenant; a *reader* may not supersede. The recommendation `supersede_existing` is not
+a permission. It is advice that an authorized caller may act on.
+
+## 5. Scores and confidence: four separate quantities
+
+| Quantity | Where | Meaning |
+|---|---|---|
+| Source confidence | `memory.confidence` (0–1) | What the writer asserted about its source. Stored, never changed by Cognivex. |
+| Relevance | `score` / `relevance` in search and context | Ranking score for one query (ADR 0005). Comparable only within one response. |
+| Conflict score | `ConflictAssessment.score` | Heuristic in §2, for ordering conflicts. |
+| Validity | `valid_from` / `valid_to` | When the fact holds in the world. Ending validity is not lowering confidence. |
+
+None of these is a calibrated probability. Model confidence, if a model is ever used,
+is a fifth quantity. It is not stored in `memory.confidence` unless the caller
+explicitly chooses to store it.
+
+## 6. Limitations (honest)
+
+- **Free-text contradictions are not detected.** Two memories without facts, such as
+  "Acme pays monthly" and "Acme switched to annual", are not compared. Detecting those
+  needs extraction (a model) or a caller-supplied fact. LLM-driven systems (Mem0,
+  Graphiti) attempt this automatically, with model cost and non-determinism; see
+  [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md).
+- **Exact matching only.** `"customer:acme"` and `"customer:acme-corp"` are different
+  entities, and `"annual"` and `"yearly"` are different values. No entity resolution
+  or synonym handling exists.
+- **One value per attribute is assumed.** Multi-valued attributes, such as "speaks
+  English" plus "speaks French" for `language`, read as contradictions. Use distinct
+  attributes, or treat the result as `review`.
+- The conflict check is advisory and not atomic with a later write. Two agents can
+  both check, both see no conflict, and both write. Supersession itself is atomic, and
+  the context engine reports any remaining contradiction (§ CONTEXT_ENGINE).
+- Candidates are capped at 500 per subject (newest first).
+- Not yet built: reviewable consolidation proposals (merge duplicates under
+  `derived_from` edges) and confidence decay or freshness scoring. See
+  [ROADMAP.md](ROADMAP.md).

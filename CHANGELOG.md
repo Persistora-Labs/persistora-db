@@ -3,6 +3,43 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [0.3.0-alpha.1] — Unreleased (branch `feat/v0.3-memory-intelligence`)
+
+Memory intelligence. Pre-release; not production-ready. Design: docs/MEMORY_INTELLIGENCE.md,
+docs/CONTEXT_ENGINE.md, docs/MEMORY_GRAPH.md, docs/AI_PROVIDER_MODEL.md, ADR 0009.
+
+### Added
+- Structured facts on memories (`fact: {entity, attribute, value}`), stored canonically,
+  compared case-insensitively, kept in history; `filters.entity` / `filters.attribute`.
+- `POST /v1/memories/conflicts`: deterministic conflict detection (contradiction,
+  duplicate, temporal change) over the caller's readable memories, with heuristic
+  scores (not probabilities), explanations and a recommended resolution.
+- `POST /v1/memories/{id}/supersede`: transactional supersession (ends validity, writes
+  a version and a `supersedes` edge, audited), idempotent (`already_applied`), one
+  successor per memory, cycle-free, `expected_version`; 403 for non-modifiers.
+- `POST|GET /v1/memories/{id}/relationships`: typed relationships (`contradicts`,
+  `supports`, `derived_from`, `related_to`, `duplicate_of`; `supersedes` via
+  `/supersede`), idempotent, acyclic where required; bounded traversal (depth ≤3,
+  ≤200 nodes) that checks readability at every hop.
+- `POST /v1/context/compile`: authorized, currently valid memories packed whole into an
+  approximate token budget (`approx_chars_div_4`), with omissions (budget, duplicate),
+  unresolved fact conflicts and per-item explanations.
+- Migration `20261203000001_memory_intelligence.sql` (additive): fact columns,
+  `memory_relations` (FORCEd RLS, append-only for the runtime role, composite FKs).
+- Rust client, CLI (`cognivex context`, `memory conflicts|supersede|relate|graph`,
+  `memory add --entity/--attribute/--value`), MCP tools (`memory_context`,
+  `memory_conflicts`, `memory_supersede`, `fact` on `memory_store`), Python SDK
+  (`memories.detect_conflicts|supersede|relate|relationships`, `compile_context`).
+- `examples/intelligent-agent-memory/`: offline two-agent demo (run in e2e across a
+  server restart) and an optional model-assisted extraction example that treats model
+  output as an untrusted proposal.
+- DB tests: 11 memory-intelligence tests (authorization, history, concurrency, budgets);
+  P1 regression extended to `memory_relations` privileges.
+
+### Known gaps
+- No consolidation proposals or confidence decay yet; free-text contradictions without
+  facts are not detected; no evaluation results yet (see BENCHMARKS.md §3c).
+
 ## [0.2.0-alpha.1] — Unreleased
 
 Kubernetes, security and performance hardening. Pre-release; not production-ready.

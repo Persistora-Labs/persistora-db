@@ -63,6 +63,17 @@ Disabled agents and revoked keys are rejected on the next request (no caching).
 4. Unreadable resources return **404** (no existence oracle); readable but not modifiable
    return **403**.
 5. Purge requires role admin.
+6. Memory intelligence (v0.3) reuses these rules, nothing new is trusted:
+   - **Conflict detection** and **context compilation** only see memories the caller can
+     read; counts and conflict lists never include unreadable memories.
+   - **Supersession** needs read access to both memories and modify access to the old
+     one (403 otherwise); the recommendation `supersede_existing` is advice, not a
+     permission.
+   - **Relationships**: modify access to the source, read access to the target; the
+     schema makes cross-tenant edges impossible; traversal checks readability at every
+     hop and never returns ids of unreadable memories.
+   - **Model output** (optional, client-side) is an untrusted proposal and goes through
+     the same validation and authorization ([AI_PROVIDER_MODEL.md](AI_PROVIDER_MODEL.md)).
 
 The application database role must **not** be a superuser or have `BYPASSRLS`
 (superusers bypass RLS even when FORCEd). `cognivex-server serve` checks the connected
