@@ -47,10 +47,14 @@ keeps both; the v0.3 migration is additive.
 | Check | Where | Result |
 |---|---|---|
 | fmt, clippy `-D warnings`, unit tests, OpenAPI regenerated | Local, Windows 11 | Pass |
-| DB tests incl. the two new regression tests | CI on the PR | Pending: see the PR's run |
-| Release drills 1–6 (`scripts/release-drills.sh`) | CI job `release-drills` on the PR | Pending: see the PR's run |
-| Kind e2e step 12b (migration NetworkPolicy) | CI job `kubernetes e2e (kind)` | Pending |
-| Release dry run at 0.3.0-alpha.1 (packaged chart install) | `release-dry-run.yml` on the PR | Pending |
+| All CI jobs at `fc6e8d0` (fmt/clippy/unit, DB integration, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e, release drills) | [run 46981212908](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212908) | **Pass** |
+| DB tests in that run: **58/58** (correctness 8, governance 10, integration 11, intelligence 12, P1 regression 6, security 11), incl. `v02_writers_cannot_drop_fact_history` and the superseded-validity regression | run 46981212908 | **Pass** |
+| Release drills 1–6 (`scripts/release-drills.sh`): (1) upgrade v0.2 `de75741` → this branch, migrations 4 → 6, 150 memories with histories and visibility, v0.3 features on old data; (2) a real v0.2 binary stays ready on the new schema and its writes keep fact history; (3) two replicas: OCC, idempotency, supersession, disable/revoke visible across replicas; (4) native HTTPS: trusted CA OK, no CA / wrong CA / host mismatch / plaintext rejected; (5) backup with the BYPASSRLS read-only role, restore into a fresh cluster: dump 0 s, restore 3 s, 136 KiB, counts and checksums of 8 tables equal, RLS still forced (the owner's `pg_dump` is refused by RLS, as documented); (6) PostgreSQL `verify-full`: 2 TLS connections, 0 plaintext; wrong CA (`UnknownIssuer`), host mismatch (`not valid for name`) and plaintext (`pg_hba … no encryption`) rejected, each with its cause asserted | [job 143822484633](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212908/job/143822484633) | **Pass** |
+| Kind e2e incl. step 12b (migration NetworkPolicy) | [job 143822484586](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212908/job/143822484586) | **Pass** |
+| Release dry run at 0.3.0-alpha.1: version checks, native amd64/arm64 builds, chart package, Kind e2e of the packaged chart (nothing pushed) | [run 46981212699](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212699) | **Pass** |
+
+Drill sizes are small (150 memories, 136 KiB dump): they prove the procedures, not
+their duration at production scale.
 
 ## v0.3 — memory intelligence (branch `feat/v0.3-memory-intelligence`, from `main` at `de75741`)
 
