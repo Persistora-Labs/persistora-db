@@ -54,6 +54,77 @@ pub struct CreateAgentResponse {
     pub api_key: String,
 }
 
+/// Admin: change an agent's role, limits or enabled state. Absent fields are unchanged.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateAgentRequest {
+    #[serde(default)]
+    pub role: Option<Role>,
+    /// Per-agent request budget (token bucket, enforced per server replica).
+    #[serde(default)]
+    pub rate_limit_per_minute: Option<u32>,
+    /// Per-agent query budget: PostgreSQL `statement_timeout` for its queries.
+    #[serde(default)]
+    pub query_timeout_ms: Option<u32>,
+    /// Disabled agents cannot authenticate with any key (takes effect immediately on
+    /// every replica: credentials are checked against the database on each request).
+    #[serde(default)]
+    pub disabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct ListAgentsParams {
+    /// 1..=100, default 50.
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Cursor: return agents with an id greater than this one.
+    #[serde(default)]
+    pub after: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListAgentsResponse {
+    pub agents: Vec<Agent>,
+    /// Pass as `after` to fetch the next page; absent on the last page.
+    pub next_after: Option<Uuid>,
+}
+
+/// API key metadata. The key itself is never returned after creation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ApiKeyInfo {
+    pub id: Uuid,
+    pub agent_id: Uuid,
+    /// First 12 characters of the key (`cvx_` + 8 hex), for identification only.
+    pub key_prefix: String,
+    pub created_at: DateTime<Utc>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListApiKeysResponse {
+    pub keys: Vec<ApiKeyInfo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RotateApiKeyRequest {
+    /// Revoke every other active key of the agent in the same transaction
+    /// (default true). Set false for a zero-downtime rollover, then revoke the old
+    /// key explicitly once clients have switched.
+    #[serde(default)]
+    pub revoke_existing: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RotateApiKeyResponse {
+    pub key: ApiKeyInfo,
+    /// Shown exactly once. Store it securely; only a SHA-256 hash is persisted.
+    pub api_key: String,
+    /// Number of previously active keys revoked by this rotation.
+    pub revoked_keys: u32,
+}
+
 // ---------- memories ----------
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -304,9 +375,16 @@ pub struct SearchRequest {
     /// Query embedding for vector similarity.
     #[serde(default)]
     pub embedding: Option<Vec<f32>>,
-    /// If set, vector search only considers memories embedded with this model.
+    /// Embedding model of `embedding` (required with `embedding`). Vector search only
+    /// compares against memories embedded with the same model and dimension; vectors
+    /// from different embedding spaces are never compared. Without `embedding`, the
+    /// server embeds `query` only if this matches its configured model.
     #[serde(default)]
     pub embedding_model: Option<String>,
+    /// If set, vector search also requires this exact model version. Set automatically
+    /// when the server embeds the query.
+    #[serde(default)]
+    pub embedding_model_version: Option<String>,
     /// 1..=100, default 10.
     #[serde(default)]
     pub limit: Option<u32>,

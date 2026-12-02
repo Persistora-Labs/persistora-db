@@ -1,11 +1,12 @@
 use crate::AppState;
 use crate::error::{ApiError, REQUEST_ID};
-use axum::extract::{MatchedPath, Request, State};
+use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use cognivex_auth::{RateDecision, hash_key, parse_bearer};
 use cognivex_storage::Ctx;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -20,6 +21,22 @@ fn request_id_from(req: &Request) -> String {
         .unwrap_or_else(|| Uuid::now_v7().to_string())
 }
 
+/// The client's IP: from the configured trusted-proxy header when present and
+/// parseable, else the TCP peer address. `None` when neither is known (e.g. a server
+/// started without connect info), in which case pre-auth limiting is skipped.
+pub fn client_ip(st: &AppState, req: &Request) -> Option<IpAddr> {
+    if let Some(name) = &st.settings.client_ip_header
+        && let Some(v) = req.headers().get(name).and_then(|v| v.to_str().ok())
+        // X-Forwarded-For: the rightmost entry was added by the nearest (trusted) proxy.
+        && let Some(ip) = v.rsplit(',').next().and_then(|s| s.trim().parse().ok())
+    {
+        return Some(ip);
+    }
+    req.extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip())
+}
+
 /// Outermost middleware: request id, deadline, metrics, access log.
 pub async fn observe(State(st): State<AppState>, req: Request, next: Next) -> Response {
     let start = Instant::now();
@@ -31,6 +48,7 @@ pub async fn observe(State(st): State<AppState>, req: Request, next: Next) -> Re
         .map(|m| m.as_str().to_string())
         .unwrap_or_else(|| "unmatched".to_string());
     let timeout = st.settings.request_timeout;
+    st.metrics.http_in_flight.inc();
 
     let rid = request_id.clone();
     let mut resp = REQUEST_ID
@@ -50,6 +68,7 @@ pub async fn observe(State(st): State<AppState>, req: Request, next: Next) -> Re
     if let Ok(v) = HeaderValue::from_str(&request_id) {
         resp.headers_mut().insert(REQUEST_ID_HEADER, v);
     }
+    st.metrics.http_in_flight.dec();
     let status = resp.status().as_u16();
     let elapsed = start.elapsed();
     st.metrics
@@ -78,6 +97,15 @@ pub async fn authenticate(
     mut req: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
+    // Pre-authentication abuse protection: a client that keeps presenting invalid
+    // credentials is rejected without a database lookup until its budget refills.
+    let ip = client_ip(&st, &req);
+    if let Some(ip) = ip
+        && let Some(wait) = st.preauth.blocked(ip)
+    {
+        st.metrics.preauth_rejected.inc();
+        return Err(ApiError::rate_limited(wait));
+    }
     let header = req
         .headers()
         .get(header::AUTHORIZATION)
@@ -94,6 +122,9 @@ pub async fn authenticate(
             .auth_failures
             .with_label_values(&["malformed"])
             .inc();
+        if let Some(ip) = ip {
+            st.preauth.record_failure(ip);
+        }
         return Err(ApiError::unauthorized());
     };
     let principal = match st.store.principal_for_key_hash(&hash_key(key)).await? {
@@ -103,6 +134,9 @@ pub async fn authenticate(
                 .auth_failures
                 .with_label_values(&["unknown"])
                 .inc();
+            if let Some(ip) = ip {
+                st.preauth.record_failure(ip);
+            }
             return Err(ApiError::unauthorized());
         }
     };

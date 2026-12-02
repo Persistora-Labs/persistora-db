@@ -29,7 +29,8 @@ pub use search::{SearchOutcome, SearchSpec};
 use cognivex_core::Principal;
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -49,6 +50,9 @@ pub enum StoreError {
     Timeout,
     #[error("database unavailable")]
     Unavailable,
+    /// Serialization failure or deadlock; the operation may be retried.
+    #[error("transaction conflict; retry")]
+    Retryable,
     #[error("database error: {0}")]
     Database(sqlx::Error),
     #[error("migration error: {0}")]
@@ -65,6 +69,8 @@ impl From<sqlx::Error> for StoreError {
             sqlx::Error::Database(db) => match db.code().as_deref() {
                 // query_canceled (statement_timeout)
                 Some("57014") => StoreError::Timeout,
+                // serialization_failure / deadlock_detected
+                Some("40001") | Some("40P01") => StoreError::Retryable,
                 Some("23505") => StoreError::Conflict {
                     code: "conflict",
                     message: "a resource with the same unique key already exists".into(),
@@ -81,6 +87,57 @@ impl From<sqlx::Error> for StoreError {
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Attempts (including the first) for operations retried on serialization failures or
+/// deadlocks. Backoff is deterministic (no jitter): 10 ms, then 20 ms.
+pub const MAX_ATTEMPTS: u32 = 3;
+
+/// Runs `op` up to [`MAX_ATTEMPTS`] times while it fails with [`StoreError::Retryable`].
+/// `op` must run a whole transaction per call so that a retry starts from scratch.
+pub(crate) async fn with_retry<T, F, Fut>(mut op: F) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    let mut attempt = 1;
+    loop {
+        match op().await {
+            Err(StoreError::Retryable) if attempt < MAX_ATTEMPTS => {
+                tracing::debug!(attempt, "retrying after serialization failure");
+                tokio::time::sleep(Duration::from_millis(10 * u64::from(attempt))).await;
+                attempt += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Transaction isolation for tenant-scoped transactions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Isolation {
+    /// PostgreSQL default. Each statement sees its own snapshot; writes use row locks.
+    ReadCommitted,
+    /// One snapshot for the whole transaction. Used by multi-statement reads (search,
+    /// historical reads, version listing) so every statement sees the same data.
+    RepeatableRead,
+}
+
+/// Migration state of the connected database relative to this binary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemaStatus {
+    /// Migrations embedded in this binary that are not applied.
+    pub missing: Vec<i64>,
+    /// Migrations recorded as failed (`success = false`): manual repair needed.
+    pub failed: Vec<i64>,
+    /// Applied migrations newer than this binary knows (rolling upgrade in progress).
+    pub newer: Vec<i64>,
+}
+
+impl SchemaStatus {
+    pub fn is_ready(&self) -> bool {
+        self.missing.is_empty() && self.failed.is_empty()
+    }
+}
 
 /// Per-request context passed to storage operations.
 #[derive(Debug, Clone)]
@@ -110,10 +167,15 @@ impl Default for StoreConfig {
     }
 }
 
+/// Callback receiving the time spent obtaining a connection and starting a transaction
+/// (pool wait); used for metrics without coupling storage to a metrics library.
+pub type AcquireObserver = Arc<dyn Fn(Duration) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Store {
     pool: PgPool,
     cfg: StoreConfig,
+    acquire_observer: Option<AcquireObserver>,
 }
 
 impl Store {
@@ -123,11 +185,33 @@ impl Store {
             .acquire_timeout(cfg.acquire_timeout)
             .connect(url)
             .await?;
-        Ok(Self { pool, cfg })
+        Ok(Self::from_pool(pool, cfg))
     }
 
     pub fn from_pool(pool: PgPool, cfg: StoreConfig) -> Self {
-        Self { pool, cfg }
+        Self {
+            pool,
+            cfg,
+            acquire_observer: None,
+        }
+    }
+
+    /// Report pool wait time (connection acquisition + BEGIN) to `observer`.
+    pub fn set_acquire_observer(&mut self, observer: AcquireObserver) {
+        self.acquire_observer = Some(observer);
+    }
+
+    pub fn max_connections(&self) -> u32 {
+        self.cfg.max_connections
+    }
+
+    async fn begin_tx(&self) -> Result<Transaction<'static, Postgres>> {
+        let started = Instant::now();
+        let tx = self.pool.begin().await;
+        if let Some(obs) = &self.acquire_observer {
+            obs(started.elapsed());
+        }
+        Ok(tx?)
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -150,13 +234,87 @@ impl Store {
         .await?)
     }
 
-    /// Readiness: the database answers and all embedded migrations are applied.
+    /// Readiness: the database answers, every migration embedded in this binary is
+    /// applied successfully, and no migration is marked failed. A database with MORE
+    /// migrations (a newer release during a rolling upgrade) is still ready: schema
+    /// changes are expand-then-contract, so older binaries keep working.
     pub async fn ready(&self) -> Result<bool> {
-        let applied: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations WHERE success")
-                .fetch_one(&self.pool)
+        Ok(self.schema_status().await?.is_ready())
+    }
+
+    /// Detailed schema state for readiness and the `schema-status` command.
+    pub async fn schema_status(&self) -> Result<SchemaStatus> {
+        let rows: Vec<(i64, bool)> =
+            sqlx::query_as("SELECT version, success FROM _sqlx_migrations ORDER BY version")
+                .fetch_all(&self.pool)
                 .await?;
-        Ok(applied as usize >= MIGRATOR.iter().count())
+        let applied: std::collections::BTreeSet<i64> =
+            rows.iter().filter(|r| r.1).map(|r| r.0).collect();
+        let failed = rows.iter().filter(|r| !r.1).map(|r| r.0).collect();
+        let expected: Vec<i64> = MIGRATOR.iter().map(|m| m.version).collect();
+        let missing = expected
+            .iter()
+            .copied()
+            .filter(|v| !applied.contains(v))
+            .collect();
+        let newest_known = expected.iter().copied().max().unwrap_or_default();
+        let newer = applied
+            .iter()
+            .copied()
+            .filter(|v| *v > newest_known)
+            .collect();
+        Ok(SchemaStatus {
+            missing,
+            failed,
+            newer,
+        })
+    }
+
+    /// Owner-role maintenance: delete audit events older than `before`, in batches.
+    /// The append-only trigger is disabled only inside each short transaction (this
+    /// needs table ownership, so the DML-only runtime role cannot do it). Records an
+    /// `audit.prune` event. Returns the number of events deleted.
+    pub async fn prune_audit(
+        &self,
+        before: chrono::DateTime<chrono::Utc>,
+        batch: i64,
+    ) -> Result<u64> {
+        let mut total = 0u64;
+        loop {
+            let mut tx = self.begin_tx().await?;
+            sqlx::query("ALTER TABLE audit_events DISABLE TRIGGER audit_events_no_update_delete")
+                .execute(&mut *tx)
+                .await?;
+            let n = sqlx::query(
+                "DELETE FROM audit_events WHERE id IN (SELECT id FROM audit_events \
+                 WHERE created_at < $1 ORDER BY id LIMIT $2)",
+            )
+            .bind(before)
+            .bind(batch)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            sqlx::query("ALTER TABLE audit_events ENABLE TRIGGER audit_events_no_update_delete")
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            total += n;
+            if n < batch as u64 {
+                break;
+            }
+        }
+        self.audit(&AuditEvent {
+            tenant_id: None,
+            agent_id: None,
+            action: "audit.prune",
+            resource_type: Some("audit_events"),
+            resource_id: None,
+            outcome: "success",
+            request_id: None,
+            details: serde_json::json!({ "deleted": total, "before": before }),
+        })
+        .await?;
+        Ok(total)
     }
 
     pub fn pool_stats(&self) -> (u32, usize) {
@@ -165,7 +323,22 @@ impl Store {
 
     /// Begin a transaction scoped to the principal's tenant (RLS) and time budget.
     async fn begin_scoped(&self, p: &Principal) -> Result<Transaction<'static, Postgres>> {
-        let mut tx = self.pool.begin().await?;
+        self.begin_scoped_with(p, Isolation::ReadCommitted).await
+    }
+
+    /// Like [`Self::begin_scoped`] with an explicit isolation level. The isolation level
+    /// is set before any other statement, as PostgreSQL requires.
+    pub(crate) async fn begin_scoped_with(
+        &self,
+        p: &Principal,
+        isolation: Isolation,
+    ) -> Result<Transaction<'static, Postgres>> {
+        let mut tx = self.begin_tx().await?;
+        if isolation == Isolation::RepeatableRead {
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                .execute(&mut *tx)
+                .await?;
+        }
         let timeout = p
             .query_timeout_ms
             .min(self.cfg.max_statement_timeout_ms)
@@ -187,7 +360,7 @@ impl Store {
         &self,
         tenant_id: Uuid,
     ) -> Result<Transaction<'static, Postgres>> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_tx().await?;
         sqlx::query(
             "SELECT set_config('cognivex.tenant_id', $1, true), \
                     set_config('statement_timeout', $2, true)",

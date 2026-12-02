@@ -45,7 +45,8 @@ impl Modify for SecurityAddon {
     paths(
         health::health, health::ready, health::metrics,
         admin::create_tenant,
-        agents::create_agent, agents::whoami,
+        agents::create_agent, agents::whoami, agents::list_agents, agents::get_agent,
+        agents::update_agent, agents::list_keys, agents::rotate_key, agents::revoke_key,
         memories::create_memory, memories::get_memory, memories::update_memory,
         memories::delete_memory, memories::search_memories, memories::list_versions,
     ),
@@ -55,12 +56,13 @@ impl Modify for SecurityAddon {
         CreateMemoryRequest, CreateMemoryResponse, WriteStatus, UpdateMemoryRequest,
         DeleteMemoryResponse, ListVersionsResponse, SearchRequest, SearchFilters, SearchHit,
         SearchResponse, Fusion, RankWeights, ScoreBreakdown, ErrorBody, ErrorDetail,
-        HealthResponse,
+        HealthResponse, UpdateAgentRequest, ListAgentsResponse, ApiKeyInfo,
+        ListApiKeysResponse, RotateApiKeyRequest, RotateApiKeyResponse,
     )),
     modifiers(&SecurityAddon),
     tags(
         (name = "memories", description = "Agent memory CRUD, search and history"),
-        (name = "agents", description = "Agent identities"),
+        (name = "agents", description = "Agent identities, permissions, budgets and API keys"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),
     )

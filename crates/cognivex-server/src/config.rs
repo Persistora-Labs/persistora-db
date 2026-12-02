@@ -24,6 +24,13 @@ pub struct DbArgs {
     pub database_url: String,
     #[arg(long, env = "COGNIVEX_DB_MAX_CONNECTIONS", default_value_t = 20)]
     pub db_max_connections: u32,
+    /// Max time to wait for a pooled connection before failing a request with 503.
+    #[arg(long, env = "COGNIVEX_DB_ACQUIRE_TIMEOUT_MS", default_value_t = 5_000)]
+    pub db_acquire_timeout_ms: u64,
+    /// Keep retrying the initial database connection for up to this many seconds
+    /// (useful when the database starts after the application, e.g. on Kubernetes).
+    #[arg(long, env = "COGNIVEX_DB_CONNECT_RETRY_SECS", default_value_t = 0)]
+    pub db_connect_retry_secs: u64,
 }
 
 #[derive(Clone, Args)]
@@ -39,6 +46,20 @@ pub struct ServeArgs {
     /// If set, `/metrics` requires `Authorization: Bearer <token>`.
     #[arg(long, env = "COGNIVEX_METRICS_TOKEN", hide_env_values = true)]
     pub metrics_token: Option<String>,
+    /// Separate listen address for `/metrics` (plus `/health`, `/ready`), e.g.
+    /// 0.0.0.0:9090. When set, the API listener no longer serves `/metrics`.
+    #[arg(long, env = "COGNIVEX_METRICS_BIND")]
+    pub metrics_bind: Option<SocketAddr>,
+    /// Failed authentication attempts allowed per client IP per minute before further
+    /// requests from that IP are rejected without a credential lookup. 0 disables.
+    /// Enforced per replica.
+    #[arg(long, env = "COGNIVEX_AUTH_FAILURES_PER_MINUTE", default_value_t = 120)]
+    pub auth_failures_per_minute: u32,
+    /// Header from a TRUSTED reverse proxy that carries the client IP
+    /// (`x-forwarded-for`: rightmost entry; or `x-real-ip`). Only set this when every
+    /// request passes through that proxy, otherwise clients can spoof it.
+    #[arg(long, env = "COGNIVEX_CLIENT_IP_HEADER")]
+    pub client_ip_header: Option<String>,
     #[arg(
         long,
         env = "COGNIVEX_EMBEDDING_PROVIDER",
@@ -46,14 +67,19 @@ pub struct ServeArgs {
         default_value = "none"
     )]
     pub embedding_provider: EmbeddingProviderKind,
-    /// Output dimension of the `hash` provider.
-    #[arg(long, env = "COGNIVEX_EMBEDDING_DIM", default_value_t = 384)]
-    pub embedding_dim: usize,
+    /// Output dimension of the `hash` provider (default 384). With the `openai`
+    /// provider, when set, every provider vector must have exactly this dimension.
+    #[arg(long, env = "COGNIVEX_EMBEDDING_DIM")]
+    pub embedding_dim: Option<usize>,
     /// Base URL of an OpenAI-compatible API, e.g. http://localhost:11434/v1 for Ollama.
     #[arg(long, env = "COGNIVEX_EMBEDDING_URL")]
     pub embedding_url: Option<String>,
     #[arg(long, env = "COGNIVEX_EMBEDDING_MODEL")]
     pub embedding_model: Option<String>,
+    /// Version label stored with provider embeddings (part of the embedding space
+    /// identity). Change it whenever the provider's model weights change.
+    #[arg(long, env = "COGNIVEX_EMBEDDING_MODEL_VERSION")]
+    pub embedding_model_version: Option<String>,
     #[arg(long, env = "COGNIVEX_EMBEDDING_API_KEY", hide_env_values = true)]
     pub embedding_api_key: Option<String>,
     /// Default TTL for `working` memories created without an explicit expiry (0 = none).
@@ -95,7 +121,9 @@ impl ServeArgs {
         non_empty(&mut self.metrics_token);
         non_empty(&mut self.embedding_url);
         non_empty(&mut self.embedding_model);
+        non_empty(&mut self.embedding_model_version);
         non_empty(&mut self.embedding_api_key);
+        non_empty(&mut self.client_ip_header);
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
@@ -116,8 +144,23 @@ impl ServeArgs {
                 "the openai embedding provider needs COGNIVEX_EMBEDDING_URL and COGNIVEX_EMBEDDING_MODEL"
             );
         }
-        if !(1..=4096).contains(&self.embedding_dim) {
+        if let Some(d) = self.embedding_dim
+            && !(1..=4096).contains(&d)
+        {
             anyhow::bail!("COGNIVEX_EMBEDDING_DIM must be 1..=4096");
+        }
+        if let Some(h) = &self.client_ip_header
+            && axum::http::HeaderName::from_bytes(h.as_bytes()).is_err()
+        {
+            anyhow::bail!("COGNIVEX_CLIENT_IP_HEADER is not a valid header name");
+        }
+        if let Some(m) = self.metrics_bind
+            && m.port() == self.bind.port()
+            && (m.ip() == self.bind.ip()
+                || m.ip().is_unspecified()
+                || self.bind.ip().is_unspecified())
+        {
+            anyhow::bail!("COGNIVEX_METRICS_BIND must differ from COGNIVEX_BIND");
         }
         if self.tls_cert.is_some() != self.tls_key.is_some() {
             anyhow::bail!("COGNIVEX_TLS_CERT and COGNIVEX_TLS_KEY must be set together");

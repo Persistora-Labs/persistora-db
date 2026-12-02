@@ -143,6 +143,94 @@
       }
     },
     "/v1/agents": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List the tenant's agents (admin role), ordered by id.",
+        "operationId": "list_agents",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "1..=100, default 50.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "after",
+            "in": "path",
+            "description": "Cursor: return agents with an id greater than this one.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAgentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "agents"
@@ -240,6 +328,382 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/agents/{id}": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "One agent of the caller's tenant. Admins may read any agent; others only themselves.",
+        "operationId": "get_agent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Change an agent's role, rate limit, query budget or enabled state (admin role).\nDisabling takes effect on the next request on every replica.",
+        "operationId": "update_agent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "self_lockout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/agents/{id}/keys": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "API key metadata for an agent (admin role). Key material is never returned.",
+        "operationId": "list_keys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListApiKeysResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Issue a new API key for an agent (admin role); by default revokes its other keys.\nThe new key is returned exactly once.",
+        "operationId": "rotate_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateApiKeyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/agents/{id}/keys/{key_id}": {
+      "delete": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Revoke one API key (admin role). Idempotent; effective on the next request.",
+        "operationId": "revoke_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key_id",
+            "in": "path",
+            "description": "API key id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "self_lockout",
             "content": {
               "application/json": {
                 "schema": {
@@ -775,6 +1239,41 @@
           }
         }
       },
+      "ApiKeyInfo": {
+        "type": "object",
+        "description": "API key metadata. The key itself is never returned after creation.",
+        "required": [
+          "id",
+          "agent_id",
+          "key_prefix",
+          "created_at"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key_prefix": {
+            "type": "string",
+            "description": "First 12 characters of the key (`cvx_` + 8 hex), for identification only."
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "ChangeKind": {
         "type": "string",
         "description": "The kind of change recorded in a memory's version history.",
@@ -1111,6 +1610,42 @@
           }
         }
       },
+      "ListAgentsResponse": {
+        "type": "object",
+        "required": [
+          "agents"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            }
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Pass as `after` to fetch the next page; absent on the last page."
+          }
+        }
+      },
+      "ListApiKeysResponse": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyInfo"
+            }
+          }
+        }
+      },
       "ListVersionsResponse": {
         "type": "object",
         "required": [
@@ -1383,6 +1918,42 @@
           "reader"
         ]
       },
+      "RotateApiKeyRequest": {
+        "type": "object",
+        "properties": {
+          "revoke_existing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Revoke every other active key of the agent in the same transaction\n(default true). Set false for a zero-downtime rollover, then revoke the old\nkey explicitly once clients have switched."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RotateApiKeyResponse": {
+        "type": "object",
+        "required": [
+          "key",
+          "api_key",
+          "revoked_keys"
+        ],
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "description": "Shown exactly once. Store it securely; only a SHA-256 hash is persisted."
+          },
+          "key": {
+            "$ref": "#/components/schemas/ApiKeyInfo"
+          },
+          "revoked_keys": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of previously active keys revoked by this rotation.",
+            "minimum": 0
+          }
+        }
+      },
       "ScoreBreakdown": {
         "type": "object",
         "description": "Per-signal contributions, each normalized to `[0, 1]` before weighting.",
@@ -1572,7 +2143,14 @@
               "string",
               "null"
             ],
-            "description": "If set, vector search only considers memories embedded with this model."
+            "description": "Embedding model of `embedding` (required with `embedding`). Vector search only\ncompares against memories embedded with the same model and dimension; vectors\nfrom different embedding spaces are never compared. Without `embedding`, the\nserver embeds `query` only if this matches its configured model."
+          },
+          "embedding_model_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "If set, vector search also requires this exact model version. Set automatically\nwhen the server embeds the query."
           },
           "filters": {
             "oneOf": [
@@ -1681,6 +2259,48 @@
             "minimum": 0
           }
         }
+      },
+      "UpdateAgentRequest": {
+        "type": "object",
+        "description": "Admin: change an agent's role, limits or enabled state. Absent fields are unchanged.",
+        "properties": {
+          "disabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Disabled agents cannot authenticate with any key (takes effect immediately on\nevery replica: credentials are checked against the database on each request)."
+          },
+          "query_timeout_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Per-agent query budget: PostgreSQL `statement_timeout` for its queries.",
+            "minimum": 0
+          },
+          "rate_limit_per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Per-agent request budget (token bucket, enforced per server replica).",
+            "minimum": 0
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateMemoryRequest": {
         "type": "object",
@@ -1841,7 +2461,7 @@
     },
     {
       "name": "agents",
-      "description": "Agent identities"
+      "description": "Agent identities, permissions, budgets and API keys"
     },
     {
       "name": "admin",

@@ -25,12 +25,22 @@ pub const IDEMPOTENCY_HEADER: &str = "idempotency-key";
 /// Embed `text` with the server provider. Text with no embeddable tokens (e.g. only
 /// punctuation) yields `None`: the memory is stored without an embedding and stays
 /// reachable through keyword and filter search. Provider failures are errors.
-async fn embed_optional(e: &dyn Embedder, text: &str) -> ApiResult<Option<Vec<f32>>> {
-    match e.embed(text).await {
+async fn embed_optional(
+    st: &AppState,
+    e: &dyn Embedder,
+    text: &str,
+) -> ApiResult<Option<Vec<f32>>> {
+    let started = Instant::now();
+    let out = e.embed(text).await;
+    st.metrics
+        .embedding_duration
+        .observe(started.elapsed().as_secs_f64());
+    match out {
         Ok(v) => Ok(Some(v)),
         Err(EmbedError::NoTokens) => Ok(None),
         Err(EmbedError::Provider(m)) => {
             tracing::warn!(error = %m, "embedding provider failed");
+            st.metrics.embedding_failures.inc();
             Err(ApiError::new(
                 StatusCode::BAD_GATEWAY,
                 "embedding_provider_error",
@@ -76,7 +86,7 @@ pub async fn create_memory(
 
     if req.embedding.is_none()
         && let Some(e) = &st.embedder
-        && let Some(v) = embed_optional(e.as_ref(), &req.content).await?
+        && let Some(v) = embed_optional(&st, e.as_ref(), &req.content).await?
     {
         req.embedding = Some(v);
         req.embedding_model = Some(e.model().to_string());
@@ -128,6 +138,14 @@ pub async fn get_memory(
         .store
         .get_memory(&ctx, id, q.as_of, q.include_embedding.unwrap_or(false))
         .await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&[if q.as_of.is_some() {
+            "get_as_of"
+        } else {
+            "get"
+        }])
+        .inc();
     Ok(Json(m))
 }
 
@@ -149,7 +167,7 @@ pub async fn update_memory(
     if let (Some(content), None) = (&patch.content, &patch.embedding)
         && let Some(e) = &st.embedder
         // No tokens: leave `embedding` unset; storage drops the now-stale embedding.
-        && let Some(v) = embed_optional(e.as_ref(), content).await?
+        && let Some(v) = embed_optional(&st, e.as_ref(), content).await?
     {
         patch.embedding = Some(Some(v));
         patch.embedding_model = Some(e.model().to_string());
@@ -216,19 +234,40 @@ pub async fn search_memories(
     validate_search(&req, &st.settings.limits)?;
     let mut embedding = req.embedding.clone();
     let mut embedding_model = req.embedding_model.clone();
+    let mut embedding_model_version = req.embedding_model_version.clone();
     if embedding.is_none()
         && let (Some(q), Some(e)) = (&req.query, &st.embedder)
+        // Only embed server-side when the requested embedding space (if any) IS the
+        // server's: a server vector must never be compared with another model's.
+        && embedding_model.as_deref().is_none_or(|m| m == e.model())
+        && (embedding_model_version.is_none()
+            || embedding_model_version.as_deref() == e.model_version())
     {
-        // Lexically empty queries simply skip the vector channel.
-        if let Ok(v) = e.embed(q).await {
-            embedding = Some(v);
-            embedding_model.get_or_insert_with(|| e.model().to_string());
+        let embed_started = Instant::now();
+        let embedded = e.embed(q).await;
+        st.metrics
+            .embedding_duration
+            .observe(embed_started.elapsed().as_secs_f64());
+        match embedded {
+            Ok(v) => {
+                embedding = Some(v);
+                embedding_model = Some(e.model().to_string());
+                embedding_model_version = e.model_version().map(str::to_string);
+            }
+            // Lexically empty queries simply skip the vector channel.
+            Err(EmbedError::NoTokens) => {}
+            // Degrade to keyword/filter search, but make the failure visible.
+            Err(EmbedError::Provider(m)) => {
+                tracing::warn!(error = %m, "embedding provider failed; vector channel skipped");
+                st.metrics.embedding_failures.inc();
+            }
         }
     }
     let spec = SearchSpec {
         query: req.query.clone(),
         embedding,
         embedding_model,
+        embedding_model_version,
         limit: req.limit.unwrap_or(10),
         filters: req.filters.clone().unwrap_or_default(),
         as_of: req.as_of,
@@ -246,10 +285,23 @@ pub async fn search_memories(
         (false, true) => "vector",
         (false, false) => "filter",
     };
-    st.metrics
-        .search_results
+    let m = &st.metrics;
+    m.search_results
         .with_label_values(&[mode])
         .observe(out.hits.len() as f64);
+    m.search_duration
+        .with_label_values(&[mode])
+        .observe(started.elapsed().as_secs_f64());
+    for (channel, n) in [
+        ("keyword", out.keyword_candidates),
+        ("vector", out.vector_candidates),
+        ("filter", out.filter_candidates),
+    ] {
+        m.search_candidates
+            .with_label_values(&[channel])
+            .observe(f64::from(n));
+    }
+    m.memory_reads.with_label_values(&["search"]).inc();
     Ok(Json(SearchResponse {
         results: out.hits,
         keyword_candidates: out.keyword_candidates,
@@ -279,6 +331,10 @@ pub async fn list_versions(
         .store
         .list_versions(&ctx, id, limit, q.after_version)
         .await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&["versions"])
+        .inc();
     Ok(Json(ListVersionsResponse {
         versions,
         next_after_version: next,

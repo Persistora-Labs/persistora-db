@@ -2,7 +2,8 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, current_request_id};
 use crate::extract::ApiJson;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::FromRequest;
+use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use cognivex_auth::{ApiKey, constant_time_eq, hash_key};
 use cognivex_core::api::{CreateTenantRequest, CreateTenantResponse};
@@ -20,12 +21,20 @@ use cognivex_core::validation::validate_create_tenant;
     security(("admin_token" = [])))]
 pub async fn create_tenant(
     State(st): State<AppState>,
-    headers: HeaderMap,
-    ApiJson(req): ApiJson<CreateTenantRequest>,
+    request: Request,
 ) -> ApiResult<(StatusCode, Json<CreateTenantResponse>)> {
     let Some(expected) = &st.settings.admin_token_hash else {
         return Err(ApiError::not_found());
     };
+    let ip = crate::middleware::client_ip(&st, &request);
+    if let Some(ip) = ip
+        && let Some(wait) = st.preauth.blocked(ip)
+    {
+        st.metrics.preauth_rejected.inc();
+        return Err(ApiError::rate_limited(wait));
+    }
+    let (parts, body) = request.into_parts();
+    let headers: HeaderMap = parts.headers.clone();
     let given = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -34,8 +43,13 @@ pub async fn create_tenant(
         .unwrap_or_default();
     if !constant_time_eq(&given, expected) {
         st.metrics.auth_failures.with_label_values(&["admin"]).inc();
+        if let Some(ip) = ip {
+            st.preauth.record_failure(ip);
+        }
         return Err(ApiError::unauthorized());
     }
+    let ApiJson(req): ApiJson<CreateTenantRequest> =
+        ApiJson::from_request(Request::from_parts(parts, body), &st).await?;
     validate_create_tenant(&req)?;
     let key = ApiKey::generate().map_err(|_| ApiError::internal())?;
     let admin_name = req.admin_agent_name.as_deref().unwrap_or("admin");

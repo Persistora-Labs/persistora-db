@@ -3,7 +3,7 @@
 
 use crate::api::{
     CreateAgentRequest, CreateMemoryRequest, CreateTenantRequest, SearchRequest,
-    UpdateMemoryRequest,
+    UpdateAgentRequest, UpdateMemoryRequest,
 };
 use crate::error::ValidationError;
 use crate::model::MemoryType;
@@ -191,6 +191,27 @@ pub fn validate_create_agent(r: &CreateAgentRequest) -> VResult {
     Ok(())
 }
 
+pub fn validate_update_agent(r: &UpdateAgentRequest) -> VResult {
+    if r.role.is_none()
+        && r.rate_limit_per_minute.is_none()
+        && r.query_timeout_ms.is_none()
+        && r.disabled.is_none()
+    {
+        return Err(err("body", "at least one field must be set"));
+    }
+    if let Some(rl) = r.rate_limit_per_minute
+        && !(1..=1_000_000).contains(&rl)
+    {
+        return Err(err("rate_limit_per_minute", "must be 1..=1000000"));
+    }
+    if let Some(t) = r.query_timeout_ms
+        && !(10..=60_000).contains(&t)
+    {
+        return Err(err("query_timeout_ms", "must be 10..=60000"));
+    }
+    Ok(())
+}
+
 pub fn validate_create(r: &CreateMemoryRequest, limits: &Limits) -> VResult {
     validate_content(&r.content, limits)?;
     if let Some(m) = &r.metadata {
@@ -297,8 +318,24 @@ pub fn validate_search(r: &SearchRequest, limits: &Limits) -> VResult {
     }
     if let Some(e) = &r.embedding {
         validate_embedding("embedding", e, limits.max_embedding_dim)?;
+        // Without a model the embedding space is unknown, and comparing against
+        // vectors from another model would return meaningless similarities.
+        if r.embedding_model.is_none() {
+            return Err(err(
+                "embedding_model",
+                "is required when an embedding is supplied",
+            ));
+        }
     }
     opt_text("embedding_model", r.embedding_model.as_deref(), 256)?;
+    opt_text(
+        "embedding_model_version",
+        r.embedding_model_version.as_deref(),
+        128,
+    )?;
+    if r.embedding_model_version.is_some() && r.embedding_model.is_none() {
+        return Err(err("embedding_model_version", "requires embedding_model"));
+    }
     if let Some(l) = r.limit
         && (l == 0 || l > limits.max_search_limit)
     {
@@ -518,6 +555,48 @@ mod tests {
         #[test]
         fn arbitrary_content_validation_is_total(s in "\\PC{0,300}") {
             let _ = validate_content(&s, &Limits::default());
+        }
+    }
+
+    #[test]
+    fn search_embedding_requires_its_model() {
+        let l = Limits::default();
+        let mut r = SearchRequest {
+            embedding: Some(vec![0.1; 8]),
+            ..Default::default()
+        };
+        assert!(validate_search(&r, &l).is_err(), "embedding without model");
+        r.embedding_model = Some("m".into());
+        assert!(validate_search(&r, &l).is_ok());
+        r.embedding_model_version = Some("v1".into());
+        assert!(validate_search(&r, &l).is_ok());
+        let only_version = SearchRequest {
+            query: Some("q".into()),
+            embedding_model_version: Some("v1".into()),
+            ..Default::default()
+        };
+        assert!(validate_search(&only_version, &l).is_err());
+    }
+
+    #[test]
+    fn agent_updates_are_validated() {
+        assert!(validate_update_agent(&UpdateAgentRequest::default()).is_err());
+        let ok = UpdateAgentRequest {
+            disabled: Some(true),
+            ..Default::default()
+        };
+        assert!(validate_update_agent(&ok).is_ok());
+        for bad in [
+            UpdateAgentRequest {
+                rate_limit_per_minute: Some(0),
+                ..Default::default()
+            },
+            UpdateAgentRequest {
+                query_timeout_ms: Some(60_001),
+                ..Default::default()
+            },
+        ] {
+            assert!(validate_update_agent(&bad).is_err());
         }
     }
 }

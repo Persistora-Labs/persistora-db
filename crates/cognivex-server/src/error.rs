@@ -84,6 +84,14 @@ impl From<StoreError> for ApiError {
                 "query_timeout",
                 "query exceeded the agent's time budget",
             ),
+            StoreError::Retryable => Self {
+                retry_after: Some(Duration::from_secs(1)),
+                ..Self::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "retry",
+                    "transaction conflict; retry the request",
+                )
+            },
             StoreError::Unavailable => Self::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "unavailable",

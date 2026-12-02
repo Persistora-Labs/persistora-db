@@ -2,7 +2,7 @@ use crate::audit::{self, AuditEvent};
 use crate::rows::{
     MEM_COLS, SNAPSHOT_SQL, VER_COLS, memory_from_row, strip_embedding, version_from_row,
 };
-use crate::{Ctx, Result, Store, StoreError};
+use crate::{Ctx, Isolation, Result, Store, StoreError, with_retry};
 use chrono::{DateTime, Duration, Utc};
 use cognivex_core::api::{
     CreateMemoryRequest, DeleteMemoryResponse, UpdateMemoryRequest, WriteStatus,
@@ -272,8 +272,19 @@ impl Store {
         as_of: Option<DateTime<Utc>>,
         include_embedding: bool,
     ) -> Result<Memory> {
+        with_retry(|| self.get_memory_once(ctx, id, as_of, include_embedding)).await
+    }
+
+    async fn get_memory_once(
+        &self,
+        ctx: &Ctx,
+        id: Uuid,
+        as_of: Option<DateTime<Utc>>,
+        include_embedding: bool,
+    ) -> Result<Memory> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped(p).await?;
+        // One snapshot for the version row and the current-visibility check.
+        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
         let memory = match as_of {
             None => {
                 let row = sqlx::query(sql!(
@@ -535,8 +546,19 @@ impl Store {
         limit: u32,
         after_version: Option<i32>,
     ) -> Result<(Vec<MemoryVersion>, Option<i32>)> {
+        with_retry(|| self.list_versions_once(ctx, id, limit, after_version)).await
+    }
+
+    async fn list_versions_once(
+        &self,
+        ctx: &Ctx,
+        id: Uuid,
+        limit: u32,
+        after_version: Option<i32>,
+    ) -> Result<(Vec<MemoryVersion>, Option<i32>)> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped(p).await?;
+        // One snapshot for the authorization check and the version rows.
+        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
         let owner = sqlx::query(
             "SELECT agent_id, visibility FROM memories WHERE id = $1 AND tenant_id = $2",
         )

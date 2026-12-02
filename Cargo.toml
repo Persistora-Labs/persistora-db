@@ -33,7 +33,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 clap = { version = "4.6.10", features = ["derive", "env"] }
 hex = "0.4.3"
 pgvector = { version = "0.4.2", features = ["sqlx"] }
-prometheus = { version = "0.14.0", default-features = false }
+prometheus = { version = "0.14.0", default-features = false, features = ["process"] }
 proptest = "1.12.0"
 getrandom = "0.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "http2", "query"] }
