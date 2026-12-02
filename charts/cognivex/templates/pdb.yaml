@@ -1,0 +1,22 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- $p := .Values.podDisruptionBudget -}}
+{{- if and (not (kindIs "invalid" $p.minAvailable)) (not (kindIs "invalid" $p.maxUnavailable)) }}
+{{- fail "podDisruptionBudget: set only one of minAvailable or maxUnavailable" }}
+{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "cognivex.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cognivex.labels" . | nindent 4 }}
+spec:
+  {{- if not (kindIs "invalid" $p.maxUnavailable) }}
+  maxUnavailable: {{ $p.maxUnavailable }}
+  {{- else }}
+  minAvailable: {{ $p.minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "cognivex.serverSelectorLabels" . | nindent 6 }}
+{{- end }}

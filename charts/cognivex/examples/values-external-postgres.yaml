@@ -1,0 +1,34 @@
+# Production-oriented: external/managed PostgreSQL (RDS, Aurora, Cloud SQL, Azure,
+# CloudNativePG, ...) with pgvector, TLS with certificate verification, credentials
+# from pre-created Secrets (e.g. synced by External Secrets Operator).
+#
+# Secrets (create or sync before installing):
+#   cognivex-db-runtime: database-url = postgres://cognivex:<pct-encoded>@db.internal:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt
+#   cognivex-db-owner:   database-url = postgres://cognivex_owner:<pct-encoded>@db.internal:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt
+#   cognivex-db-ca:      ca.crt       = CA bundle of the database server certificate
+#   cognivex-admin:      admin-token  = 32+ random characters
+
+database:
+  existingSecret: cognivex-db-runtime
+  urlKey: database-url
+  tls:
+    caSecret: { name: cognivex-db-ca, key: ca.crt }
+  maxConnections: 10
+
+migration:
+  database:
+    existingSecret: cognivex-db-owner
+    urlKey: database-url
+
+config:
+  adminToken: { existingSecret: cognivex-admin, key: admin-token }
+  embedding:
+    provider: none          # clients send embeddings; or configure an openai-compatible endpoint
+
+networkPolicy:
+  enabled: true
+  egress:
+    database:
+      ports: [5432]
+      # Restrict to the database network if known:
+      # to: [{ ipBlock: { cidr: 10.0.32.0/20 } }]

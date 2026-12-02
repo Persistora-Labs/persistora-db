@@ -1,0 +1,132 @@
+suite: server deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+release:
+  name: cognivex
+  namespace: cvx
+set:
+  database.host: db.internal
+  database.passwordSecret.name: db-runtime
+  migration.database.passwordSecret.name: db-owner
+tests:
+  - it: runs under the restricted Pod Security Standard
+    template: templates/deployment.yaml
+    asserts:
+      - isKind: { of: Deployment }
+      - equal: { path: "spec.template.spec.automountServiceAccountToken", value: false }
+      - equal: { path: "spec.template.spec.securityContext.runAsNonRoot", value: true }
+      - equal: { path: "spec.template.spec.securityContext.seccompProfile.type", value: RuntimeDefault }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL] }
+      - equal: { path: "spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem", value: true }
+
+  - it: injects credentials only from Secrets
+    template: templates/deployment.yaml
+    set:
+      config.adminToken.existingSecret: admin
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DB_PASSWORD
+            valueFrom: { secretKeyRef: { name: db-runtime, key: password } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DATABASE_URL
+            value: "postgres://cognivex:$(COGNIVEX_DB_PASSWORD)@db.internal:5432/cognivex?sslmode=prefer"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_ADMIN_TOKEN
+            valueFrom: { secretKeyRef: { name: admin, key: admin-token } }
+
+  - it: never puts credentials or migrations into the ConfigMap
+    template: templates/configmap.yaml
+    asserts:
+      - notExists: { path: "data.COGNIVEX_DATABASE_URL" }
+      - notExists: { path: "data.COGNIVEX_DB_PASSWORD" }
+      - notExists: { path: "data.COGNIVEX_ADMIN_TOKEN" }
+      - notExists: { path: "data.COGNIVEX_METRICS_TOKEN" }
+      - notExists: { path: "data.COGNIVEX_EMBEDDING_API_KEY" }
+      - equal: { path: "data.COGNIVEX_AUTO_MIGRATE", value: "false" }
+      - equal: { path: "data.COGNIVEX_METRICS_BIND", value: "0.0.0.0:9090" }
+
+  - it: uses a full database URL Secret when given
+    template: templates/deployment.yaml
+    set:
+      database.existingSecret: db-url
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DATABASE_URL
+            valueFrom: { secretKeyRef: { name: db-url, key: database-url } }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DB_PASSWORD
+            valueFrom: { secretKeyRef: { name: db-runtime, key: password } }
+
+  - it: verifies the database certificate with a mounted CA
+    template: templates/deployment.yaml
+    set:
+      database.sslMode: verify-full
+      database.tls.caSecret.name: db-ca
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DATABASE_URL
+            value: "postgres://cognivex:$(COGNIVEX_DB_PASSWORD)@db.internal:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt"
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret: { secretName: db-ca, items: [{ key: ca.crt, path: ca.crt }] }
+
+  - it: pins the image by digest when set
+    template: templates/deployment.yaml
+    set:
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+  - it: omits replicas when the HPA manages them
+    template: templates/deployment.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists: { path: "spec.replicas" }
+
+  - it: waits for the schema before serving
+    template: templates/deployment.yaml
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-schema }
+      - equal: { path: "spec.template.spec.initContainers[0].args", value: [schema-status, --wait-secs, "600"] }
+
+  - it: liveness never depends on the database
+    template: templates/deployment.yaml
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /health }
+      - equal: { path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /ready }
+
+  - it: fails without runtime database credentials
+    template: templates/deployment.yaml
+    set:
+      database.passwordSecret.name: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "set existingSecret"
+
+  - it: rejects a metrics port equal to the API port
+    template: templates/configmap.yaml
+    set:
+      metrics.port: 8080
+    asserts:
+      - failedTemplate:
+          errorPattern: "metrics.port must differ"

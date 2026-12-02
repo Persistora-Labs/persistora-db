@@ -1,0 +1,48 @@
+# Multiple API replicas. Read docs/operations/SCALING.md first:
+# - the database is the single source of truth (HA comes from PostgreSQL itself);
+# - per-agent and pre-auth rate limits are enforced per replica;
+# - replicas x maxConnections must fit the database's max_connections;
+# - the expiry reaper is safe to run on every replica (FOR UPDATE SKIP LOCKED).
+
+replicaCount: 3
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+podAntiAffinity: soft
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+database:
+  existingSecret: cognivex-db-runtime
+  maxConnections: 8
+
+migration:
+  database:
+    existingSecret: cognivex-db-owner
+
+config:
+  adminToken: { existingSecret: cognivex-admin, key: admin-token }
+  shutdownDelaySecs: 10
+
+terminationGracePeriodSeconds: 45
+
+resources:
+  requests: { cpu: 250m, memory: 256Mi }
+  limits: { cpu: "2", memory: 1Gi }
+
+metrics:
+  serviceMonitor: { enabled: true }
+  prometheusRule: { enabled: true }

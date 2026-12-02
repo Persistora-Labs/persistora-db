@@ -1,0 +1,35 @@
+# Local / demo install (Kind, k3d, minikube, Docker Desktop) against the single-pod demo
+# PostgreSQL from deploy/kubernetes/postgres-demo.yaml. NOT highly available.
+#
+#   kubectl create namespace cognivex
+#   kubectl -n cognivex create secret generic cognivex-db \
+#     --from-literal=superuser-password="$(openssl rand -hex 24)" \
+#     --from-literal=owner-password="$(openssl rand -hex 24)" \
+#     --from-literal=password="$(openssl rand -hex 24)"
+#   kubectl -n cognivex create secret generic cognivex-admin \
+#     --from-literal=admin-token="$(openssl rand -hex 32)"
+#   kubectl -n cognivex apply -f deploy/kubernetes/postgres-demo.yaml
+#   kubectl -n cognivex wait --for=condition=complete job/cognivex-postgres-roles --timeout=300s
+#   helm upgrade --install cognivex charts/cognivex -n cognivex -f charts/cognivex/examples/values-local.yaml
+
+database:
+  host: cognivex-postgres
+  name: cognivex
+  user: cognivex
+  passwordSecret: { name: cognivex-db, key: password }
+  sslMode: disable          # in-cluster demo only; use verify-full for real deployments
+  maxConnections: 5
+
+migration:
+  database:
+    user: cognivex_owner
+    passwordSecret: { name: cognivex-db, key: owner-password }
+
+config:
+  adminToken: { existingSecret: cognivex-admin, key: admin-token }
+  embedding:
+    provider: hash          # offline, deterministic; lexical, not semantic
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { cpu: "1", memory: 256Mi }
