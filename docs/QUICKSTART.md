@@ -1,0 +1,143 @@
+# Quickstart
+
+Two paths: **Docker Compose** (recommended) or **from source** against your own
+PostgreSQL. Both end with an agent storing and recalling memories.
+
+> Verification status: the Compose stack and the end-to-end script are exercised in CI;
+> at the time of writing those CI runs are pending. Report problems via GitHub issues.
+
+## A. Docker Compose
+
+Requirements: Docker with Compose v2.
+
+```bash
+cp .env.example .env
+# Edit .env: replace every change-me value (POSTGRES_PASSWORD, COGNIVEX_DB_PASSWORD,
+# COGNIVEX_ADMIN_TOKEN ≥ 32 chars). Generate values with:
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+docker compose up -d --build
+curl -s http://127.0.0.1:8080/ready
+```
+
+Compose refuses to start if a required secret is missing. PostgreSQL is not published to
+the host; the API listens on `127.0.0.1:${COGNIVEX_PORT:-8080}`. The default embedding
+provider in Compose is `hash` (offline, lexical).
+
+### 1. Create a tenant (operator)
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
+  -H "Authorization: Bearer $COGNIVEX_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "acme"}'
+```
+
+The response contains `api_key` for the tenant's `admin` agent — **shown once**.
+
+### 2. Create a writer agent (tenant admin)
+
+```bash
+export COGNIVEX_API_KEY=cvx_...   # the admin key from step 1
+curl -s -X POST http://127.0.0.1:8080/v1/agents \
+  -H "Authorization: Bearer $COGNIVEX_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "support-bot", "role": "writer"}'
+```
+
+### 3. Store and search
+
+```bash
+export COGNIVEX_API_KEY=cvx_...   # the support-bot key
+curl -s -X POST http://127.0.0.1:8080/v1/memories \
+  -H "Authorization: Bearer $COGNIVEX_API_KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: note-1" \
+  -d '{"memory_type": "semantic", "content": "Customer Ada prefers email over phone.",
+       "user_id": "ada", "importance": 0.8}'
+
+curl -s -X POST http://127.0.0.1:8080/v1/memories/search \
+  -H "Authorization: Bearer $COGNIVEX_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "how should we contact Ada", "filters": {"user_id": "ada"}, "limit": 5}'
+```
+
+Each hit includes `score` and a `breakdown` of keyword/vector/recency/importance/confidence.
+
+PowerShell users: use `Invoke-RestMethod` with `-Headers @{ Authorization = "Bearer $env:COGNIVEX_API_KEY" }`
+and `-ContentType application/json`, or the CLI below.
+
+## B. CLI
+
+The image contains the `cognivex` CLI; locally build it with `cargo build -p cognivex-cli`.
+
+```bash
+export COGNIVEX_URL=http://127.0.0.1:8080
+cognivex admin create-tenant --name acme            # needs COGNIVEX_ADMIN_TOKEN
+cognivex agent whoami                               # needs COGNIVEX_API_KEY
+cognivex memory add --type episodic "Ada reported a login bug on 2026-11-30" --user-id ada
+cognivex memory search "login bug" --limit 5
+cognivex memory update <id> --content "Ada's login bug was fixed in 2.3.1" --reason "fixed"
+cognivex memory history <id>
+cognivex memory get <id> --as-of 2026-12-01T00:00:00Z
+```
+
+## C. Python SDK
+
+```bash
+pip install -e sdk/python      # or add sdk/python to PYTHONPATH; standard library only
+```
+
+```python
+from cognivex import Cognivex
+
+db = Cognivex("http://127.0.0.1:8080", api_key="cvx_...")
+m = db.memories.create("semantic", "Ada prefers email", user_id="ada", importance=0.8)
+hits = db.memories.search("contact preference", user_id="ada", limit=5)
+for h in hits["results"]:
+    print(round(h["score"], 3), h["memory"]["content"])
+```
+
+## D. MCP (Claude Desktop, Claude Code, other MCP hosts)
+
+Build `cognivex-mcp` (`cargo build --release -p cognivex-mcp`) and register it:
+
+```json
+{ "mcpServers": { "cognivex": {
+    "command": "/path/to/cognivex-mcp",
+    "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "cvx_..." } } } }
+```
+
+Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`
+(+ `memory_delete` when `COGNIVEX_MCP_ALLOW_DELETE=true`). Use a dedicated agent key with
+the least role needed (`reader` for recall-only assistants).
+
+## E. Demo
+
+```bash
+COGNIVEX_ADMIN_TOKEN=... python examples/agent_demo.py seed
+docker compose restart cognivex
+python examples/agent_demo.py recall
+```
+
+`seed` stores and corrects memories; `recall` (after a restart) retrieves them, time-travels
+with `as_of`, and exits non-zero if any check fails.
+
+## F. From source (no Docker)
+
+1. PostgreSQL ≥15 with pgvector ≥0.8 (0.8.7 used in CI).
+2. Create a **non-superuser** role (RLS is bypassed by superusers):
+   ```sql
+   CREATE ROLE cognivex LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
+   CREATE DATABASE cognivex OWNER cognivex;
+   \c cognivex
+   CREATE EXTENSION IF NOT EXISTS vector;   -- as a superuser
+   ```
+3. Run:
+   ```bash
+   export COGNIVEX_DATABASE_URL=postgres://cognivex:...@127.0.0.1:5432/cognivex
+   export COGNIVEX_ADMIN_TOKEN=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
+   export COGNIVEX_EMBEDDING_PROVIDER=hash
+   cargo run --release -p cognivex-server -- serve
+   ```
+   Migrations run at startup (`COGNIVEX_AUTO_MIGRATE=true`) or explicitly with
+   `cognivex-server migrate`.
+
+Windows notes (GNU toolchain + WinLibs) are in [AGENTS.md](../AGENTS.md). Configuration
+reference: [operations/RUNBOOK.md](operations/RUNBOOK.md).

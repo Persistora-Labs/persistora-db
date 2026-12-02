@@ -1,0 +1,65 @@
+# REST API v1
+
+The machine-readable contract is [`openapi.json`](openapi.json) (OpenAPI 3.1, generated
+from the code with `cognivex-server openapi`; CI fails if it is out of date). A running
+server also serves it at `GET /openapi.json`.
+
+## Conventions
+
+- JSON only (`Content-Type: application/json`); unknown fields are rejected.
+- Auth: `Authorization: Bearer cvx_…` (agent key) on `/v1/*`; the operator token on
+  `/v1/admin/*`; optional metrics token on `/metrics`.
+- Times are RFC 3339 / UTC. Ids are UUIDv7.
+- Every response carries `x-request-id` (client-supplied value is propagated if valid).
+- PATCH semantics: absent field = unchanged, `null` = clear (for nullable fields).
+
+## Endpoints
+
+| Method & path | Role | Purpose |
+|---|---|---|
+| `POST /v1/admin/tenants` | operator token | Create tenant + admin agent; returns `api_key` once. 404 if admin API disabled |
+| `POST /v1/agents` | admin | Create agent (`name`, `role`, optional `rate_limit_per_minute`, `query_timeout_ms`); returns `api_key` once |
+| `GET /v1/agents/me` | any | Authenticated agent |
+| `POST /v1/memories` | writer, admin | Create. `Idempotency-Key` header (or body `idempotency_key`). 201 `created`; 200 `idempotent_replay` / `deduplicated` |
+| `GET /v1/memories/{id}` | reader+ | Current state, or `?as_of=` past transaction time; `?include_embedding=true` |
+| `PATCH /v1/memories/{id}` | owner or admin | New version; optional `expected_version`, `change_reason` |
+| `DELETE /v1/memories/{id}` | owner or admin | Soft delete; `?purge=true` (admin) erases memory + history |
+| `POST /v1/memories/search` | reader+ | Hybrid search (see [QUERY_ENGINE.md](../QUERY_ENGINE.md)) |
+| `GET /v1/memories/{id}/versions` | reader+ | History; `limit` 1..100 (default 50), `after_version` cursor → `next_after_version` |
+| `GET /health` | none | Liveness + version |
+| `GET /ready` | none | DB reachable and migrations applied |
+| `GET /metrics` | metrics token if configured | Prometheus metrics |
+| `GET /openapi.json` | none | This contract |
+
+## Errors
+
+```json
+{ "error": { "code": "version_conflict", "message": "…", "request_id": "…" } }
+```
+
+| HTTP | `code` |
+|---|---|
+| 400 | `invalid_request` |
+| 401 | `unauthorized` |
+| 403 | `forbidden` (readable but not modifiable, or role too low) |
+| 404 | `not_found` (also for memories you may not read) |
+| 409 | `conflict`, `version_conflict`, `idempotency_conflict` |
+| 413 | `payload_too_large` |
+| 415 | `unsupported_media_type` |
+| 429 | `rate_limited` (with `Retry-After`) |
+| 502 | `embedding_provider_error` |
+| 503 | `timeout` (request deadline), `unavailable` |
+| 504 | `query_timeout` (statement timeout) |
+| 500 | `internal` (details only in server logs, correlated by request id) |
+
+## Limits
+
+Content ≤64 KiB; metadata/provenance ≤16 KiB and depth ≤16; embedding dimension
+1..4096, finite, non-zero; search `limit` ≤100; `query` ≤1024 chars; TTL ≤ ~10 years;
+request body ≤`COGNIVEX_MAX_BODY_BYTES` (1 MiB default); NUL bytes rejected.
+
+## Versioning
+
+`/v1` is the v0.x API and may change in minor releases until 1.0; changes are listed in
+[CHANGELOG.md](../../CHANGELOG.md). Clients: Rust (`cognivex-client`), Python
+(`sdk/python`), CLI, MCP.

@@ -1,0 +1,154 @@
+# Cognivex DB
+
+**The Database for Autonomous Intelligence.**
+
+Cognivex DB is an open-source (Apache-2.0), AI-native database for autonomous agents.
+Version 0.1 is a **single-node persistent agent-memory service** written in Rust and
+built on top of PostgreSQL + pgvector. It gives every agent an authenticated identity,
+stores its memories with full bitemporal version history, and retrieves them with
+deterministic, explainable hybrid search — over a REST API, a CLI, a Python SDK and an
+MCP server.
+
+> **Status: pre-release (0.1.0, unreleased).** Not production-ready. See
+> [Verification status](#verification-status) for exactly what has and has not been tested.
+
+## What v0.1 is — and is not
+
+| v0.1 **is** | v0.1 is **not** |
+|---|---|
+| A memory service for AI agents on PostgreSQL + pgvector | A new storage engine (that is a v0.5 research goal) |
+| Single node; durability and crash recovery are PostgreSQL's | Distributed, replicated or sharded (planned v0.7) |
+| Tenant/agent-scoped, authenticated, audited | A general SQL database or a PostgreSQL wire endpoint |
+| Fully usable offline, with no external AI provider | A semantic embedding model (bring your own, or use a local one) |
+
+## Features (v0.1)
+
+| Capability | Status |
+|---|---|
+| Four memory types: episodic, semantic, procedural, working | Implemented |
+| Memory CRUD with partial updates and optimistic concurrency (`expected_version`) | Implemented |
+| Bitemporal history: event time, valid time, transaction time; `as_of` reads and searches | Implemented |
+| Hybrid retrieval: PostgreSQL full-text + pgvector cosine + metadata filters, fused by weighted sum or RRF, with per-result score breakdown | Implemented |
+| Idempotent creation (`Idempotency-Key`) and content deduplication | Implemented |
+| Expiry (`ttl_seconds` / `expires_at`, default TTL for working memory) with background reaper | Implemented |
+| Soft delete (history kept) and admin purge (memory + history erased) | Implemented |
+| Per-agent API keys (SHA-256 stored), roles (admin/writer/reader), private/tenant visibility | Implemented |
+| Tenant isolation in queries **and** PostgreSQL row-level security | Implemented |
+| Per-agent rate limits and query time budgets (`statement_timeout`) | Implemented |
+| Append-only audit log (no memory content) | Implemented |
+| REST API `/v1` + OpenAPI 3.1 (`/openapi.json`, [docs/api/openapi.json](docs/api/openapi.json)) | Implemented |
+| `/health`, `/ready`, Prometheus `/metrics` | Implemented |
+| CLI (`cognivex`), Rust client, Python SDK (stdlib only) | Implemented |
+| MCP stdio server (`cognivex-mcp`) | Implemented |
+| Optional server-side embeddings: `hash` (offline, lexical) or any OpenAI-compatible endpoint (e.g. Ollama) | Implemented |
+| Native TLS (`--features tls`) | Implemented, untested |
+| TypeScript SDK, Helm chart, Kubernetes operator, Terraform | Planned |
+| Branching, graph, time-series, SQL interface, autonomous index advice | Planned (see [ROADMAP](docs/ROADMAP.md)) |
+
+## Architecture
+
+```
+ agents / apps ──► Python SDK · Rust client · CLI ─┐
+ MCP hosts ─────► cognivex-mcp (stdio, 1 agent key) ┤ HTTP /v1 (Bearer cvx_…)
+                                                    ▼
+                    cognivex-server (Axum/Tokio)
+      observe (request id, deadline, metrics) → authenticate (key → principal, rate limit)
+      → validate (cognivex-core) → optional embedder → storage
+                                                    ▼
+                    cognivex-storage (sqlx)
+      per-request tx: SET LOCAL cognivex.tenant_id + statement_timeout
+      memories ─ memory_versions ─ audit_events ─ agents ─ api_keys
+                                                    ▼
+                  PostgreSQL ≥15 + pgvector (RLS FORCEd)
+```
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Quickstart (Docker Compose)
+
+```bash
+cp .env.example .env          # then replace every value with a generated secret
+docker compose up -d --build
+docker compose ps             # wait for cognivex to be healthy
+
+# Create a tenant; the admin API key is printed exactly once.
+curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
+  -H "Authorization: Bearer $COGNIVEX_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"acme"}'
+```
+
+The stack runs PostgreSQL 18 + pgvector 0.8.7 and the server with the offline `hash`
+embedder. The app connects as a dedicated **non-superuser** role (superusers bypass RLS).
+Full walk-through: [docs/QUICKSTART.md](docs/QUICKSTART.md).
+
+### CLI
+
+```bash
+export COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_API_KEY=cvx_...
+cognivex agent create --name support-bot --role writer      # admin key required
+cognivex memory add --type semantic "The user prefers dark mode" --importance 0.8
+cognivex memory search "what theme does the user like?" --limit 5
+cognivex memory update <id> --content "The user prefers light mode" --reason "corrected"
+cognivex memory history <id>
+cognivex memory get <id> --as-of 2026-12-01T00:00:00Z
+```
+
+### Python
+
+```python
+from cognivex import Cognivex
+db = Cognivex("http://127.0.0.1:8080", api_key="cvx_...")
+m = db.memories.create("semantic", "Alice's team runs PostgreSQL 18", user_id="alice")
+db.memories.update(m["memory"]["id"], content="Alice's team runs PostgreSQL 17",
+                   change_reason="user corrected", expected_version=1)
+hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results"]
+```
+
+### MCP
+
+```json
+{ "mcpServers": { "cognivex": {
+    "command": "cognivex-mcp",
+    "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "cvx_..." } } } }
+```
+
+Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`
+(and `memory_delete` only with `COGNIVEX_MCP_ALLOW_DELETE=true`). No SQL, purge or admin
+operations are exposed to models.
+
+### Demo
+
+[`examples/agent_demo.py`](examples/agent_demo.py) shows an agent storing memories,
+correcting a fact, surviving a server restart, and answering "what did I believe before
+the correction?" (`seed` → restart → `recall`). `scripts/e2e.sh` runs it in CI.
+
+## Verification status
+
+| Check | Status |
+|---|---|
+| `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | Passed locally (Windows) and in CI (Linux) |
+| `cargo test --workspace`: 35 unit + property tests | Passed locally and in CI |
+| 22 database-backed integration / security / concurrency tests (PostgreSQL 18 + pgvector 0.8.7) | CI: 21/22 passed on the first full run; the failure is fixed, re-run **pending** |
+| Python SDK mock tests (9) | Passed locally and in CI; live tests **pending CI** (e2e) |
+| End-to-end restart demo, CLI and MCP smoke tests | **Pending CI** |
+| Docker image build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
+| Benchmarks | CI smoke run only (2,000 records), **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); no performance claims are made |
+
+Cognivex makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL
+provides and what the test suite verifies.
+
+## Documentation
+
+[Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) ·
+[Transactions](docs/TRANSACTION_MODEL.md) · [Storage](docs/STORAGE_ENGINE.md) ·
+[Query engine](docs/QUERY_ENGINE.md) · [AI memory](docs/AI_MEMORY.md) ·
+[API reference](docs/api/README.md) · [Security model](docs/SECURITY_MODEL.md) ·
+[Threat model](docs/THREAT_MODEL.md) · [Operations runbook](docs/operations/RUNBOOK.md) ·
+[Distributed design](docs/DISTRIBUTED_DESIGN.md) · [Benchmarks](docs/BENCHMARKS.md) ·
+[Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) · [Roadmap](docs/ROADMAP.md) ·
+[Development status](docs/DEVELOPMENT_STATUS.md) · [ADRs](docs/adr/) ·
+[Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [AGENTS.md](AGENTS.md)
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

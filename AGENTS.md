@@ -1,0 +1,113 @@
+# AGENTS.md — Cognivex engineering contract
+
+This file is the shared contract for every human and AI agent working on Cognivex DB.
+Read it before changing code. If you change an invariant, change this file in the same PR.
+
+## 1. Crate map
+
+| Path | Responsibility | I/O? |
+|---|---|---|
+| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), offline hash embeddings (`embedding.rs`) | none |
+| `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter | none |
+| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry | PostgreSQL |
+| `crates/cognivex-server` | Axum HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary | HTTP, DB |
+| `crates/cognivex-client` | Rust HTTP client for `/v1` | HTTP |
+| `crates/cognivex-cli` | `cognivex` command-line client | HTTP |
+| `crates/cognivex-mcp` | `cognivex-mcp` MCP stdio server (JSON-RPC 2.0) | stdio, HTTP |
+| `tests/` (`cognivex-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
+| `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
+| `sdk/python` | Python SDK (stdlib only) | HTTP |
+| `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts | — |
+
+## 2. Invariants (must never be violated)
+
+1. **Identity comes from credentials only.** Tenant and agent ids are derived from the
+   API key (`middleware::authenticate` → `Ctx.principal`). Request bodies use
+   `deny_unknown_fields`; never add `tenant_id`/`agent_id` inputs that select identity.
+2. **Every tenant-scoped statement runs inside `Store::begin_scoped`** (sets
+   `cognivex.tenant_id` for RLS and the agent's `statement_timeout`) **and** filters by
+   `tenant_id` explicitly. RLS is defense in depth, not a substitute. Only maintenance
+   jobs may use `begin_system` (RLS bypass).
+3. **All SQL values are bound parameters.** Dynamic SQL is built only with the `sql!`
+   macro (wraps `sqlx::AssertSqlSafe`) or `QueryBuilder`, interpolating compile-time
+   constants (column lists, table names) or validated integers (vector dimension).
+4. **Every memory mutation writes a `memory_versions` row and an `audit_events` row in
+   the same transaction** (`snapshot()` + `audit::write`). History is append-only except
+   for setting `superseded_at` and admin purge.
+5. **Audit events never contain memory content, embeddings or secrets** — ids, counts,
+   flags and outcome codes only.
+6. **Unreadable resources return 404, not 403** (no existence leaks across visibility/tenants).
+   403 is only for resources the caller can read but not modify.
+7. **All untrusted input is validated in `cognivex-core::validation` before storage**,
+   including provider-generated embeddings.
+8. **The app never connects as a PostgreSQL superuser** (superusers bypass RLS); the test
+   harness asserts this.
+9. **Determinism:** ranking is a pure function with an explicit reference time and a total
+   order (score desc, created_at desc, id asc). No randomness in query paths.
+10. **No mandatory external AI service.** Everything must work with `embedding_provider=none`.
+11. **Never claim** tests passed, benchmarks, ACID, zero data loss or production readiness
+    without executed evidence. Record evidence in `docs/DEVELOPMENT_STATUS.md`.
+
+## 3. Task template (every change)
+
+1. Objective
+2. Architecture and dependencies
+3. Acceptance criteria
+4. Implementation
+5. Automated tests
+6. Security considerations
+7. Documentation changes
+8. Review findings
+9. Remaining limitations
+
+Keep changes small and independently reviewable; conventional commits
+(`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `perf:`, `ci:`, `security:`).
+
+## 4. Build and test
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                     # unit + property tests; DB tests are #[ignore]d
+python -m unittest discover -s sdk/python/tests -v
+```
+
+**Database tests** need PostgreSQL ≥15 with pgvector and a **non-superuser** role:
+
+```sql
+-- as a superuser, in database cognivex
+CREATE ROLE cognivex LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
+CREATE EXTENSION IF NOT EXISTS vector;
+GRANT CONNECT, TEMPORARY ON DATABASE cognivex TO cognivex;
+GRANT USAGE, CREATE ON SCHEMA public TO cognivex;
+```
+
+```bash
+export COGNIVEX_TEST_DATABASE_URL=postgres://cognivex:...@localhost:5432/cognivex
+cargo test -p cognivex-tests -- --include-ignored
+# end-to-end (binaries, restart, CLI, MCP, Python live tests):
+COGNIVEX_DATABASE_URL=$COGNIVEX_TEST_DATABASE_URL COGNIVEX_ADMIN_TOKEN=<32+ chars> bash scripts/e2e.sh
+```
+
+**Windows notes.** Development has been done with the `stable-x86_64-pc-windows-gnu`
+toolchain plus a full MinGW-w64 (WinLibs) on `PATH`; the GNU toolchain alone lacks
+`dlltool`/`as`, which current `windows-sys` (raw-dylib) needs. The default build has no C
+dependencies; `--features tls` pulls in `aws-lc-rs` (needs a C toolchain, CMake on some
+platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Docker/WSL2.
+
+**OpenAPI:** after changing routes or wire types, regenerate
+`cargo run -p cognivex-server -- openapi > docs/api/openapi.json` (CI diffs it).
+
+## 5. Definition of done
+
+- fmt, clippy (`-D warnings`), unit tests and DB tests pass (DB tests in CI at minimum).
+- New behavior has tests at the right layer (core unit/property; storage via `tests/`).
+- Security-relevant changes include a negative test (cross-tenant, role, injection, limits).
+- Docs updated: API reference, data model, `DEVELOPMENT_STATUS.md`, ADR for major decisions.
+- No new dependency without license/advisory check (`cargo deny check`).
+
+## 6. Resuming work
+
+Start with `docs/DEVELOPMENT_STATUS.md` (acceptance checklist, verified evidence, exact
+next tasks), then `docs/ROADMAP.md` and the ADRs in `docs/adr/`. Check the latest CI run
+on the `feat/cognivex-v0.1-bootstrap` branch / its draft PR before assuming DB tests pass.
