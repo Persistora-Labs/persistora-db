@@ -6,7 +6,16 @@ Measures, against a running server:
   * search latency p50/p95/p99 for vector-only and hybrid queries,
   * vector recall@k versus exact brute-force cosine search over the same vectors.
 
-Vectors are deterministic pseudo-random unit vectors (seeded), so runs are repeatable.
+Vectors are deterministic (seeded), so runs are repeatable. Two distributions:
+
+  * clustered (default, "representative"): real text embeddings concentrate near a
+    low-dimensional manifold with topical clusters. Points are drawn from a Gaussian
+    mixture (--clusters) in a --latent-dim space, mapped to --dim by a fixed random
+    projection, plus small isotropic noise, then normalized. Queries are fresh draws
+    from the same distribution (not copies of stored vectors).
+  * uniform (stress test): isotropic random unit vectors and unrelated random queries.
+    In high dimensions all distances concentrate, so "exact top-k" is nearly arbitrary
+    and every approximate index scores poorly; it bounds the worst case only.
 Results are written as JSON (see docs/BENCHMARKS.md for methodology and caveats).
 
 Usage:
@@ -40,6 +49,24 @@ def unit_vector(rng, dim):
     return [x / n for x in v]
 
 
+def make_sampler(rng, args):
+    """Return a function drawing one unit vector from the chosen distribution."""
+    if args.distribution == "uniform":
+        return lambda: unit_vector(rng, args.dim)
+    lat = args.latent_dim
+    proj = [[rng.gauss(0.0, 1.0) for _ in range(lat)] for _ in range(args.dim)]
+    centers = [[rng.gauss(0.0, 1.0) for _ in range(lat)] for _ in range(args.clusters)]
+
+    def sample():
+        c = centers[rng.randrange(len(centers))]
+        z = [x + rng.gauss(0.0, args.spread) for x in c]
+        v = [sum(r[i] * z[i] for i in range(lat)) + rng.gauss(0.0, args.noise) for r in proj]
+        n = math.sqrt(sum(x * x for x in v))
+        return [x / n for x in v]
+
+    return sample
+
+
 def pct(values, p):
     s = sorted(values)
     if not s:
@@ -56,6 +83,11 @@ def main():
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--distribution", choices=("clustered", "uniform"), default="clustered")
+    ap.add_argument("--latent-dim", type=int, default=24)
+    ap.add_argument("--clusters", type=int, default=50)
+    ap.add_argument("--spread", type=float, default=0.5, help="cluster std-dev in latent space")
+    ap.add_argument("--noise", type=float, default=0.5, help="isotropic noise per output dimension")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
 
@@ -68,11 +100,12 @@ def main():
     db = Cognivex(url, api_key=agent["api_key"], timeout=120)
 
     rng = random.Random(args.seed)
-    model = f"bench-random-{args.dim}"
+    model = f"bench-{args.distribution}-{args.dim}"
+    sample = make_sampler(rng, args)
     corpus = []
     for i in range(args.records):
         text = " ".join(rng.choice(WORDS) for _ in range(12)) + f" record {i}"
-        corpus.append((text, unit_vector(rng, args.dim)))
+        corpus.append((text, sample()))
 
     def write(item):
         text, vec = item
@@ -87,7 +120,7 @@ def main():
     ids = [w[0] for w in written]
     write_lat = [w[1] for w in written]
 
-    queries = [unit_vector(rng, args.dim) for _ in range(args.queries)]
+    queries = [sample() for _ in range(args.queries)]
     vec_lat, hyb_lat, recalls = [], [], []
     for q in queries:
         exact = sorted(range(len(corpus)), key=lambda j: -sum(a * b for a, b in zip(q, corpus[j][1])))[: args.k]
@@ -112,7 +145,8 @@ def main():
         "write": {"records": args.records, "seconds": round(write_secs, 3),
                   "throughput_per_s": round(args.records / write_secs, 1), "latency_ms": ms(write_lat)},
         "search_vector": {"latency_ms": ms(vec_lat), "recall_at_k_mean": round(statistics.mean(recalls), 4),
-                          "recall_at_k_min": min(recalls)},
+                          "recall_at_k_min": min(recalls),
+                          "recall_at_k_p05": pct(recalls, 5)},
         "search_hybrid": {"latency_ms": ms(hyb_lat)},
         "notes": "Client-side wall-clock latencies over HTTP/1.1 from one host; includes JSON encoding. "
                  "Exact baseline is brute-force cosine in Python over the same vectors.",

@@ -171,12 +171,13 @@ jobs:
         run: ./target/release/cognivex-server migrate
         env:
           COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
-      - name: Run benchmark (10,000 records, 384-d, 200 queries)
+      - name: Run benchmarks (10,000 records, 384-d; clustered + uniform stress)
         run: |
           ./target/release/cognivex-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
-          python3 benchmarks/run_bench.py --records 10000 --dim 384 --queries 200 --k 10 --out bench.json
-          cat bench.json
+          python3 benchmarks/run_bench.py --distribution clustered --records 10000 --dim 384 --queries 200 --k 10 --out bench.json
+          python3 benchmarks/run_bench.py --distribution uniform --records 10000 --dim 384 --queries 100 --k 10 --out bench-uniform.json
+          cat bench.json bench-uniform.json
       - name: Capture query plans (EXPLAIN ANALYZE, BUFFERS) on the populated database
         env:
           PGHOST: localhost
@@ -189,6 +190,7 @@ jobs:
           name: benchmark-results
           path: |
             bench.json
+            bench-uniform.json
             explain.txt
 
   # ---------------------------------------------------------------------------------

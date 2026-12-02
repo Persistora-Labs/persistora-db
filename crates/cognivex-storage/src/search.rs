@@ -198,9 +198,15 @@ async fn vector_channel(
         .bind(s.candidate_k().max(i64::from(ef_search)).clamp(1, 1000).to_string())
         .execute(&mut *conn)
         .await?;
-    let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {id} AS id, (1 - ({expr} <=> "));
+    // `relaxed_order` iterative scans may return index candidates slightly out of
+    // distance order, so the candidates are materialized and re-sorted exactly (the
+    // pattern pgvector documents; `+ 0` keeps the planner from assuming the inner order).
+    // The outer sort is total (distance, id) for deterministic results.
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "WITH c AS MATERIALIZED (SELECT {id} AS id, ({expr} <=> "
+    ));
     qb.push_bind(pgvector::Vector::from(v.to_vec()));
-    qb.push(format!("::vector({dim})))::float8 AS sim FROM {tbl}"));
+    qb.push(format!("::vector({dim})) AS dist FROM {tbl}"));
     push_filters(&mut qb, p, s, now);
     qb.push(" AND m.embedding_dim = ").push_bind(dim as i32);
     // Never compare vectors from different embedding spaces.
@@ -215,10 +221,10 @@ async fn vector_channel(
         qb.push(" AND m.embedding_model_version = ")
             .push_bind(version.clone());
     }
-    qb.push(format!(" ORDER BY {expr} <=> "));
-    qb.push_bind(pgvector::Vector::from(v.to_vec()));
-    qb.push(format!("::vector({dim}), {id} LIMIT "))
-        .push_bind(s.candidate_k());
+    // `id` breaks distance ties so exact (non-indexed) scans pick deterministic rows.
+    qb.push(" ORDER BY dist, id LIMIT ")
+        .push_bind(s.candidate_k())
+        .push(") SELECT id, (1 - dist)::float8 AS sim FROM c ORDER BY dist + 0, id");
     let rows = qb.build().fetch_all(conn).await?;
     rows.iter()
         .map(|r| Ok((r.try_get("id")?, r.try_get("sim")?)))
