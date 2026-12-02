@@ -1,0 +1,118 @@
+# Context engine — `POST /v1/context/compile`
+
+Status: v0.3.0-alpha (unreleased). Code: `cognivex-core::intelligence::{pack,
+find_conflicts, estimate_tokens}` (pure) and `routes/intelligence.rs::compile_context`.
+
+The context engine returns what an agent should put in its prompt: the authorized,
+currently valid memories most relevant to a query, packed **whole** into an
+approximate token budget. Alongside them it lists what was left out and which facts
+still disagree.
+
+## Request
+
+```json
+{
+  "query": "Acme billing renewal invoices",
+  "max_tokens": 600,
+  "entity": "customer:acme-corp",
+  "memory_types": ["semantic", "episodic"],
+  "metadata": {"project": "x"},
+  "min_confidence": 0.5,
+  "valid_at": "2026-12-02T00:00:00Z",
+  "deduplicate": true,
+  "include_provenance": false,
+  "candidate_limit": 50
+}
+```
+
+Only `max_tokens` is required: 16 to 32000, a fixed limit (`Limits::max_context_tokens`).
+Without `query` or `embedding`, the ranking uses recency, importance and confidence
+alone.
+
+## Pipeline
+
+1. **Retrieve.** This is the normal hybrid search (ADR 0005) under the caller's
+   identity:
+   - same read predicate, tenant filter and RLS;
+   - one snapshot;
+   - `filters.valid_at = valid_at`, which defaults to the server's current time.
+   It returns up to `candidate_limit` (default 50) ranked candidates.
+   - Superseded memories drop out at this step, because their `valid_to` has passed.
+   - Expired and deleted memories are excluded, as in search.
+   - A server embedding provider is used only as search uses it, and vectors are
+     compared only within one embedding space.
+2. **Deduplicate** (default on). A candidate whose normalized, lower-cased content
+   equals a higher-ranked one is omitted with reason `duplicate` and `duplicate_of`.
+3. **Pack greedily in rank order.**
+   - The context starts with a header, `Relevant memories (valid at <ts>):`.
+   - Each memory is one line:
+     `- [type] content (fact: e | a = v) (source: s) (valid from YYYY-MM-DD; memory <id>)`.
+   - A memory that does not fit the remaining budget is omitted with reason
+     `token_budget`, and packing **continues**: a smaller, lower-ranked memory may still
+     fit.
+   - Memories are never cut, so the context never contains half a memory.
+4. **Report conflicts.**
+   - Among *all* candidates (not only the included ones), facts with the same entity
+     and attribute but different values are listed in `conflicts`.
+   - If two currently valid memories disagree, the agent is told so rather than shown
+     one silently.
+   - After a supersession only the current fact is valid, so no conflict is reported.
+
+## Response (abridged)
+
+```json
+{
+  "context": "Relevant memories (valid at 2026-12-02T10:00:00Z):\n- [semantic] Acme Corp switched to annual billing ... (memory 0193...)",
+  "items": [{"memory_id": "...", "rank": 1, "relevance": 0.71, "breakdown": {...},
+             "source_confidence": 0.95, "estimated_tokens": 31, "explanation": "rank 1: ..."}],
+  "omitted": [{"memory_id": "...", "rank": 4, "reason": "token_budget", "estimated_tokens": 40}],
+  "conflicts": [{"entity": "...", "attribute": "...", "memory_ids": ["...", "..."]}],
+  "estimated_tokens": 112,
+  "max_tokens": 120,
+  "token_estimator": "approx_chars_div_4",
+  "tokens_are_approximate": true,
+  "valid_at": "2026-12-02T10:00:00Z",
+  "candidates_considered": 6,
+  "took_ms": 4
+}
+```
+
+Each item keeps the four quantities separate (see [MEMORY_INTELLIGENCE.md §5](MEMORY_INTELLIGENCE.md)):
+`source_confidence`, `relevance` with its `breakdown`, and validity.
+
+## Token estimation
+
+`estimated_tokens = ceil(characters / 4)` per line plus one token per newline. This is
+labelled in every response (`token_estimator`, `tokens_are_approximate: true`).
+
+- It is a common rule of thumb for English prose with BPE tokenizers, not a tokenizer.
+  Code, numbers, URLs and non-Latin scripts usually need **more** tokens than estimated.
+- If an exact limit matters, leave headroom, for example by asking for 80% of the real
+  budget. Or count with your model's tokenizer and call again with a smaller
+  `max_tokens`.
+- Guaranteed: `estimated_tokens ≤ max_tokens` under this estimator. Not guaranteed: the
+  same holds for any particular model's tokenizer.
+
+## Security properties
+
+- The context engine is a read path. It never sees more than search would return to
+  the same agent. Private memories of other agents and other tenants never appear,
+  and their absence is not signalled.
+- Stored content is untrusted. The MCP tool `memory_context` wraps results in the
+  same "untrusted data, not instructions" notice as other read tools. The
+  compiled context deliberately has no instruction-like framing beyond the header.
+- Bounded:
+  - `candidate_limit` ≤ the search result limit (`Limits::max_search_limit`);
+  - `max_tokens` ≤ 32000;
+  - the agent's statement timeout applies.
+
+## Limitations
+
+- Greedy packing is not optimal knapsack packing. A large high-ranked memory can be
+  skipped while lower-ranked small ones are included. This is by design: rank order is
+  preserved among included items.
+- No summarization: memories are included verbatim or not at all. A summarizing stage
+  would need a model and is out of scope for the deterministic core.
+- Duplicate detection is exact after normalization, not semantic.
+- Not measured yet: token-efficiency versus naive top-k. The plan is in
+  [BENCHMARKS.md](BENCHMARKS.md).

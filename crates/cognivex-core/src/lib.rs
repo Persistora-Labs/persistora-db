@@ -4,6 +4,7 @@
 //! - the memory/agent data model shared by the server, client SDK, CLI and MCP server,
 //! - request validation for all untrusted input,
 //! - the deterministic hybrid-ranking functions used by retrieval,
+//! - deterministic memory intelligence (conflict assessment, context packing),
 //! - a deterministic, offline "hash" embedding function useful for tests and demos.
 //!
 //! Everything here is unit- and property-tested without a database.
@@ -11,6 +12,7 @@
 pub mod api;
 pub mod embedding;
 pub mod error;
+pub mod intelligence;
 pub mod model;
 pub mod ranking;
 pub mod validation;

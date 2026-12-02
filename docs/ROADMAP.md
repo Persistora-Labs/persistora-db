@@ -26,14 +26,24 @@ Remaining before a v0.2.0 stable:
 - CNPG failover and backup/restore drills in CI; TLS serving tested end to end.
 - Per-tenant text-search language; TypeScript SDK; MCP over Streamable HTTP.
 
-## v0.3 — Memory intelligence
+## v0.3 — Memory intelligence (in progress, branch `feat/v0.3-memory-intelligence`)
 
-- Consolidation: summarize episodic memories into semantic ones, with provenance links.
-- Contradiction detection between memories; confidence decay policies.
-- Entity extraction and a lightweight memory graph (relations between memories).
-- Learned re-ranking as an *optional* stage behind the deterministic ranker, with
-  offline evaluation datasets.
-- Natural-language → structured search filters (opt-in, explainable).
+Done (tests in CI; see DEVELOPMENT_STATUS §v0.3):
+- Structured facts; deterministic conflict detection ([MEMORY_INTELLIGENCE.md](MEMORY_INTELLIGENCE.md)).
+- Transactional, authorized, idempotent supersession with history.
+- Typed relationship graph with bounded, per-hop authorized traversal ([MEMORY_GRAPH.md](MEMORY_GRAPH.md)).
+- `POST /v1/context/compile`: token-budgeted, whole-memory context with omissions and
+  conflicts ([CONTEXT_ENGINE.md](CONTEXT_ENGINE.md)).
+- Rust client, CLI, MCP tools, Python SDK; offline two-agent demo in e2e.
+
+Remaining:
+- Reviewable consolidation proposals (propose → review → apply with `derived_from` edges).
+- Freshness and confidence-decay *signals* kept separate from source confidence.
+- Evaluations: conflict precision/recall on a labeled set, temporal correctness,
+  context token efficiency vs. naive top-k; 100K runs; clustered-vs-uniform recall gap.
+- v0.2 → v0.3 upgrade test on a populated database; TypeScript SDK.
+- Optional model-assisted extraction server-side (proposals only), learned re-ranking
+  behind the deterministic ranker, natural-language → structured filters.
 
 ## v0.4 — Query surface
 

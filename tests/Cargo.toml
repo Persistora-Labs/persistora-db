@@ -30,6 +30,10 @@ path = "security/governance.rs"
 name = "regression"
 path = "security/p1_regression.rs"
 
+[[test]]
+name = "intelligence"
+path = "intelligence/memory_intelligence.rs"
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true

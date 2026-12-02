@@ -1,0 +1,262 @@
+//! Memory intelligence endpoints: conflict detection, supersession, relationships and
+//! context compilation. All decisions are deterministic and made under the caller's
+//! own authorization; nothing here calls an external model.
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult};
+use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::routes::agents::denied;
+use crate::routes::memories::resolve_query_embedding;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use chrono::Utc;
+use cognivex_core::api::{
+    CompileContextRequest, CompileContextResponse, CreateRelationRequest, CreateRelationResponse,
+    DetectConflictsRequest, DetectConflictsResponse, ErrorBody, RelationshipsParams,
+    RelationshipsResponse, SearchFilters, SupersedeRequest, SupersedeResponse,
+};
+use cognivex_core::intelligence::{PackCandidate, PackOptions, TOKEN_ESTIMATOR, pack};
+use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
+use cognivex_core::validation::{
+    parse_relationships_params, validate_compile_context, validate_create_relation,
+    validate_detect_conflicts, validate_supersede,
+};
+use cognivex_storage::{ConflictSubject, Ctx, SearchSpec};
+use std::time::Instant;
+use uuid::Uuid;
+
+/// Deterministic conflict detection on structured facts (entity, attribute, value).
+#[utoipa::path(post, path = "/v1/memories/conflicts", tag = "intelligence",
+    request_body = DetectConflictsRequest,
+    responses((status = 200, body = DetectConflictsResponse), (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn detect_conflicts(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiJson(req): ApiJson<DetectConflictsRequest>,
+) -> ApiResult<Json<DetectConflictsResponse>> {
+    validate_detect_conflicts(&req, &st.settings.limits)?;
+    let subject = match (&req.proposed, req.memory_id) {
+        (Some(p), _) => ConflictSubject::Proposed {
+            // Presence checked by validation.
+            fact: p
+                .fact
+                .clone()
+                .ok_or_else(|| ApiError::bad_request("proposed.fact is required"))?,
+            valid_from: p.valid_from,
+            valid_to: p.valid_to,
+            confidence: p.confidence.unwrap_or(1.0),
+        },
+        (None, Some(id)) => ConflictSubject::Existing(id),
+        (None, None) => return Err(ApiError::bad_request("proposed or memory_id is required")),
+    };
+    let out = st
+        .store
+        .detect_conflicts(&ctx, &subject, req.limit.unwrap_or(20))
+        .await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&["conflicts"])
+        .inc();
+    Ok(Json(DetectConflictsResponse {
+        conflicts: out.conflicts,
+        compared: out.compared,
+        proposed_fact: out.proposed_fact,
+    }))
+}
+
+/// Supersede the path memory by `superseded_by` (transactional; history preserved).
+#[utoipa::path(post, path = "/v1/memories/{id}/supersede", tag = "intelligence",
+    params(("id" = Uuid, Path, description = "The memory being superseded")),
+    request_body = SupersedeRequest,
+    responses((status = 200, body = SupersedeResponse), (status = 400, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, description = "already_superseded, supersession_cycle, \
+            invalid_supersession or version_conflict", body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn supersede(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<SupersedeRequest>,
+) -> ApiResult<Json<SupersedeResponse>> {
+    validate_supersede(&req)?;
+    let out = st
+        .store
+        .supersede(
+            &ctx,
+            id,
+            req.superseded_by,
+            req.expected_version,
+            req.reason.as_deref(),
+        )
+        .await
+        .map_err(|e| denied(&st, &ctx, "memory.supersede", e))?;
+    st.metrics
+        .memory_writes
+        .with_label_values(&["supersede", "ok"])
+        .inc();
+    Ok(Json(SupersedeResponse {
+        status: out.status,
+        superseded: out.superseded,
+        superseded_by: req.superseded_by,
+        relation: out.relation,
+    }))
+}
+
+/// Assert a typed relationship from the path memory to `target_id`.
+#[utoipa::path(post, path = "/v1/memories/{id}/relationships", tag = "intelligence",
+    params(("id" = Uuid, Path, description = "Source memory")),
+    request_body = CreateRelationRequest,
+    responses((status = 201, body = CreateRelationResponse),
+        (status = 200, description = "Already existed", body = CreateRelationResponse),
+        (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, description = "relation_cycle", body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn create_relation(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<CreateRelationRequest>,
+) -> ApiResult<(StatusCode, Json<CreateRelationResponse>)> {
+    validate_create_relation(&req)?;
+    let (created, relation) = st
+        .store
+        .create_relation(
+            &ctx,
+            id,
+            req.target_id,
+            req.relation_type,
+            req.reason.as_deref(),
+            req.confidence,
+        )
+        .await
+        .map_err(|e| denied(&st, &ctx, "memory.relate", e))?;
+    st.metrics
+        .memory_writes
+        .with_label_values(&["relate", if created { "created" } else { "existing" }])
+        .inc();
+    let code = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((code, Json(CreateRelationResponse { created, relation })))
+}
+
+/// Bounded traversal of relationships around a memory (authorized at every hop).
+#[utoipa::path(get, path = "/v1/memories/{id}/relationships", tag = "intelligence",
+    params(("id" = Uuid, Path, description = "Root memory"), RelationshipsParams),
+    responses((status = 200, body = RelationshipsResponse), (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn relationships(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(q): ApiQuery<RelationshipsParams>,
+) -> ApiResult<Json<RelationshipsResponse>> {
+    let (depth, types, limit) = parse_relationships_params(&q)?;
+    let out = st
+        .store
+        .relationships(&ctx, id, depth, types.as_deref(), limit)
+        .await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&["relationships"])
+        .inc();
+    Ok(Json(RelationshipsResponse {
+        root: id,
+        nodes: out.nodes,
+        edges: out.edges,
+        truncated: out.truncated,
+    }))
+}
+
+/// Compile authorized, currently valid memories into a context block within a token
+/// budget (approximate counts; whole memories only; omissions and conflicts reported).
+#[utoipa::path(post, path = "/v1/context/compile", tag = "intelligence",
+    request_body = CompileContextRequest,
+    responses((status = 200, body = CompileContextResponse), (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody), (status = 429, body = ErrorBody),
+        (status = 504, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn compile_context(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiJson(req): ApiJson<CompileContextRequest>,
+) -> ApiResult<Json<CompileContextResponse>> {
+    let started = Instant::now();
+    validate_compile_context(&req, &st.settings.limits)?;
+    let (embedding, embedding_model, embedding_model_version) = resolve_query_embedding(
+        &st,
+        req.query.as_deref(),
+        req.embedding.clone(),
+        req.embedding_model.clone(),
+        req.embedding_model_version.clone(),
+    )
+    .await;
+    // Reference time for validity: explicit, or the request's arrival time.
+    let valid_at = req.valid_at.unwrap_or_else(Utc::now);
+    let spec = SearchSpec {
+        query: req.query.clone(),
+        embedding,
+        embedding_model,
+        embedding_model_version,
+        limit: req.candidate_limit.unwrap_or(50),
+        filters: SearchFilters {
+            memory_types: req.memory_types.clone(),
+            metadata: req.metadata.clone(),
+            min_confidence: req.min_confidence,
+            entity: req.entity.clone(),
+            valid_at: Some(valid_at),
+            ..Default::default()
+        },
+        as_of: None,
+        fusion: Default::default(),
+        weights: Default::default(),
+        half_life_hours: req
+            .recency_half_life_hours
+            .unwrap_or(DEFAULT_HALF_LIFE_HOURS),
+        include_embedding: false,
+    };
+    let out = st.store.search(&ctx, &spec).await?;
+    let candidates: Vec<PackCandidate> = out
+        .hits
+        .into_iter()
+        .map(|h| PackCandidate {
+            memory: h.memory,
+            relevance: h.score,
+            breakdown: h.breakdown,
+        })
+        .collect();
+    let packed = pack(
+        &candidates,
+        valid_at,
+        PackOptions {
+            max_tokens: req.max_tokens,
+            deduplicate: req.deduplicate.unwrap_or(true),
+            include_provenance: req.include_provenance.unwrap_or(false),
+        },
+    );
+    st.metrics
+        .memory_reads
+        .with_label_values(&["context_compile"])
+        .inc();
+    Ok(Json(CompileContextResponse {
+        context: packed.context,
+        items: packed.items,
+        omitted: packed.omitted,
+        conflicts: packed.conflicts,
+        estimated_tokens: packed.estimated_tokens,
+        max_tokens: req.max_tokens,
+        token_estimator: TOKEN_ESTIMATOR.to_string(),
+        tokens_are_approximate: true,
+        valid_at,
+        candidates_considered: candidates.len() as u32,
+        took_ms: started.elapsed().as_millis() as u64,
+    }))
+}

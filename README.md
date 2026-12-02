@@ -44,13 +44,17 @@ MCP server.
 | `/health`, `/ready` (DB + schema + drain), Prometheus `/metrics` (optionally on a separate listener), graceful drain | Implemented |
 | CLI (`cognivex`), Rust client, Python SDK (stdlib only) | Implemented |
 | MCP stdio server (`cognivex-mcp`) | Implemented |
+| **v0.3 (unreleased):** structured facts + deterministic conflict detection (`POST /v1/memories/conflicts`) | Implemented on branch; DB-tested in CI |
+| **v0.3:** transactional, authorized supersession with history (`POST /v1/memories/{id}/supersede`) | Implemented on branch; DB-tested in CI (incl. concurrency) |
+| **v0.3:** typed memory relationships with bounded, per-hop authorized traversal | Implemented on branch; DB-tested in CI |
+| **v0.3:** context compilation into an approximate token budget (`POST /v1/context/compile`) | Implemented on branch; DB-tested in CI |
 | Optional server-side embeddings: `hash` (offline, lexical) or any OpenAI-compatible endpoint (e.g. Ollama) | Implemented |
 | Native TLS (`--features tls`, enabled in the image) | Implemented; built/linted/unit-tested in CI, HTTPS serving not covered end to end |
 | Container image `ghcr.io/vsakati6691/cognivex` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
 | Helm chart `oci://ghcr.io/vsakati6691/charts/cognivex` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
 | Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented (docs; EKS guide not executed on AWS) |
 | TypeScript SDK, Kubernetes operator, Terraform | Planned |
-| Branching, graph, time-series, SQL interface, autonomous index advice | Planned (see [ROADMAP](docs/ROADMAP.md)) |
+| Consolidation proposals, confidence decay, branching, time-series, SQL interface | Planned (see [ROADMAP](docs/ROADMAP.md)) |
 
 ## Architecture
 

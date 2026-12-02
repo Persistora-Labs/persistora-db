@@ -1,12 +1,28 @@
 # Development Status
 
-Last updated: 2026-12-02 · Version: 0.2.0-alpha.1 (unreleased, untagged) · PR
+Last updated: 2026-12-02 · Version: 0.2.0-alpha.1 on `main` (unreleased, untagged) · PR
 [#2](https://github.com/vsakati6691/COGNIVEX/pull/2) was merged into `main` by the
-maintainer as `de75741`. Launch backlog and progress: [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
+maintainer as `de75741`, PR [#3](https://github.com/vsakati6691/COGNIVEX/pull/3) (release
+dry run) as `a22988a`. 0.3.0-alpha.1 is in progress on `feat/v0.3-memory-intelligence`
+(unreleased). Launch backlog and progress: [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
+
+## v0.3 — memory intelligence (branch `feat/v0.3-memory-intelligence`, from `main` at `de75741`)
+
+| Check | Where | Result |
+|---|---|---|
+| fmt, clippy `-D warnings`, `cargo test --workspace` (incl. 11 new core unit tests for conflict rules and packing, MCP argument parsing), Python SDK (14 tests, 2 live skipped) | Local, Windows 11 (GNU toolchain) | Pass |
+| All 9 CI jobs at `62d75e4` (feature + DB tests): fmt/clippy/unit, DB integration, cargo-deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e | [run 46949372692](https://github.com/vsakati6691/COGNIVEX/actions/runs/46949372692) | **Pass** |
+| DB tests in that run (**57/57**): correctness 8, governance 10, integration 11, security 11, P1 regression 6, **intelligence 11** (facts in history, conflicts only on facts, no unreadable leaks, transactional supersession + historical query, self/cycle/competitor/stale rejections, 403 for non-owners, 8-way concurrent supersession → exactly one winner, relationships authorized/idempotent/acyclic, per-hop traversal auth + purge cascade, context authorized/current/within budget, context reports contradictions); P1 regression now covers `memory_relations` privileges | run 46949372692 | **Pass** |
+| e2e with the two-agent demo across a restart, CLI `context` smoke, MCP fact → conflict → supersede → context | CI on `92b7935` | Pending — see the PR's latest run |
+| v0.2 → v0.3 upgrade on a populated database | — | **Not run** |
+| Conflict precision/recall, temporal correctness, context token efficiency, 100K | — | **Not run** (no labeled dataset yet) |
+
+Not done in v0.3 so far: consolidation proposals, confidence decay/freshness signals,
+TypeScript SDK, server-side model-assisted extraction, evaluations above.
 
 ## 0. v0.2.0-alpha.1 — verification
 

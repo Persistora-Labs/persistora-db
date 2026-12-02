@@ -1,7 +1,10 @@
-use crate::routes::{admin, agents, health, memories};
+use crate::routes::{admin, agents, health, intelligence, memories};
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
-use cognivex_core::{Agent, ChangeKind, Memory, MemoryType, MemoryVersion, Role, Visibility};
+use cognivex_core::{
+    Agent, ChangeKind, Fact, Memory, MemoryRelation, MemoryType, MemoryVersion, RelationType, Role,
+    Visibility,
+};
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
@@ -49,6 +52,8 @@ impl Modify for SecurityAddon {
         agents::update_agent, agents::list_keys, agents::rotate_key, agents::revoke_key,
         memories::create_memory, memories::get_memory, memories::update_memory,
         memories::delete_memory, memories::search_memories, memories::list_versions,
+        intelligence::detect_conflicts, intelligence::supersede, intelligence::create_relation,
+        intelligence::relationships, intelligence::compile_context,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -58,10 +63,16 @@ impl Modify for SecurityAddon {
         SearchResponse, Fusion, RankWeights, ScoreBreakdown, ErrorBody, ErrorDetail,
         HealthResponse, UpdateAgentRequest, ListAgentsResponse, ApiKeyInfo,
         ListApiKeysResponse, RotateApiKeyRequest, RotateApiKeyResponse,
+        Fact, RelationType, MemoryRelation, ProposedMemory, DetectConflictsRequest,
+        DetectConflictsResponse, ConflictAssessment, ConflictType, Resolution,
+        SupersedeRequest, SupersedeResponse, SupersedeStatus, CreateRelationRequest,
+        CreateRelationResponse, RelationshipsResponse, GraphNode, CompileContextRequest,
+        CompileContextResponse, ContextItem, OmittedItem, OmissionReason, ContextConflict,
     )),
     modifiers(&SecurityAddon),
     tags(
         (name = "memories", description = "Agent memory CRUD, search and history"),
+        (name = "intelligence", description = "Conflict detection, supersession, relationships and context compilation"),
         (name = "agents", description = "Agent identities, permissions, budgets and API keys"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),

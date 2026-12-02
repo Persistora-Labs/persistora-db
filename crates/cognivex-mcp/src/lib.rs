@@ -12,8 +12,11 @@
 
 use chrono::{DateTime, Utc};
 use cognivex_client::{Client, ClientError};
-use cognivex_core::api::{CreateMemoryRequest, SearchFilters, SearchRequest, UpdateMemoryRequest};
-use cognivex_core::{MemoryType, Visibility};
+use cognivex_core::api::{
+    CompileContextRequest, CreateMemoryRequest, DetectConflictsRequest, ProposedMemory,
+    SearchFilters, SearchRequest, SupersedeRequest, UpdateMemoryRequest,
+};
+use cognivex_core::{Fact, MemoryType, Visibility};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -56,6 +59,8 @@ pub struct StoreArgs {
     pub occurred_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub idempotency_key: Option<String>,
+    #[serde(default)]
+    pub fact: Option<Fact>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -119,6 +124,43 @@ pub struct IdArgs {
     pub id: Uuid,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextArgs {
+    pub max_tokens: u32,
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub entity: Option<String>,
+    #[serde(default)]
+    pub memory_types: Option<Vec<MemoryType>>,
+    #[serde(default)]
+    pub valid_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConflictArgs {
+    pub fact: Fact,
+    #[serde(default)]
+    pub confidence: Option<f32>,
+    #[serde(default)]
+    pub valid_from: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SupersedeArgs {
+    pub id: Uuid,
+    pub superseded_by: Uuid,
+    #[serde(default)]
+    pub expected_version: Option<i32>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub enum Tool {
     Store(StoreArgs),
@@ -127,11 +169,26 @@ pub enum Tool {
     Update(UpdateArgs),
     History(HistoryArgs),
     Delete(IdArgs),
+    Context(ContextArgs),
+    Conflicts(ConflictArgs),
+    Supersede(SupersedeArgs),
 }
 
 fn tool_definitions(allow_delete: bool) -> Vec<Value> {
     let types =
         json!({"type": "string", "enum": ["episodic", "semantic", "procedural", "working"]});
+    let fact = json!({
+        "type": "object",
+        "description": "Structured statement used for conflict detection, e.g. \
+            {\"entity\": \"customer:acme\", \"attribute\": \"billing_preference\", \"value\": \"annual\"}.",
+        "properties": {
+            "entity": {"type": "string"},
+            "attribute": {"type": "string"},
+            "value": {"type": "string"}
+        },
+        "required": ["entity", "attribute", "value"],
+        "additionalProperties": false
+    });
     let mut tools = vec![
         json!({
             "name": "memory_store",
@@ -152,7 +209,8 @@ fn tool_definitions(allow_delete: bool) -> Vec<Value> {
                     "ttl_seconds": {"type": "integer", "minimum": 1},
                     "shared": {"type": "boolean", "description": "Visible to other agents in the tenant."},
                     "occurred_at": {"type": "string", "format": "date-time"},
-                    "idempotency_key": {"type": "string"}
+                    "idempotency_key": {"type": "string"},
+                    "fact": fact
                 },
                 "required": ["memory_type", "content"],
                 "additionalProperties": false
@@ -228,6 +286,63 @@ fn tool_definitions(allow_delete: bool) -> Vec<Value> {
             },
             "annotations": {"readOnlyHint": true}
         }),
+        json!({
+            "name": "memory_context",
+            "title": "Compile context",
+            "description": "Authorized, currently valid memories relevant to the query, packed whole \
+        (never truncated) into about max_tokens (approximate: characters / 4). Reports omitted \
+        memories and unresolved contradictions. Prefer this over memory_search before answering.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "max_tokens": {"type": "integer", "minimum": 16},
+                    "query": {"type": "string"},
+                    "entity": {"type": "string", "description": "Only memories whose fact is about this entity."},
+                    "memory_types": {"type": "array", "items": types},
+                    "valid_at": {"type": "string", "format": "date-time", "description": "Point in valid time (default: now)."}
+                },
+                "required": ["max_tokens"],
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
+        }),
+        json!({
+            "name": "memory_conflicts",
+            "title": "Check fact for conflicts",
+            "description": "Before storing a fact, check it deterministically against stored facts \
+        about the same entity and attribute. Returns contradictions, duplicates and temporal changes \
+        with a recommended resolution. Scores are heuristics, not probabilities.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "fact": fact,
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    "valid_from": {"type": "string", "format": "date-time"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100}
+                },
+                "required": ["fact"],
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
+        }),
+        json!({
+            "name": "memory_supersede",
+            "title": "Supersede memory",
+            "description": "Mark memory `id` as replaced by `superseded_by`: its validity ends where the \
+        new memory's begins, history is kept, and a supersedes relationship is recorded. Requires \
+        permission to modify `id`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "format": "uuid"},
+                    "superseded_by": {"type": "string", "format": "uuid"},
+                    "expected_version": {"type": "integer", "minimum": 1},
+                    "reason": {"type": "string"}
+                },
+                "required": ["id", "superseded_by"],
+                "additionalProperties": false
+            }
+        }),
     ];
     if allow_delete {
         tools.push(json!({
@@ -258,6 +373,9 @@ pub fn parse_tool(name: &str, args: Value, allow_delete: bool) -> Result<Tool, S
         "memory_update" => Tool::Update(p(args)?),
         "memory_history" => Tool::History(p(args)?),
         "memory_delete" if allow_delete => Tool::Delete(p(args)?),
+        "memory_context" => Tool::Context(p(args)?),
+        "memory_conflicts" => Tool::Conflicts(p(args)?),
+        "memory_supersede" => Tool::Supersede(p(args)?),
         other => return Err(format!("unknown tool `{other}`")),
     })
 }
@@ -396,6 +514,7 @@ impl ToolBackend for HttpBackend {
                         visibility: a.shared.and_then(|s| s.then_some(Visibility::Tenant)),
                         occurred_at: a.occurred_at,
                         idempotency_key: a.idempotency_key,
+                        fact: a.fact,
                         ..Default::default()
                     })
                     .await
@@ -490,6 +609,66 @@ impl ToolBackend for HttpBackend {
             Tool::Delete(a) => {
                 let r = c.delete_memory(a.id, false).await.map_err(client_err)?;
                 json!({"id": r.id, "deleted": true, "version": r.version})
+            }
+            Tool::Context(a) => {
+                let r = c
+                    .compile_context(&CompileContextRequest {
+                        query: a.query,
+                        max_tokens: a.max_tokens,
+                        entity: a.entity,
+                        memory_types: a.memory_types,
+                        valid_at: a.valid_at,
+                        ..Default::default()
+                    })
+                    .await
+                    .map_err(client_err)?;
+                wrap_untrusted(json!({
+                    "context": r.context,
+                    "memory_ids": r.items.iter().map(|i| i.memory_id).collect::<Vec<_>>(),
+                    "omitted": r.omitted,
+                    "conflicts": r.conflicts,
+                    "estimated_tokens": r.estimated_tokens,
+                    "tokens_are_approximate": r.tokens_are_approximate,
+                    "valid_at": r.valid_at,
+                }))
+            }
+            Tool::Conflicts(a) => {
+                let r = c
+                    .detect_conflicts(&DetectConflictsRequest {
+                        proposed: Some(ProposedMemory {
+                            fact: Some(a.fact),
+                            content: None,
+                            valid_from: a.valid_from,
+                            valid_to: None,
+                            confidence: a.confidence,
+                            source: None,
+                        }),
+                        memory_id: None,
+                        limit: a.limit,
+                    })
+                    .await
+                    .map_err(client_err)?;
+                wrap_untrusted(serde_json::to_value(r).map_err(|e| e.to_string())?)
+            }
+            Tool::Supersede(a) => {
+                let r = c
+                    .supersede(
+                        a.id,
+                        &SupersedeRequest {
+                            superseded_by: a.superseded_by,
+                            expected_version: a.expected_version,
+                            reason: a.reason,
+                        },
+                    )
+                    .await
+                    .map_err(client_err)?;
+                json!({
+                    "status": r.status,
+                    "id": r.superseded.id,
+                    "version": r.superseded.version,
+                    "valid_to": r.superseded.valid_to,
+                    "superseded_by": r.superseded_by,
+                })
             }
         };
         Ok(v)
@@ -586,6 +765,44 @@ mod tests {
             .await
             .expect("resp");
         assert_eq!(r["result"]["isError"], false);
+    }
+
+    #[test]
+    fn intelligence_tools_parse_strictly() {
+        let fact = json!({"entity": "e", "attribute": "a", "value": "v"});
+        assert!(matches!(
+            parse_tool("memory_conflicts", json!({"fact": fact}), false),
+            Ok(Tool::Conflicts(_))
+        ));
+        // Facts are closed objects; identity cannot be smuggled in either.
+        let mut bad = fact.clone();
+        bad["tenant_id"] = json!("t");
+        assert!(parse_tool("memory_conflicts", json!({"fact": bad}), false).is_err());
+        assert!(matches!(
+            parse_tool(
+                "memory_context",
+                json!({"max_tokens": 100, "entity": "e"}),
+                false
+            ),
+            Ok(Tool::Context(_))
+        ));
+        assert!(parse_tool("memory_context", json!({"query": "x"}), false).is_err());
+        assert!(matches!(
+            parse_tool(
+                "memory_supersede",
+                json!({"id": Uuid::nil(), "superseded_by": Uuid::max()}),
+                false
+            ),
+            Ok(Tool::Supersede(_))
+        ));
+        assert!(
+            parse_tool(
+                "memory_supersede",
+                json!({"id": Uuid::nil(), "superseded_by": Uuid::max(), "agent_id": "x"}),
+                false
+            )
+            .is_err()
+        );
     }
 
     #[tokio::test]

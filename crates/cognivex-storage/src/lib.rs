@@ -17,12 +17,14 @@ macro_rules! sql {
 
 mod audit;
 mod identity;
+mod intelligence;
 mod memories;
 mod rows;
 mod search;
 
 pub use audit::AuditEvent;
 pub use identity::NewAgent;
+pub use intelligence::{ConflictOutcome, ConflictSubject, GraphOutcome, SupersedeOutcome};
 pub use memories::{MemoryPatch, NewMemory};
 pub use search::{SearchOutcome, SearchSpec};
 

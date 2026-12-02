@@ -34,6 +34,7 @@ def main():
     rpc("notifications/initialized", notify=True)
     tools = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
     assert "memory_store" in tools and "memory_search" in tools and "memory_delete" not in tools, tools
+    assert {"memory_context", "memory_conflicts", "memory_supersede"} <= set(tools), tools
 
     stored = rpc("tools/call", {"name": "memory_store", "arguments": {
         "memory_type": "semantic", "content": "MCP smoke test: the build server is named atlas"}})
@@ -42,6 +43,28 @@ def main():
     data = found["result"]["structuredContent"]
     assert "untrusted" in data["notice"], data
     assert any("atlas" in r["content"] for r in data["data"]["results"]), data
+    # Memory intelligence: fact -> conflict check -> supersede -> compiled context.
+    def call(name, args):
+        r = rpc("tools/call", {"name": name, "arguments": args})
+        assert r["result"]["isError"] is False, r
+        return r["result"]["structuredContent"]
+
+    def fact(v):
+        return {"entity": "service:atlas", "attribute": "region", "value": v}
+
+    old = call("memory_store", {"memory_type": "semantic", "content": "atlas runs in eu-west-1",
+                                "fact": fact("eu-west-1")})
+    check = call("memory_conflicts", {"fact": fact("us-east-2")})["data"]
+    assert check["conflicts"][0]["conflict_type"] == "contradiction", check
+    assert check["conflicts"][0]["existing_memory_id"] == old["id"], check
+    new = call("memory_store", {"memory_type": "semantic", "content": "atlas moved to us-east-2",
+                                "fact": fact("us-east-2")})
+    sup = call("memory_supersede", {"id": old["id"], "superseded_by": new["id"], "reason": "migration"})
+    assert sup["status"] == "superseded" and sup["valid_to"], sup
+    ctx = call("memory_context", {"max_tokens": 200, "entity": "service:atlas"})["data"]
+    assert ctx["memory_ids"] == [new["id"]] and "us-east-2" in ctx["context"], ctx
+    assert ctx["tokens_are_approximate"] is True and ctx["estimated_tokens"] <= 200, ctx
+
     bad = rpc("tools/call", {"name": "memory_store", "arguments": {"memory_type": "semantic",
                                                                   "content": "x", "tenant_id": "evil"}})
     assert bad["result"]["isError"] is True, bad

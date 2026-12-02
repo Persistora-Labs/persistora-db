@@ -1,4 +1,4 @@
-# Threat Model (v0.2.0-alpha.1)
+# Threat Model (v0.2.0-alpha.1, v0.3 additions T27–T32)
 
 Method: STRIDE over the assets and trust boundaries of a single-database deployment
 (single node, Docker Compose, or several stateless API replicas on Kubernetes).
@@ -51,6 +51,12 @@ audit trail, availability of the service.
 | T24 | Secrets exposure via Helm/ConfigMaps/logs | Only Secret references; CI fails if a ConfigMap carries credential-like keys; env secrets hidden from `--help` | Mitigated |
 | T25 | Runtime role abused for destructive SQL (tenant/agent deletion, migration table writes) | Migration 4 revokes DELETE/TRUNCATE on identity tables and writes on `_sqlx_migrations` | Mitigated (DB test) |
 | T26 | Schema/version skew during rollout | Migration Job before rollout; init container and `/ready` require the exact schema; expand/contract policy | Mitigated |
+| T27 | Memory poisoning: an agent writes a false fact to override a true one | Conflict detection flags the contradiction; supersession requires modify rights on the old memory (a writer cannot end another agent's memory); context compilation reports unresolved contradictions instead of hiding one side; history keeps both | Partial — a tenant admin or the owner can still supersede; trust is per tenant (T15) |
+| T28 | Prompt injection makes a model "resolve" conflicts by deleting or superseding true memories | Decisions are deterministic rules over structured facts; models only propose; no endpoint trusts model output; MCP exposes supersede but not purge, delete only when enabled | Partial — an MCP host acting with a writer key can still supersede that agent's own memories |
+| T29 | Cross-tenant or unauthorized graph edges / traversal leaks | Composite FKs (no cross-tenant edges), RLS, modify-source/read-target checks, per-hop readability in traversal, edges only between returned nodes | Mitigated (DB tests `relationships_are_authorized_idempotent_and_acyclic`, `traversal_checks_authorization_at_every_hop`) |
+| T30 | DoS via deep or cyclic graphs, huge conflict sets, large context budgets | Acyclic types enforced; traversal depth ≤3, ≤200 nodes, ≤5000 walk rows; conflict candidates ≤500; `max_tokens` ≤32000, candidates ≤100; statement timeout | Mitigated |
+| T31 | Lost or double supersession under concurrency | Advisory lock + row locks in id order, unique successor index, idempotent `already_applied` | Mitigated (DB test `concurrent_supersessions_have_exactly_one_winner`) |
+| T32 | Revoked history disclosed through conflicts, context or graph | All three read current state through the standard read predicate; historical versions keep `can_read_version` | Mitigated |
 
 ## Out of scope
 

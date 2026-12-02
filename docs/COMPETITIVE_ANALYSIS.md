@@ -242,11 +242,11 @@ Each profile covers storage, query model, consistency, replication, vector index
 
 ### 2.19 Mem0
 
-- Apache-2.0 [V]. An LLM-driven pipeline extracts facts and the LLM picks ADD/UPDATE/DELETE/NOOP [V-third-party]. Storage is a vector store, an optional graph store and a **SQLite history log** of ADD/UPDATE/DELETE events, which the official API exposes as memory history [V].
+- Apache-2.0 [V]. The 2025 pipeline had an LLM pick ADD/UPDATE/DELETE/NOOP [V-third-party]. **Superseded in 2026:** the current algorithm is single-pass, ADD-only, and old and new facts coexist; the hosted Platform adds a "Supersede" feature whose detection method is undocumented [V]. See §8.1. Storage is a vector store, an optional graph store and a **SQLite history log** of ADD/UPDATE/DELETE events, which the official API exposes as memory history [V].
 - An independent review reports that the vector and graph stores are loosely coupled projections with no shared key, so the graph can drift on update or delete [V-third-party; not reproduced]. A GitHub issue reports `historyDbPath` being ignored in the Node SDK [V-issue].
 - Publishes self-reported LoCoMo and LongMemEval scores [VC]. A reproduction write-up reports gaps [V-third-party]. No numbers are repeated here.
 - **MCP:** OpenMemory MCP [V].
-- **What Mem0 does that Cognivex v0.1 may not:** LLM-based memory extraction and consolidation. If Cognivex only *stores and retrieves*, it is not comparable on extraction-quality benchmarks.
+- **What Mem0 does that Cognivex may not:** LLM-based memory extraction, and fuzzy merging of paraphrased duplicates on the Platform (§8.7). If Cognivex only *stores and retrieves*, it is not comparable on extraction-quality benchmarks.
 
 ### 2.20 Zep and Graphiti
 
@@ -450,6 +450,314 @@ Ground rules for this section:
 - All items labeled [B] are background knowledge not re-checked on 2026-12-02.
 
 ---
+
+## 8. v0.3 memory intelligence: conflicts, supersession, relationships, context (2026-12-02)
+
+Scope: how competitors handle the four v0.3 features ([MEMORY_INTELLIGENCE.md](MEMORY_INTELLIGENCE.md),
+[MEMORY_GRAPH.md](MEMORY_GRAPH.md), [CONTEXT_ENGINE.md](CONTEXT_ENGINE.md)).
+Web research on 2026-12-02, using the labels of §0.1 (`[V]` official source checked that day,
+`[V-third-party]`, `[U]` unverified or inferred from absence). No competitor was run.
+**Nothing in §8.8 has been measured.** These are hypotheses with kill criteria, under
+AGENTS.md invariant 11. Quotes are shorter than 15 words. Absence claims are `[U]`; re-check
+vendor changelogs before any public positioning.
+
+### 8.0 Headline findings (read first)
+
+1. **Mem0 changed direction in 2026.** The LLM-driven ADD/UPDATE/DELETE/NOOP reconciliation from the 2025 Mem0 paper is no longer the `add()` path.
+   - The April 2026 algorithm is "Single-pass ADD-only (one LLM call, no UPDATE/DELETE)". Old and new facts coexist.
+   - On the hosted Platform, a feature called **Dream / Supersede** marks contradicted facts as superseded and links them to the replacement. The docs do not say how a contradiction is detected.
+   - Positioning against "Mem0 uses an LLM to UPDATE/DELETE" is **out of date**. Use the 2026 behaviour.
+2. **Graphiti/Zep is the closest analogue to Cognivex supersession.**
+   - It is bi-temporal (`valid_at`/`invalid_at` plus `created_at`/`expired_at`).
+   - Old facts are invalidated, not deleted.
+   - **An LLM decides *whether* two facts contradict.** Deterministic code then sets the dates.
+3. **None of the five competitors exposes a token-budget context compiler that reports omissions.** Zep's Context Block limits are item counts (`limit=N`, max 1000), not tokens.
+4. **Namespaces are not auth boundaries by default** in Mem0 (entity ids), Graphiti (`group_id`) or the LangGraph Store. Each vendor's docs say, or imply, that the application must authorize them.
+5. **Letta changed its architecture.**
+   - The V1 API server is on an `archive` branch.
+   - Memory now lives in "MemFS", a git-backed memory filesystem, so history comes from git.
+   - Legacy memory blocks are character-limited and last-write-wins.
+
+---
+
+### 8.1 Mem0 (open source `mem0ai` and Mem0 Platform)
+
+Current PyPI version is `mem0ai` **2.2.1**, released Sep 25, 2026 [V] https://pypi.org/project/mem0ai/
+
+"v3" in the docs is the **API/algorithm generation**, not the package major version.
+
+#### 8.1.1 How it decides ADD / UPDATE / DELETE / NOOP
+
+| Claim | Label | Source |
+|---|---|---|
+| The 2025 design sent existing memories plus new facts to an LLM. The LLM returned ADD, UPDATE, DELETE or NOOP. | [V] (paper) | https://arxiv.org/abs/2504.19413 (Mem0 paper, Apr 2025). The ar5iv rendering appeared in search, but the full text was not re-read today, so treat the paper detail as [V-third-party]. |
+| Current algorithm (README, "April 2026"): "Single-pass ADD-only extraction", "one LLM call, no UPDATE/DELETE". Also "Memories accumulate; nothing is overwritten." | [V] | https://github.com/mem0ai/mem0 |
+| OSS v2 to v3 migration: the second LLM "decide actions" call was removed. `add()` returns only ADD events. On conflict, "the new fact is stored alongside the old one", and retrieval ranking is expected to surface current information. | [V] | https://docs.mem0.ai/migration/oss-v2-to-v3 |
+| Platform v3: "nothing is overwritten or deleted". Add is **asynchronous**: it returns `event_id` with status `PENDING`, which you poll. | [V] | https://docs.mem0.ai/migration/platform-v2-to-v3 |
+| Blog post (header date Apr 16, 2026; updated Sep 28, 2026): one LLM call for extraction. Three-signal retrieval: semantic, keyword and entity. No explicit retrieval-time contradiction resolution. "Temporal reasoning" is listed as a weak area. | [V] | https://mem0.ai/blog/mem0-the-token-efficient-memory-algorithm |
+| UPDATE and DELETE still exist as **explicit API calls**. Update "overwrites the stored value and adjusts indexes". Immutable memories cannot be updated. | [V] | https://docs.mem0.ai/core-concepts/memory-operations/update |
+
+#### 8.1.2 History of superseded facts and conflict detection
+
+| Claim | Label | Source |
+|---|---|---|
+| The history endpoint returns per-memory entries with `event` (ADD/UPDATE/DELETE), `old_memory`, `new_memory`, `input` and timestamps. | [V] | https://docs.mem0.ai/api-reference/memory/history-memory |
+| In OSS, history is stored in SQLite (Python SDK). | [V-third-party] | https://zby.github.io/commonplace/sources/mem0-memory-layer ; https://pypi.org/project/mem0-history-db-patch/ |
+| **Platform "Dream" / Supersede** marks an older fact as outdated when "a newer one contradicts it". Superseded memories are "badged as superseded" and linked to the replacement. They are **returned by default**; `latest_only=true` excludes them. The docs say "Every change is recorded and reviewable". Supersede is always on (Free to Enterprise). Merge folds duplicates. Synthesis is opt-in on Pro and above. | [V] | https://docs.mem0.ai/platform/features/dream |
+| **How Dream detects a contradiction (LLM, similarity or rules) is not documented.** No launch date is given. | [U] | same page |
+| No standalone "check for conflicts" API was found, meaning a call that tests a candidate fact before writing it. | [U] | docs index https://docs.mem0.ai/llms.txt |
+| In OSS v3, no supersession mechanism is documented. Old and new facts coexist. | [V] | https://docs.mem0.ai/migration/oss-v2-to-v3 |
+
+#### 8.1.3 Graph memory (relations)
+
+| Claim | Label | Source |
+|---|---|---|
+| Graph memory was **removed from OSS** in v3 and is now Platform-only. OSS graph-store config is ignored. | [V] | https://docs.mem0.ai/migration/oss-v2-to-v3 |
+| Platform: the `relations` field "is no longer populated". `enable_graph` is ignored. Graph signals affect ranking only. | [V] | https://docs.mem0.ai/migration/platform-v2-to-v3 |
+| Platform graph connections are **untyped**: "inferred from co-occurrence rather than declared". Graph memory affects ranking, not the response shape. The docs give no hop depth or traversal limit. | [V] | https://docs.mem0.ai/platform/features/graph-memory |
+
+#### 8.1.4 Context assembly and token budget
+
+| Claim | Label | Source |
+|---|---|---|
+| No context-compilation or token-budget feature was found. Search returns ranked memories (top-k / threshold; default threshold is 0.1 in v3). | [V] for threshold; [U] for absence | https://docs.mem0.ai/migration/platform-v2-to-v3 ; https://docs.mem0.ai/llms.txt |
+| The blog reports average tokens per retrieval call. This is a measurement, not a configurable cap. | [V] | https://mem0.ai/blog/mem0-the-token-efficient-memory-algorithm |
+
+#### 8.1.5 Authorization model
+
+| Claim | Label | Source |
+|---|---|---|
+| `user_id`, `agent_id`, `run_id` and `app_id` are **caller-supplied scoping filters**. The docs say "Unmentioned entities are not constrained", and the page uses no access-control language. | [V] | https://docs.mem0.ai/platform/features/entity-scoped-memory |
+| Platform access is per org/project. Each API key resolves to a project. Roles are READER and OWNER. No per-user_id or per-agent_id restriction inside a project is documented. | [V] | https://docs.mem0.ai/api-reference/organizations-projects |
+| Conclusion: entity ids are a **partitioning convenience, not an auth boundary**. Any holder of a project key can query any entity id. | [V] (inferred directly from the two pages above) | |
+
+---
+
+### 8.2 Zep / Graphiti
+
+Current `graphiti-core` is **0.32.1**, released Nov 24, 2026 [V] https://pypi.org/project/graphiti-core/. License Apache-2.0 [V] https://github.com/getzep/graphiti
+
+#### 8.2.1 Edge invalidation on contradiction
+
+| Claim | Label | Source |
+|---|---|---|
+| Paper (Jan 20, 2025): "employs an LLM to compare new edges against semantically related existing edges". Contradicted edges get `t_invalid` set to the new edge's `t_valid`. | [V] | https://arxiv.org/html/2501.13956v1 |
+| Current code: the dedupe prompt returns `duplicate_facts` and `contradicted_facts` (index lists) from an LLM using structured output. The prompt says to mark a contradiction only on explicit evidence, not on recency. | [V] | https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/prompts/dedupe_edges.py |
+| **Candidate selection** is a hybrid (RRF) similarity search over existing edges in the same `group_id`, with no endpoint filter. **Date-setting is deterministic code**: overlapping windows set `invalid_at` to the new edge's `valid_at`, and `expired_at` becomes now. Non-overlapping windows are skipped. | [V] | https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/utils/maintenance/edge_operations.py |
+| README: "old facts are invalidated — not deleted". An LLM is required (OpenAI by default; others supported). Structured-output support is recommended or else "ingestion failures" may occur. | [V] | https://github.com/getzep/graphiti |
+
+**Net:** the *decision* that a contradiction exists is LLM-judged and depends on the similarity-search recall. The *temporal bookkeeping* is deterministic.
+
+#### 8.2.2 Bi-temporal fields
+
+| Claim | Label | Source |
+|---|---|---|
+| There are four timestamps. `t'created` and `t'expired` are transaction time. `t_valid` and `t_invalid` are valid time. | [V] | https://arxiv.org/html/2501.13956v1 |
+
+#### 8.2.3 Context assembly
+
+| Claim | Label | Source |
+|---|---|---|
+| The paper's context string has a FACTS section (each fact with "Date range: from - to") and an ENTITIES section (name: summary). Experiments used top-20 edges and nodes; the DMR section says top-10. The paper is internally inconsistent here. | [V] | https://arxiv.org/html/2501.13956v1 |
+| Zep Context Block: "Smart Context Assembly" auto-searches using recent thread messages. Facts appear with date ranges; current facts end in "present". | [V] | https://help.getzep.com/retrieving-context |
+| Context templates: `%{edges limit=N}` and similar, with a **max of 1000** per variable. `observations` and `thread_summaries` are capped at 20. **No token-budget parameter is documented.** | [V] | https://help.getzep.com/context-templates |
+| Whether Context Block assembly calls an LLM is not stated. | [U] | https://help.getzep.com/retrieving-context |
+
+#### 8.2.4 Graph traversal limits
+
+| Claim | Label | Source |
+|---|---|---|
+| Search combines cosine, BM25 and BFS "within n hops"; the paper does not give n. | [V] | https://arxiv.org/html/2501.13956v1 |
+| `bfs_max_depth` defaults to `MAX_SEARCH_DEPTH = 3`. `DEFAULT_SEARCH_LIMIT = 10`. | [V] | https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/search/search_config.py ; https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/search/search_utils.py |
+| No per-hop authorization was found. BFS is filtered only by `group_ids`. | [U] (absence) / [V-third-party] mirror of search.py: https://glama.ai/mcp/servers/@getzep/graphiti | |
+
+#### 8.2.5 Multi-tenancy (`group_id`)
+
+| Claim | Label | Source |
+|---|---|---|
+| `group_id` is a namespace that forms an isolated graph. The docs say "A namespace filter does not replace application authorization". The app must authorize `group_ids` and must not take them from untrusted requests. | [V] | https://help.getzep.com/graphiti/core-concepts/graph-namespacing |
+| The README notes that the reference servers do not authenticate callers. | [V] | https://github.com/getzep/graphiti |
+| Within one `group_id` there is no per-edge or per-node visibility model. | [U] (not found) | |
+
+---
+
+### 8.3 Letta
+
+The README says development moved to `letta-ai/letta-code`; the **V1 API server is on an `archive` branch**. Apache-2.0. [V] https://github.com/letta-ai/letta
+
+#### 8.3.1 Memory model
+
+| Claim | Label | Source |
+|---|---|---|
+| **Current:** memory is "MemFS", a git-backed memory filesystem the agent inspects and edits. Per-repository size limits are 5 MiB (Free) and 50 MiB (Pro). | [V] | https://docs.letta.com/configuration/memory |
+| "Every memory edit is committed to the MemFS git repository". Root files are loaded into the system prompt every turn. Directories with a `MEMORY.md` index stay out of context until needed. Memory subagents use git worktrees to update concurrently. **The docs do not describe how conflicts are resolved.** | [V] | https://docs.letta.com/letta-code/memfs |
+| **Legacy/API memory blocks:** fields are `label`, `description`, `value` and `limit` (characters). Examples use 5000 and 4000, and the page states no default. Setting `value` "completely replaces the entire block content". Concurrent writers mean last write wins. Blocks can be shared across agents and can be `read_only`. | [V] | https://docs.letta.com/guides/agents/memory-blocks |
+| An older default of 2000 characters per block is reported by secondary sources. | [V-third-party] | https://deepwiki.com/letta-ai/letta/3-memory-system |
+
+#### 8.3.2 Context-window management
+
+| Claim | Label | Source |
+|---|---|---|
+| **Compaction:** when history no longer fits, older messages are summarized by "a separate summarizer call" with a configurable model. There are four modes; the default is `sliding_window` with `sliding_window_percentage` 0.3 (about 30% summarized). | [V] | https://docs.letta.com/guides/core-concepts/messages/compaction |
+| Default summarizer models per provider (e.g. claude-haiku-4-5, gpt-5-mini). | [V-third-party] (search snippet of Letta docs; not re-read) | same URL |
+| **Dreaming** uses background LLM subagents that consolidate lessons into memory, triggered after N steps or on compaction. An optional second LLM pass reviews the updates. | [V] | https://docs.letta.com/guides/agents/architectures/sleeptime ; https://docs.letta.com/configuration/memory |
+
+#### 8.3.3 Conflict handling
+
+| Claim | Label | Source |
+|---|---|---|
+| No structured fact-conflict detection was found. Consolidation is LLM-driven (dreaming / memory doctor). History and audit come from git commits. | [V] for git and dreaming; [U] for absence of conflict detection | above |
+
+---
+
+### 8.4 LangGraph Store and LangMem
+
+`langmem` is **0.0.30**, released Oct 27, 2025 [V] https://pypi.org/project/langmem/. Its last release is over a year old, which is worth noting when positioning.
+
+| Claim | Label | Source |
+|---|---|---|
+| LangMem's memory manager prompts an LLM to "extract new memories, update or remove outdated memories". Collections must reconcile by deleting/invalidating or updating/consolidating. **No contradiction-detection mechanism is described.** | [V] | https://langchain-ai.github.io/langmem/concepts/conceptual_guide/ |
+| `create_memory_manager` / `create_memory_store_manager` take `enable_inserts` (default True), `enable_updates` (True), `enable_deletes` (signature default False; one docstring says True, so the docs are inconsistent) and `query_limit` (5). | [V] | https://langchain-ai.github.io/langmem/reference/memory/ |
+| The store manager docstring claims it "maintains a versioned history of all changes". **The mechanism and access path are not documented.** | [V] for claim; [U] for substance | same |
+| Store namespaces are tuples, e.g. `(user_id, "memories")`. `put` is "Store or overwrite". Items carry `created_at`/`updated_at`. **No item version history.** Search is by namespace prefix with `limit=10` by default, and "There is no overflow signal" when results are truncated. Semantic search is available via an `index` config. | [V] | https://docs.langchain.com/oss/python/langgraph/stores |
+| Auth: "By default, store namespaces are shared across all callers". Isolation requires an `@auth.on.store` handler that validates or prefixes the namespace (LangSmith Deployment). | [V] | https://docs.langchain.com/langsmith/store-auth |
+| No context-budget compiler or typed relationship graph was found. | [U] (absence) | |
+
+---
+
+### 8.5 Vector stores (one line each)
+
+- **Qdrant** [V]
+  - Provides points with payloads, payload filtering, and multitenancy by payload partition (`is_tenant` index), user-defined sharding, or tiered shards (https://qdrant.tech/documentation/guides/multitenancy/).
+  - Provides JWT RBAC at **collection** granularity (`r`/`rw`) (https://qdrant.tech/documentation/security/).
+  - No fact-conflict detection or supersession is described. Tenant isolation inside a collection relies on the client-supplied filter. [U] for the absence claim.
+- **pgvector** [V]
+  - v0.8.7 per README. Provides `vector`/`halfvec`/`bit`/`sparsevec` types, distance operators, and HNSW/IVFFlat indexes.
+  - Filtering is ordinary SQL `WHERE`, with iterative index scans since 0.8.0 (https://github.com/pgvector/pgvector).
+  - No fact or conflict semantics; it is a similarity-search extension. Tenant isolation is whatever Postgres (RLS, roles) the application configures. [U] for the absence claim.
+
+---
+
+### 8.6 Comparison matrix (as of 2026-12-02)
+
+| | Conflict decision | Supersession and history | Typed relations | Context assembly | Tenant/auth boundary |
+|---|---|---|---|---|---|
+| **Cognivex v0.3** | Deterministic: structured entity/attribute/value match, no LLM | Transactional: `valid_to`, version row and `supersedes` edge in one transaction, authorization-checked | 6 typed edges, bounded traversal, per-hop authorization | `context/compile`: whole memories within a token budget, reports omissions and unresolved contradictions | Identity from API key; Postgres RLS plus explicit tenant filter |
+| **Mem0 OSS (v3 algorithm)** | None at write time (ADD-only, 1 LLM call) | Old and new facts coexist; SQLite history of explicit updates and deletes | Removed from OSS | Ranked search (top-k/threshold) | Entity ids are filters, not auth |
+| **Mem0 Platform** | "Supersede" (method undocumented) | Superseded facts kept, badged, linked; `latest_only` filter | Untyped co-occurrence, ranking only | Ranked search; no token budget found | Project API key; READER/OWNER roles; no per-entity auth |
+| **Graphiti / Zep** | LLM judges contradiction among similarity candidates; code sets dates | Bi-temporal; invalidated, not deleted | Typed edges (LLM-extracted, custom types); BFS depth 3 by default | Context Block / templates; item-count limits (max 1000); no token budget documented | `group_id` is a namespace; app must authorize |
+| **Letta** | None structured; LLM "dreaming" consolidation | Git commit history (MemFS); legacy blocks last-write-wins | No typed fact graph | Always-in-context files plus LLM summarization (compaction) | Per agent/project (not researched in depth) |
+| **LangMem / LangGraph Store** | LLM memory manager (insert/update/delete) | Store overwrites; LangMem claims versioned history (undocumented) | None | `search` with limit; no overflow signal | Namespaces shared unless `@auth.on.store` is added |
+| **Qdrant / pgvector** | None | None | None | None | Collection RBAC (Qdrant); Postgres roles and RLS (pgvector, app-configured) |
+
+---
+
+### 8.7 Where LLM-based competitors catch things Cognivex cannot (be honest)
+
+Cognivex v0.3 only detects a conflict when **both memories carry structured facts with matching normalized entity and attribute**. It therefore misses the following, which Graphiti, Mem0 Platform Supersede and LangMem can in principle catch:
+
+1. **Free-text contradictions with no structured fact.** Example: "I moved to Berlin last spring" against a memory "Lives in Paris". Graphiti's LLM compares fact text directly; Cognivex sees nothing unless the client extracted `user/city`.
+2. **Attribute paraphrase or synonymy.** Example: `location` vs `city` vs `home_town`, or `employer` vs `works_at`. Deterministic matching needs a client-side attribute vocabulary.
+3. **Entity resolution.** Example: "Bob", "Robert Smith" and "@rsmith" are one person. Graphiti dedupes nodes using an LLM; Cognivex treats the entity string literally unless normalized upstream.
+4. **Implied or cross-attribute contradictions.** Example: "is vegan" vs "favourite food: steak", or "retired in 2024" vs "currently employed at X".
+5. **Temporal language.** Example: "used to", "until last year". Graphiti extracts `valid_at`/`invalid_at` from text with an LLM; Cognivex relies on explicit fields.
+6. **Fuzzy duplicates.** Mem0 Platform Merge and Graphiti `duplicate_facts` fold paraphrased duplicates; Cognivex's `duplicate_of` edge is set by callers.
+
+Honest framing: Cognivex is a **deterministic, auditable store for facts that are already structured**. Extraction or normalization quality is the client's responsibility, and possibly an LLM's. The fair comparison is "deterministic decision on structured input" against "LLM decision on free text", not "better conflict detection".
+
+---
+
+### 8.8 Three measurable advantages to test
+
+All three need a reproducible harness committed to the repo, and results recorded in `docs/DEVELOPMENT_STATUS.md` (AGENTS.md invariant 11). No result below has been measured yet.
+
+#### A1. Conflict detection is reproducible and costs zero model calls on structured input
+
+**Hypothesis.** On a labelled corpus of structured (entity, attribute, value) fact pairs, Cognivex's conflict decision:
+- is byte-identical across repeated runs and restarts,
+- uses 0 LLM calls and 0 model tokens,
+- matches or exceeds Graphiti's contradiction precision and recall on *the same structured input*.
+
+**Baseline (strongest realistic).** Graphiti `graphiti-core` 0.32.x with a structured-output LLM at temperature 0. Each fact is ingested as an episode whose text is the rendered triple, e.g. "Alice's city is Paris". Optionally add Mem0 Platform with `latest_only` as a black-box second baseline, since its method is undocumented.
+
+**Corpus.** Generate it deterministically, about 1,000 pairs. Include:
+- true conflicts (same entity and attribute, different value, overlapping validity),
+- non-conflicts (different attribute; same value; non-overlapping validity windows; multi-valued attributes),
+- labels written by rule *before* running either system.
+
+**Metrics.**
+1. LLM calls and tokens per write. Cognivex is expected at 0; Graphiti from provider usage logs.
+2. Run-to-run agreement: the fraction of pairs with an identical decision across 10 runs, including a server restart for Cognivex.
+3. Precision and recall against the labels.
+4. p50 and p95 write latency, same machine, LLM latency included for the baseline.
+
+**Kill criterion.** Drop the claim if either holds:
+- Graphiti at temperature 0 reaches 100% run-to-run agreement **and** precision/recall within 1 point of Cognivex, at a token cost the target users consider negligible. Determinism would then not differentiate on structured input.
+- Cognivex shows *any* run-to-run variance. That is a bug, not a claim.
+
+**Required caveat in any write-up.** Also report a **free-text slice**: the same facts phrased naturally, with no structured fields given to Cognivex. Cognivex recall there is expected to be about 0 and Graphiti's non-zero. Publish both slices; do not present only the structured slice.
+
+#### A2. Supersession is atomic and immediately consistent under concurrency and faults
+
+**Hypothesis.** Under K concurrent writers superseding the same memory, plus injected connection kills mid-request, Cognivex never leaves an inconsistent state.
+- Inconsistent means any of: a memory with `valid_to` set but no successor version or `supersedes` edge; two simultaneously "current" memories for one (entity, attribute); an audit or version row missing for a committed change.
+- A read issued after a successful write response reflects the supersession (read-after-write).
+
+**Baselines.**
+- (a) Graphiti on Neo4j: concurrent `add_episode` calls carrying conflicting facts for the same entity and attribute in one `group_id`.
+- (b) Mem0 Platform v3: async add (`PENDING` then poll), then Supersede.
+- (c) A naive pgvector or LangGraph-store implementation: read, then overwrite.
+
+**Metrics.**
+1. Count of invariant violations per 10,000 trials. Use K ∈ {2, 8, 32}, with fault injection at random points.
+2. Read-after-write staleness: the share of reads within 0 ms, 100 ms and 1 s after a success response that still show the old fact as current.
+3. Time-to-consistency distribution. This mainly matters for the async baselines.
+
+**Measurement.** Run a checker query after each trial. Use the same hardware and the same Postgres or Neo4j sizing. Record the exact versions.
+
+**Kill criterion.** Drop the differentiation claim if either holds:
+- Graphiti shows 0 violations and 0 stale reads at all K. The claim then reduces to "also correct".
+- Cognivex shows ≥ 1 violation. Fix it before any positioning.
+
+Do not claim ACID or "zero data loss" from this test alone (AGENTS.md invariant 11).
+
+#### A3. Context compilation stays within a hard token budget, reports what it dropped, and never includes unreadable memories
+
+**Hypothesis.** For a fixed query and budget B:
+- `context/compile` output is ≤ B tokens in 100% of cases, measured with a named reference tokenizer.
+- The output contains only whole memories.
+- It lists every relevant item that was omitted, and every unresolved contradiction among included items.
+- Under per-item visibility rules, the output and any graph traversal include 0 memories the caller cannot read, even when an edge or a shared node links to them.
+
+**Baselines.**
+- (a) Zep Context Block or a context template with `limit=N`. Tune N so the mean token size matches B, then measure the overflow distribution.
+- (b) Mem0 search with top-k packed by the application.
+- (c) A LangGraph Store `search` with a limit. Its docs say there is no overflow signal.
+
+For the authorization part, use one Graphiti `group_id` holding mixed-visibility facts. Graphiti has no per-edge visibility, so the realistic integrator workaround is one graph per visibility scope. Measure what that costs: duplicated facts, lost cross-scope edges.
+
+**Metrics.**
+1. Budget overflow rate and maximum overflow, in tokens.
+2. Omission-report recall: the share of dropped relevant items that are reported.
+3. Leaked-item count in an adversarial suite: a private memory of agent B reachable through a `related_to` or `supports` edge from agent A's memory; and cross-tenant ids.
+4. Downstream answer accuracy at equal token budget, on a fixed QA set with a fixed answering model. This is the guard metric.
+
+**Kill criterion.**
+- Drop the "better context" claim if downstream answer accuracy at equal budget is more than 3 points below the best baseline. Keep it scoped to "budget-safe and leak-free".
+- Drop the "safer" claim if a reasonably configured baseline also achieves 0 overflow and 0 leaks with ≤ ~20 lines of application code. Count the lines in the comparison.
+- Any Cognivex leak is a security bug, not a benchmark result.
+
+**Caveat.** Cognivex token counts are only as good as its tokenizer or estimator. Report the estimator used, and its error against the target model's real tokenizer, before claiming "≤ B".
+
+---
+
+### 8.9 Gaps and things to re-check before publishing positioning
+
+- **Mem0 Supersede/Dream:** detection method and launch date are undocumented. Ask the vendor, or test it as a black box. Also confirm the Mem0 paper's ADD/UPDATE/DELETE/NOOP description by reading the full arXiv text, not just the search snippets.
+- **Zep Cloud:** whether Context Block assembly uses an LLM, and whether any token cap applies. Not documented in the pages read.
+- **Letta:** the default block `limit` in the current API, and conflict handling for concurrent MemFS worktrees. Not documented in the pages read.
+- **LangMem:** the "versioned history" claim is unsupported by any documented mechanism. The package has not been released since Oct 2025.
+- **Absence claims** ("no conflict API", "no token budget") are marked [U]. Re-check vendor changelogs immediately before publishing.
 
 ## Sources
 

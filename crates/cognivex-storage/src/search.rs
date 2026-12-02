@@ -130,6 +130,16 @@ fn push_filters(
     if let Some(t) = f.occurred_before {
         qb.push(" AND m.occurred_at < ").push_bind(t);
     }
+    if let Some(e) = &f.entity {
+        qb.push(" AND lower(m.fact_entity) = lower(")
+            .push_bind(e.trim().to_string())
+            .push(")");
+    }
+    if let Some(a) = &f.attribute {
+        qb.push(" AND lower(m.fact_attribute) = lower(")
+            .push_bind(a.trim().to_string())
+            .push(")");
+    }
     if let Some(t) = f.valid_at {
         qb.push(" AND m.valid_from <= ").push_bind(t);
         qb.push(" AND (m.valid_to IS NULL OR m.valid_to > ")
