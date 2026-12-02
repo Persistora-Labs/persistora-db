@@ -215,6 +215,29 @@ class Memories:
             if after is None:
                 return
 
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None,
+             memory_type: Optional[str] = None, owner: Optional[str] = None,
+             has_fact: Optional[bool] = None, fact_entity: Optional[str] = None,
+             fact_attribute: Optional[str] = None) -> dict:
+        """Live memories the caller can read, newest first (keyset pagination).
+
+        ``owner`` is ``"me"`` or an agent id. Returns ``{"memories", "next_cursor"}``.
+        """
+        return self._h.request("GET", "/v1/memories", query={
+            "limit": limit, "cursor": cursor, "memory_type": memory_type, "owner": owner,
+            "has_fact": has_fact, "fact_entity": fact_entity, "fact_attribute": fact_attribute,
+        })
+
+    def iter_all(self, page_size: int = 100, **filters: Any):
+        """Yield every readable live memory, following the cursor."""
+        cursor = None
+        while True:
+            page = self.list(limit=page_size, cursor=cursor, **filters)
+            yield from page["memories"]
+            cursor = page.get("next_cursor")
+            if not cursor:
+                return
+
 
 class Agents:
     def __init__(self, http: _Http):
@@ -303,6 +326,29 @@ class Cognivex:
             candidate_limit=candidate_limit, recency_half_life_hours=recency_half_life_hours,
         ))
         return self._http.request("POST", "/v1/context/compile", body)
+
+    def stats(self) -> dict:
+        """Counts over what the caller can read (one snapshot); agents for admins only."""
+        return self._http.request("GET", "/v1/stats")
+
+    def audit(self, *, limit: Optional[int] = None, before_id: Optional[int] = None,
+              action: Optional[str] = None, outcome: Optional[str] = None,
+              actor: Optional[str] = None, resource_id: Optional[str] = None) -> dict:
+        """Audit events, newest first: the whole tenant for admins, own events otherwise."""
+        return self._http.request("GET", "/v1/audit", query={
+            "limit": limit, "before_id": before_id, "action": action, "outcome": outcome,
+            "actor": actor, "resource_id": resource_id,
+        })
+
+    def iter_audit(self, page_size: int = 100, **filters: Any):
+        """Yield every matching audit event, newest first."""
+        before = None
+        while True:
+            page = self.audit(limit=page_size, before_id=before, **filters)
+            yield from page["events"]
+            before = page.get("next_before_id")
+            if before is None:
+                return
 
     def health(self) -> dict:
         return self._http.request("GET", "/health", auth=False)

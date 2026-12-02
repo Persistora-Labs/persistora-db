@@ -165,6 +165,16 @@ class MockTests(unittest.TestCase):
         self.db.memories.update("m1", fact=None)
         self.assertIsNone(_Handler.calls[-1][3]["fact"])
 
+    def test_listing_stats_and_audit_requests(self):
+        self.db.memories.list(limit=2, owner="me", has_fact=True, fact_entity="customer:acme")
+        self.assertEqual(_Handler.calls[-1][:2],
+                         ("GET", "/v1/memories?limit=2&owner=me&has_fact=true&fact_entity=customer%3Aacme"))
+        self.db.stats()
+        self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/stats"))
+        self.db.audit(limit=5, before_id=10, action="memory.create", outcome="denied")
+        self.assertEqual(_Handler.calls[-1][:2],
+                         ("GET", "/v1/audit?limit=5&before_id=10&action=memory.create&outcome=denied"))
+
     def test_transport_error(self):
         with self.assertRaises(CognivexError) as cm:
             Cognivex("http://127.0.0.1:1", api_key="cvx_x", timeout=2).memories.get("m1")
@@ -214,6 +224,29 @@ class LiveTests(unittest.TestCase):
         self.assertIn(agent_id, [a["id"] for a in self.db.agents.iter_all(page_size=1)])
         keys = self.db.agents.keys(agent_id)
         self.assertTrue(all("api_key" not in k and "key_hash" not in k for k in keys))
+
+    def test_listing_stats_and_audit_live(self):
+        url = os.environ["COGNIVEX_TEST_URL"]
+        fact = {"entity": "customer:py", "attribute": "plan", "value": "monthly"}
+        ids = [self.db.memories.create("semantic", f"Python listing {i}", deduplicate=False,
+                                       fact=fact if i == 0 else None)["memory"]["id"] for i in range(3)]
+        listed = [m["id"] for m in self.db.memories.iter_all(page_size=2)]
+        self.assertEqual(listed, list(reversed(ids)))  # newest first, across pages
+        self.assertEqual([m["id"] for m in self.db.memories.iter_all(has_fact=True)], [ids[0]])
+        # A reader cannot see the admin's private memory, in the list or in the counts.
+        reader = self.db.agents.create(f"py-reader-{uuid.uuid4().hex[:8]}", "reader")
+        rdb = Cognivex(url, api_key=reader["api_key"])
+        secret = self.db.memories.create("episodic", "private note")["memory"]["id"]  # private by default
+        self.assertNotIn(secret, [m["id"] for m in rdb.memories.iter_all()])
+        self.assertEqual(rdb.stats()["memories"]["private"], 0)
+        self.assertIsNone(rdb.stats().get("agents"))
+        admin_stats = self.db.stats()
+        self.assertEqual(admin_stats["scope"], "tenant")
+        self.assertGreaterEqual(admin_stats["memories"]["live"], 4)
+        events = list(self.db.iter_audit(page_size=2, action="memory.create"))
+        self.assertGreaterEqual(len(events), 4)
+        self.assertTrue(all("content" not in json.dumps(e["details"] or {}) for e in events))
+        self.assertEqual(rdb.audit()["scope"], "own_agent")
 
 
 if __name__ == "__main__":

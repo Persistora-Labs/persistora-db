@@ -1,22 +1,30 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]  # PEP 639 license expression
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "cognivex"
 version = "0.2.0a1"
-description = "Python client for Cognivex DB, the AI-native agent memory database"
+description = "Python client for Cognivex, open-source memory infrastructure for autonomous AI agents"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
 dependencies = []  # standard library only
 classifiers = [
+  "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3",
   "Topic :: Database",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
 ]
 
 [project.urls]
 Repository = "https://github.com/vsakati6691/COGNIVEX"
+Documentation = "https://github.com/vsakati6691/COGNIVEX/tree/main/sdk/python"
+Changelog = "https://github.com/vsakati6691/COGNIVEX/blob/main/CHANGELOG.md"
+
+[tool.setuptools.package-data]
+cognivex = ["py.typed"]
 
 [tool.setuptools.packages.find]
 include = ["cognivex*"]

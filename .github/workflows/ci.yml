@@ -408,6 +408,27 @@ jobs:
           only-fixed: true
           fail-build: true
 
+  python-package:
+    name: python sdk package (build, metadata check, install; never published)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build sdist and wheel, check metadata, install and import the wheel
+        run: |
+          set -eux
+          python3 -m venv /tmp/pkg && . /tmp/pkg/bin/activate
+          pip install --quiet build==1.6.1 twine==7.0.0
+          python -m build sdk/python --outdir dist
+          twine check --strict dist/*
+          python -m venv /tmp/use && /tmp/use/bin/pip install --quiet dist/*.whl
+          cd /tmp && /tmp/use/bin/python -c "import cognivex, importlib.metadata as m; print(m.version('cognivex')); assert cognivex.Cognivex"
+          unzip -l "$GITHUB_WORKSPACE"/dist/*.whl | grep -q 'cognivex/py.typed'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-sdk-dist
+          path: dist/
+          retention-days: 14
+
   live-clients:
     name: live clients (TypeScript SDK against a real server)
     runs-on: ubuntu-latest
@@ -464,6 +485,16 @@ jobs:
           npm run test:live
           npm run build
           node examples/agents-that-remember.mjs
+      - name: Python SDK live tests
+        env:
+          COGNIVEX_TEST_URL: http://127.0.0.1:8080
+          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+        run: python3 -m unittest discover -s sdk/python/tests -v
+      - name: Offline agent integration example (no external AI service)
+        env:
+          COGNIVEX_URL: http://127.0.0.1:8080
+          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+        run: python3 examples/integrations/offline_agent.py
       - name: Build and start the Studio container against this server
         run: |
           set -eux
