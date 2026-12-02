@@ -8,6 +8,7 @@ description = "Test fixtures and documentation placeholders are not secrets"
 paths = [
   '''tests/''',
   '''sdk/python/tests/''',
+  '''sdk/typescript/test/''',
   '''\.env\.example''',
   '''\.github/workflows/ci\.yml''',
   '''docs/''',
