@@ -338,9 +338,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The build stage runs natively on the build platform; only the runtime stage's
+      # `apk upgrade` runs under emulation for arm64.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # The build stage runs on the build platform and the runtime stage only copies
-      # files, so both architectures build natively without emulation.
       - name: Build linux/amd64 and linux/arm64
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -400,6 +403,7 @@ jobs:
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: cognivex-studio:ci
+          output-format: table
           severity-cutoff: critical
           only-fixed: true
           fail-build: true

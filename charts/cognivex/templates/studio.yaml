@@ -142,6 +142,9 @@ spec:
                   name: http
 {{- end }}
 {{- if .Values.networkPolicy.enabled }}
+{{- if and .Values.networkPolicy.strict (not $s.networkPolicy.from) }}
+{{- fail "networkPolicy.strict: set studio.networkPolicy.from (the ingress controller / clients allowed to reach Studio)" }}
+{{- end }}
 ---
 # Studio pods: ingress only on their HTTP port; egress only to DNS and the API pods.
 apiVersion: networking.k8s.io/v1

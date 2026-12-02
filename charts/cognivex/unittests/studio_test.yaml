@@ -129,3 +129,12 @@ tests:
     asserts:
       - lengthEqual: { path: "spec.ingress", count: 2 }
         documentIndex: 0
+
+  - it: requires an explicit Studio client list under a strict network policy
+    template: templates/studio.yaml
+    set:
+      studio.enabled: true
+      networkPolicy.strict: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "set studio.networkPolicy.from"

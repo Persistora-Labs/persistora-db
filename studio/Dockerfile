@@ -23,6 +23,9 @@ LABEL org.opencontainers.image.title="cognivex-studio" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COGNIVEX_GIT_COMMIT}"
+# Pick up Alpine security fixes published after the base image digest was built.
+USER root
+RUN apk upgrade --no-cache && rm -rf /var/cache/apk/*
 COPY studio/deploy/nginx.conf /etc/nginx/nginx.conf
 COPY studio/deploy/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY studio/deploy/studio.conf.template /etc/nginx/templates/studio.conf.template

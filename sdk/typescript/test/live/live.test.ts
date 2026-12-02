@@ -155,7 +155,10 @@ describe.runIf(live)("live server", () => {
     expect(sb.scope).toBe("readable");
     expect(sb.agents).toBeFalsy();
     expect(sAdmin.scope).toBe("tenant");
-    expect(sAdmin.agents?.total).toBe(4);
+    // Other live tests add agents to this shared tenant: compare with the real list.
+    const agents: string[] = [];
+    for await (const ag of admin.agents.iterate()) agents.push(ag.id);
+    expect(sAdmin.agents?.total).toBe(agents.length);
     expect(sAdmin.memories.live).toBeGreaterThanOrEqual(sa.memories.live);
     expect(sa.memories.private).toBeGreaterThanOrEqual(1);
 
