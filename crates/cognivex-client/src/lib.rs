@@ -312,6 +312,21 @@ impl Client {
         self.json(Method::POST, "/v1/context/compile", req).await
     }
 
+    /// The caller's readable, live memories, newest first (cursor pagination).
+    pub async fn list_memories(&self, params: &ListMemoriesParams) -> Result<ListMemoriesResponse> {
+        Self::send(self.req(Method::GET, "/v1/memories")?.query(params)).await
+    }
+
+    /// Authorization-aware counts (memories, versions, relationships, agents, audit).
+    pub async fn stats(&self) -> Result<StatsResponse> {
+        Self::send(self.req(Method::GET, "/v1/stats")?).await
+    }
+
+    /// Audit events, newest first: the tenant's for admins, the caller's own otherwise.
+    pub async fn list_audit(&self, params: &ListAuditParams) -> Result<ListAuditResponse> {
+        Self::send(self.req(Method::GET, "/v1/audit")?.query(params)).await
+    }
+
     pub async fn list_versions(
         &self,
         id: Uuid,

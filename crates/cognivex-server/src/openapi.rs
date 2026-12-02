@@ -1,4 +1,4 @@
-use crate::routes::{admin, agents, health, intelligence, memories};
+use crate::routes::{admin, agents, health, insights, intelligence, memories};
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
 use cognivex_core::{
@@ -54,6 +54,7 @@ impl Modify for SecurityAddon {
         memories::delete_memory, memories::search_memories, memories::list_versions,
         intelligence::detect_conflicts, intelligence::supersede, intelligence::create_relation,
         intelligence::relationships, intelligence::compile_context,
+        insights::list_memories, insights::stats, insights::list_audit,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -68,6 +69,8 @@ impl Modify for SecurityAddon {
         SupersedeRequest, SupersedeResponse, SupersedeStatus, CreateRelationRequest,
         CreateRelationResponse, RelationshipsResponse, GraphNode, CompileContextRequest,
         CompileContextResponse, ContextItem, OmittedItem, OmissionReason, ContextConflict,
+        ListMemoriesResponse, StatsResponse, ReadScope, MemoryStats, MemoryTypeCounts,
+        RelationCounts, AgentCounts, AuditCounts, AuditOutcome, AuditRecord, ListAuditResponse,
     )),
     modifiers(&SecurityAddon),
     tags(

@@ -34,6 +34,10 @@ path = "security/p1_regression.rs"
 name = "intelligence"
 path = "intelligence/memory_intelligence.rs"
 
+[[test]]
+name = "insights"
+path = "integration/insights.rs"
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true

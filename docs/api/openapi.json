@@ -720,6 +720,140 @@
         ]
       }
     },
+    "/v1/audit": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Audit events, newest first: the tenant's for admins, the caller's own otherwise.\nEvents carry identifiers, counts and outcome codes only (never memory content).",
+        "operationId": "list_audit",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Page size, 1..=100 (default 50).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "path",
+            "description": "Cursor: events with an id lower than this (`next_before_id` of the previous page).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "description": "Exact action, e.g. `memory.create`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AuditOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "actor",
+            "in": "path",
+            "description": "Only events by this agent.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "description": "Only events about this resource (memory or agent id).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/context/compile": {
       "post": {
         "tags": [
@@ -792,6 +926,148 @@
       }
     },
     "/v1/memories": {
+      "get": {
+        "tags": [
+          "memories"
+        ],
+        "summary": "The caller's readable, live memories, newest first (`created_at`, then `id`,\ndescending), cursor-paginated. Embeddings are omitted.",
+        "operationId": "list_memories",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Page size, 1..=100 (default 50).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "path",
+            "description": "Opaque cursor: `next_cursor` of the previous page.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "memory_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MemoryType"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "owner",
+            "in": "path",
+            "description": "Only memories owned by this agent (still subject to visibility rules).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "has_fact",
+            "in": "path",
+            "description": "Only memories with (`true`) or without (`false`) a structured fact.",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "fact_entity",
+            "in": "path",
+            "description": "Only memories whose fact has this entity (exact match).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "fact_attribute",
+            "in": "path",
+            "description": "Only memories whose fact has this attribute (exact match).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMemoriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "memories"
@@ -1583,6 +1859,49 @@
           }
         ]
       }
+    },
+    "/v1/stats": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Counts over what the caller may read, computed in one snapshot: memories by type,\nvisibility and state, readable versions, relationships with both endpoints readable,\nagents (admin only) and audit outcomes of the last 24 hours.",
+        "operationId": "stats",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1634,6 +1953,38 @@
           }
         }
       },
+      "AgentCounts": {
+        "type": "object",
+        "required": [
+          "total",
+          "admins",
+          "writers",
+          "readers",
+          "disabled"
+        ],
+        "properties": {
+          "admins": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "disabled": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "readers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "writers": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ApiKeyInfo": {
         "type": "object",
         "description": "API key metadata. The key itself is never returned after creation.",
@@ -1666,6 +2017,96 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "AuditCounts": {
+        "type": "object",
+        "required": [
+          "scope",
+          "success",
+          "denied",
+          "error"
+        ],
+        "properties": {
+          "denied": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReadScope"
+          },
+          "success": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AuditOutcome": {
+        "type": "string",
+        "enum": [
+          "success",
+          "denied",
+          "error"
+        ]
+      },
+      "AuditRecord": {
+        "type": "object",
+        "description": "One audit event. `details` holds identifiers, counts and outcome codes only: never\nmemory content, embeddings or secrets.",
+        "required": [
+          "id",
+          "action",
+          "outcome",
+          "details",
+          "created_at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "details": {
+            "type": "object"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AuditOutcome"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "resource_type": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -2596,6 +3037,56 @@
           }
         }
       },
+      "ListAuditResponse": {
+        "type": "object",
+        "required": [
+          "scope",
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRecord"
+            },
+            "description": "Newest first (descending id)."
+          },
+          "next_before_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `before_id` for the next page; absent on the last page."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReadScope",
+            "description": "`tenant` for admins, `own_agent` otherwise."
+          }
+        }
+      },
+      "ListMemoriesResponse": {
+        "type": "object",
+        "required": [
+          "memories"
+        ],
+        "properties": {
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Memory"
+            },
+            "description": "Ordered by `created_at` descending, then `id` descending. Embeddings omitted."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; absent on the last page."
+          }
+        }
+      },
       "ListVersionsResponse": {
         "type": "object",
         "required": [
@@ -2833,6 +3324,63 @@
           }
         }
       },
+      "MemoryStats": {
+        "type": "object",
+        "required": [
+          "live",
+          "by_type",
+          "private",
+          "tenant_visible",
+          "with_fact",
+          "with_embedding",
+          "superseded",
+          "no_longer_valid",
+          "expiring_24h"
+        ],
+        "properties": {
+          "by_type": {
+            "$ref": "#/components/schemas/MemoryTypeCounts"
+          },
+          "expiring_24h": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memories that expire within the next 24 hours."
+          },
+          "live": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memories: not deleted and not expired."
+          },
+          "no_longer_valid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memories whose `valid_to` has passed."
+          },
+          "private": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "superseded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memories superseded by another memory (validity ended by `/supersede`)."
+          },
+          "tenant_visible": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "with_embedding": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memories that have an embedding."
+          },
+          "with_fact": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live memories carrying a structured fact."
+          }
+        }
+      },
       "MemoryType": {
         "type": "string",
         "description": "The four memory types of the Cognivex agent-memory model.",
@@ -2842,6 +3390,33 @@
           "procedural",
           "working"
         ]
+      },
+      "MemoryTypeCounts": {
+        "type": "object",
+        "required": [
+          "episodic",
+          "semantic",
+          "procedural",
+          "working"
+        ],
+        "properties": {
+          "episodic": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "procedural": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "semantic": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "working": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "MemoryVersion": {
         "type": "object",
@@ -3018,6 +3593,52 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReadScope": {
+        "type": "string",
+        "description": "Whose data a statistic or audit listing covers.",
+        "enum": [
+          "tenant",
+          "readable",
+          "own_agent"
+        ]
+      },
+      "RelationCounts": {
+        "type": "object",
+        "required": [
+          "supersedes",
+          "derived_from",
+          "duplicate_of",
+          "contradicts",
+          "supports",
+          "related_to"
+        ],
+        "properties": {
+          "contradicts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "derived_from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "duplicate_of": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "related_to": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "supersedes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "supports": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "RelationType": {
         "type": "string",
@@ -3435,6 +4056,55 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "StatsResponse": {
+        "type": "object",
+        "description": "Counts computed in one database snapshot at `generated_at`, restricted to what the\ncaller may read. Nothing here reveals the existence of unreadable memories.",
+        "required": [
+          "scope",
+          "generated_at",
+          "memories",
+          "versions",
+          "relations",
+          "audit_24h"
+        ],
+        "properties": {
+          "agents": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgentCounts",
+                "description": "Agent counts; admin role only (absent otherwise)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audit_24h": {
+            "$ref": "#/components/schemas/AuditCounts",
+            "description": "Audit events of the last 24 hours: the tenant's for admins, the caller's own\notherwise."
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "memories": {
+            "$ref": "#/components/schemas/MemoryStats"
+          },
+          "relations": {
+            "$ref": "#/components/schemas/RelationCounts",
+            "description": "Relationships whose both endpoints are live and readable."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReadScope",
+            "description": "`tenant` for admins, `readable` otherwise."
+          },
+          "versions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version rows the caller may read (`Principal::can_read_version`) of its readable,\nlive memories."
           }
         }
       },

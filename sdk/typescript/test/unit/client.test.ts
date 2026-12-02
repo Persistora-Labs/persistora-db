@@ -58,6 +58,37 @@ describe("requests", () => {
     expect(m.calls[0]!.url).toBe("http://cvx.test/v1/memories/r/relationships?depth=2&types=supersedes%2Csupports");
   });
 
+  it("lists memories with snake_case filters and follows cursors", async () => {
+    const m = mockFetch(
+      json(200, { memories: [{ id: "m2" }, { id: "m1" }], next_cursor: "c1" }),
+      json(200, { memories: [{ id: "m0" }], next_cursor: null }),
+    );
+    const ids: string[] = [];
+    for await (const mem of client(m.fn).memories.iterate({ memoryType: "semantic", hasFact: true, factEntity: "customer:acme", pageSize: 2 })) {
+      ids.push(mem.id);
+    }
+    expect(ids).toEqual(["m2", "m1", "m0"]);
+    expect(m.calls[0]!.url).toBe(
+      "http://cvx.test/v1/memories?limit=2&memory_type=semantic&has_fact=true&fact_entity=customer%3Aacme",
+    );
+    expect(m.calls[1]!.url).toContain("cursor=c1");
+  });
+
+  it("reads stats and pages the audit log by before_id", async () => {
+    const m = mockFetch(
+      json(200, { scope: "readable", generated_at: "2026-12-02T00:00:00Z" }),
+      json(200, { scope: "tenant", events: [{ id: 9 }, { id: 8 }], next_before_id: 8 }),
+      json(200, { scope: "tenant", events: [{ id: 7 }], next_before_id: null }),
+    );
+    const c = client(m.fn);
+    expect((await c.insights.stats()).scope).toBe("readable");
+    const ids: number[] = [];
+    for await (const e of c.insights.iterateAudit({ outcome: "denied", pageSize: 2 })) ids.push(e.id);
+    expect(ids).toEqual([9, 8, 7]);
+    expect(m.calls[1]!.url).toBe("http://cvx.test/v1/audit?limit=2&outcome=denied");
+    expect(m.calls[2]!.url).toBe("http://cvx.test/v1/audit?limit=2&before_id=8&outcome=denied");
+  });
+
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
     const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });

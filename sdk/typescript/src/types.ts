@@ -56,6 +56,18 @@ export type ContextItem = S["ContextItem"];
 export type OmittedItem = S["OmittedItem"];
 export type ContextConflict = S["ContextConflict"];
 
+export type ListMemoriesResponse = S["ListMemoriesResponse"];
+export type StatsResponse = S["StatsResponse"];
+export type ReadScope = S["ReadScope"];
+export type MemoryStats = S["MemoryStats"];
+export type MemoryTypeCounts = S["MemoryTypeCounts"];
+export type RelationCounts = S["RelationCounts"];
+export type AgentCounts = S["AgentCounts"];
+export type AuditCounts = S["AuditCounts"];
+export type AuditOutcome = S["AuditOutcome"];
+export type AuditRecord = S["AuditRecord"];
+export type ListAuditResponse = S["ListAuditResponse"];
+
 export type ErrorBody = S["ErrorBody"];
 export type HealthResponse = S["HealthResponse"];
 

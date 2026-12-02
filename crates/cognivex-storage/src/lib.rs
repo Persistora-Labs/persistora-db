@@ -17,6 +17,7 @@ macro_rules! sql {
 
 mod audit;
 mod identity;
+mod insights;
 mod intelligence;
 mod memories;
 mod rows;

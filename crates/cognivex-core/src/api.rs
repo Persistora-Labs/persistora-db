@@ -344,6 +344,213 @@ pub struct ListVersionsResponse {
     pub next_after_version: Option<i32>,
 }
 
+/// Query parameters of `GET /v1/memories`: the caller's readable, live memories, newest
+/// first. Filters narrow the result; none of them widens what the caller can read.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct ListMemoriesParams {
+    /// Page size, 1..=100 (default 50).
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Opaque cursor: `next_cursor` of the previous page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    pub memory_type: Option<MemoryType>,
+    /// Only memories owned by this agent (still subject to visibility rules).
+    #[serde(default)]
+    pub owner: Option<Uuid>,
+    /// Only memories with (`true`) or without (`false`) a structured fact.
+    #[serde(default)]
+    pub has_fact: Option<bool>,
+    /// Only memories whose fact has this entity (exact match).
+    #[serde(default)]
+    pub fact_entity: Option<String>,
+    /// Only memories whose fact has this attribute (exact match).
+    #[serde(default)]
+    pub fact_attribute: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListMemoriesResponse {
+    /// Ordered by `created_at` descending, then `id` descending. Embeddings omitted.
+    pub memories: Vec<Memory>,
+    /// Pass as `cursor` for the next page; absent on the last page.
+    pub next_cursor: Option<String>,
+}
+
+/// Encodes a keyset cursor for `GET /v1/memories` (created_at in microseconds, id).
+pub fn encode_memory_cursor(created_at: DateTime<Utc>, id: Uuid) -> String {
+    format!("{}.{}", created_at.timestamp_micros(), id.simple())
+}
+
+/// Decodes a cursor produced by [`encode_memory_cursor`].
+pub fn decode_memory_cursor(s: &str) -> Option<(DateTime<Utc>, Uuid)> {
+    let (micros, id) = s.split_once('.')?;
+    if micros.len() > 20 || id.len() != 32 {
+        return None;
+    }
+    let micros: i64 = micros.parse().ok()?;
+    let at = DateTime::<Utc>::from_timestamp_micros(micros)?;
+    Some((at, Uuid::try_parse(id).ok()?))
+}
+
+// ---------- stats and audit (read-only, for operators and Studio) ----------
+
+/// Whose data a statistic or audit listing covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadScope {
+    /// The whole tenant (admin role).
+    Tenant,
+    /// What the caller may read: its own memories plus tenant-visible ones.
+    Readable,
+    /// The calling agent's own records only.
+    OwnAgent,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MemoryTypeCounts {
+    pub episodic: i64,
+    pub semantic: i64,
+    pub procedural: i64,
+    pub working: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MemoryStats {
+    /// Live memories: not deleted and not expired.
+    pub live: i64,
+    pub by_type: MemoryTypeCounts,
+    pub private: i64,
+    pub tenant_visible: i64,
+    /// Live memories carrying a structured fact.
+    pub with_fact: i64,
+    /// Live memories that have an embedding.
+    pub with_embedding: i64,
+    /// Live memories superseded by another memory (validity ended by `/supersede`).
+    pub superseded: i64,
+    /// Live memories whose `valid_to` has passed.
+    pub no_longer_valid: i64,
+    /// Live memories that expire within the next 24 hours.
+    pub expiring_24h: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RelationCounts {
+    pub supersedes: i64,
+    pub derived_from: i64,
+    pub duplicate_of: i64,
+    pub contradicts: i64,
+    pub supports: i64,
+    pub related_to: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AgentCounts {
+    pub total: i64,
+    pub admins: i64,
+    pub writers: i64,
+    pub readers: i64,
+    pub disabled: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AuditCounts {
+    pub scope: ReadScope,
+    pub success: i64,
+    pub denied: i64,
+    pub error: i64,
+}
+
+/// Counts computed in one database snapshot at `generated_at`, restricted to what the
+/// caller may read. Nothing here reveals the existence of unreadable memories.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct StatsResponse {
+    /// `tenant` for admins, `readable` otherwise.
+    pub scope: ReadScope,
+    pub generated_at: DateTime<Utc>,
+    pub memories: MemoryStats,
+    /// Version rows the caller may read (`Principal::can_read_version`) of its readable,
+    /// live memories.
+    pub versions: i64,
+    /// Relationships whose both endpoints are live and readable.
+    pub relations: RelationCounts,
+    /// Agent counts; admin role only (absent otherwise).
+    pub agents: Option<AgentCounts>,
+    /// Audit events of the last 24 hours: the tenant's for admins, the caller's own
+    /// otherwise.
+    pub audit_24h: AuditCounts,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditOutcome {
+    Success,
+    Denied,
+    Error,
+}
+
+impl AuditOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AuditOutcome::Success => "success",
+            AuditOutcome::Denied => "denied",
+            AuditOutcome::Error => "error",
+        }
+    }
+}
+
+/// Query parameters of `GET /v1/audit`. Admins list the tenant's events; other agents
+/// only their own (the `actor` filter cannot widen that).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct ListAuditParams {
+    /// Page size, 1..=100 (default 50).
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Cursor: events with an id lower than this (`next_before_id` of the previous page).
+    #[serde(default)]
+    pub before_id: Option<i64>,
+    /// Exact action, e.g. `memory.create`.
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default)]
+    pub outcome: Option<AuditOutcome>,
+    /// Only events by this agent.
+    #[serde(default)]
+    pub actor: Option<Uuid>,
+    /// Only events about this resource (memory or agent id).
+    #[serde(default)]
+    pub resource_id: Option<Uuid>,
+}
+
+/// One audit event. `details` holds identifiers, counts and outcome codes only: never
+/// memory content, embeddings or secrets.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AuditRecord {
+    pub id: i64,
+    pub agent_id: Option<Uuid>,
+    pub action: String,
+    pub resource_type: Option<String>,
+    pub resource_id: Option<Uuid>,
+    pub outcome: AuditOutcome,
+    pub request_id: Option<String>,
+    #[schema(value_type = Object)]
+    pub details: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListAuditResponse {
+    /// `tenant` for admins, `own_agent` otherwise.
+    pub scope: ReadScope,
+    /// Newest first (descending id).
+    pub events: Vec<AuditRecord>,
+    /// Pass as `before_id` for the next page; absent on the last page.
+    pub next_before_id: Option<i64>,
+}
+
 // ---------- search ----------
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]

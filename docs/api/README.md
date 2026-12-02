@@ -26,6 +26,11 @@ server also serves it at `GET /openapi.json`.
 | `DELETE /v1/memories/{id}` | owner or admin | Soft delete; `?purge=true` (admin) erases memory + history |
 | `POST /v1/memories/search` | reader+ | Hybrid search (see [QUERY_ENGINE.md](../QUERY_ENGINE.md)) |
 | `GET /v1/memories/{id}/versions` | reader+ | History; `limit` 1..100 (default 50), `after_version` cursor → `next_after_version` |
+| `GET /v1/memories` | reader+ | Readable, live memories, newest first; `limit` 1..100, opaque `cursor` → `next_cursor`; filters `memory_type`, `owner`, `has_fact`, `fact_entity`, `fact_attribute` only narrow. No embeddings |
+| `GET /v1/stats` | reader+ | Counts in one snapshot over what the caller may read (`scope`: `tenant` for admins, `readable` otherwise). Relationship and supersession counts require both memories to be readable. `agents` is admin-only |
+| `GET /v1/audit` | reader+ | Audit events, newest first: the tenant's for admins (`scope: tenant`), the caller's own otherwise (`own_agent`). Filters `action`, `outcome`, `actor`, `resource_id`; `before_id` cursor. Events hold ids, counts and codes only |
+| `POST /v1/memories/conflicts`, `POST /v1/memories/{id}/supersede`, `GET`/`POST /v1/memories/{id}/relationships`, `POST /v1/context/compile` | see [MEMORY_INTELLIGENCE.md](../MEMORY_INTELLIGENCE.md) | Memory intelligence (v0.3) |
+| `GET /v1/agents`, `GET`/`PATCH /v1/agents/{id}`, `GET`/`POST /v1/agents/{id}/keys`, `DELETE /v1/agents/{id}/keys/{key_id}` | admin (an agent may read itself) | Agent governance and key rotation |
 | `GET /health` | none | Liveness + version |
 | `GET /ready` | none | DB reachable and migrations applied |
 | `GET /metrics` | metrics token if configured | Prometheus metrics |

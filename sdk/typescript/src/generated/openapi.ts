@@ -176,6 +176,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit events, newest first: the tenant's for admins, the caller's own otherwise.
+         *     Events carry identifiers, counts and outcome codes only (never memory content).
+         */
+        get: operations["list_audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/context/compile": {
         parameters: {
             query?: never;
@@ -203,7 +223,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The caller's readable, live memories, newest first (`created_at`, then `id`,
+         *     descending), cursor-paginated. Embeddings are omitted.
+         */
+        get: operations["list_memories"];
         put?: never;
         /** Create a memory. Idempotent with `Idempotency-Key`; deduplicates identical live content. */
         post: operations["create_memory"];
@@ -321,6 +345,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counts over what the caller may read, computed in one snapshot: memories by type,
+         *     visibility and state, readable versions, relationships with both endpoints readable,
+         *     agents (admin only) and audit outcomes of the last 24 hours.
+         */
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -341,6 +386,18 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
         };
+        AgentCounts: {
+            /** Format: int64 */
+            admins: number;
+            /** Format: int64 */
+            disabled: number;
+            /** Format: int64 */
+            readers: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            writers: number;
+        };
         /** @description API key metadata. The key itself is never returned after creation. */
         ApiKeyInfo: {
             /** Format: uuid */
@@ -353,6 +410,36 @@ export interface components {
             key_prefix: string;
             /** Format: date-time */
             revoked_at?: string | null;
+        };
+        AuditCounts: {
+            /** Format: int64 */
+            denied: number;
+            /** Format: int64 */
+            error: number;
+            scope: components["schemas"]["ReadScope"];
+            /** Format: int64 */
+            success: number;
+        };
+        /** @enum {string} */
+        AuditOutcome: "success" | "denied" | "error";
+        /**
+         * @description One audit event. `details` holds identifiers, counts and outcome codes only: never
+         *     memory content, embeddings or secrets.
+         */
+        AuditRecord: {
+            action: string;
+            /** Format: uuid */
+            agent_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            details: Record<string, unknown>;
+            /** Format: int64 */
+            id: number;
+            outcome: components["schemas"]["AuditOutcome"];
+            request_id?: string | null;
+            /** Format: uuid */
+            resource_id?: string | null;
+            resource_type?: string | null;
         };
         /**
          * @description The kind of change recorded in a memory's version history.
@@ -700,6 +787,23 @@ export interface components {
         ListApiKeysResponse: {
             keys: components["schemas"]["ApiKeyInfo"][];
         };
+        ListAuditResponse: {
+            /** @description Newest first (descending id). */
+            events: components["schemas"]["AuditRecord"][];
+            /**
+             * Format: int64
+             * @description Pass as `before_id` for the next page; absent on the last page.
+             */
+            next_before_id?: number | null;
+            /** @description `tenant` for admins, `own_agent` otherwise. */
+            scope: components["schemas"]["ReadScope"];
+        };
+        ListMemoriesResponse: {
+            /** @description Ordered by `created_at` descending, then `id` descending. Embeddings omitted. */
+            memories: components["schemas"]["Memory"][];
+            /** @description Pass as `cursor` for the next page; absent on the last page. */
+            next_cursor?: string | null;
+        };
         ListVersionsResponse: {
             /**
              * Format: int32
@@ -796,11 +900,58 @@ export interface components {
             /** Format: uuid */
             target_id: string;
         };
+        MemoryStats: {
+            by_type: components["schemas"]["MemoryTypeCounts"];
+            /**
+             * Format: int64
+             * @description Live memories that expire within the next 24 hours.
+             */
+            expiring_24h: number;
+            /**
+             * Format: int64
+             * @description Live memories: not deleted and not expired.
+             */
+            live: number;
+            /**
+             * Format: int64
+             * @description Live memories whose `valid_to` has passed.
+             */
+            no_longer_valid: number;
+            /** Format: int64 */
+            private: number;
+            /**
+             * Format: int64
+             * @description Live memories superseded by another memory (validity ended by `/supersede`).
+             */
+            superseded: number;
+            /** Format: int64 */
+            tenant_visible: number;
+            /**
+             * Format: int64
+             * @description Live memories that have an embedding.
+             */
+            with_embedding: number;
+            /**
+             * Format: int64
+             * @description Live memories carrying a structured fact.
+             */
+            with_fact: number;
+        };
         /**
          * @description The four memory types of the Cognivex agent-memory model.
          * @enum {string}
          */
         MemoryType: "episodic" | "semantic" | "procedural" | "working";
+        MemoryTypeCounts: {
+            /** Format: int64 */
+            episodic: number;
+            /** Format: int64 */
+            procedural: number;
+            /** Format: int64 */
+            semantic: number;
+            /** Format: int64 */
+            working: number;
+        };
         /** @description One immutable entry of a memory's bitemporal history. */
         MemoryVersion: {
             change_kind: components["schemas"]["ChangeKind"];
@@ -869,6 +1020,25 @@ export interface components {
             recency?: number;
             /** Format: double */
             vector?: number;
+        };
+        /**
+         * @description Whose data a statistic or audit listing covers.
+         * @enum {string}
+         */
+        ReadScope: "tenant" | "readable" | "own_agent";
+        RelationCounts: {
+            /** Format: int64 */
+            contradicts: number;
+            /** Format: int64 */
+            derived_from: number;
+            /** Format: int64 */
+            duplicate_of: number;
+            /** Format: int64 */
+            related_to: number;
+            /** Format: int64 */
+            supersedes: number;
+            /** Format: int64 */
+            supports: number;
         };
         /**
          * @description Typed, directed relationship between two memories of the same tenant
@@ -1024,6 +1194,31 @@ export interface components {
             took_ms: number;
             /** Format: int32 */
             vector_candidates: number;
+        };
+        /**
+         * @description Counts computed in one database snapshot at `generated_at`, restricted to what the
+         *     caller may read. Nothing here reveals the existence of unreadable memories.
+         */
+        StatsResponse: {
+            agents?: components["schemas"]["AgentCounts"] | null;
+            /**
+             * @description Audit events of the last 24 hours: the tenant's for admins, the caller's own
+             *     otherwise.
+             */
+            audit_24h: components["schemas"]["AuditCounts"];
+            /** Format: date-time */
+            generated_at: string;
+            memories: components["schemas"]["MemoryStats"];
+            /** @description Relationships whose both endpoints are live and readable. */
+            relations: components["schemas"]["RelationCounts"];
+            /** @description `tenant` for admins, `readable` otherwise. */
+            scope: components["schemas"]["ReadScope"];
+            /**
+             * Format: int64
+             * @description Version rows the caller may read (`Principal::can_read_version`) of its readable,
+             *     live memories.
+             */
+            versions: number;
         };
         /**
          * @description Mark the path memory as superseded by `superseded_by`. Transactional: the path
@@ -1648,6 +1843,61 @@ export interface operations {
             };
         };
     };
+    list_audit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Page size, 1..=100 (default 50). */
+                limit: number | null;
+                /** @description Cursor: events with an id lower than this (`next_before_id` of the previous page). */
+                before_id: number | null;
+                /** @description Exact action, e.g. `memory.create`. */
+                action: string | null;
+                outcome: components["schemas"]["AuditOutcome"] | null;
+                /** @description Only events by this agent. */
+                actor: string | null;
+                /** @description Only events about this resource (memory or agent id). */
+                resource_id: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAuditResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     compile_context: {
         parameters: {
             query?: never;
@@ -1694,6 +1944,63 @@ export interface operations {
                 };
             };
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_memories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Page size, 1..=100 (default 50). */
+                limit: number | null;
+                /** @description Opaque cursor: `next_cursor` of the previous page. */
+                cursor: string | null;
+                memory_type: components["schemas"]["MemoryType"] | null;
+                /** @description Only memories owned by this agent (still subject to visibility rules). */
+                owner: string | null;
+                /** @description Only memories with (`true`) or without (`false`) a structured fact. */
+                has_fact: boolean | null;
+                /** @description Only memories whose fact has this entity (exact match). */
+                fact_entity: string | null;
+                /** @description Only memories whose fact has this attribute (exact match). */
+                fact_attribute: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMemoriesResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2229,6 +2536,41 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

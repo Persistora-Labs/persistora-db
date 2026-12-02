@@ -72,6 +72,7 @@ export class CognivexClient {
   readonly agents: AgentsApi;
   readonly context: ContextApi;
   readonly admin: AdminApi;
+  readonly insights: InsightsApi;
 
   constructor(options: ClientOptions) {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
@@ -94,6 +95,7 @@ export class CognivexClient {
     this.agents = new AgentsApi(this);
     this.context = new ContextApi(this);
     this.admin = new AdminApi(this);
+    this.insights = new InsightsApi(this);
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
@@ -332,6 +334,38 @@ export class MemoriesApi {
     return this.c.request({ ...opts, method: "POST", path: "/v1/memories/search", body: req, retry: true });
   }
 
+  /** One page of the caller's readable, live memories, newest first. Filters only narrow
+   * what the caller can already read; embeddings are omitted. */
+  list(params: ListMemoriesParams = {}, opts?: RequestOptions): Promise<T.ListMemoriesResponse> {
+    return this.c.request({
+      ...opts,
+      method: "GET",
+      path: "/v1/memories",
+      query: {
+        limit: params.limit,
+        cursor: params.cursor,
+        memory_type: params.memoryType,
+        owner: params.owner,
+        has_fact: params.hasFact,
+        fact_entity: params.factEntity,
+        fact_attribute: params.factAttribute,
+      },
+      retry: true,
+    });
+  }
+
+  /** Every readable, live memory matching `params`, page by page (newest first). */
+  async *iterate(params: Omit<ListMemoriesParams, "cursor" | "limit"> & { pageSize?: number } = {}, opts?: RequestOptions): AsyncGenerator<T.Memory> {
+    const { pageSize, ...filters } = params;
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.list({ ...filters, limit: pageSize ?? 100, cursor }, opts);
+      yield* page.memories;
+      if (!page.next_cursor) return;
+      cursor = page.next_cursor;
+    }
+  }
+
   /** One page of the version history (ascending). */
   listVersions(
     memoryId: string,
@@ -457,6 +491,75 @@ export class AgentsApi {
   revokeKey(agentId: string, keyId: string, opts?: RequestOptions): Promise<T.ApiKeyInfo> {
     return this.c.request({ ...opts, method: "DELETE", path: `/v1/agents/${id(agentId)}/keys/${id(keyId)}` });
   }
+}
+
+/** Read-only statistics and audit, limited to what the calling agent may read. */
+export class InsightsApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /** Counts over what the caller may read (tenant-wide for admins), in one snapshot. */
+  stats(opts?: RequestOptions): Promise<T.StatsResponse> {
+    return this.c.request({ ...opts, method: "GET", path: "/v1/stats", retry: true });
+  }
+
+  /** One page of audit events, newest first: the tenant's for admins, the caller's own otherwise. */
+  audit(params: ListAuditParams = {}, opts?: RequestOptions): Promise<T.ListAuditResponse> {
+    return this.c.request({
+      ...opts,
+      method: "GET",
+      path: "/v1/audit",
+      query: {
+        limit: params.limit,
+        before_id: params.beforeId,
+        action: params.action,
+        outcome: params.outcome,
+        actor: params.actor,
+        resource_id: params.resourceId,
+      },
+      retry: true,
+    });
+  }
+
+  /** Every audit event matching `params`, page by page. */
+  async *iterateAudit(params: Omit<ListAuditParams, "beforeId" | "limit"> & { pageSize?: number } = {}, opts?: RequestOptions): AsyncGenerator<T.AuditRecord> {
+    const { pageSize, ...filters } = params;
+    let beforeId: number | undefined;
+    for (;;) {
+      const page = await this.audit({ ...filters, limit: pageSize ?? 100, beforeId }, opts);
+      yield* page.events;
+      if (page.next_before_id == null) return;
+      beforeId = page.next_before_id;
+    }
+  }
+}
+
+/** Parameters of {@link MemoriesApi.list}. */
+export interface ListMemoriesParams {
+  /** 1..=100 (default 50). */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string;
+  memoryType?: T.MemoryType;
+  /** Owning agent id (still subject to visibility rules). */
+  owner?: string;
+  hasFact?: boolean;
+  factEntity?: string;
+  factAttribute?: string;
+}
+
+/** Parameters of {@link InsightsApi.audit}. */
+export interface ListAuditParams {
+  /** 1..=100 (default 50). */
+  limit?: number;
+  /** `next_before_id` of the previous page. */
+  beforeId?: number;
+  /** Exact action, e.g. `memory.create`. */
+  action?: string;
+  outcome?: T.AuditOutcome;
+  /** Agent id that performed the action. */
+  actor?: string;
+  /** Memory or agent id the event is about. */
+  resourceId?: string;
 }
 
 /** Operator endpoints (operator `adminToken`). */

@@ -138,4 +138,35 @@ describe.runIf(live)("live server", () => {
     ac.abort();
     await expect(a.memories.search({ query: "x" }, { signal: ac.signal })).rejects.toMatchObject({ code: "aborted" });
   });
+
+  it("lists, counts and audits only what each caller may read", async () => {
+    const secret = `private note ${Date.now()}`;
+    const p = (await a.memories.create({ memory_type: "episodic", content: secret, visibility: "private" })).memory;
+    const listed: string[] = [];
+    for await (const m of b.memories.iterate({ pageSize: 2 })) listed.push(m.id);
+    expect(listed).not.toContain(p.id);
+    const own: string[] = [];
+    for await (const m of a.memories.iterate({ memoryType: "episodic" })) own.push(m.id);
+    expect(own).toContain(p.id);
+
+    const sb = await b.insights.stats();
+    const sa = await a.insights.stats();
+    const sAdmin = await admin.insights.stats();
+    expect(sb.scope).toBe("readable");
+    expect(sb.agents).toBeFalsy();
+    expect(sAdmin.scope).toBe("tenant");
+    expect(sAdmin.agents?.total).toBe(4);
+    expect(sAdmin.memories.live).toBeGreaterThanOrEqual(sa.memories.live);
+    expect(sa.memories.private).toBeGreaterThanOrEqual(1);
+
+    const page = await admin.insights.audit({ resourceId: p.id, action: "memory.create" });
+    expect(page.scope).toBe("tenant");
+    expect(page.events).toHaveLength(1);
+    expect(page.events[0]!.agent_id).toBe(aId);
+    expect(JSON.stringify(page.events)).not.toContain(secret);
+    const mine = await b.insights.audit({ actor: aId });
+    expect(mine.scope).toBe("own_agent");
+    expect(mine.events).toHaveLength(0);
+    expect(await status(b.memories.list({ cursor: "bogus" }))).toBe(400);
+  });
 });
