@@ -17,8 +17,15 @@ Kubernetes, security and performance hardening. Pre-release; not production-read
   rotate_key/revoke_key`).
 - Pre-authentication abuse limiter: failed authentications per client IP
   (`COGNIVEX_AUTH_FAILURES_PER_MINUTE`, default 120) → 429 before key lookup or body
-  parsing, including the admin endpoint; optional trusted proxy header
-  (`COGNIVEX_CLIENT_IP_HEADER`).
+  parsing, including the admin endpoint; atomic per-attempt reservation (concurrent
+  attempts cannot overshoot); optional proxy header (`COGNIVEX_CLIENT_IP_HEADER`)
+  honored only from `COGNIVEX_TRUSTED_PROXIES` (required with it).
+- `409 last_admin`: no governance change (also concurrent ones) may leave a tenant
+  without an enabled admin holding an active key; governance mutations re-check the
+  caller under lock.
+- Readiness verifies applied migration checksums (`modified`) and refuses newer
+  migrations explicitly marked breaking (`incompatible`).
+- `cognivex-mcp --version/--help`.
 - Embedding spaces: `embedding_model_version` on search; vectors are compared only within
   the same model, version and dimension; server-side query embedding only when the
   request's model matches the server's; `COGNIVEX_EMBEDDING_MODEL_VERSION`,
@@ -33,7 +40,8 @@ Kubernetes, security and performance hardening. Pre-release; not production-read
   drain. Startup connection retry (`COGNIVEX_DB_CONNECT_RETRY_SECS`), pool acquire
   timeout (`COGNIVEX_DB_ACQUIRE_TIMEOUT_MS`).
 - Helm chart (`charts/cognivex`) with migration Job, wait-for-schema init container,
-  NetworkPolicy, HPA, PDB, Ingress, ServiceMonitor, PrometheusRule, `helm test`,
+  NetworkPolicy (with `strict` mode and a separate migration-Job policy), HPA, PDB,
+  Ingress, ServiceMonitor, PrometheusRule, `helm test`,
   values schema, examples (local, external PostgreSQL, HA, EKS), helm-unittest suites.
 - `deploy/kubernetes/postgres-demo.yaml`, `deploy/kubernetes/cnpg-cluster.yaml`,
   `deploy/grafana/cognivex-dashboard.json`.

@@ -18,8 +18,9 @@ proves it.
 | e2e (demo across restart, CLI, MCP smoke, live SDK tests, graceful shutdown), OpenAPI drift | CI run 46922781068 | Pass |
 | cargo-deny, gitleaks; container build, SBOM, critical-CVE scan | CI run 46922781068 | Pass |
 | Benchmark, 2,000 records (smoke) | CI run 46922781068 | Pass; recall regression found, see §0b |
-| Commits after `cde11c4` (Docker hardening, chart, Kind e2e, TLS/arm64 jobs, release workflow, drain, ef_search) | CI on PR #2 | **Pending**: GitHub Actions was in degraded performance when pushed; results are recorded here once the run completes |
-| Helm lint/unittest/kubeconform, Kind e2e, TLS feature tests, arm64 image | CI (new jobs) | **Pending** (never run yet) |
+| CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `cognivex-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
+| Kind e2e at `45608dd` | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
+| Fixes for the review of `45608dd` (§0d) | CI on PR #2 | **Pending** |
 | Release workflow (GHCR push, signing, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
 | Benchmarks at 100K / 1M, comparison with pgvector and Qdrant | — | **Not run** (see §0c) |
 
@@ -37,7 +38,7 @@ environment; everything database- or cluster-backed relies on CI.
 | F5 | P2 | No API to list/disable agents or rotate/revoke keys (SQL only, unaudited) | Governance API, audited, self-lockout guard, key cap | `tests/security/governance.rs` 7/7 (pass) |
 | F6 | P2 | No pre-authentication abuse protection | Per-IP failure limiter before key lookup/body parsing | `repeated_auth_failures_are_rejected_before_credential_lookup` (pass) |
 | F7 | P2 | `/ready` counted migrations instead of comparing versions; no schema gate for rollouts | `schema_status()` (missing/failed/newer), `schema-status` command, chart init container | Unit + DB tests (pass); Kind e2e pending |
-| F8 | P2 | Vector recall@10 dropped to 0.813 (min 0.5) after F4: binding `now()` instead of volatile `clock_timestamp()` lets the planner use HNSW, whose `ef_search` was only 50 | `hnsw.ef_search` configurable (`COGNIVEX_HNSW_EF_SEARCH`, default 100) | Pending the 10K CI benchmark + EXPLAIN capture |
+| F8 | P2 | Vector recall@10 dropped to 0.813 (min 0.5) after F4: binding `now()` instead of volatile `clock_timestamp()` lets the planner use HNSW, whose `ef_search` was only 50 | `hnsw.ef_search` configurable (`COGNIVEX_HNSW_EF_SEARCH`, default 100); exact re-sort of `relaxed_order` candidates; representative `clustered` benchmark + SQL recall sweep | EXPLAIN confirms HNSW is used (run 46928864379). 10K **uniform** random: recall 0.621 (expected worst case, BENCHMARKS.md §5). **Open**: ≥ 0.95 on the `clustered` workload not yet shown |
 | F9 | P3 | `/metrics` only on the API port | Optional separate listener; chart always uses it | `metrics_can_be_moved_off_the_api_listener` (pass) |
 | F10 | P3 | Embedding-provider failures during search silently ignored | Counted (`cognivex_embedding_failures_total`), search degrades to other channels | Code review; covered indirectly |
 | F11 | P3 | No readiness drain on shutdown (in-flight requests could hit terminating pods) | Draining flag, `COGNIVEX_SHUTDOWN_DELAY_SECS` | `readiness_fails_while_draining_but_liveness_holds` (pending CI) |
@@ -52,6 +53,29 @@ BENCHMARKS.md §5): 2,000 records, dim 384 — writes 545.6/s (p50 14.09 ms); ve
 p50 6.02 ms, **recall@10 mean 0.813, min 0.5**; hybrid p50 11.69 ms. The v0.1 run
 (`92ea00e`) had recall 1.0, most likely from exact scans (F8). The CI job now runs
 10,000 records and captures EXPLAIN (ANALYZE, BUFFERS) to confirm the plan.
+
+## 0d. Review of `45608dd` (PR #2 comment, 2026-12-02) — triage
+
+| Item | Sev | Status | Evidence / remaining |
+|---|---|---|---|
+| cargo-deny advisories | P1 | **Fixed** | Not an advisory: `error[yanked]` for `pin-project-lite 0.2.18`; updated to 0.2.19 (no exception added) |
+| Docker smoke: `--version` needed credentials | P1 | **Fixed** | `cognivex-mcp --version/--help` parse before reading env; CI now runs `--version` and `--help` for all three binaries in the read-only, cap-dropped image |
+| `helm lint --api-versions` | P1 | **Fixed** | Lint with CRD-backed resources off; `helm template --api-versions` + kubeconform still render and validate them |
+| Kind e2e `readyReplicas` | P1 | **Fixed** | Empty field → 0; a kubectl error prints a marker that can never equal a number (no masking) |
+| Trusted proxy boundary | P1 | **Fixed** | Confirmed: any direct client could set the header. Now honored only from `COGNIVEX_TRUSTED_PROXIES` (required with the header; chart: `config.trustedProxies`, render fails without it); right-to-left walk skipping trusted hops. Unit tests (spoofing, chains, garbage, IPv4-mapped) + DB test `forwarded_header_from_untrusted_peer_cannot_evade_preauth_limit` (pending CI). EKS ALB config not executed on AWS |
+| NetworkPolicy breadth, migration Jobs | P1 | **Fixed (chart)** | `networkPolicy.strict` refuses permissive peers (API, metrics, DNS, database); production examples use it with explicit peers. Migration pods get their own policy (no ingress; DNS + DB egress), created as a hook at weight −10 before the hook Job (−5). helm-unittest cases added (pending CI). Enforcement of the migration policy is not probed in Kind yet |
+| PreAuthLimiter overshoot | P2 | **Fixed** | Confirmed (check and debit were separate). Atomic reservation with refund-on-drop permit; unit test with 32 concurrent threads admits exactly the budget; DB test `concurrent_failed_auth_cannot_overshoot_the_preauth_budget` (pending CI). Still per replica (documented) |
+| Governance: losing every admin, in-flight semantics | P2 | **Fixed** | Confirmed race (two admins disabling/demoting/revoking each other). Admin rows locked in id order, usable admins recounted → `409 last_admin`; caller re-checked under lock (403). DB test `concurrent_admin_changes_never_remove_every_admin` (pending CI) |
+| Schema readiness: checksums, newer schemas | P2 | **Fixed** | Readiness compares applied checksums (`modified`); newer migrations tolerated only by the expand/contract rule and refused when named `*_breaking_*` (`incompatible`). Unit tests for the classifier |
+| Database TLS `verify-full` | P2 | Partly | Production examples already use `verify-full` + CA; local example states `disable` is demo-only. Real TLS connections / rejected certificates not tested |
+| Upgrade test with distinct v0.1/v0.2 images, populated data | P2 | **Open** | Kind upgrades change config with one image (now stated in UPGRADES.md) |
+| Re-validate historical auth, isolation, snapshots, … on latest SHA | P2 | Pending CI | Full DB suite runs on every push |
+| Full Kind matrix (GitOps Job mode, external PG, concurrent reapers, …) | P2 | Partly | Steps 12–14 pending; GitOps Job mode not in e2e |
+| EKS validation | P2 | **Open** | No AWS resources (not authorized) |
+| Automated backup/restore drill | P2 | **Open** | Documented only |
+| 100K benchmarks, pgvector/Qdrant comparisons | — | **Open** | Needs dedicated hardware (§0c) |
+| Recall ≥ 0.95 on a representative workload | — | Pending CI | Workload defined (`clustered`); see F8 |
+| Release integrity (multi-arch scan, protected env, packaged chart install) | — | **Open** | Workflow unexecuted; no tags (maintainer only) |
 
 ## 0c. Not done in this milestone (blockers)
 
