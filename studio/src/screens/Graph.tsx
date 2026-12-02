@@ -194,7 +194,7 @@ function RelateForm({ source, candidates }: { source: string; candidates: Memory
   return (
     <Card title="Add a relationship from the root">
       <form onSubmit={submit} className="space-y-2">
-        <Field label="Target memory id" hint={candidates.length ? `e.g. ${candidates.slice(0, 2).map((m) => shortId(m.id)).join(", ")}… (full id)` : undefined}>
+        <Field label="Target memory id" hint={candidates.length ? "The full id; memories in this graph are suggested as you type." : undefined}>
           {(id) => <Input id={id} name="target" required list="graph-candidates" className="font-mono" />}
         </Field>
         <datalist id="graph-candidates">

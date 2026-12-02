@@ -66,7 +66,11 @@ test("AI agents that remember correctly (11 steps)", async ({ page }) => {
   await shot(page, "05-conflict-assessment");
 
   // 6. The operator confirms: supersede monthly with annual (transactional, history kept).
-  await assessment.getByRole("button", { name: /^Supersede/ }).click();
+  // The button names both memories unambiguously (ids created together share a prefix).
+  const tail = (id: string) => `…${id.replace(/-/g, "").slice(-8)}`;
+  const supersede = assessment.getByRole("button", { name: /^Supersede/ });
+  await expect(supersede).toHaveText(`Supersede ${tail(monthly.id)} with ${tail(annual.id)}`);
+  await supersede.click();
   await expect(page.getByRole("dialog")).toContainText("Nothing is deleted");
   await shot(page, "06-confirm-supersede");
   await page.getByRole("dialog").getByRole("button", { name: "Supersede" }).click();

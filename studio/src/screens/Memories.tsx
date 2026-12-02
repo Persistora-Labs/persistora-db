@@ -246,7 +246,7 @@ function MemoryDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) 
         {(Object.keys(m.metadata ?? {}).length > 0 || Object.keys(m.provenance ?? {}).length > 0) && (
           <details className="mt-3 text-sm">
             <summary className="cursor-pointer">Metadata and provenance</summary>
-            <pre className="mt-2 overflow-x-auto rounded bg-zinc-100 p-2 text-xs dark:bg-zinc-950">{JSON.stringify({ metadata: m.metadata, provenance: m.provenance }, null, 2)}</pre>
+            <pre tabIndex={0} aria-label="Metadata and provenance" className="mt-2 overflow-x-auto rounded bg-zinc-100 p-2 text-xs dark:bg-zinc-950">{JSON.stringify({ metadata: m.metadata, provenance: m.provenance }, null, 2)}</pre>
           </details>
         )}
       </Card>

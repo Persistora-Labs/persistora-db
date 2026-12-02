@@ -1,7 +1,7 @@
 import type { Agent, CreateAgentRequest, Role, UpdateAgentRequest } from "@cognivex/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Badge, Button, Card, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select } from "../components/ui";
+import { Badge, Button, Card, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select, ScrollRegion } from "../components/ui";
 import { fmtTime, shortId } from "../lib/format";
 import { useClient } from "../lib/session";
 
@@ -47,7 +47,7 @@ export function Agents() {
           <ErrorNotice error={agents.error} />
           {agents.isPending && <Loading label="Loading agents" />}
           {agents.data && (
-            <div className="overflow-x-auto">
+            <ScrollRegion label="Agents table">
               <table className="w-full text-left text-sm" data-testid="agents-table">
                 <caption className="sr-only">Agents of this tenant</caption>
                 <thead className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -79,7 +79,7 @@ export function Agents() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </Card>
         <div>{current ? <AgentPanel key={current.id} a={current} isSelf={current.id === me.id} /> : <Empty>Select an agent to change its role, limits or keys.</Empty>}</div>

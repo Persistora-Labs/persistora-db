@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { fmtFact, fromLocalInput, shortId, toLocalInput, validityState } from "./format";
 
 describe("format", () => {
-  it("shortens ids and renders missing ones as a dash", () => {
-    expect(shortId("0123456789abcdef")).toBe("01234567");
+  it("shortens ids to their random tail and renders missing ones as a dash", () => {
+    // Two UUIDv7 ids from the same millisecond share their prefix, not their tail.
+    expect(shortId("01a238cf-b975-71b4-89a6-c9e825df7cef")).toBe("…25df7cef");
+    expect(shortId("01a238cf-b975-71b4-8f00-0123456789ab")).toBe("…456789ab");
     expect(shortId(null)).toBe("—");
   });
 

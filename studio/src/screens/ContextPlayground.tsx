@@ -100,7 +100,7 @@ export function ContextPlayground() {
                 </Card>
               )}
               <Card title="Compiled context">
-                <pre className="max-h-80 overflow-auto rounded bg-zinc-100 p-3 text-xs whitespace-pre-wrap dark:bg-zinc-950" data-testid="compiled-context">
+                <pre tabIndex={0} aria-label="Compiled context" className="max-h-80 overflow-auto rounded bg-zinc-100 p-3 text-xs whitespace-pre-wrap dark:bg-zinc-950" data-testid="compiled-context">
                   {r.context || "(empty)"}
                 </pre>
               </Card>

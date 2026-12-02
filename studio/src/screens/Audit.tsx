@@ -2,7 +2,7 @@ import type { AuditOutcome, AuditRecord } from "@cognivex/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
-import { Badge, Button, Card, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select } from "../components/ui";
+import { Badge, Button, Card, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select, ScrollRegion } from "../components/ui";
 import { fmtTime, shortId } from "../lib/format";
 import { IDLE_LOCK_MS, useClient } from "../lib/session";
 
@@ -86,7 +86,7 @@ export function Audit() {
           {audit.data && events.length === 0 && <Empty>No audit events match.</Empty>}
           {events.length > 0 && (
             <Card>
-              <div className="overflow-x-auto">
+              <ScrollRegion label="Audit events table">
                 <table className="w-full text-left text-sm" data-testid="audit-table">
                   <caption className="sr-only">Audit events, newest first</caption>
                   <thead className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -127,7 +127,7 @@ export function Audit() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
               {audit.hasNextPage && (
                 <Button className="mt-3" onClick={() => audit.fetchNextPage()} disabled={audit.isFetchingNextPage}>
                   {audit.isFetchingNextPage ? "Loading…" : "Older events"}

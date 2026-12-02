@@ -1,6 +1,10 @@
 import type { Fact, Memory } from "@cognivex/sdk";
 
-export const shortId = (id: string | null | undefined): string => (id ? id.slice(0, 8) : "—");
+/**
+ * Short form of an id for display. Ids are UUIDv7, whose leading digits are a timestamp
+ * (identical for records created in the same moment), so show the random tail instead.
+ */
+export const shortId = (id: string | null | undefined): string => (id ? `…${id.replace(/-/g, "").slice(-8)}` : "—");
 
 export function fmtTime(iso: string | null | undefined): string {
   if (!iso) return "—";
