@@ -67,7 +67,7 @@ jobs:
           GRANT USAGE, CREATE ON SCHEMA public TO cognivex;
           SQL
       - name: Database-backed tests (integration, security, correctness)
-        run: cargo test -p cognivex-tests -- --include-ignored
+        run: cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
       - name: Build binaries
         run: cargo build -p cognivex-server -p cognivex-cli -p cognivex-mcp
       - name: End-to-end (demo across restart, CLI, MCP, Python SDK live)

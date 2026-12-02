@@ -136,11 +136,15 @@ async fn keyword_channel(
     } else {
         "m.search_tsv"
     };
+    // Natural-language recall: match ANY query term (OR), rank by coverage/density.
+    // `plainto_tsquery` parses no operators from user input and joins lexemes with
+    // ' & '; its canonical text form re-parses safely after swapping in ' | '.
     let mut qb = QueryBuilder::<Postgres>::new(format!(
         "SELECT {id} AS id, ts_rank_cd({tsv}, q.q)::float8 AS score FROM {tbl}, \
-         websearch_to_tsquery('english', "
+         CAST(replace(CAST(plainto_tsquery('english', "
     ));
-    qb.push_bind(q.to_string()).push(") AS q(q)");
+    qb.push_bind(q.to_string())
+        .push(") AS text), ' & ', ' | ') AS tsquery) AS q(q)");
     push_filters(&mut qb, p, s);
     qb.push(format!(
         " AND {tsv} @@ q.q ORDER BY score DESC, {id} LIMIT "

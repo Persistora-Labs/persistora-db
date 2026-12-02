@@ -1614,7 +1614,7 @@
               "string",
               "null"
             ],
-            "description": "Keyword query (PostgreSQL `websearch_to_tsquery` syntax)."
+            "description": "Natural-language query. Keyword channel: English full-text match on ANY query\nterm, ranked by `ts_rank_cd` (no operator syntax). Also embedded server-side for\nthe vector channel when an embedding provider is configured."
           },
           "recency_half_life_hours": {
             "type": [

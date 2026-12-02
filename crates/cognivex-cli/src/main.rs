@@ -207,7 +207,9 @@ async fn run() -> Result<()> {
         Cmd::Health => {
             let h = client.health().await?;
             let ready = client.ready().await?;
-            print(&serde_json::json!({ "status": h.status, "version": h.version, "ready": ready }))?;
+            print(
+                &serde_json::json!({ "status": h.status, "version": h.version, "ready": ready }),
+            )?;
             if !ready {
                 anyhow::bail!("server is not ready");
             }

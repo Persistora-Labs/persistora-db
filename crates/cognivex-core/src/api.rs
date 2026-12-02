@@ -296,7 +296,9 @@ pub struct SearchFilters {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SearchRequest {
-    /// Keyword query (PostgreSQL `websearch_to_tsquery` syntax).
+    /// Natural-language query. Keyword channel: English full-text match on ANY query
+    /// term, ranked by `ts_rank_cd` (no operator syntax). Also embedded server-side for
+    /// the vector channel when an embedding provider is configured.
     #[serde(default)]
     pub query: Option<String>,
     /// Query embedding for vector similarity.

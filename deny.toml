@@ -5,6 +5,14 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Reviewed exceptions. Each entry needs a reason and a tracking note in
+# docs/DEVELOPMENT_STATUS.md; security vulnerabilities are never ignored here.
+ignore = [
+  # chrono is flagged *unmaintained* (not a vulnerability). It is also a direct
+  # dependency of sqlx-core's `chrono` feature. Migration to `jiff` or `time` is
+  # tracked as a v0.2 task.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained notice only; migration to jiff/time tracked for v0.2" },
+]
 
 [licenses]
 version = 2

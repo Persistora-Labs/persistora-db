@@ -316,6 +316,21 @@ async fn hybrid_keyword_vector_and_filters() {
     assert!(r.results[0].score >= r.results.last().unwrap().score);
     assert!(r.results[0].breakdown.keyword.is_some() && r.results[0].breakdown.vector.is_some());
 
+    // Full-text operator characters in user input are treated as plain text, not syntax.
+    let r = c
+        .search(&SearchRequest {
+            query: Some("database & !( user | ':* <-> \\ '".into()),
+            limit: Some(5),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        r.results
+            .iter()
+            .any(|h| h.memory.content.contains("PostgreSQL"))
+    );
+
     // Pure vector search with a client-supplied embedding.
     let v = hash_embed("deploy migrations restart pods", 384).unwrap();
     let r = c
