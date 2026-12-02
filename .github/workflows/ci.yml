@@ -268,7 +268,9 @@ jobs:
           if helm template x charts/cognivex -f charts/cognivex/examples/values-local.yaml --set notAValue=1 > /dev/null; then
             echo 'FAIL: values schema accepted an unknown key'; exit 1
           fi
-          if grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|COGNIVEX_DATABASE_URL'; then
+          if grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|COGNIVEX_DATABASE_URL|\$\(COGNIVEX_DB_PASSWORD\)'; then
+            # (The database URL embeds the Kubernetes env reference $(COGNIVEX_DB_PASSWORD),
+            # resolved by the kubelet from a Secret: a reference, not a literal.)
             echo 'FAIL: secret-like literal in rendered manifests'; exit 1
           fi
           python3 - <<'PY'
