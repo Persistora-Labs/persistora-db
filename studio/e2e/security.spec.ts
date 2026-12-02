@@ -33,7 +33,8 @@ test("the API key never reaches storage, cookies, the URL, the DOM or the consol
   expect(cookies).toHaveLength(0);
 
   // Same-origin only: every request went to the Studio origin.
-  for (const u of requests) expect(new URL(u).origin).toBe("http://127.0.0.1:4173");
+  const origin = new URL(page.url()).origin;
+  for (const u of requests) expect(new URL(u).origin).toBe(origin);
 
   // Reload discards the session.
   await page.reload();
