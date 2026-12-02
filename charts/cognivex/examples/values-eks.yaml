@@ -20,8 +20,10 @@ migration:
 
 config:
   adminToken: { existingSecret: cognivex-admin, key: admin-token }
-  # The ALB adds X-Forwarded-For; only the ALB can reach the pods (security groups).
+  # The ALB appends the client address to X-Forwarded-For. It is honored only for
+  # connections from the ALB's subnets (IP target mode: the ALB ENIs connect to pods).
   clientIpHeader: x-forwarded-for
+  trustedProxies: [10.0.0.0/20, 10.0.16.0/20, 10.0.32.0/20]   # your ALB subnets
   shutdownDelaySecs: 15       # ALB target deregistration needs time
 
 terminationGracePeriodSeconds: 60
@@ -73,7 +75,19 @@ podDisruptionBudget:
 
 networkPolicy:
   enabled: true                  # requires VPC CNI network policy support (enableNetworkPolicy)
+  strict: true                   # every peer below must be explicit
+  ingress:
+    # Only the ALB (its subnets) may call the API.
+    from:
+      - { ipBlock: { cidr: 10.0.0.0/20 } }
+      - { ipBlock: { cidr: 10.0.16.0/20 } }
+      - { ipBlock: { cidr: 10.0.32.0/20 } }
+    # Only Prometheus may scrape /metrics.
+    metricsFrom:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+        podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
   egress:
+    dnsNamespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
     database:
       ports: [5432]
-      to: [{ ipBlock: { cidr: 10.0.0.0/16 } }]    # your VPC / database subnets
+      to: [{ ipBlock: { cidr: 10.0.64.0/20 } }]   # the RDS/Aurora database subnets only

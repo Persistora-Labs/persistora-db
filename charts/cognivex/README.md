@@ -107,8 +107,11 @@ All values are documented inline in [values.yaml](values.yaml) and validated by
 | `config.adminToken.existingSecret` | `""` | Unset = admin API disabled |
 | `config.embedding.provider` | `none` | `none`, `hash` (dev/test only), `openai` |
 | `config.authFailuresPerMinute` | `120` | Per client IP, per replica |
-| `config.clientIpHeader` | `""` | Only behind a trusted proxy |
+| `config.clientIpHeader` | `""` | Only behind a proxy; requires `config.trustedProxies` |
+| `config.trustedProxies` | `[]` | CIDRs of the proxies allowed to set `clientIpHeader` |
 | `networkPolicy.enabled` | `true` | |
+| `networkPolicy.strict` | `false` | Fail unless API/metrics sources, DNS namespace and database destinations are explicit (recommended for production) |
+| `networkPolicy.migration.enabled` | `true` | Policy for migration Job pods (hook in hook mode) |
 | `metrics.enabled` / `port` | `true` / `9090` | |
 | `metrics.serviceMonitor.enabled` | `false` | Needs Prometheus Operator CRDs |
 | `metrics.prometheusRule.enabled` | `false` | Suggested thresholds, not SLO commitments |

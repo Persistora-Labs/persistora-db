@@ -1,5 +1,19 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- $np := .Values.networkPolicy -}}
+{{- if $np.strict }}
+{{- if not $np.ingress.from }}
+{{- fail "networkPolicy.strict: set networkPolicy.ingress.from (the ingress controller / client pods allowed to call the API)" }}
+{{- end }}
+{{- if and .Values.metrics.enabled (not $np.ingress.metricsFrom) }}
+{{- fail "networkPolicy.strict: set networkPolicy.ingress.metricsFrom (the Prometheus pods allowed to scrape)" }}
+{{- end }}
+{{- if not $np.egress.dnsNamespaceSelector }}
+{{- fail "networkPolicy.strict: set networkPolicy.egress.dnsNamespaceSelector (e.g. kube-system)" }}
+{{- end }}
+{{- if not $np.egress.database.to }}
+{{- fail "networkPolicy.strict: set networkPolicy.egress.database.to (the database's address range or pods)" }}
+{{- end }}
+{{- end }}
 # Server pods: ingress only to the API (and metrics) ports; egress only to DNS,
 # PostgreSQL and explicitly configured destinations (e.g. an embedding service).
 # Requires a CNI that enforces NetworkPolicy (Calico, Cilium, AWS VPC CNI with
@@ -56,4 +70,51 @@ spec:
     {{- with $np.egress.extra }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+{{- if and .Values.migration.enabled $np.migration.enabled }}
+---
+# Migration Job pods: no ingress at all; egress only to DNS and the database. In hook
+# mode this policy is itself a hook with a lower weight, so it exists before the Job
+# starts (the release's ordinary resources are not created yet at that point) and is
+# removed once the hooks succeed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cognivex.fullname" . }}-migrate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cognivex.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  {{- if eq .Values.migration.mode "hook" }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "cognivex.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: migration
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+      {{- with $np.egress.dnsNamespaceSelector }}
+      to:
+        - namespaceSelector:
+            {{- toYaml . | nindent 12 }}
+      {{- end }}
+    - ports:
+        {{- range $np.egress.database.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      {{- with $np.egress.database.to }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
 {{- end }}

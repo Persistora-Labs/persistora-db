@@ -30,7 +30,11 @@ data:
   COGNIVEX_HNSW_EF_SEARCH: {{ $c.hnswEfSearch | quote }}
   COGNIVEX_AUTH_FAILURES_PER_MINUTE: {{ $c.authFailuresPerMinute | quote }}
   {{- if $c.clientIpHeader }}
+  {{- if not $c.trustedProxies }}
+  {{- fail "config.clientIpHeader requires config.trustedProxies (the proxies' CIDRs); otherwise clients could spoof their address" }}
+  {{- end }}
   COGNIVEX_CLIENT_IP_HEADER: {{ $c.clientIpHeader | quote }}
+  COGNIVEX_TRUSTED_PROXIES: {{ join "," $c.trustedProxies | quote }}
   {{- end }}
   COGNIVEX_SHUTDOWN_DELAY_SECS: {{ $c.shutdownDelaySecs | quote }}
   COGNIVEX_EMBEDDING_PROVIDER: {{ $c.embedding.provider | quote }}

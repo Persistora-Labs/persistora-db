@@ -189,9 +189,13 @@ config:
   # Failed authentications per client IP per minute before pre-auth rejection
   # (per replica; 0 disables). Behind an Ingress, set clientIpHeader too.
   authFailuresPerMinute: 120
-  # Trusted proxy header carrying the client IP, e.g. x-forwarded-for. Only set this
-  # when every request passes through that proxy.
+  # Proxy header carrying the client IP, e.g. x-forwarded-for. Honored only for
+  # connections from trustedProxies (required with it), so clients reaching pods
+  # directly cannot spoof their address.
   clientIpHeader: ""
+  # CIDRs of the proxies allowed to set clientIpHeader: the ingress controller's pod
+  # network, or the load balancer subnets (ALB in IP target mode).
+  trustedProxies: []
   # Readiness fails this long before draining on SIGTERM (endpoint propagation).
   shutdownDelaySecs: 5
   # Operator token for POST /v1/admin/tenants (min 32 chars). Unset = admin API off.
@@ -266,6 +270,11 @@ podAntiAffinity: soft
 # ---------------------------------------------------------------- network policy
 networkPolicy:
   enabled: true
+  # strict: refuse to render unless every peer is explicit (API and metrics clients,
+  # DNS namespace, database destinations). Recommended for production: the permissive
+  # defaults below allow any pod to reach the API port and any address on the
+  # database ports. See examples/values-external-postgres.yaml and values-eks.yaml.
+  strict: false
   ingress:
     # Who may reach the API port. Empty list = any pod in any namespace (the policy
     # still blocks everything except the API and metrics ports).
@@ -284,6 +293,9 @@ networkPolicy:
     #  - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ollama } } }]
     #    ports: [{ port: 11434, protocol: TCP }]
     extra: []
+  migration:
+    # Policy for the migration Job pods (no ingress; egress to DNS and the database).
+    enabled: true
 
 # ---------------------------------------------------------------- observability
 metrics:

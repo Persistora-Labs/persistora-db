@@ -56,7 +56,7 @@ superuser or a `BYPASSRLS` role.
 |---|---|
 | Pod Security Standard | Compliant with `restricted` (CI installs into a namespace enforcing it) |
 | Root FS / user / capabilities | read-only / 10001 / none |
-| NetworkPolicy | enabled: ingress API+metrics ports; egress DNS + PostgreSQL (+ `extra`) |
+| NetworkPolicy | enabled: ingress API+metrics ports; egress DNS + PostgreSQL (+ `extra`). Permissive peers by default; `networkPolicy.strict: true` (used by the production examples) requires explicit API clients, metrics scrapers, DNS namespace and database destinations. Migration Job pods get their own policy (no ingress; DNS + database egress), created as a hook before the Job in hook mode |
 | Service type | ClusterIP; metrics on a separate ClusterIP Service |
 | Ingress | disabled; when enabled routes only `/v1`, `/health`, `/openapi.json` |
 | Secrets | only `secretKeyRef` / `existingSecret`; ConfigMap has no credentials (CI checks) |

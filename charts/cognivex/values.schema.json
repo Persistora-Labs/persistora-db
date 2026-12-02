@@ -496,6 +496,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "trustedProxies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$"
+          }
         }
       },
       "additionalProperties": false
@@ -656,6 +663,18 @@
             },
             "extra": {
               "type": "array"
+            }
+          },
+          "additionalProperties": false
+        },
+        "strict": {
+          "type": "boolean"
+        },
+        "migration": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false

@@ -80,9 +80,12 @@ helm test cognivex -n cognivex
 
 [values-eks.yaml](../../charts/cognivex/examples/values-eks.yaml) sets: ALB Ingress
 (internal, HTTPS only, TLS 1.3 policy, `/health` health check, short deregistration
-delay), `clientIpHeader: x-forwarded-for` (correct only because the ALB is the only path
-to the pods), `shutdownDelaySecs: 15`, arm64 preference, Spot toleration for the
-stateless API pods, zone spread, PDB, NetworkPolicy with database CIDR egress.
+delay), `clientIpHeader: x-forwarded-for` honored only from `trustedProxies` (the ALB
+subnets: in IP target mode the ALB's ENIs connect to the pods), `shutdownDelaySecs: 15`,
+arm64 preference, Spot toleration for the stateless API pods, zone spread, PDB, and a
+`strict` NetworkPolicy: API ingress only from the ALB subnets, metrics only from
+Prometheus, DNS only to kube-system, database egress only to the database subnets.
+Replace every CIDR with yours; this example has not been applied to a real EKS cluster.
 
 ## Operations
 
