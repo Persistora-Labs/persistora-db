@@ -219,6 +219,16 @@ api GET "/v1/memories/$MID" "$WKEY" >/dev/null
 
 # ---- 11. database outage ----------------------------------------------------------
 step "11. Database outage: pods go unready, are NOT restarted, recover afterwards"
+# Snapshot only after the rollout has fully settled: pods of the previous ReplicaSet
+# can still be terminating after a scale-up and would vanish from a later snapshot.
+kubectl -n "$NS" rollout status deploy/"$REL" --timeout=180s
+settled=""
+for _ in $(seq 1 120); do
+  [ "$(restart_counts | grep -c .)" = "3" ] && { settled=1; break; }
+  sleep 1
+done
+[ -n "$settled" ] || die "expected exactly 3 server pods before the outage: $(restart_counts | tr '
+' ' ')"
 BEFORE=$(restart_counts)
 kubectl -n "$NS" scale statefulset/cognivex-postgres --replicas=0
 kubectl -n "$NS" wait --for=delete pod/cognivex-postgres-0 --timeout=120s
