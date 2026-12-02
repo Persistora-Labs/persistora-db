@@ -38,6 +38,16 @@ spec:
       from:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+    {{- if .Values.studio.enabled }}
+    # This release's Studio pods proxy browser requests to the API.
+    - ports:
+        - port: http
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "cognivex.studioSelectorLabels" . | nindent 14 }}
+    {{- end }}
     {{- if .Values.metrics.enabled }}
     - ports:
         - port: metrics

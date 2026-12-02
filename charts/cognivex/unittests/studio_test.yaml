@@ -1,0 +1,131 @@
+suite: studio (optional console)
+templates:
+  - templates/studio.yaml
+  - templates/networkpolicy.yaml
+release:
+  name: cognivex
+  namespace: cvx
+set:
+  database.host: db.internal
+  database.passwordSecret.name: db-runtime
+  migration.database.passwordSecret.name: db-owner
+tests:
+  - it: is disabled by default
+    template: templates/studio.yaml
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: renders a restricted, read-only Deployment that proxies to this release's API
+    template: templates/studio.yaml
+    set:
+      studio.enabled: true
+    asserts:
+      - hasDocuments: { count: 3 } # Deployment, Service, NetworkPolicy
+      - isKind: { of: Deployment }
+        documentIndex: 0
+      # The tag defaults to the chart appVersion (asserted without hard-coding the version).
+      - matchRegex: { path: "spec.template.spec.containers[0].image", pattern: '^ghcr\.io/vsakati6691/cognivex-studio:[0-9]+\.[0-9]+\.[0-9]+' }
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: COGNIVEX_API_UPSTREAM, value: "http://cognivex:8080" }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL] }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.securityContext.runAsNonRoot", value: true }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.securityContext.seccompProfile.type", value: RuntimeDefault }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.automountServiceAccountToken", value: false }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /healthz }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /healthz }
+        documentIndex: 0
+      - equal: { path: "spec.template.spec.volumes[0].name", value: tmp }
+        documentIndex: 0
+      - isNotNullOrEmpty: { path: "spec.template.spec.containers[0].resources.limits.memory" }
+        documentIndex: 0
+      - equal: { path: "spec.type", value: ClusterIP }
+        documentIndex: 1
+
+  - it: never contains secret values (no Secret objects, no secret env)
+    template: templates/studio.yaml
+    set:
+      studio.enabled: true
+      studio.ingress.enabled: true
+      studio.ingress.tls:
+        - secretName: studio-tls
+          hosts: [studio.example.com]
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: COGNIVEX_ADMIN_TOKEN }
+          any: true
+        documentIndex: 0
+      - isKind: { of: Ingress }
+        documentIndex: 2
+      - equal: { path: "spec.tls[0].secretName", value: studio-tls }
+        documentIndex: 2
+      - equal: { path: "spec.rules[0].http.paths[0].backend.service.name", value: cognivex-studio }
+        documentIndex: 2
+
+  - it: pins the image by digest when given
+    template: templates/studio.yaml
+    set:
+      studio.enabled: true
+      studio.image.tag: "1.2.3"
+      studio.image.digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].image"
+          value: "ghcr.io/vsakati6691/cognivex-studio:1.2.3@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        documentIndex: 0
+
+  - it: lets Studio reach only DNS and the API pods
+    template: templates/studio.yaml
+    set:
+      studio.enabled: true
+    asserts:
+      - isKind: { of: NetworkPolicy }
+        documentIndex: 2
+      - equal: { path: "spec.policyTypes", value: [Ingress, Egress] }
+        documentIndex: 2
+      - equal:
+          path: "spec.egress[1].to[0].podSelector.matchLabels"
+          value:
+            app.kubernetes.io/name: cognivex
+            app.kubernetes.io/instance: cognivex
+            app.kubernetes.io/component: server
+        documentIndex: 2
+      - lengthEqual: { path: "spec.egress", count: 2 }
+        documentIndex: 2
+
+  - it: admits Studio pods to the API even with a strict client list
+    template: templates/networkpolicy.yaml
+    set:
+      studio.enabled: true
+      networkPolicy.ingress.from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            ports: [{ port: http, protocol: TCP }]
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: cognivex
+                    app.kubernetes.io/instance: cognivex
+                    app.kubernetes.io/component: studio
+        documentIndex: 0
+
+  - it: adds no Studio rule to the API policy when Studio is off
+    template: templates/networkpolicy.yaml
+    asserts:
+      - lengthEqual: { path: "spec.ingress", count: 2 }
+        documentIndex: 0
