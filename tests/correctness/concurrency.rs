@@ -188,3 +188,210 @@ async fn failed_write_leaves_no_partial_state() {
         1
     );
 }
+
+/// Search consistency: keyword candidates and the loaded rows come from ONE snapshot.
+/// A writer flips memories between two disjoint vocabularies while searches run; every
+/// hit returned for "alpha" must contain "alpha" in the returned content (under
+/// per-statement snapshots, a row could match in the keyword channel and then be loaded
+/// in its newer "beta" form).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn search_channels_and_rows_share_one_snapshot() {
+    // Keyword channel only (no server embedder), so every hit must match "alpha".
+    let ts = start_with(Options {
+        embedder: None,
+        ..Options::default()
+    })
+    .await;
+    let c = new_tenant(&ts).await;
+    let mut ids = Vec::new();
+    for i in 0..12 {
+        ids.push(
+            c.create_memory(&CreateMemoryRequest {
+                deduplicate: Some(false),
+                ..mem(&format!("alpha marker record {i}"))
+            })
+            .await
+            .unwrap()
+            .memory
+            .id,
+        );
+    }
+    let writer = {
+        let c = c.clone();
+        let ids = ids.clone();
+        tokio::spawn(async move {
+            for round in 0..15 {
+                for (i, id) in ids.iter().enumerate() {
+                    let word = if (round + i) % 2 == 0 {
+                        "beta"
+                    } else {
+                        "alpha"
+                    };
+                    c.update_memory(
+                        *id,
+                        &UpdateMemoryRequest {
+                            content: Some(format!("{word} marker record {i} round {round}")),
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                    .unwrap();
+                }
+            }
+        })
+    };
+    let mut readers = Vec::new();
+    for _ in 0..3 {
+        let c = c.clone();
+        readers.push(tokio::spawn(async move {
+            let mut checked = 0usize;
+            for _ in 0..40 {
+                let r = c
+                    .search(&SearchRequest {
+                        query: Some("alpha".into()),
+                        limit: Some(50),
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap();
+                for h in &r.results {
+                    assert!(
+                        h.memory.content.contains("alpha"),
+                        "hit loaded from a different snapshot: {}",
+                        h.memory.content
+                    );
+                    checked += 1;
+                }
+                assert_eq!(r.vector_candidates, 0);
+                assert!(r.results.len() as u32 <= r.keyword_candidates);
+            }
+            checked
+        }));
+    }
+    writer.await.unwrap();
+    let mut total = 0;
+    for r in readers {
+        total += r.await.unwrap();
+    }
+    assert!(total > 0, "readers never observed a hit");
+}
+
+/// Expired memories disappear from reads at expiry (before the reaper runs), and
+/// concurrent reapers (e.g. several replicas) expire each memory exactly once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn expiry_is_immediate_for_reads_and_exactly_once_under_concurrent_reapers() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let mut ids = Vec::new();
+    for i in 0..30 {
+        ids.push(
+            c.create_memory(&CreateMemoryRequest {
+                ttl_seconds: Some(1),
+                ..mem(&format!("ephemeral lapis note {i}"))
+            })
+            .await
+            .unwrap()
+            .memory
+            .id,
+        );
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    // Reads exclude expired memories before any reaper run.
+    assert_eq!(
+        c.get_memory(ids[0], None, false)
+            .await
+            .unwrap_err()
+            .status(),
+        Some(404)
+    );
+    let r = c
+        .search(&SearchRequest {
+            query: Some("ephemeral lapis".into()),
+            limit: Some(100),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(r.results.iter().all(|h| !ids.contains(&h.memory.id)));
+
+    // Four concurrent reapers, small batches to force interleaving.
+    let mut tasks = Vec::new();
+    for _ in 0..4 {
+        let store = ts.store.clone();
+        tasks.push(tokio::spawn(async move {
+            let mut n = 0;
+            loop {
+                let k = store.expire_due(3).await.unwrap();
+                n += k;
+                if k == 0 {
+                    break n;
+                }
+            }
+        }));
+    }
+    let mut expired = 0;
+    for t in tasks {
+        expired += t.await.unwrap();
+    }
+    assert!(expired >= 30, "reapers expired {expired}");
+    // Exactly one `expire` version per memory (owner can read history).
+    for id in &ids {
+        let v = c.list_versions(*id, None, None).await.unwrap().versions;
+        let kinds: Vec<ChangeKind> = v.iter().map(|v| v.change_kind).collect();
+        assert_eq!(kinds, vec![ChangeKind::Create, ChangeKind::Expire], "{id}");
+    }
+}
+
+/// Hard delete racing with updates: either the update wins first (and is then purged)
+/// or it reports 404; nothing is left behind and no update resurrects the memory.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn purge_racing_updates_leaves_nothing_behind() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let m = c
+        .create_memory(&mem("purge race target"))
+        .await
+        .unwrap()
+        .memory;
+    let mut tasks = Vec::new();
+    for i in 0..8 {
+        let c = c.clone();
+        tasks.push(tokio::spawn(async move {
+            c.update_memory(
+                m.id,
+                &UpdateMemoryRequest {
+                    content: Some(format!("racing update {i}")),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.status())
+        }));
+    }
+    let purge = {
+        let c = c.clone();
+        tokio::spawn(async move { c.delete_memory(m.id, true).await })
+    };
+    for t in tasks {
+        match t.await.unwrap() {
+            Ok(()) | Err(Some(404)) => {}
+            other => panic!("unexpected update outcome {other:?}"),
+        }
+    }
+    assert!(purge.await.unwrap().unwrap().purged);
+    assert_eq!(
+        c.get_memory(m.id, None, false).await.unwrap_err().status(),
+        Some(404)
+    );
+    assert_eq!(
+        c.list_versions(m.id, None, None)
+            .await
+            .unwrap_err()
+            .status(),
+        Some(404)
+    );
+}

@@ -396,11 +396,126 @@ async fn hybrid_keyword_vector_and_filters() {
     let r = c
         .search(&SearchRequest {
             embedding: Some(vec![0.5; 8]),
+            embedding_model: Some("cognivex-hash-v1".into()),
             ..Default::default()
         })
         .await
         .unwrap();
     assert_eq!(r.vector_candidates, 0);
+    // An embedding without its model is rejected: the embedding space is unknown.
+    let e = c
+        .search(&SearchRequest {
+            embedding: Some(vec![0.5; 8]),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(e.status(), Some(400));
+}
+
+/// Vectors from different embedding spaces (model, version) are never compared, even
+/// when their dimensions match.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn embedding_spaces_are_never_mixed() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let probe = hash_embed("garnet nebula probe", 384).unwrap();
+    // Same 384-d vector stored under a different model.
+    let foreign = c
+        .create_memory(&CreateMemoryRequest {
+            content: "unrelated words entirely".into(),
+            embedding: Some(probe.clone()),
+            embedding_model: Some("other-model".into()),
+            embedding_model_version: Some("2026-01".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .memory;
+    // Server-embedded (hash) memory with matching text.
+    let native = c
+        .create_memory(&CreateMemoryRequest {
+            content: "garnet nebula probe".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .memory;
+    assert_eq!(native.embedding_model.as_deref(), Some("cognivex-hash-v1"));
+    assert_eq!(native.embedding_model_version.as_deref(), Some("dim384"));
+
+    let ids = |r: &SearchResponse| r.results.iter().map(|h| h.memory.id).collect::<Vec<_>>();
+    // Hash space: the foreign vector (identical numbers!) is not a candidate.
+    let r = c
+        .search(&SearchRequest {
+            embedding: Some(probe.clone()),
+            embedding_model: Some("cognivex-hash-v1".into()),
+            limit: Some(100),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(ids(&r).contains(&native.id));
+    assert!(!ids(&r).contains(&foreign.id));
+    // Foreign space: only the foreign memory.
+    let r = c
+        .search(&SearchRequest {
+            embedding: Some(probe.clone()),
+            embedding_model: Some("other-model".into()),
+            embedding_model_version: Some("2026-01".into()),
+            limit: Some(100),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(ids(&r), vec![foreign.id]);
+    // Wrong version of the foreign model: nothing.
+    let r = c
+        .search(&SearchRequest {
+            embedding: Some(probe.clone()),
+            embedding_model: Some("other-model".into()),
+            embedding_model_version: Some("2027-01".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(r.vector_candidates, 0);
+    // A text query naming a model the server does not run is NOT embedded with the
+    // server's model (which would compare hash vectors with "other-model" vectors).
+    let r = c
+        .search(&SearchRequest {
+            query: Some("garnet nebula probe".into()),
+            embedding_model: Some("other-model".into()),
+            limit: Some(100),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(r.vector_candidates, 0);
+    assert!(!ids(&r).contains(&foreign.id));
+    // Server-embedded query: hash space with version, foreign memory excluded.
+    let r = c
+        .search(&SearchRequest {
+            query: Some("garnet nebula probe".into()),
+            limit: Some(100),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(r.vector_candidates >= 1);
+    assert!(ids(&r).contains(&native.id));
+    assert!(!ids(&r).contains(&foreign.id));
+    // Version without model is rejected.
+    let e = c
+        .search(&SearchRequest {
+            query: Some("x".into()),
+            embedding_model_version: Some("dim384".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(e.status(), Some(400));
 }
 
 #[tokio::test]
