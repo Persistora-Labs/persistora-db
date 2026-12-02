@@ -135,6 +135,36 @@ class MockTests(unittest.TestCase):
         body = _Handler.calls[-1][3]
         self.assertEqual((body["embedding_model"], body["embedding_model_version"]), ("m", "v2"))
 
+    def test_intelligence_requests(self):
+        fact = {"entity": "customer:acme", "attribute": "billing", "value": "annual"}
+        self.db.memories.detect_conflicts(fact=fact, limit=5)
+        method, path, _, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("POST", "/v1/memories/conflicts"))
+        self.assertEqual(body, {"proposed": {"fact": fact}, "limit": 5})
+        with self.assertRaises(ValueError):
+            self.db.memories.detect_conflicts()
+        with self.assertRaises(ValueError):
+            self.db.memories.detect_conflicts(fact=fact, memory_id="m1")
+        self.db.memories.supersede("m1", "m2", reason="changed")
+        method, path, _, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("POST", "/v1/memories/m1/supersede"))
+        self.assertEqual(body, {"superseded_by": "m2", "reason": "changed"})
+        self.db.memories.relate("m1", "m2", "derived_from")
+        self.assertEqual(_Handler.calls[-1][3], {"target_id": "m2", "relation_type": "derived_from"})
+        with self.assertRaises(ValueError):
+            self.db.memories.relate("m1", "m2", "supersedes")
+        self.db.memories.relationships("m1", depth=2, types=["supports", "related_to"])
+        self.assertEqual(_Handler.calls[-1][:2],
+                         ("GET", "/v1/memories/m1/relationships?depth=2&types=supports%2Crelated_to"))
+        self.db.compile_context(300, "billing", entity="customer:acme")
+        method, path, _, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("POST", "/v1/context/compile"))
+        self.assertEqual(body, {"query": "billing", "max_tokens": 300, "entity": "customer:acme"})
+        self.db.memories.create("semantic", "x", fact=fact)
+        self.assertEqual(_Handler.calls[-1][3]["fact"], fact)
+        self.db.memories.update("m1", fact=None)
+        self.assertIsNone(_Handler.calls[-1][3]["fact"])
+
     def test_transport_error(self):
         with self.assertRaises(CognivexError) as cm:
             Cognivex("http://127.0.0.1:1", api_key="cvx_x", timeout=2).memories.get("m1")

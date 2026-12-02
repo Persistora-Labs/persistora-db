@@ -9,6 +9,8 @@ import urllib.request
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
+RELATION_TYPES = ("supersedes", "contradicts", "supports", "derived_from", "related_to",
+                  "duplicate_of")
 MEMORY_TYPES = ("episodic", "semantic", "procedural", "working")
 _UNSET = object()
 
@@ -90,8 +92,13 @@ class Memories:
                shared: bool = False, occurred_at: Optional[datetime] = None,
                valid_from: Optional[datetime] = None, valid_to: Optional[datetime] = None,
                expires_at: Optional[datetime] = None, ttl_seconds: Optional[int] = None,
-               idempotency_key: Optional[str] = None, deduplicate: Optional[bool] = None) -> dict:
-        """Create a memory. Returns ``{"status": ..., "memory": {...}}``."""
+               idempotency_key: Optional[str] = None, deduplicate: Optional[bool] = None,
+               fact: Optional[dict] = None) -> dict:
+        """Create a memory. Returns ``{"status": ..., "memory": {...}}``.
+
+        ``fact`` is an optional structured statement
+        ``{"entity": ..., "attribute": ..., "value": ...}`` used for conflict detection.
+        """
         if memory_type not in MEMORY_TYPES:
             raise ValueError(f"memory_type must be one of {MEMORY_TYPES}")
         body = _clean(dict(
@@ -100,7 +107,7 @@ class Memories:
             user_id=user_id, source=source, provenance=provenance, confidence=confidence,
             importance=importance, visibility="tenant" if shared else None, occurred_at=occurred_at,
             valid_from=valid_from, valid_to=valid_to, expires_at=expires_at, ttl_seconds=ttl_seconds,
-            deduplicate=deduplicate,
+            deduplicate=deduplicate, fact=fact,
         ))
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return self._h.request("POST", "/v1/memories", body, headers=headers)
@@ -114,15 +121,17 @@ class Memories:
                metadata: Optional[dict] = None, importance: Optional[float] = None,
                confidence: Optional[float] = None, embedding: Any = _UNSET,
                embedding_model: Optional[str] = None, valid_from: Optional[datetime] = None,
-               valid_to: Any = _UNSET, expires_at: Any = _UNSET, shared: Optional[bool] = None) -> dict:
-        """Patch a memory. Pass ``valid_to=None``/``expires_at=None``/``embedding=None`` to clear."""
+               valid_to: Any = _UNSET, expires_at: Any = _UNSET, shared: Optional[bool] = None,
+               fact: Any = _UNSET) -> dict:
+        """Patch a memory. Pass ``valid_to=None``/``expires_at=None``/``embedding=None``/``fact=None`` to clear."""
         body = _clean(dict(
             expected_version=expected_version, change_reason=change_reason, content=content,
             metadata=metadata, importance=importance, confidence=confidence,
             embedding_model=embedding_model, valid_from=valid_from,
             visibility=None if shared is None else ("tenant" if shared else "private"),
         ))
-        for name, val in (("embedding", embedding), ("valid_to", valid_to), ("expires_at", expires_at)):
+        for name, val in (("embedding", embedding), ("valid_to", valid_to), ("expires_at", expires_at),
+                          ("fact", fact)):
             if val is not _UNSET:
                 body[name] = _iso(val)
         return self._h.request("PATCH", f"/v1/memories/{urllib.parse.quote(memory_id)}", body)
@@ -139,12 +148,14 @@ class Memories:
                min_confidence: Optional[float] = None, valid_at: Optional[datetime] = None,
                created_after: Optional[datetime] = None, created_before: Optional[datetime] = None,
                as_of: Optional[datetime] = None, fusion: Optional[str] = None,
-               weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None) -> dict:
+               weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None,
+               entity: Optional[str] = None, attribute: Optional[str] = None) -> dict:
         filters = _clean(dict(
             memory_types=list(memory_types) if memory_types else None,
             agent_ids=list(agent_ids) if agent_ids else None, user_id=user_id, source=source,
             metadata=metadata, min_importance=min_importance, min_confidence=min_confidence,
             valid_at=valid_at, created_after=created_after, created_before=created_before,
+            entity=entity, attribute=attribute,
         ))
         body = _clean(dict(
             query=query, embedding=embedding, embedding_model=embedding_model,
@@ -157,6 +168,42 @@ class Memories:
     def versions(self, memory_id: str, *, limit: Optional[int] = None, after_version: Optional[int] = None) -> dict:
         return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/versions",
                                query={"limit": limit, "after_version": after_version})
+
+    def detect_conflicts(self, *, fact: Optional[dict] = None, memory_id: Optional[str] = None,
+                         content: Optional[str] = None, valid_from: Optional[datetime] = None,
+                         valid_to: Optional[datetime] = None, confidence: Optional[float] = None,
+                         source: Optional[str] = None, limit: Optional[int] = None) -> dict:
+        """Deterministic conflict check of a proposed ``fact`` (or a stored ``memory_id``)."""
+        if (fact is None) == (memory_id is None):
+            raise ValueError("pass exactly one of fact and memory_id")
+        proposed = None
+        if fact is not None:
+            proposed = _clean(dict(fact=fact, content=content, valid_from=valid_from,
+                                   valid_to=valid_to, confidence=confidence, source=source))
+        body = _clean(dict(proposed=proposed, memory_id=memory_id, limit=limit))
+        return self._h.request("POST", "/v1/memories/conflicts", body)
+
+    def supersede(self, memory_id: str, superseded_by: str, *, expected_version: Optional[int] = None,
+                  reason: Optional[str] = None) -> dict:
+        """End ``memory_id``'s validity in favour of ``superseded_by`` (transactional)."""
+        body = _clean(dict(superseded_by=superseded_by, expected_version=expected_version, reason=reason))
+        return self._h.request("POST", f"/v1/memories/{urllib.parse.quote(memory_id)}/supersede", body)
+
+    def relate(self, memory_id: str, target_id: str, relation_type: str, *,
+               reason: Optional[str] = None, confidence: Optional[float] = None) -> dict:
+        """Assert ``memory_id --relation_type--> target_id``."""
+        if relation_type not in RELATION_TYPES or relation_type == "supersedes":
+            raise ValueError(f"relation_type must be one of {RELATION_TYPES[1:]}")
+        body = _clean(dict(target_id=target_id, relation_type=relation_type, reason=reason,
+                           confidence=confidence))
+        return self._h.request("POST", f"/v1/memories/{urllib.parse.quote(memory_id)}/relationships", body)
+
+    def relationships(self, memory_id: str, *, depth: Optional[int] = None,
+                      types: Optional[Iterable[str]] = None, limit: Optional[int] = None) -> dict:
+        """Bounded traversal around ``memory_id`` (readability checked at every hop)."""
+        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/relationships",
+                               query={"depth": depth, "types": ",".join(types) if types else None,
+                                      "limit": limit})
 
     def iter_versions(self, memory_id: str, page_size: int = 100):
         """Yield every version, following the pagination cursor."""
@@ -238,6 +285,24 @@ class Cognivex:
         self._http = _Http(base_url, api_key, admin_token, timeout)
         self.memories = Memories(self._http)
         self.agents = Agents(self._http)
+
+    def compile_context(self, max_tokens: int, query: Optional[str] = None, *,
+                        embedding: Optional[List[float]] = None, embedding_model: Optional[str] = None,
+                        memory_types: Optional[Iterable[str]] = None, entity: Optional[str] = None,
+                        metadata: Optional[dict] = None, min_confidence: Optional[float] = None,
+                        valid_at: Optional[datetime] = None, deduplicate: Optional[bool] = None,
+                        include_provenance: Optional[bool] = None,
+                        candidate_limit: Optional[int] = None,
+                        recency_half_life_hours: Optional[float] = None) -> dict:
+        """Authorized, currently valid memories packed whole into ~``max_tokens`` (approximate)."""
+        body = _clean(dict(
+            query=query, embedding=embedding, embedding_model=embedding_model, max_tokens=max_tokens,
+            memory_types=list(memory_types) if memory_types else None, entity=entity,
+            metadata=metadata, min_confidence=min_confidence, valid_at=valid_at,
+            deduplicate=deduplicate, include_provenance=include_provenance,
+            candidate_limit=candidate_limit, recency_half_life_hours=recency_half_life_hours,
+        ))
+        return self._http.request("POST", "/v1/context/compile", body)
 
     def health(self) -> dict:
         return self._http.request("GET", "/health", auth=False)
