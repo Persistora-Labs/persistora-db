@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand};
 use cognivex_client::Client;
 use cognivex_core::api::*;
-use cognivex_core::{MemoryType, Role, Visibility};
+use cognivex_core::{Fact, MemoryType, RelationType, Role, Visibility};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -54,6 +54,45 @@ enum Cmd {
         #[command(subcommand)]
         cmd: MemoryCmd,
     },
+    /// Compile authorized, currently valid memories into a token budget (approximate).
+    Context {
+        query: Option<String>,
+        #[arg(long)]
+        max_tokens: u32,
+        /// Only memories whose fact is about this entity.
+        #[arg(long)]
+        entity: Option<String>,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_types: Vec<MemoryType>,
+        /// Point in valid time (default: now).
+        #[arg(long)]
+        valid_at: Option<DateTime<Utc>>,
+        /// Print only the compiled context text instead of the full JSON response.
+        #[arg(long)]
+        text: bool,
+    },
+}
+
+/// A structured fact given as `--entity E --attribute A --value V`.
+#[derive(clap::Args)]
+struct FactArgs {
+    /// Fact entity, e.g. `customer:acme`.
+    #[arg(long, requires_all = ["attribute", "value"])]
+    entity: Option<String>,
+    #[arg(long, requires_all = ["entity", "value"])]
+    attribute: Option<String>,
+    #[arg(long, requires_all = ["entity", "attribute"])]
+    value: Option<String>,
+}
+
+impl FactArgs {
+    fn into_fact(self) -> Option<Fact> {
+        Some(Fact {
+            entity: self.entity?,
+            attribute: self.attribute?,
+            value: self.value?,
+        })
+    }
 }
 
 #[derive(Subcommand)]
@@ -114,6 +153,54 @@ enum MemoryCmd {
         embedding: Option<String>,
         #[arg(long)]
         embedding_model: Option<String>,
+        #[command(flatten)]
+        fact: FactArgs,
+    },
+    /// Check a proposed fact (or a stored memory's fact) for conflicts. Deterministic.
+    Conflicts {
+        #[command(flatten)]
+        fact: FactArgs,
+        /// Check a stored memory instead of a proposed fact.
+        #[arg(long, conflicts_with_all = ["entity", "attribute", "value"])]
+        memory_id: Option<Uuid>,
+        #[arg(long)]
+        confidence: Option<f32>,
+        #[arg(long)]
+        valid_from: Option<DateTime<Utc>>,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// End a memory's validity in favour of a newer one (keeps history).
+    Supersede {
+        id: Uuid,
+        #[arg(long = "by")]
+        superseded_by: Uuid,
+        #[arg(long)]
+        expected_version: Option<i32>,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Assert a relationship `SOURCE --type--> TARGET`.
+    Relate {
+        source: Uuid,
+        target: Uuid,
+        #[arg(long = "type", value_parser = parse_relation)]
+        relation_type: RelationType,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        confidence: Option<f32>,
+    },
+    /// Bounded relationship traversal around a memory.
+    Graph {
+        id: Uuid,
+        #[arg(long)]
+        depth: Option<u32>,
+        /// Comma-separated relation types.
+        #[arg(long)]
+        types: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
     },
     /// Fetch a memory (optionally as recorded at a past instant).
     Get {
@@ -172,6 +259,9 @@ fn parse_role(s: &str) -> Result<Role, String> {
     s.parse()
 }
 fn parse_type(s: &str) -> Result<MemoryType, String> {
+    s.parse()
+}
+fn parse_relation(s: &str) -> Result<RelationType, String> {
     s.parse()
 }
 
@@ -261,6 +351,7 @@ async fn run() -> Result<()> {
                 idempotency_key,
                 embedding,
                 embedding_model,
+                fact,
             } => {
                 let content = if content == "-" {
                     std::io::read_to_string(std::io::stdin())?
@@ -286,10 +377,85 @@ async fn run() -> Result<()> {
                     idempotency_key,
                     embedding,
                     embedding_model,
+                    fact: fact.into_fact(),
                     ..Default::default()
                 };
                 print(&client.create_memory(&req).await?)
             }
+            MemoryCmd::Conflicts {
+                fact,
+                memory_id,
+                confidence,
+                valid_from,
+                limit,
+            } => {
+                let proposed = fact.into_fact().map(|f| ProposedMemory {
+                    fact: Some(f),
+                    content: None,
+                    valid_from,
+                    valid_to: None,
+                    confidence,
+                    source: None,
+                });
+                if proposed.is_none() && memory_id.is_none() {
+                    anyhow::bail!("pass --entity/--attribute/--value or --memory-id");
+                }
+                print(
+                    &client
+                        .detect_conflicts(&DetectConflictsRequest {
+                            proposed,
+                            memory_id,
+                            limit,
+                        })
+                        .await?,
+                )
+            }
+            MemoryCmd::Supersede {
+                id,
+                superseded_by,
+                expected_version,
+                reason,
+            } => print(
+                &client
+                    .supersede(
+                        id,
+                        &SupersedeRequest {
+                            superseded_by,
+                            expected_version,
+                            reason,
+                        },
+                    )
+                    .await?,
+            ),
+            MemoryCmd::Relate {
+                source,
+                target,
+                relation_type,
+                reason,
+                confidence,
+            } => print(
+                &client
+                    .create_relation(
+                        source,
+                        &CreateRelationRequest {
+                            target_id: target,
+                            relation_type,
+                            reason,
+                            confidence,
+                        },
+                    )
+                    .await?,
+            ),
+            MemoryCmd::Graph {
+                id,
+                depth,
+                types,
+                limit,
+            } => print(
+                &client
+                    .relationships(id, depth, types.as_deref(), limit)
+                    .await?,
+            ),
             MemoryCmd::Get { id, as_of } => print(&client.get_memory(id, as_of, false).await?),
             MemoryCmd::Update {
                 id,
@@ -341,5 +507,30 @@ async fn run() -> Result<()> {
                 after_version,
             } => print(&client.list_versions(id, limit, after_version).await?),
         },
+        Cmd::Context {
+            query,
+            max_tokens,
+            entity,
+            memory_types,
+            valid_at,
+            text,
+        } => {
+            let r = client
+                .compile_context(&CompileContextRequest {
+                    query,
+                    max_tokens,
+                    entity,
+                    memory_types: (!memory_types.is_empty()).then_some(memory_types),
+                    valid_at,
+                    ..Default::default()
+                })
+                .await?;
+            if text {
+                println!("{}", r.context);
+                Ok(())
+            } else {
+                print(&r)
+            }
+        }
     }
 }

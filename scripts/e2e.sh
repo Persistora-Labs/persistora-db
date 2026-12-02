@@ -44,6 +44,7 @@ python3 examples/intelligent-agent-memory/demo.py verify
 KEY="$(python3 -c 'import json,os;print(json.load(open(os.environ["COGNIVEX_DEMO_STATE"]))["api_key"])')"
 COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" memory search "PostgreSQL version production" --limit 3 | grep -q "version 17 in production"
 COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" agent whoami | grep -q '"role": "writer"'
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" context "PostgreSQL version production" --max-tokens 2000 --text | grep -q "version 17 in production"
 echo "cli smoke: ok"
 
 # Python SDK live tests (creates its own tenant)
