@@ -494,6 +494,30 @@ jobs:
           tail -200 "$RUNNER_TEMP/server.log"
           docker logs studio || true
 
+  quickstart:
+    name: quickstart (Compose + generated secrets + seed + Studio)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: scripts/quickstart.sh from a clean checkout (timed)
+        run: |
+          set -eux
+          test ! -f .env
+          bash scripts/quickstart.sh | tee quickstart.log
+          grep -q 'Ready in' quickstart.log
+          # Generated secrets, never the example placeholders; .env is private.
+          if grep -q change-me .env; then echo 'FAIL: placeholder secret in .env'; exit 1; fi
+          test "$(stat -c %a .env)" = "600"
+          # Studio serves the console and proxies the API on one origin.
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/agents/me)" = "401"
+          docker compose ps
+      - if: always()
+        run: docker compose logs --tail 200 || true
+      - if: always()
+        run: docker compose down -v || true
+
   kubernetes-e2e:
     name: kubernetes e2e (kind)
     runs-on: ubuntu-latest
