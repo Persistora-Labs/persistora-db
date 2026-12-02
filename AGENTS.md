@@ -26,8 +26,9 @@ Read it before changing code. If you change an invariant, change this file in th
    `deny_unknown_fields`; never add `tenant_id`/`agent_id` inputs that select identity.
 2. **Every tenant-scoped statement runs inside `Store::begin_scoped`** (sets
    `cognivex.tenant_id` for RLS and the agent's `statement_timeout`) **and** filters by
-   `tenant_id` explicitly. RLS is defense in depth, not a substitute. Only maintenance
-   jobs may use `begin_system` (RLS bypass).
+   `tenant_id` explicitly. RLS is defense in depth, not a substitute. There is **no RLS
+   bypass**: maintenance jobs use `begin_tenant_maintenance(tenant_id)` per tenant.
+   Never add a policy clause that trusts a session setting other than the tenant id.
 3. **All SQL values are bound parameters.** Dynamic SQL is built only with the `sql!`
    macro (wraps `sqlx::AssertSqlSafe`) or `QueryBuilder`, interpolating compile-time
    constants (column lists, table names) or validated integers (vector dimension).
@@ -37,6 +38,8 @@ Read it before changing code. If you change an invariant, change this file in th
 5. **Audit events never contain memory content, embeddings or secrets** — ids, counts,
    flags and outcome codes only.
 6. **Unreadable resources return 404, not 403** (no existence leaks across visibility/tenants).
+   Historical versions follow `Principal::can_read_version` (tenant-visible when recorded
+   AND now, unless owner/admin).
    403 is only for resources the caller can read but not modify.
 7. **All untrusted input is validated in `cognivex-core::validation` before storage**,
    including provider-generated embeddings.
@@ -72,21 +75,19 @@ cargo test --workspace                     # unit + property tests; DB tests are
 python -m unittest discover -s sdk/python/tests -v
 ```
 
-**Database tests** need PostgreSQL ≥15 with pgvector and a **non-superuser** role:
-
-```sql
--- as a superuser, in database cognivex
-CREATE ROLE cognivex LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
-CREATE EXTENSION IF NOT EXISTS vector;
-GRANT CONNECT, TEMPORARY ON DATABASE cognivex TO cognivex;
-GRANT USAGE, CREATE ON SCHEMA public TO cognivex;
-```
+**Database tests** need PostgreSQL ≥15 with pgvector and the least-privilege roles from
+`deploy/sql/roles.sql` (owner for migrations, DML-only runtime role; no superuser):
 
 ```bash
+# as a superuser, in database cognivex
+psql -v ON_ERROR_STOP=1 -v owner_pw='...' -v app_pw='...' -d cognivex -f deploy/sql/roles.sql
 export COGNIVEX_TEST_DATABASE_URL=postgres://cognivex:...@localhost:5432/cognivex
-cargo test -p cognivex-tests -- --include-ignored
+export COGNIVEX_TEST_MIGRATION_DATABASE_URL=postgres://cognivex_owner:...@localhost:5432/cognivex
+cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
 # end-to-end (binaries, restart, CLI, MCP, Python live tests):
-COGNIVEX_DATABASE_URL=$COGNIVEX_TEST_DATABASE_URL COGNIVEX_ADMIN_TOKEN=<32+ chars> bash scripts/e2e.sh
+COGNIVEX_DATABASE_URL=$COGNIVEX_TEST_DATABASE_URL \
+COGNIVEX_MIGRATION_DATABASE_URL=$COGNIVEX_TEST_MIGRATION_DATABASE_URL \
+COGNIVEX_ADMIN_TOKEN=<32+ chars> bash scripts/e2e.sh
 ```
 
 **Windows notes.** Development has been done with the `stable-x86_64-pc-windows-gnu`

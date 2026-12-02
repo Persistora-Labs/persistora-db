@@ -10,7 +10,7 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `COGNIVEX_DATABASE_URL` | — (required) | Non-superuser role without `BYPASSRLS` |
+| `COGNIVEX_DATABASE_URL` | — (required) | `serve`: the DML-only runtime role (`cognivex`); `migrate`: the owner role (`cognivex_owner`). Never a superuser or `BYPASSRLS` role |
 | `COGNIVEX_DB_MAX_CONNECTIONS` | 20 | sqlx pool size |
 | `COGNIVEX_BIND` | `127.0.0.1:8080` | Use `0.0.0.0:8080` in containers |
 | `COGNIVEX_ADMIN_TOKEN` | unset | ≥32 chars; unset disables `/v1/admin/*` (404) |

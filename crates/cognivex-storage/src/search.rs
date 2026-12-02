@@ -70,7 +70,16 @@ fn push_filters(qb: &mut QueryBuilder<Postgres>, p: &Principal, s: &SearchSpec) 
     if !p.role.is_admin() {
         qb.push(" AND (m.agent_id = ")
             .push_bind(p.agent_id)
-            .push(" OR m.visibility = 'tenant')");
+            .push(" OR (m.visibility = 'tenant'");
+        if s.as_of.is_some() {
+            // Historical rows: the version must have been tenant-visible AND the memory
+            // must be tenant-visible now (see `Principal::can_read_version`).
+            qb.push(
+                " AND EXISTS (SELECT 1 FROM memories c WHERE c.id = m.memory_id \
+                 AND c.tenant_id = m.tenant_id AND c.visibility = 'tenant')",
+            );
+        }
+        qb.push("))");
     }
     let f = &s.filters;
     if let Some(types) = &f.memory_types {

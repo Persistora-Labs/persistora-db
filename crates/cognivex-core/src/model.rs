@@ -184,6 +184,25 @@ impl Principal {
         self.role.is_admin() || owner == self.agent_id || visibility == Visibility::Tenant
     }
 
+    /// Whether this principal may read a *historical* version of a memory.
+    ///
+    /// Owners and tenant admins may read every version. Any other agent may read a
+    /// version only if BOTH that version was tenant-visible when recorded (content that
+    /// was private at the time is never disclosed retroactively by a later change to
+    /// `tenant`) AND the memory is tenant-visible now (making a memory private revokes
+    /// peers' access to its whole history). `current` is `None` when the memory no
+    /// longer exists (purged), which denies non-owners.
+    pub fn can_read_version(
+        &self,
+        owner: Uuid,
+        version_visibility: Visibility,
+        current: Option<Visibility>,
+    ) -> bool {
+        self.role.is_admin()
+            || owner == self.agent_id
+            || (version_visibility == Visibility::Tenant && current == Some(Visibility::Tenant))
+    }
+
     /// Whether this principal may modify a memory owned by `owner`.
     pub fn can_modify(&self, owner: Uuid) -> bool {
         self.role.is_admin() || (self.role.can_write() && owner == self.agent_id)
@@ -258,4 +277,45 @@ pub struct MemoryVersion {
     pub superseded_at: Option<DateTime<Utc>>,
     /// Snapshot of the memory as of this version.
     pub memory: Memory,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Visibility::{Private, Tenant};
+
+    fn principal(role: Role) -> Principal {
+        Principal {
+            tenant_id: Uuid::new_v4(),
+            agent_id: Uuid::new_v4(),
+            agent_name: "a".into(),
+            role,
+            rate_limit_per_minute: 60,
+            query_timeout_ms: 1000,
+        }
+    }
+
+    #[test]
+    fn historical_versions_need_past_and_current_tenant_visibility() {
+        let peer = principal(Role::Writer);
+        let owner = Uuid::new_v4();
+        // Only tenant-then AND tenant-now is readable by a peer.
+        assert!(peer.can_read_version(owner, Tenant, Some(Tenant)));
+        // Private when recorded: not disclosed retroactively.
+        assert!(!peer.can_read_version(owner, Private, Some(Tenant)));
+        // Made private later: access to history is revoked.
+        assert!(!peer.can_read_version(owner, Tenant, Some(Private)));
+        assert!(!peer.can_read_version(owner, Private, Some(Private)));
+        // Purged memory: no current row.
+        assert!(!peer.can_read_version(owner, Tenant, None));
+    }
+
+    #[test]
+    fn owners_and_admins_read_all_versions() {
+        let me = principal(Role::Reader);
+        assert!(me.can_read_version(me.agent_id, Private, Some(Private)));
+        assert!(me.can_read_version(me.agent_id, Private, None));
+        let admin = principal(Role::Admin);
+        assert!(admin.can_read_version(Uuid::new_v4(), Private, Some(Private)));
+    }
 }

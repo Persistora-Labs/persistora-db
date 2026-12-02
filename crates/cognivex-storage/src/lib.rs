@@ -31,6 +31,7 @@ use sqlx::postgres::{PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
 use std::time::Duration;
 use thiserror::Error;
+use uuid::Uuid;
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
@@ -180,16 +181,33 @@ impl Store {
         Ok(tx)
     }
 
-    /// Begin a system transaction that bypasses tenant RLS (maintenance jobs only).
-    async fn begin_system(&self) -> Result<Transaction<'static, Postgres>> {
+    /// Begin a maintenance transaction scoped to ONE tenant (RLS applies). There is no
+    /// RLS bypass: background jobs iterate tenants instead (see `expire_due`).
+    async fn begin_tenant_maintenance(
+        &self,
+        tenant_id: Uuid,
+    ) -> Result<Transaction<'static, Postgres>> {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
-            "SELECT set_config('cognivex.bypass_rls', 'on', true), \
-                    set_config('statement_timeout', $1, true)",
+            "SELECT set_config('cognivex.tenant_id', $1, true), \
+                    set_config('statement_timeout', $2, true)",
         )
+        .bind(tenant_id.to_string())
         .bind(format!("{}ms", self.cfg.max_statement_timeout_ms))
         .execute(&mut *tx)
         .await?;
         Ok(tx)
+    }
+
+    /// Whether the connected role owns the `memories` table. An owner can ALTER the
+    /// table or its policies (e.g. disable RLS), so production should run migrations as
+    /// a separate owner role and serve as a DML-only runtime role.
+    pub async fn role_owns_schema(&self) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE((SELECT pg_has_role(current_user, c.relowner, 'USAGE') \
+             FROM pg_class c WHERE c.oid = to_regclass('memories')), false)",
+        )
+        .fetch_one(&self.pool)
+        .await?)
     }
 }

@@ -30,7 +30,12 @@ Disabled agents and revoked keys are rejected on the next request (no caching).
 
 1. Tenant isolation: every memory query runs with `cognivex.tenant_id` set; RLS (FORCEd)
    enforces it in the database as defense in depth beyond the explicit `WHERE` clauses.
-2. Readability: `agent_id = me OR visibility = 'tenant' OR role = admin`.
+2. Readability (current state): `agent_id = me OR visibility = 'tenant' OR role = admin`.
+   Historical versions (`GET /versions`, `as_of` reads and searches): owners and admins
+   read every version; any other agent reads a version only if it was `tenant`-visible
+   **when recorded** AND the memory is `tenant`-visible **now**. So content written while
+   private is never disclosed retroactively, and making a memory private revokes peers'
+   access to its whole history (`Principal::can_read_version`).
 3. Modifiability: `agent_id = me OR role = admin`, and role ≠ reader.
 4. Unreadable resources return **404** (no existence oracle); readable but not modifiable
    return **403**.
@@ -38,8 +43,24 @@ Disabled agents and revoked keys are rejected on the next request (no caching).
 
 The application database role must **not** be a superuser or have `BYPASSRLS`
 (superusers bypass RLS even when FORCEd). `cognivex-server serve` checks the connected
-role at startup and refuses to run if it is either. Compose creates a dedicated
-`cognivex` role.
+role at startup and refuses to run if it is either.
+
+### Database roles (least privilege)
+
+[`deploy/sql/roles.sql`](../deploy/sql/roles.sql) creates two roles; Compose and CI use it:
+
+| Role | Used by | Privileges |
+|---|---|---|
+| `cognivex_owner` | `cognivex-server migrate` only | Owns all tables (CREATE on schema) |
+| `cognivex` | `cognivex-server serve` | CONNECT, schema USAGE, SELECT/INSERT/UPDATE/DELETE on tables, `audit_events` INSERT/SELECT only |
+
+The runtime role does not own any table, so it cannot disable or drop RLS policies,
+drop the audit trigger or create objects. There is **no RLS bypass** of any kind:
+migration `20261202000002_rls_harden.sql` removed the former `cognivex.bypass_rls`
+session flag (any session can set a custom setting, so trusting one let the runtime role
+switch isolation off for itself). The expiry reaper and every other job run inside
+tenant-scoped transactions; no maintenance role is needed. If one role both migrates
+and serves (development), the server logs a warning at startup.
 
 ## 4. Input handling
 

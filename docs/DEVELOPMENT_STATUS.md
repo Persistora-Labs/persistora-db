@@ -28,6 +28,22 @@ rejected, rustfmt/cargo-deny config); all are fixed (`92ea00e`, `da73f20`).
 No local PostgreSQL or Docker was available in the development environment (WSL2
 virtualization disabled), which is why database-backed checks rely on CI.
 
+## 1a. Review of PR #1 (2026-12-02, commit `a4daed3`)
+
+| Finding | Status |
+|---|---|
+| P1 Historical authorization: `list_versions` checked only current visibility (versions recorded while private leaked after a change to `tenant`); `as_of` reads ignored later revocation | **Fixed**: `Principal::can_read_version` (tenant-visible when recorded AND now, unless owner/admin) applied to `GET /versions`, `as_of` get and `as_of` search. Unit tests + DB tests `history_does_not_disclose_versions_recorded_while_private`, `making_a_memory_private_revokes_historical_access` |
+| P1 RLS hardening: policies trusted a `cognivex.bypass_rls` session flag settable by the runtime role; runtime role owned the tables | **Fixed**: migration `20261202000002_rls_harden.sql` removes the bypass; reaper runs per tenant under RLS; `deploy/sql/roles.sql` separates owner (migrations) and DML-only runtime roles, `audit_events` narrowed to INSERT/SELECT; CI uses both roles. DB test `runtime_role_cannot_bypass_or_alter_rls`. No separate maintenance role is needed (no job bypasses RLS) |
+| P2 Consistent snapshot across search channels and row load (REPEATABLE READ + retry) | Open |
+| P2 Enforce embedding model/version/dimension compatibility | Open |
+| P2 EXPLAIN (ANALYZE, BUFFERS) evidence of HNSW use; filtered-ANN recall/latency | Open |
+| P2 Audited key rotation/revocation and agent-disable APIs | Open |
+| P2 TLS test, pre-auth abuse protection, bounded historical search | Open |
+| P2 Verify dedup/idempotency/expiry/concurrency (partly covered by DB tests), backup/restore, crash recovery, hard-delete/retention semantics | Open |
+| Release: 10K/100K benchmarks vs. PostgreSQL+pgvector and Qdrant | Open |
+
+DB-backed verification of the P1 fixes: **pending the CI run on the fix commit**.
+
 ## 2. Acceptance checklist
 
 Legend: ✅ yes · ⏳ pending CI · — not applicable
@@ -66,10 +82,13 @@ Legend: ✅ yes · ⏳ pending CI · — not applicable
 - Filtered vector recall depends on pgvector iterative scan; unmeasured.
 - Filter-only search considers only the newest 400 matching memories.
 - `as_of` search scans history without indexes.
+- Expiry reaper visits every tenant each run (one small query per tenant); fine for
+  v0.1 tenant counts, needs a due-tenant index or queue at large scale.
 - Keyword search is English-only (`english` text-search config).
 - No key rotation/revocation API (SQL only); no agent update/disable endpoint.
 - Embeddings are stored in every version row.
-- Audit table is protected against UPDATE/DELETE by trigger only (superuser can bypass).
+- Audit table: runtime role has INSERT/SELECT only, plus an append-only trigger; the
+  owner role and superusers can still alter it (ship events externally for tamper evidence).
 - Single PostgreSQL primary; distributed mode is design-only.
 - `chrono` is flagged unmaintained (RUSTSEC-2026-0543, not a vulnerability) and is
   ignored in `deny.toml`; sqlx also depends on it. Migrate to `jiff`/`time` in v0.2.

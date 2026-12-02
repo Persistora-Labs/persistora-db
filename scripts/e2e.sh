@@ -22,6 +22,12 @@ start() {
 stop() { kill -TERM "$PID"; wait "$PID" || true; }
 trap 'kill $PID 2>/dev/null || true' EXIT
 
+# Production-style roles: migrate as the owner role when one is given; the server then
+# runs as the DML-only runtime role in COGNIVEX_DATABASE_URL.
+if [ -n "${COGNIVEX_MIGRATION_DATABASE_URL:-}" ]; then
+  COGNIVEX_DATABASE_URL="$COGNIVEX_MIGRATION_DATABASE_URL" "$BIN/cognivex-server" migrate
+fi
+
 start
 python3 examples/agent_demo.py seed
 stop

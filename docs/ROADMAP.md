@@ -17,7 +17,8 @@ server, Python SDK, Compose, CI. Status: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STA
 - Key/agent management API (rotate, revoke, disable, list).
 - Indexed or partitioned history for `as_of` search.
 - Per-tenant text-search language; TypeScript SDK; MCP over Streamable HTTP.
-- Startup guard against RLS-bypassing database roles; TLS feature tested.
+- TLS feature tested. (Done in v0.1: startup guard against RLS-bypassing roles,
+  least-privilege owner/runtime roles, no RLS bypass.)
 
 ## v0.3 — Memory intelligence
 

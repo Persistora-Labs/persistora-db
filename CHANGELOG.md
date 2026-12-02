@@ -29,6 +29,15 @@ All notable changes to this project are documented here. Format follows
 - Authorization-denial audit events always recorded `resource_type = "memory"`.
 
 ### Security
+- Review P1: historical versions (`GET /versions`, `as_of` reads and searches) are
+  readable by non-owners only if tenant-visible both when recorded and now; previously
+  content recorded while private could leak after a change to `tenant`, and making a
+  memory private did not revoke access to its history.
+- Review P1: removed the `cognivex.bypass_rls` RLS escape hatch (migration
+  `20261202000002_rls_harden.sql`); the expiry reaper now runs per tenant under RLS.
+  New `deploy/sql/roles.sql`: owner role for migrations, DML-only runtime role
+  (`audit_events` INSERT/SELECT). Compose adds a one-shot `migrate` service; CI runs
+  tests and e2e with separate roles. The server warns if its role owns the tables.
 - `cognivex-server serve` refuses to start with a superuser or `BYPASSRLS` DB role.
 - `deny.toml`: documented exception for RUSTSEC-2026-0543 (`chrono` unmaintained).
 

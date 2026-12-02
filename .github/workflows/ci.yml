@@ -47,25 +47,25 @@ jobs:
           --health-cmd "pg_isready -U postgres -d cognivex"
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      # Non-superuser role so row-level security is actually enforced in tests.
+      # Production-style roles: migrations run as the owner, tests and the server run as
+      # the DML-only runtime role, so RLS and least-privilege grants are really exercised.
       COGNIVEX_TEST_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_TEST_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Create application role
+      - name: Create least-privilege roles (owner for migrations, runtime for serving)
         env:
           PGPASSWORD: ci-superuser-password
-        run: |
-          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE cognivex LOGIN PASSWORD 'ci-app-password' NOSUPERUSER NOBYPASSRLS;
-          CREATE EXTENSION IF NOT EXISTS vector;
-          GRANT CONNECT, TEMPORARY ON DATABASE cognivex TO cognivex;
-          GRANT USAGE, CREATE ON SCHEMA public TO cognivex;
-          SQL
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
       - name: Database-backed tests (integration, security, correctness)
         run: cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
       - name: Build binaries
@@ -146,17 +146,18 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Create application role
+      - name: Create least-privilege roles (owner for migrations, runtime for serving)
         env:
           PGPASSWORD: ci-superuser-password
-        run: |
-          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE cognivex LOGIN PASSWORD 'ci-app-password' NOSUPERUSER NOBYPASSRLS;
-          CREATE EXTENSION IF NOT EXISTS vector;
-          GRANT CONNECT, TEMPORARY ON DATABASE cognivex TO cognivex;
-          GRANT USAGE, CREATE ON SCHEMA public TO cognivex;
-          SQL
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
       - run: cargo build --release -p cognivex-server
+      - name: Migrate as the owner role
+        run: ./target/release/cognivex-server migrate
+        env:
+          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       - name: Run benchmark (2,000 records, 384-d, 100 queries)
         run: |
           ./target/release/cognivex-server serve > server.log 2>&1 &

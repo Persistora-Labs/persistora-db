@@ -558,23 +558,16 @@ async fn state_persists_across_server_restart() {
     assert_eq!(r.results[0].memory.id, id);
 }
 
-async fn bypass_pool(ts: &TestServer) -> std::sync::Arc<sqlx::PgPool> {
-    // A dedicated pool whose connections set the RLS bypass flag (test-only inspection).
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .after_connect(|conn, _| {
-            Box::pin(async move {
-                sqlx::query("SELECT set_config('cognivex.bypass_rls', 'on', false)")
-                    .execute(conn)
-                    .await
-                    .map(|_| ())
-            })
-        })
-        .connect(&database_url())
-        .await
-        .unwrap();
+async fn inspect_pool(ts: &TestServer) -> std::sync::Arc<sqlx::PgPool> {
+    // `audit_events` has no RLS; a plain runtime-role pool can inspect it (test-only).
     let _ = ts;
-    std::sync::Arc::new(pool)
+    std::sync::Arc::new(
+        sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url())
+            .await
+            .unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -595,7 +588,7 @@ async fn audit_log_records_writes_without_content() {
     })
     .await
     .unwrap();
-    let pool = bypass_pool(&ts).await;
+    let pool = inspect_pool(&ts).await;
     let rows: Vec<(String, String, serde_json::Value)> = sqlx::query_as(
         "SELECT action, outcome, details FROM audit_events WHERE tenant_id = $1 ORDER BY id",
     )

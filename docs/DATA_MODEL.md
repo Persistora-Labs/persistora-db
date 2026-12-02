@@ -72,8 +72,8 @@ provided it is live (`create`/`update`) and not expired at `T`. Combining `as_of
 ## 6. Row-level security
 
 `memories` and `memory_versions` have FORCEd RLS: rows are visible/writable only when
-`tenant_id = current_setting('cognivex.tenant_id')` or `cognivex.bypass_rls = 'on'`
-(maintenance). Identity tables and the audit table are not under RLS in v0.1; all
+`tenant_id = current_setting('cognivex.tenant_id')`; there is no bypass (removed in
+migration `20261202000002`). Without a tenant setting no rows are visible. Identity tables and the audit table are not under RLS in v0.1; all
 queries on them filter explicitly.
 
 ## 7. Limitations

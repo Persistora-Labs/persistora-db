@@ -12,7 +12,7 @@ Requirements: Docker with Compose v2.
 
 ```bash
 cp .env.example .env
-# Edit .env: replace every change-me value (POSTGRES_PASSWORD, COGNIVEX_DB_PASSWORD,
+# Edit .env: replace every change-me value (POSTGRES_PASSWORD, COGNIVEX_DB_PASSWORD, COGNIVEX_OWNER_DB_PASSWORD,
 # COGNIVEX_ADMIN_TOKEN ≥ 32 chars). Generate values with:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up -d --build
@@ -122,12 +122,12 @@ with `as_of`, and exits non-zero if any check fails.
 ## F. From source (no Docker)
 
 1. PostgreSQL ≥15 with pgvector ≥0.8 (0.8.7 used in CI).
-2. Create a **non-superuser** role (RLS is bypassed by superusers):
-   ```sql
-   CREATE ROLE cognivex LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
-   CREATE DATABASE cognivex OWNER cognivex;
-   \c cognivex
-   CREATE EXTENSION IF NOT EXISTS vector;   -- as a superuser
+2. Create the database and the two least-privilege roles (neither is a superuser,
+   which would bypass RLS):
+   ```bash
+   createdb cognivex   # as a superuser
+   # as a superuser: creates cognivex_owner (migrations) and cognivex (runtime, DML only)
+   psql -v ON_ERROR_STOP=1 -v owner_pw='...' -v app_pw='...' -d cognivex -f deploy/sql/roles.sql
    ```
 3. Run:
    ```bash
@@ -136,8 +136,10 @@ with `as_of`, and exits non-zero if any check fails.
    export COGNIVEX_EMBEDDING_PROVIDER=hash
    cargo run --release -p cognivex-server -- serve
    ```
-   Migrations run at startup (`COGNIVEX_AUTO_MIGRATE=true`) or explicitly with
-   `cognivex-server migrate`.
+   Apply migrations first as the owner role:
+   `COGNIVEX_DATABASE_URL=postgres://cognivex_owner:...@127.0.0.1:5432/cognivex cognivex-server migrate`.
+   The server, running as `cognivex`, only migrates automatically if migrations are
+   pending and its role is allowed to (single-role development setups).
 
 Windows notes (GNU toolchain + WinLibs) are in [AGENTS.md](../AGENTS.md). Configuration
 reference: [operations/RUNBOOK.md](operations/RUNBOOK.md).

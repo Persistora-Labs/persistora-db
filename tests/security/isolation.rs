@@ -463,3 +463,201 @@ async fn rate_limit_enforced_per_agent() {
     assert!(admin.whoami().await.is_ok());
     let _ = Client::new(&ts.base);
 }
+
+fn status<T: std::fmt::Debug>(r: Result<T, cognivex_client::ClientError>) -> u16 {
+    match r {
+        Err(cognivex_client::ClientError::Api { status, .. }) => status,
+        other => panic!("expected an API error, got {other:?}"),
+    }
+}
+
+/// Owner agent A and peer agent B (both writers) in one fresh tenant, plus its admin.
+async fn owner_and_peer(ts: &TestServer) -> (Client, Client, Client) {
+    let admin = new_tenant(ts).await;
+    let a = new_agent(ts, &admin, Role::Writer, None).await;
+    let b = new_agent(ts, &admin, Role::Writer, None).await;
+    (admin, a, b)
+}
+
+/// Review P1: content recorded while private must not leak to peers after the memory
+/// is later made tenant-visible (history, as-of reads and as-of search).
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn history_does_not_disclose_versions_recorded_while_private() {
+    let ts = start().await;
+    let (admin, a, b) = owner_and_peer(&ts).await;
+    let v1 = a
+        .create_memory(&CreateMemoryRequest {
+            visibility: Some(Visibility::Private),
+            ..mem("SECRET-V1 alpha launch codes")
+        })
+        .await
+        .unwrap()
+        .memory;
+    let t1 = v1.updated_at;
+    a.update_memory(
+        v1.id,
+        &UpdateMemoryRequest {
+            content: Some("public v2 alpha announcement".into()),
+            visibility: Some(Visibility::Tenant),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    // Peer: current state is readable, but only versions that were tenant-visible.
+    assert_eq!(b.get_memory(v1.id, None, false).await.unwrap().version, 2);
+    let hist = b.list_versions(v1.id, None, None).await.unwrap();
+    let seen: Vec<i32> = hist.versions.iter().map(|v| v.version).collect();
+    assert_eq!(seen, vec![2]);
+    assert!(
+        hist.versions
+            .iter()
+            .all(|v| !v.memory.content.contains("SECRET"))
+    );
+    assert_eq!(status(b.get_memory(v1.id, Some(t1), false).await), 404);
+    let r = b
+        .search(&SearchRequest {
+            query: Some("alpha launch codes".into()),
+            as_of: Some(t1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(r.results.iter().all(|h| h.memory.id != v1.id));
+
+    // Owner and tenant admin still see the full history.
+    for who in [&a, &admin] {
+        let all = who.list_versions(v1.id, None, None).await.unwrap();
+        assert_eq!(all.versions.len(), 2);
+        let old = who.get_memory(v1.id, Some(t1), false).await.unwrap();
+        assert!(old.content.contains("SECRET-V1"));
+    }
+}
+
+/// Review P1: making a memory private revokes peers' access to its history too.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn making_a_memory_private_revokes_historical_access() {
+    let ts = start().await;
+    let (_admin, a, b) = owner_and_peer(&ts).await;
+    let v1 = a
+        .create_memory(&CreateMemoryRequest {
+            visibility: Some(Visibility::Tenant),
+            ..mem("shared beta roadmap notes")
+        })
+        .await
+        .unwrap()
+        .memory;
+    let t1 = v1.updated_at;
+    // Before revocation the peer can read the version as of t1.
+    assert_eq!(
+        b.get_memory(v1.id, Some(t1), false).await.unwrap().content,
+        "shared beta roadmap notes"
+    );
+    a.update_memory(
+        v1.id,
+        &UpdateMemoryRequest {
+            visibility: Some(Visibility::Private),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(status(b.get_memory(v1.id, None, false).await), 404);
+    assert_eq!(status(b.list_versions(v1.id, None, None).await), 404);
+    assert_eq!(status(b.get_memory(v1.id, Some(t1), false).await), 404);
+    let r = b
+        .search(&SearchRequest {
+            query: Some("beta roadmap".into()),
+            as_of: Some(t1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(r.results.iter().all(|h| h.memory.id != v1.id));
+    // The owner keeps access to its own history.
+    assert!(a.get_memory(v1.id, Some(t1), false).await.is_ok());
+    assert_eq!(
+        a.list_versions(v1.id, None, None)
+            .await
+            .unwrap()
+            .versions
+            .len(),
+        2
+    );
+}
+
+/// Review P1: the runtime role cannot switch row-level security off for itself.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn runtime_role_cannot_bypass_or_alter_rls() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let me = c.whoami().await.unwrap();
+    c.create_memory(&mem("rls bypass probe")).await.unwrap();
+
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&database_url())
+        .await
+        .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    // The former escape hatch no longer works: without a tenant, nothing is visible.
+    sqlx::query("SELECT set_config('cognivex.bypass_rls', 'on', false)")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    for (table, sql) in [
+        ("memories", "SELECT count(*) FROM memories"),
+        ("memory_versions", "SELECT count(*) FROM memory_versions"),
+    ] {
+        let n: i64 = sqlx::query_scalar(sql).fetch_one(&mut *conn).await.unwrap();
+        assert_eq!(n, 0, "{table} rows visible without a tenant scope");
+    }
+    // Scoped to a tenant, only that tenant's rows are visible.
+    sqlx::query("SELECT set_config('cognivex.tenant_id', $1, false)")
+        .bind(me.tenant_id.to_string())
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    let other: i64 = sqlx::query_scalar("SELECT count(*) FROM memories WHERE tenant_id <> $1")
+        .bind(me.tenant_id)
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(other, 0);
+    let mine: i64 = sqlx::query_scalar("SELECT count(*) FROM memories")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert!(mine >= 1);
+
+    // With production-style roles (owner migrates, runtime serves) the runtime role
+    // cannot alter tables, policies or the audit log.
+    if migration_url().is_some() {
+        assert!(!ts.store.role_owns_schema().await.unwrap());
+        for ddl in [
+            "ALTER TABLE memories DISABLE ROW LEVEL SECURITY",
+            "ALTER TABLE memories NO FORCE ROW LEVEL SECURITY",
+            "DROP POLICY memories_tenant_isolation ON memories",
+            "CREATE TABLE cognivex_probe (x int)",
+            "DROP TRIGGER audit_events_no_update_delete ON audit_events",
+        ] {
+            assert!(
+                sqlx::query(ddl).execute(&mut *conn).await.is_err(),
+                "runtime role was allowed to run: {ddl}"
+            );
+        }
+        let e = sqlx::query("UPDATE audit_events SET outcome = 'error' WHERE false")
+            .execute(&mut *conn)
+            .await
+            .unwrap_err();
+        let code = e
+            .as_database_error()
+            .and_then(|d| d.code().map(|c| c.to_string()));
+        assert_eq!(code.as_deref(), Some("42501"), "expected permission denied");
+    }
+}

@@ -36,7 +36,23 @@ pub fn database_url() -> String {
         .expect("COGNIVEX_TEST_DATABASE_URL must be set for database tests")
 }
 
+/// Optional owner-role URL for migrations (`COGNIVEX_TEST_MIGRATION_DATABASE_URL`).
+/// When set, tests run like production: migrations as the owner, traffic as the
+/// DML-only runtime role in `COGNIVEX_TEST_DATABASE_URL`.
+pub fn migration_url() -> Option<String> {
+    std::env::var("COGNIVEX_TEST_MIGRATION_DATABASE_URL")
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
 pub async fn connect_store() -> Store {
+    if let Some(url) = migration_url() {
+        let owner = Store::connect(&url, StoreConfig::default())
+            .await
+            .expect("connect as migration role");
+        owner.migrate().await.expect("migrate as owner");
+        owner.pool().close().await;
+    }
     let store = Store::connect(
         &database_url(),
         StoreConfig {
@@ -46,7 +62,9 @@ pub async fn connect_store() -> Store {
     )
     .await
     .expect("connect to test database");
-    store.migrate().await.expect("migrate");
+    if migration_url().is_none() {
+        store.migrate().await.expect("migrate");
+    }
     assert!(
         !store.role_bypasses_rls().await.expect("role check"),
         "COGNIVEX_TEST_DATABASE_URL must use a NOSUPERUSER NOBYPASSRLS role (else RLS is bypassed)"

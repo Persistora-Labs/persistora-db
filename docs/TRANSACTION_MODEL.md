@@ -28,7 +28,7 @@ the test `failed_write_leaves_no_partial_state` checks this (pending CI).
 | Optimistic concurrency | `expected_version` compared under the row lock → `409 version_conflict`. |
 | Idempotent create | `pg_advisory_xact_lock(hashtextextended('idem:<tenant>:<agent>:<key>'))`, then lookup by key; insert uses `ON CONFLICT … DO NOTHING` as a second guard. Same key + same body ⇒ replay; different body ⇒ `409 idempotency_conflict`. |
 | Deduplicated create | Advisory lock on `dedup:<tenant>:<agent>:<content_hash>`, then lookup of a live identical memory. Lock order is always key → content, so no lock cycles. |
-| Expiry reaper | `FOR UPDATE SKIP LOCKED` batches of 500 in a system (RLS-bypass) transaction. |
+| Expiry reaper | Tenant by tenant: one tenant-scoped transaction each (RLS applies), `FOR UPDATE SKIP LOCKED`, up to 500 memories per run in total. |
 | Reads / search | Plain READ COMMITTED snapshot per statement. A search's channels may observe commits that happen between its statements; results are re-filtered when rows are loaded. |
 
 ## 3. Transaction-time timestamps

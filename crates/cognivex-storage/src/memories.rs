@@ -30,6 +30,23 @@ fn empty_object() -> Value {
     Value::Object(Default::default())
 }
 
+/// Current visibility of a memory in the caller's tenant (`None` if it no longer exists,
+/// e.g. purged). Soft-deleted memories still have a current row.
+async fn current_visibility(
+    conn: &mut PgConnection,
+    p: &Principal,
+    id: Uuid,
+) -> Result<Option<Visibility>> {
+    let v: Option<String> =
+        sqlx::query_scalar("SELECT visibility FROM memories WHERE id = $1 AND tenant_id = $2")
+            .bind(id)
+            .bind(p.tenant_id)
+            .fetch_optional(conn)
+            .await?;
+    v.map(|s| s.parse().map_err(|_| StoreError::NotFound))
+        .transpose()
+}
+
 async fn db_now(conn: &mut PgConnection, at_least: Option<DateTime<Utc>>) -> Result<DateTime<Utc>> {
     // Transaction-time timestamps must be monotonic per memory even if the wall clock
     // steps backwards, so never go below the previous version's timestamp.
@@ -288,6 +305,12 @@ impl Store {
                 if !v.change_kind.is_live() || expired {
                     return Err(StoreError::NotFound);
                 }
+                // Historical reads also honour the memory's CURRENT visibility, so
+                // making a memory private revokes peers' access to its past versions.
+                let current = current_visibility(&mut tx, p, id).await?;
+                if !p.can_read_version(v.memory.agent_id, v.memory.visibility, current) {
+                    return Err(StoreError::NotFound);
+                }
                 v.memory
             }
         };
@@ -528,15 +551,20 @@ impl Store {
         if !p.can_read(agent_id, vis) {
             return Err(StoreError::NotFound);
         }
+        // Peers (not owner, not admin) see only versions that were tenant-visible when
+        // recorded; versions recorded while private are never disclosed retroactively.
+        // (Current visibility is `tenant` here, or `can_read` above would have failed.)
+        let all_versions = p.role.is_admin() || agent_id == p.agent_id;
         let limit = limit.clamp(1, 100);
         let rows = sqlx::query(sql!(
             "SELECT {VER_COLS} FROM memory_versions m WHERE m.memory_id = $1 AND m.tenant_id = $2 \
-             AND m.version > $3 ORDER BY m.version LIMIT $4"
+             AND m.version > $3 AND ($5 OR m.visibility = 'tenant') ORDER BY m.version LIMIT $4"
         ))
         .bind(id)
         .bind(p.tenant_id)
         .bind(after_version.unwrap_or(0))
         .bind(i64::from(limit) + 1)
+        .bind(all_versions)
         .fetch_all(&mut *tx)
         .await?;
         let mut versions = rows
@@ -564,15 +592,33 @@ impl Store {
         Ok((versions, next))
     }
 
-    /// Tombstone memories whose `expires_at` has passed. Returns the number expired.
+    /// Tombstone memories whose `expires_at` has passed, up to `batch` in total.
+    /// Returns the number expired. Runs tenant by tenant inside tenant-scoped
+    /// transactions, so row-level security applies to the reaper as well.
     pub async fn expire_due(&self, batch: i64) -> Result<u64> {
-        let mut tx = self.begin_system().await?;
+        let tenants: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM tenants ORDER BY id")
+            .fetch_all(&self.pool)
+            .await?;
+        let mut total = 0u64;
+        for tenant_id in tenants {
+            let remaining = batch - total as i64;
+            if remaining <= 0 {
+                break;
+            }
+            total += self.expire_due_for_tenant(tenant_id, remaining).await?;
+        }
+        Ok(total)
+    }
+
+    async fn expire_due_for_tenant(&self, tenant_id: Uuid, batch: i64) -> Result<u64> {
+        let mut tx = self.begin_tenant_maintenance(tenant_id).await?;
         let rows = sqlx::query(
-            "SELECT id, tenant_id, updated_at FROM memories WHERE deleted_at IS NULL \
-             AND expires_at <= clock_timestamp() ORDER BY expires_at LIMIT $1 \
-             FOR UPDATE SKIP LOCKED",
+            "SELECT id, tenant_id, updated_at FROM memories WHERE tenant_id = $2 \
+             AND deleted_at IS NULL AND expires_at <= clock_timestamp() \
+             ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED",
         )
         .bind(batch)
+        .bind(tenant_id)
         .fetch_all(&mut *tx)
         .await?;
         let mut n = 0u64;
@@ -581,11 +627,15 @@ impl Store {
             let tenant_id: Uuid = r.try_get("tenant_id")?;
             let prev: DateTime<Utc> = r.try_get("updated_at")?;
             let ts = db_now(&mut tx, Some(prev)).await?;
-            sqlx::query("UPDATE memories SET deleted_at = $2, updated_at = $2, version = version + 1 WHERE id = $1")
-                .bind(id)
-                .bind(ts)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE memories SET deleted_at = $2, updated_at = $2, version = version + 1 \
+                 WHERE id = $1 AND tenant_id = $3",
+            )
+            .bind(id)
+            .bind(ts)
+            .bind(tenant_id)
+            .execute(&mut *tx)
+            .await?;
             snapshot(&mut tx, id, ChangeKind::Expire, None, Some("expired"), ts).await?;
             audit::write(
                 &mut tx,

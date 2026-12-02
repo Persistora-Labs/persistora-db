@@ -119,8 +119,20 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
              disables row-level tenant isolation; connect as a NOSUPERUSER NOBYPASSRLS role"
         );
     }
-    if args.auto_migrate {
-        store.migrate().await.context("applying migrations")?;
+    // Only migrate when something is pending: a least-privilege runtime role cannot
+    // create objects, and should not need to once an owner role has migrated.
+    if args.auto_migrate && !store.ready().await.unwrap_or(false) {
+        store.migrate().await.context(
+            "applying migrations (with a DML-only runtime role, run \
+             `cognivex-server migrate` as the owner role instead)",
+        )?;
+    }
+    if store.role_owns_schema().await.unwrap_or(false) {
+        tracing::warn!(
+            "the runtime database role owns the Cognivex tables and could ALTER them or \
+             disable row-level security; for production, migrate as an owner role and \
+             serve as a DML-only role (deploy/sql/roles.sql)"
+        );
     }
 
     let embedder: Option<Arc<dyn Embedder>> = match args.embedding_provider {

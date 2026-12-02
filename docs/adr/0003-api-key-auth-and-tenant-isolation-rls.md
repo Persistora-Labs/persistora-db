@@ -16,8 +16,12 @@ needed in v0.1.
 - Tenant and agent identity are derived **only** from the key, never from request bodies.
 - Every memory transaction sets `cognivex.tenant_id` (transaction-local); FORCEd RLS on
   `memories` and `memory_versions` enforces the tenant in the database in addition to
-  explicit filters. A `cognivex.bypass_rls` GUC is used only by the expiry reaper.
-- Memory visibility: `private` (owner + admins) or `tenant`. Unreadable → 404,
+  explicit filters. There is no RLS bypass: the expiry reaper runs tenant by tenant
+  (the original `cognivex.bypass_rls` flag was removed after review, because any session
+  can set a custom setting). Migrations run as an owner role; the server as a DML-only
+  runtime role (`deploy/sql/roles.sql`).
+- Memory visibility: `private` (owner + admins) or `tenant`. Historical versions are
+  readable by non-owners only if tenant-visible both when recorded and now. Unreadable → 404,
   readable-but-not-modifiable → 403.
 - A separate operator token (≥32 chars, constant-time compare) gates tenant creation;
   the admin API is disabled when the token is unset.

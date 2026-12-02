@@ -78,7 +78,8 @@ curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
 ```
 
 The stack runs PostgreSQL 18 + pgvector 0.8.7 and the server with the offline `hash`
-embedder. The app connects as a dedicated **non-superuser** role (superusers bypass RLS).
+embedder. A one-shot `migrate` service applies migrations as an owner role; the server
+then runs as a separate DML-only role that cannot alter tables or row-level security.
 Full walk-through: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 ### CLI
