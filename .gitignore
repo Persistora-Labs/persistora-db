@@ -1,0 +1,17 @@
+/target
+**/*.rs.bk
+.env
+*.pem
+*.key
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+sdk/python/build/
+sdk/python/dist/
+.venv/
+node_modules/
+.DS_Store
+.idea/
+.vscode/
+benchmarks/results/*.tmp

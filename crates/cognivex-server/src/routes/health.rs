@@ -1,0 +1,69 @@
+use crate::AppState;
+use crate::error::{ApiError, ApiResult};
+use axum::Json;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use cognivex_auth::{constant_time_eq, hash_key};
+use cognivex_core::api::HealthResponse;
+
+/// Liveness: the process is up and serving HTTP. Does not touch the database.
+#[utoipa::path(get, path = "/health", tag = "operations",
+    responses((status = 200, body = HealthResponse)))]
+pub async fn health() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    })
+}
+
+/// Readiness: the database is reachable and all migrations are applied.
+#[utoipa::path(get, path = "/ready", tag = "operations",
+    responses((status = 200, body = HealthResponse), (status = 503, body = HealthResponse)))]
+pub async fn ready(State(st): State<AppState>) -> Response {
+    let ok = matches!(st.store.ready().await, Ok(true));
+    let body = Json(HealthResponse {
+        status: if ok { "ready" } else { "not_ready" }.into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    });
+    if ok {
+        (StatusCode::OK, body).into_response()
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, body).into_response()
+    }
+}
+
+/// Prometheus text exposition. Protected by `COGNIVEX_METRICS_TOKEN` when configured.
+#[utoipa::path(get, path = "/metrics", tag = "operations",
+    responses((status = 200, description = "Prometheus text format", content_type = "text/plain")))]
+pub async fn metrics(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
+    if let Some(expected) = &st.settings.metrics_token_hash {
+        let given = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(hash_key)
+            .unwrap_or_default();
+        if !constant_time_eq(&given, expected) {
+            return Err(ApiError::unauthorized());
+        }
+    }
+    let (size, idle) = st.store.pool_stats();
+    st.metrics
+        .db_pool
+        .with_label_values(&["total"])
+        .set(i64::from(size));
+    st.metrics
+        .db_pool
+        .with_label_values(&["idle"])
+        .set(idle as i64);
+    Ok((
+        [(header::CONTENT_TYPE, "text/plain; version=0.0.4")],
+        st.metrics.render(),
+    )
+        .into_response())
+}
+
+pub async fn openapi() -> Json<utoipa::openapi::OpenApi> {
+    Json(crate::openapi::spec())
+}

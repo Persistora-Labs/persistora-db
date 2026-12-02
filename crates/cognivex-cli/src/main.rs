@@ -1,0 +1,339 @@
+//! `cognivex` — command-line client for Cognivex DB. Prints JSON to stdout.
+
+use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
+use clap::{Parser, Subcommand};
+use cognivex_client::Client;
+use cognivex_core::api::*;
+use cognivex_core::{MemoryType, Role, Visibility};
+use serde::Serialize;
+use uuid::Uuid;
+
+#[derive(Parser)]
+#[command(name = "cognivex", version, about = "Cognivex DB command-line client")]
+struct Cli {
+    /// Server base URL.
+    #[arg(
+        long,
+        env = "COGNIVEX_URL",
+        default_value = "http://127.0.0.1:8080",
+        global = true
+    )]
+    url: String,
+    /// Agent API key.
+    #[arg(long, env = "COGNIVEX_API_KEY", hide_env_values = true, global = true)]
+    api_key: Option<String>,
+    /// Operator admin token (only for `admin` commands).
+    #[arg(
+        long,
+        env = "COGNIVEX_ADMIN_TOKEN",
+        hide_env_values = true,
+        global = true
+    )]
+    admin_token: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Liveness and readiness of the server.
+    Health,
+    /// Operator commands (require COGNIVEX_ADMIN_TOKEN).
+    Admin {
+        #[command(subcommand)]
+        cmd: AdminCmd,
+    },
+    /// Agent identity commands.
+    Agent {
+        #[command(subcommand)]
+        cmd: AgentCmd,
+    },
+    /// Memory commands.
+    Memory {
+        #[command(subcommand)]
+        cmd: MemoryCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum AdminCmd {
+    /// Create a tenant and its admin agent; prints the admin API key once.
+    CreateTenant {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        admin_agent_name: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum AgentCmd {
+    /// Show the authenticated agent.
+    Whoami,
+    /// Create an agent in your tenant (admin role); prints its API key once.
+    Create {
+        #[arg(long)]
+        name: String,
+        #[arg(long, value_parser = parse_role, default_value = "writer")]
+        role: Role,
+        #[arg(long)]
+        rate_limit_per_minute: Option<u32>,
+        #[arg(long)]
+        query_timeout_ms: Option<u32>,
+    },
+}
+
+#[derive(Subcommand)]
+enum MemoryCmd {
+    /// Store a memory.
+    Add {
+        #[arg(long = "type", value_parser = parse_type, default_value = "semantic")]
+        memory_type: MemoryType,
+        /// Memory content (use `-` to read from stdin).
+        content: String,
+        /// Metadata as a JSON object.
+        #[arg(long)]
+        metadata: Option<String>,
+        #[arg(long)]
+        importance: Option<f32>,
+        #[arg(long)]
+        confidence: Option<f32>,
+        #[arg(long)]
+        source: Option<String>,
+        #[arg(long)]
+        user_id: Option<String>,
+        #[arg(long)]
+        ttl_seconds: Option<i64>,
+        #[arg(long)]
+        shared: bool,
+        #[arg(long)]
+        idempotency_key: Option<String>,
+        /// Embedding as a JSON array of floats (requires --embedding-model).
+        #[arg(long)]
+        embedding: Option<String>,
+        #[arg(long)]
+        embedding_model: Option<String>,
+    },
+    /// Fetch a memory (optionally as recorded at a past instant).
+    Get {
+        id: Uuid,
+        #[arg(long)]
+        as_of: Option<DateTime<Utc>>,
+    },
+    /// Update a memory (creates a new version).
+    Update {
+        id: Uuid,
+        #[arg(long)]
+        content: Option<String>,
+        #[arg(long)]
+        metadata: Option<String>,
+        #[arg(long)]
+        importance: Option<f32>,
+        #[arg(long)]
+        confidence: Option<f32>,
+        #[arg(long)]
+        expected_version: Option<i32>,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Delete a memory (soft by default; --purge erases history, admin only).
+    Delete {
+        id: Uuid,
+        #[arg(long)]
+        purge: bool,
+    },
+    /// Hybrid search.
+    Search {
+        query: Option<String>,
+        #[arg(long, default_value_t = 10)]
+        limit: u32,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_types: Vec<MemoryType>,
+        /// Metadata containment filter as JSON.
+        #[arg(long)]
+        metadata: Option<String>,
+        #[arg(long)]
+        as_of: Option<DateTime<Utc>>,
+        #[arg(long)]
+        valid_at: Option<DateTime<Utc>>,
+    },
+    /// Version history.
+    History {
+        id: Uuid,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        after_version: Option<i32>,
+    },
+}
+
+fn parse_role(s: &str) -> Result<Role, String> {
+    s.parse()
+}
+fn parse_type(s: &str) -> Result<MemoryType, String> {
+    s.parse()
+}
+
+fn json_arg(field: &str, s: Option<String>) -> Result<Option<serde_json::Value>> {
+    s.map(|v| serde_json::from_str(&v).with_context(|| format!("--{field} must be valid JSON")))
+        .transpose()
+}
+
+fn print<T: Serialize>(v: &T) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(v)?);
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() {
+    if let Err(e) = run().await {
+        eprintln!("error: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<()> {
+    let cli = Cli::parse();
+    let mut client = Client::new(&cli.url)?;
+    if let Some(k) = cli.api_key {
+        client = client.with_api_key(k);
+    }
+    if let Some(t) = cli.admin_token {
+        client = client.with_admin_token(t);
+    }
+
+    match cli.cmd {
+        Cmd::Health => {
+            let h = client.health().await?;
+            let ready = client.ready().await?;
+            print(&serde_json::json!({ "status": h.status, "version": h.version, "ready": ready }))
+        }
+        Cmd::Admin {
+            cmd:
+                AdminCmd::CreateTenant {
+                    name,
+                    admin_agent_name,
+                },
+        } => print(
+            &client
+                .create_tenant(&CreateTenantRequest {
+                    name,
+                    admin_agent_name,
+                })
+                .await?,
+        ),
+        Cmd::Agent { cmd } => match cmd {
+            AgentCmd::Whoami => print(&client.whoami().await?),
+            AgentCmd::Create {
+                name,
+                role,
+                rate_limit_per_minute,
+                query_timeout_ms,
+            } => print(
+                &client
+                    .create_agent(&CreateAgentRequest {
+                        name,
+                        role,
+                        rate_limit_per_minute,
+                        query_timeout_ms,
+                    })
+                    .await?,
+            ),
+        },
+        Cmd::Memory { cmd } => match cmd {
+            MemoryCmd::Add {
+                memory_type,
+                content,
+                metadata,
+                importance,
+                confidence,
+                source,
+                user_id,
+                ttl_seconds,
+                shared,
+                idempotency_key,
+                embedding,
+                embedding_model,
+            } => {
+                let content = if content == "-" {
+                    std::io::read_to_string(std::io::stdin())?
+                } else {
+                    content
+                };
+                let embedding: Option<Vec<f32>> = embedding
+                    .map(|e| {
+                        serde_json::from_str(&e)
+                            .context("--embedding must be a JSON array of numbers")
+                    })
+                    .transpose()?;
+                let req = CreateMemoryRequest {
+                    memory_type,
+                    content,
+                    metadata: json_arg("metadata", metadata)?,
+                    importance,
+                    confidence,
+                    source,
+                    user_id,
+                    ttl_seconds,
+                    visibility: shared.then_some(Visibility::Tenant),
+                    idempotency_key,
+                    embedding,
+                    embedding_model,
+                    ..Default::default()
+                };
+                print(&client.create_memory(&req).await?)
+            }
+            MemoryCmd::Get { id, as_of } => print(&client.get_memory(id, as_of, false).await?),
+            MemoryCmd::Update {
+                id,
+                content,
+                metadata,
+                importance,
+                confidence,
+                expected_version,
+                reason,
+            } => {
+                let patch = UpdateMemoryRequest {
+                    content,
+                    metadata: json_arg("metadata", metadata)?,
+                    importance,
+                    confidence,
+                    expected_version,
+                    change_reason: reason,
+                    ..Default::default()
+                };
+                print(&client.update_memory(id, &patch).await?)
+            }
+            MemoryCmd::Delete { id, purge } => print(&client.delete_memory(id, purge).await?),
+            MemoryCmd::Search {
+                query,
+                limit,
+                memory_types,
+                metadata,
+                as_of,
+                valid_at,
+            } => {
+                let filters = SearchFilters {
+                    memory_types: (!memory_types.is_empty()).then_some(memory_types),
+                    metadata: json_arg("metadata", metadata)?,
+                    valid_at,
+                    ..Default::default()
+                };
+                let req = SearchRequest {
+                    query,
+                    limit: Some(limit),
+                    filters: Some(filters),
+                    as_of,
+                    ..Default::default()
+                };
+                print(&client.search(&req).await?)
+            }
+            MemoryCmd::History {
+                id,
+                limit,
+                after_version,
+            } => print(&client.list_versions(id, limit, after_version).await?),
+        },
+    }
+}

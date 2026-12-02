@@ -1,0 +1,72 @@
+use crate::routes::{admin, agents, health, memories};
+use cognivex_core::api::*;
+use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
+use cognivex_core::{Agent, ChangeKind, Memory, MemoryType, MemoryVersion, Role, Visibility};
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
+
+struct SecurityAddon;
+
+impl Modify for SecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "api_key",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .bearer_format("cvx_<64 hex>")
+                    .description(Some(
+                        "Agent API key. Tenant and agent identity are derived from it.",
+                    ))
+                    .build(),
+            ),
+        );
+        components.add_security_scheme(
+            "admin_token",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .description(Some("Operator token (COGNIVEX_ADMIN_TOKEN)."))
+                    .build(),
+            ),
+        );
+    }
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Cognivex DB API",
+        description = "AI-native agent memory database. All `/v1` memory and agent endpoints \
+                       require an agent API key; tenant and agent identity are derived from it.",
+        license(name = "Apache-2.0", identifier = "Apache-2.0")
+    ),
+    paths(
+        health::health, health::ready, health::metrics,
+        admin::create_tenant,
+        agents::create_agent, agents::whoami,
+        memories::create_memory, memories::get_memory, memories::update_memory,
+        memories::delete_memory, memories::search_memories, memories::list_versions,
+    ),
+    components(schemas(
+        Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
+        CreateTenantRequest, CreateTenantResponse, CreateAgentRequest, CreateAgentResponse,
+        CreateMemoryRequest, CreateMemoryResponse, WriteStatus, UpdateMemoryRequest,
+        DeleteMemoryResponse, ListVersionsResponse, SearchRequest, SearchFilters, SearchHit,
+        SearchResponse, Fusion, RankWeights, ScoreBreakdown, ErrorBody, ErrorDetail,
+        HealthResponse,
+    )),
+    modifiers(&SecurityAddon),
+    tags(
+        (name = "memories", description = "Agent memory CRUD, search and history"),
+        (name = "agents", description = "Agent identities"),
+        (name = "admin", description = "Operator endpoints"),
+        (name = "operations", description = "Health, readiness and metrics"),
+    )
+)]
+pub struct ApiDoc;
+
+pub fn spec() -> utoipa::openapi::OpenApi {
+    ApiDoc::openapi()
+}
