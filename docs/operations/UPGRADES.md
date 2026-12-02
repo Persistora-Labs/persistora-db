@@ -67,7 +67,7 @@ helm rollback cognivex <revision> -n cognivex --wait
 - If the newer schema is incompatible (a policy violation or a failed contract step),
   restore the database to the pre-upgrade backup, then roll back.
 
-Exercised by the Kind e2e (`scripts/k8s-e2e.sh`; results in DEVELOPMENT_STATUS.md):
+Exercised by the Kind e2e (`scripts/k8s-e2e.sh`; passed in CI run 46934938827):
 install (rev 1) → upgrade (rev 2) → upgrade (rev 3) → `helm rollback` to rev 2 →
 `helm test`. **Limitation:** those upgrades change configuration with the same image;
 an upgrade from a released 0.1 image with populated data has not been tested yet.

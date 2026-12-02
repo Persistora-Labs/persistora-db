@@ -19,8 +19,8 @@ proves it.
 | cargo-deny, gitleaks; container build, SBOM, critical-CVE scan | CI run 46922781068 | Pass |
 | Benchmark, 2,000 records (smoke) | CI run 46922781068 | Pass; recall regression found, see §0b |
 | CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `cognivex-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
-| Kind e2e at `45608dd` | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
-| Fixes for the review of `45608dd` (§0d) | CI on PR #2 | **Pending** |
+| Kind e2e at `45608dd` (superseded) | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
+| **Fixes for the review of `45608dd` (§0d) — run of record** | [run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827) at `c091146` | **Pass, all 9 jobs**: fmt/clippy/unit; DB integration (incl. new spoofing, concurrent pre-auth, concurrent last-admin tests); cargo-deny/gitleaks; amd64 image + `--version`/`--help` smoke, SBOM, critical-CVE scan; native arm64 image; TLS feature tests; helm lint/unittest/kubeconform/guardrails; 10K benchmarks + EXPLAIN + recall sweep; **Kind e2e steps 1–14** (install, helm test, app/DB restart, upgrade, schema metric, scale to 3, DB outage with 0 restarts, NetworkPolicy DB + API allow/deny, rollback to rev 2, uninstall keeping data, re-install) |
 | Release workflow (GHCR push, signing, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
 | Benchmarks at 100K / 1M, comparison with pgvector and Qdrant | — | **Not run** (see §0c) |
 
@@ -69,8 +69,8 @@ p50 6.02 ms, **recall@10 mean 0.813, min 0.5**; hybrid p50 11.69 ms. The v0.1 ru
 | Schema readiness: checksums, newer schemas | P2 | **Fixed** | Readiness compares applied checksums (`modified`); newer migrations tolerated only by the expand/contract rule and refused when named `*_breaking_*` (`incompatible`). Unit tests for the classifier |
 | Database TLS `verify-full` | P2 | Partly | Production examples already use `verify-full` + CA; local example states `disable` is demo-only. Real TLS connections / rejected certificates not tested |
 | Upgrade test with distinct v0.1/v0.2 images, populated data | P2 | **Open** | Kind upgrades change config with one image (now stated in UPGRADES.md) |
-| Re-validate historical auth, isolation, snapshots, … on latest SHA | P2 | Pending CI | Full DB suite runs on every push |
-| Full Kind matrix (GitOps Job mode, external PG, concurrent reapers, …) | P2 | Partly | Steps 12–14 pending; GitOps Job mode not in e2e |
+| Re-validate historical auth, isolation, snapshots, … on latest SHA | P2 | **Done** | Full DB suite passed at `c091146` (run 46934938827) |
+| Full Kind matrix (GitOps Job mode, external PG, concurrent reapers, …) | P2 | Partly | Steps 1–14 pass (run 46934938827); GitOps Job mode, external PostgreSQL and migration-policy enforcement not in the e2e |
 | EKS validation | P2 | **Open** | No AWS resources (not authorized) |
 | Automated backup/restore drill | P2 | **Open** | Documented only |
 | 100K benchmarks, pgvector/Qdrant comparisons | — | **Open** | Needs dedicated hardware (§0c) |
