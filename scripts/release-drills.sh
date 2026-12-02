@@ -252,15 +252,26 @@ NOSSL=$(docker exec drill-pg-tls psql -qAt -U postgres -d cognivex -c \
   "SELECT count(*) FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) WHERE NOT s.ssl AND a.usename = 'cognivex'")
 [ "$NOSSL" = "0" ] || die "server has plaintext connections"
 stop_server pgtls
-expect_refused() { # expect_refused LABEL URL
-  if COGNIVEX_DATABASE_URL="$2" timeout 60 "$NEW_BIN" schema-status >"$WORK/neg.out" 2>&1; then
+expect_refused() { # expect_refused LABEL CAUSE_REGEX URL
+  # The connection must fail, and for the stated reason: the error chain
+  # ("Caused by:" lines) must match CAUSE_REGEX, so a wrong password or a stopped
+  # server cannot pass for a TLS rejection.
+  if COGNIVEX_DATABASE_URL="$3" timeout 60 "$NEW_BIN" schema-status >"$WORK/neg.out" 2>&1; then
     cat "$WORK/neg.out"; die "PostgreSQL TLS: $1 was accepted"
   fi
-  echo "rejected as expected ($1): $(grep -m1 -iE 'certificate|tls|ssl|refus|reject|error' "$WORK/neg.out" | cut -c1-200)"
+  local cause
+  cause=$(sed -n '/Caused by:/,$p' "$WORK/neg.out" | grep -v 'Caused by:' | tr -s ' \n' ' ' | cut -c1-240)
+  if ! grep -qiE "$2" <<<"$cause"; then
+    cat "$WORK/neg.out"; die "PostgreSQL TLS: $1 failed for another reason"
+  fi
+  echo "rejected as expected ($1): $cause"
 }
-expect_refused "untrusted CA" "$(HOST=localhost app_url 55434 "?sslmode=verify-full&sslrootcert=$CERTS/other-ca.crt")"
-expect_refused "host name mismatch (127.0.0.1 vs DNS:localhost)" "$(HOST=127.0.0.1 app_url 55434 "$TLS_Q")"
-expect_refused "plaintext (sslmode=disable)" "$(HOST=localhost app_url 55434 "?sslmode=disable")"
+expect_refused "untrusted CA" 'certificate|UnknownIssuer|tls|ssl' \
+  "$(HOST=localhost app_url 55434 "?sslmode=verify-full&sslrootcert=$CERTS/other-ca.crt")"
+expect_refused "host name mismatch (127.0.0.1 vs DNS:localhost)" 'certificate|NotValidForName|name|tls|ssl' \
+  "$(HOST=127.0.0.1 app_url 55434 "$TLS_Q")"
+expect_refused "plaintext (sslmode=disable)" 'pg_hba|no encryption|SSL off|hostnossl' \
+  "$(HOST=localhost app_url 55434 "?sslmode=disable")"
 pass "PostgreSQL TLS: verify-full connects ($SSL_USED TLS server connections, 0 plaintext); wrong CA, host mismatch and plaintext rejected"
 
 step "ALL RELEASE DRILLS PASSED"
