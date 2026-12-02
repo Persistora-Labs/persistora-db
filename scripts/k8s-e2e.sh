@@ -65,7 +65,18 @@ api() { # api METHOD PATH TOKEN [JSON] -> body on stdout, fails on HTTP >= 400
 }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1], {'d': d}))" "$1"; }
 # The API omits status.readyReplicas when it is 0.
-ready_replicas() { local r; r=$(kubectl -n "$NS" get deploy "$REL" -o jsonpath='{.status.readyReplicas}'); echo "${r:-0}"; }
+# Prints the Deployment's ready replicas. The API omits status.readyReplicas when it is
+# 0, so only an empty field means 0; a kubectl failure (e.g. the Deployment is gone)
+# prints a marker that never equals a number, so it cannot pass for "0 ready".
+ready_replicas() {
+  local r
+  r=$(kubectl -n "$NS" get deploy "$REL" -o jsonpath='{.status.readyReplicas}') || { echo "kubectl-error"; return 1; }
+  case "$r" in
+    "") echo 0 ;;
+    *[!0-9]*) echo "invalid:$r"; return 1 ;;
+    *) echo "$r" ;;
+  esac
+}
 wait_ready_replicas() { # wait_ready_replicas N TIMEOUT_SECS
   for _ in $(seq 1 "$2"); do [ "$(ready_replicas)" = "$1" ] && return 0; sleep 1; done
   die "expected $1 ready replicas, have $(ready_replicas)"

@@ -119,6 +119,8 @@ jobs:
           grep -q "${{ github.sha }}" version.txt
           run --entrypoint cognivex cognivex:ci --version
           run --entrypoint cognivex-mcp cognivex:ci --version
+          # --help needs no credentials or database for any binary.
+          for b in cognivex-server cognivex cognivex-mcp; do run --entrypoint "$b" cognivex:ci --help > /dev/null; done
           # No shell or package manager in the runtime image.
           ! docker run --rm --entrypoint /bin/sh cognivex:ci -c true
           docker image inspect cognivex:ci --format 'size={{.Size}}'
