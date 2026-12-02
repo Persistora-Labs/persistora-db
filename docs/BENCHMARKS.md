@@ -1,7 +1,8 @@
 # Benchmarks
 
-**No benchmark results have been published for v0.1.** This document defines the
-methodology so that results, when produced, are reproducible and honestly comparable.
+**No benchmark results have been published.** Only CI smoke runs exist (§5), which are
+explicitly not comparable. This document defines the methodology so that results, when
+produced, are reproducible and honestly comparable.
 
 ## 1. Harness
 
@@ -53,6 +54,32 @@ Output JSON includes parameters, Python/OS/machine info and the server `/health`
 | hash vs. external embeddings | Retrieval quality on a labeled agent-memory dataset (dataset TBD) |
 | Other memory stores / vector DBs | Only under rule 5 |
 
+## 3a. Query plans
+
+`scripts/explain-plans.sh` captures `EXPLAIN (ANALYZE, BUFFERS)` for the vector channel
+(as implemented, and with a distance-only `ORDER BY` for comparison), the keyword
+channel, the filter channel and the reaper scan, executed as the runtime role under RLS
+on the database the benchmark just populated. CI uploads it with the benchmark JSON
+(`benchmark-results` artifact, `explain.txt`).
+
+## 3b. Recall tuning
+
+Vector search uses pgvector HNSW with iterative scans (`relaxed_order`) and
+`hnsw.ef_search = max(COGNIVEX_HNSW_EF_SEARCH, candidate_k)`; `candidate_k =
+clamp(4 × limit, 50, 400)`. Default `COGNIVEX_HNSW_EF_SEARCH` = 100 (pgvector's own
+default is 40). Measure recall@k against the exact baseline with your embeddings before
+lowering it; raise it (≤ 1000) if recall matters more than database CPU.
+
+## 3c. Not yet run (needed before any comparative claim)
+
+| Run | Status |
+|---|---|
+| 100K and 1M records, dims 384/768/1536, documented dedicated hardware | Not run |
+| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | Not run |
+| Qdrant on the same hardware with equivalent recall targets | Not run |
+| Filtered recall: one agent among many / tenant visibility filters | Not run |
+| Concurrent read/write mix, soak, history growth for `as_of` | Not run |
+
 ## 4. Known gaps in the harness
 
 - Only one host, one tenant, one agent; no multi-tenant or filtered workloads yet.
@@ -60,6 +87,23 @@ Output JSON includes parameters, Python/OS/machine info and the server `/health`
 - Exact baseline is O(N) Python per query — slow above ~50k records.
 
 ## 5. Recorded runs
+
+### CI smoke — 2026-12-02, commit `cde11c4` ([run 46922781068](https://github.com/vsakati6691/COGNIVEX/actions/runs/46922781068))
+
+**Not a benchmark result** (rule 4). Same environment and parameters as the run below
+(2,000 records, dim 384, 100 queries, k = 10, concurrency 8, seed 42).
+
+| Workload | p50 ms | p95 ms | p99 ms | Other |
+|---|---|---|---|---|
+| Write | 14.09 | 19.72 | 25.11 | 545.6 writes/s |
+| Vector search | 6.02 | 9.90 | 11.25 | **recall@10 mean 0.813, min 0.5** vs. exact |
+| Hybrid search | 11.69 | 15.35 | 20.32 | — |
+
+Recall fell from 1.0 (below) after search started binding one snapshot `now()` instead
+of the volatile `clock_timestamp()` (DEVELOPMENT_STATUS finding F8). The likely cause is
+that the planner can now use the HNSW index, with `ef_search` = 50 at this limit, where it
+previously scanned exactly. Mitigation: configurable `ef_search`, default 100 (§3b); the
+10,000-record CI run with EXPLAIN capture is meant to confirm the plan and the new recall.
 
 ### CI smoke — 2026-12-02, commit `92ea00e` ([run 46830943082](https://github.com/vsakati6691/COGNIVEX/actions/runs/46830943082))
 

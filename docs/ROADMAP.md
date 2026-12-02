@@ -4,21 +4,27 @@ Milestones are intentions, not commitments. Each milestone ships only with tests
 demonstrate its claims; performance claims require published benchmarks
 ([BENCHMARKS.md](BENCHMARKS.md)). Competitive rationale: [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md).
 
-## v0.1 — Agent memory on PostgreSQL (current, unreleased)
+## v0.1 — Agent memory on PostgreSQL (done, unreleased; merged in PR #1)
 
 Implemented: memory CRUD, bitemporal versions and `as_of`, deterministic hybrid search,
 multi-tenant auth with RLS, audit, metrics, REST/OpenAPI, Rust client, CLI, MCP stdio
 server, Python SDK, Compose, CI. Status: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
-## v0.2 — Hardening and measurement
+## v0.2.0-alpha.1 — Kubernetes, security and performance hardening (current)
 
-- CI green on all jobs; first published benchmark run.
-- Filtered-ANN recall measurement and mitigation (problem P1).
-- Key/agent management API (rotate, revoke, disable, list).
-- Indexed or partitioned history for `as_of` search.
+Done (see CHANGELOG and DEVELOPMENT_STATUS for evidence): consistent search snapshots,
+embedding-space enforcement, agent/key governance API, pre-auth abuse limiter, narrowed
+runtime privileges, metrics listener, graceful drain, hardened multi-arch image, Helm
+chart with Kind e2e in CI, release workflow (GHCR, cosign, attestations, Helm OCI),
+deployment/operations docs, 10K-record CI benchmark with EXPLAIN capture.
+
+Remaining before a v0.2.0 stable:
+- 100K/1M benchmarks on documented hardware, comparison with plain pgvector and Qdrant.
+- Filtered-ANN recall measurement (single agent among many) and mitigation.
+- Shared (cross-replica) rate limiting; HPA validated under load.
+- Indexed or partitioned history for `as_of` search; audit retention automation.
+- CNPG failover and backup/restore drills in CI; TLS serving tested end to end.
 - Per-tenant text-search language; TypeScript SDK; MCP over Streamable HTTP.
-- TLS feature tested. (Done in v0.1: startup guard against RLS-bypassing roles,
-  least-privilege owner/runtime roles, no RLS bypass.)
 
 ## v0.3 — Memory intelligence
 
@@ -43,7 +49,7 @@ server, Python SDK, Compose, CI. Status: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STA
 
 ## v0.6 — Operations
 
-- Helm chart, Kubernetes operator, Terraform examples.
+- Kubernetes operator, Terraform examples (Helm chart shipped in v0.2).
 - Backup/restore automation and drills, external audit sinks, OIDC for operators.
 
 ## v0.7+ — Distributed
