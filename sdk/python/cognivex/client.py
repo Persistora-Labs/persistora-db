@@ -1,0 +1,211 @@
+"""Standard-library HTTP client for the Cognivex DB REST API (/v1)."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from typing import Any, Dict, Iterable, List, Optional
+
+MEMORY_TYPES = ("episodic", "semantic", "procedural", "working")
+_UNSET = object()
+
+
+class CognivexError(Exception):
+    """An error returned by the Cognivex API (or a transport failure, status=None)."""
+
+    def __init__(self, status: Optional[int], code: str, message: str, request_id: Optional[str] = None):
+        super().__init__(f"{status} {code}: {message}")
+        self.status = status
+        self.code = code
+        self.message = message
+        self.request_id = request_id
+
+
+def _iso(v: Any) -> Any:
+    if isinstance(v, datetime):
+        if v.tzinfo is None:
+            raise ValueError("datetimes must be timezone-aware")
+        return v.isoformat()
+    return v
+
+
+def _clean(d: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: _iso(v) for k, v in d.items() if v is not None}
+
+
+class _Http:
+    def __init__(self, base_url: str, api_key: Optional[str], admin_token: Optional[str], timeout: float):
+        self.base = base_url.rstrip("/")
+        self.api_key = api_key
+        self.admin_token = admin_token
+        self.timeout = timeout
+
+    def request(self, method: str, path: str, body: Any = None, query: Optional[Dict[str, Any]] = None,
+                token: Optional[str] = None, headers: Optional[Dict[str, str]] = None, auth: bool = True) -> Any:
+        url = self.base + path
+        if query:
+            q = {k: ("true" if v is True else "false" if v is False else _iso(v)) for k, v in query.items() if v is not None}
+            if q:
+                url += "?" + urllib.parse.urlencode(q)
+        data = None
+        hdrs = {"Accept": "application/json"}
+        if headers:
+            hdrs.update(headers)
+        if body is not None:
+            data = json.dumps(body).encode("utf-8")
+            hdrs["Content-Type"] = "application/json"
+        if auth:
+            tok = token or self.api_key
+            if not tok:
+                raise CognivexError(None, "missing_credential", "an API key is required")
+            hdrs["Authorization"] = f"Bearer {tok}"
+        req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                err = json.loads(raw)["error"]
+                raise CognivexError(e.code, err.get("code", "unknown"), err.get("message", ""), err.get("request_id")) from None
+            except (ValueError, KeyError, TypeError):
+                raise CognivexError(e.code, "unknown", raw.decode("utf-8", "replace")[:200]) from None
+        except urllib.error.URLError as e:
+            raise CognivexError(None, "transport", str(e.reason)) from None
+
+
+class Memories:
+    def __init__(self, http: _Http):
+        self._h = http
+
+    def create(self, memory_type: str, content: str, *, metadata: Optional[dict] = None,
+               embedding: Optional[List[float]] = None, embedding_model: Optional[str] = None,
+               embedding_model_version: Optional[str] = None, user_id: Optional[str] = None,
+               source: Optional[str] = None, provenance: Optional[dict] = None,
+               confidence: Optional[float] = None, importance: Optional[float] = None,
+               shared: bool = False, occurred_at: Optional[datetime] = None,
+               valid_from: Optional[datetime] = None, valid_to: Optional[datetime] = None,
+               expires_at: Optional[datetime] = None, ttl_seconds: Optional[int] = None,
+               idempotency_key: Optional[str] = None, deduplicate: Optional[bool] = None) -> dict:
+        """Create a memory. Returns ``{"status": ..., "memory": {...}}``."""
+        if memory_type not in MEMORY_TYPES:
+            raise ValueError(f"memory_type must be one of {MEMORY_TYPES}")
+        body = _clean(dict(
+            memory_type=memory_type, content=content, metadata=metadata, embedding=embedding,
+            embedding_model=embedding_model, embedding_model_version=embedding_model_version,
+            user_id=user_id, source=source, provenance=provenance, confidence=confidence,
+            importance=importance, visibility="tenant" if shared else None, occurred_at=occurred_at,
+            valid_from=valid_from, valid_to=valid_to, expires_at=expires_at, ttl_seconds=ttl_seconds,
+            deduplicate=deduplicate,
+        ))
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self._h.request("POST", "/v1/memories", body, headers=headers)
+
+    def get(self, memory_id: str, *, as_of: Optional[datetime] = None, include_embedding: bool = False) -> dict:
+        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}",
+                               query={"as_of": as_of, "include_embedding": include_embedding or None})
+
+    def update(self, memory_id: str, *, expected_version: Optional[int] = None,
+               change_reason: Optional[str] = None, content: Optional[str] = None,
+               metadata: Optional[dict] = None, importance: Optional[float] = None,
+               confidence: Optional[float] = None, embedding: Any = _UNSET,
+               embedding_model: Optional[str] = None, valid_from: Optional[datetime] = None,
+               valid_to: Any = _UNSET, expires_at: Any = _UNSET, shared: Optional[bool] = None) -> dict:
+        """Patch a memory. Pass ``valid_to=None``/``expires_at=None``/``embedding=None`` to clear."""
+        body = _clean(dict(
+            expected_version=expected_version, change_reason=change_reason, content=content,
+            metadata=metadata, importance=importance, confidence=confidence,
+            embedding_model=embedding_model, valid_from=valid_from,
+            visibility=None if shared is None else ("tenant" if shared else "private"),
+        ))
+        for name, val in (("embedding", embedding), ("valid_to", valid_to), ("expires_at", expires_at)):
+            if val is not _UNSET:
+                body[name] = _iso(val)
+        return self._h.request("PATCH", f"/v1/memories/{urllib.parse.quote(memory_id)}", body)
+
+    def delete(self, memory_id: str, *, purge: bool = False) -> dict:
+        return self._h.request("DELETE", f"/v1/memories/{urllib.parse.quote(memory_id)}",
+                               query={"purge": True if purge else None})
+
+    def search(self, query: Optional[str] = None, *, embedding: Optional[List[float]] = None,
+               embedding_model: Optional[str] = None, limit: Optional[int] = None,
+               memory_types: Optional[Iterable[str]] = None, agent_ids: Optional[Iterable[str]] = None,
+               user_id: Optional[str] = None, source: Optional[str] = None,
+               metadata: Optional[dict] = None, min_importance: Optional[float] = None,
+               min_confidence: Optional[float] = None, valid_at: Optional[datetime] = None,
+               created_after: Optional[datetime] = None, created_before: Optional[datetime] = None,
+               as_of: Optional[datetime] = None, fusion: Optional[str] = None,
+               weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None) -> dict:
+        filters = _clean(dict(
+            memory_types=list(memory_types) if memory_types else None,
+            agent_ids=list(agent_ids) if agent_ids else None, user_id=user_id, source=source,
+            metadata=metadata, min_importance=min_importance, min_confidence=min_confidence,
+            valid_at=valid_at, created_after=created_after, created_before=created_before,
+        ))
+        body = _clean(dict(
+            query=query, embedding=embedding, embedding_model=embedding_model, limit=limit,
+            filters=filters or None, as_of=as_of, fusion=fusion, weights=weights,
+            recency_half_life_hours=recency_half_life_hours,
+        ))
+        return self._h.request("POST", "/v1/memories/search", body)
+
+    def versions(self, memory_id: str, *, limit: Optional[int] = None, after_version: Optional[int] = None) -> dict:
+        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/versions",
+                               query={"limit": limit, "after_version": after_version})
+
+    def iter_versions(self, memory_id: str, page_size: int = 100):
+        """Yield every version, following the pagination cursor."""
+        after = None
+        while True:
+            page = self.versions(memory_id, limit=page_size, after_version=after)
+            yield from page["versions"]
+            after = page.get("next_after_version")
+            if after is None:
+                return
+
+
+class Agents:
+    def __init__(self, http: _Http):
+        self._h = http
+
+    def me(self) -> dict:
+        return self._h.request("GET", "/v1/agents/me")
+
+    def create(self, name: str, role: str = "writer", *, rate_limit_per_minute: Optional[int] = None,
+               query_timeout_ms: Optional[int] = None) -> dict:
+        """Create an agent (admin role). Returns ``{"agent": ..., "api_key": ...}`` (key shown once)."""
+        return self._h.request("POST", "/v1/agents", _clean(dict(
+            name=name, role=role, rate_limit_per_minute=rate_limit_per_minute,
+            query_timeout_ms=query_timeout_ms)))
+
+
+class Cognivex:
+    """Client for a Cognivex DB server."""
+
+    def __init__(self, base_url: str = "http://127.0.0.1:8080", api_key: Optional[str] = None,
+                 admin_token: Optional[str] = None, timeout: float = 30.0):
+        self._http = _Http(base_url, api_key, admin_token, timeout)
+        self.memories = Memories(self._http)
+        self.agents = Agents(self._http)
+
+    def health(self) -> dict:
+        return self._http.request("GET", "/health", auth=False)
+
+    def ready(self) -> bool:
+        try:
+            self._http.request("GET", "/ready", auth=False)
+            return True
+        except CognivexError:
+            return False
+
+    def create_tenant(self, name: str, admin_agent_name: Optional[str] = None) -> dict:
+        """Operator call (needs ``admin_token``). Returns the tenant and its admin API key."""
+        if not self._http.admin_token:
+            raise CognivexError(None, "missing_credential", "admin_token is required")
+        return self._http.request("POST", "/v1/admin/tenants",
+                                  _clean(dict(name=name, admin_agent_name=admin_agent_name)),
+                                  token=self._http.admin_token)

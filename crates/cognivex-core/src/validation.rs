@@ -1,0 +1,523 @@
+//! Validation of all untrusted input. Every API request passes through here before it
+//! reaches storage. Limits are explicit so resource usage per request is bounded.
+
+use crate::api::{
+    CreateAgentRequest, CreateMemoryRequest, CreateTenantRequest, SearchRequest,
+    UpdateMemoryRequest,
+};
+use crate::error::ValidationError;
+use crate::model::MemoryType;
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+type VResult = Result<(), ValidationError>;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub max_content_bytes: usize,
+    pub max_metadata_bytes: usize,
+    pub max_json_depth: usize,
+    pub max_embedding_dim: usize,
+    pub max_search_limit: u32,
+    pub max_query_chars: usize,
+    pub max_ttl_seconds: i64,
+    pub max_filter_list_len: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_content_bytes: 64 * 1024,
+            max_metadata_bytes: 16 * 1024,
+            max_json_depth: 16,
+            max_embedding_dim: 4096,
+            max_search_limit: 100,
+            max_query_chars: 1024,
+            max_ttl_seconds: 10 * 366 * 24 * 3600,
+            max_filter_list_len: 64,
+        }
+    }
+}
+
+fn err(field: &'static str, reason: impl Into<String>) -> ValidationError {
+    ValidationError::new(field, reason)
+}
+
+fn no_nul(field: &'static str, s: &str) -> VResult {
+    // PostgreSQL TEXT/JSONB cannot store U+0000; reject early with a clear error.
+    if s.contains('\0') {
+        return Err(err(field, "must not contain NUL characters"));
+    }
+    Ok(())
+}
+
+/// Identifier-like names: 1..=128 chars of `[A-Za-z0-9_.-]`.
+pub fn validate_name(field: &'static str, s: &str) -> VResult {
+    if s.is_empty() || s.len() > 128 {
+        return Err(err(field, "must be 1..=128 characters"));
+    }
+    if !s
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        return Err(err(
+            field,
+            "may contain only ASCII letters, digits, '_', '-', '.'",
+        ));
+    }
+    Ok(())
+}
+
+fn opt_text(field: &'static str, s: Option<&str>, max: usize) -> VResult {
+    if let Some(s) = s {
+        if s.is_empty() || s.len() > max {
+            return Err(err(field, format!("must be 1..={max} bytes")));
+        }
+        no_nul(field, s)?;
+    }
+    Ok(())
+}
+
+fn unit_interval(field: &'static str, v: Option<f32>) -> VResult {
+    if let Some(v) = v
+        && (!v.is_finite() || !(0.0..=1.0).contains(&v))
+    {
+        return Err(err(field, "must be a finite number in [0, 1]"));
+    }
+    Ok(())
+}
+
+pub fn validate_embedding(field: &'static str, v: &[f32], max_dim: usize) -> VResult {
+    if v.is_empty() || v.len() > max_dim {
+        return Err(err(field, format!("dimension must be 1..={max_dim}")));
+    }
+    if !v.iter().all(|x| x.is_finite()) {
+        return Err(err(field, "must contain only finite numbers"));
+    }
+    if v.iter().all(|x| *x == 0.0) {
+        return Err(err(field, "must not be the zero vector (cosine undefined)"));
+    }
+    Ok(())
+}
+
+fn json_depth_and_nul(field: &'static str, v: &Value, depth: usize, max_depth: usize) -> VResult {
+    if depth > max_depth {
+        return Err(err(field, format!("nesting depth exceeds {max_depth}")));
+    }
+    match v {
+        Value::String(s) => no_nul(field, s),
+        Value::Array(a) => a
+            .iter()
+            .try_for_each(|x| json_depth_and_nul(field, x, depth + 1, max_depth)),
+        Value::Object(o) => o.iter().try_for_each(|(k, x)| {
+            no_nul(field, k)?;
+            json_depth_and_nul(field, x, depth + 1, max_depth)
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// A JSON object (not array/scalar) within size and depth limits.
+pub fn validate_json_object(field: &'static str, v: &Value, limits: &Limits) -> VResult {
+    if !v.is_object() {
+        return Err(err(field, "must be a JSON object"));
+    }
+    let size = serde_json::to_vec(v).map(|b| b.len()).unwrap_or(usize::MAX);
+    if size > limits.max_metadata_bytes {
+        return Err(err(
+            field,
+            format!(
+                "serialized size exceeds {} bytes",
+                limits.max_metadata_bytes
+            ),
+        ));
+    }
+    json_depth_and_nul(field, v, 0, limits.max_json_depth)
+}
+
+pub fn validate_content(content: &str, limits: &Limits) -> VResult {
+    if content.trim().is_empty() {
+        return Err(err("content", "must not be empty"));
+    }
+    if content.len() > limits.max_content_bytes {
+        return Err(err(
+            "content",
+            format!("exceeds {} bytes", limits.max_content_bytes),
+        ));
+    }
+    no_nul("content", content)
+}
+
+pub fn validate_idempotency_key(k: &str) -> VResult {
+    if k.is_empty() || k.len() > 128 || !k.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(err(
+            "idempotency_key",
+            "must be 1..=128 printable ASCII characters",
+        ));
+    }
+    Ok(())
+}
+
+fn validity(from: Option<DateTime<Utc>>, to: Option<DateTime<Utc>>) -> VResult {
+    if let (Some(f), Some(t)) = (from, to)
+        && t <= f
+    {
+        return Err(err("valid_to", "must be after valid_from"));
+    }
+    Ok(())
+}
+
+pub fn validate_create_tenant(r: &CreateTenantRequest) -> VResult {
+    validate_name("name", &r.name)?;
+    if let Some(a) = &r.admin_agent_name {
+        validate_name("admin_agent_name", a)?;
+    }
+    Ok(())
+}
+
+pub fn validate_create_agent(r: &CreateAgentRequest) -> VResult {
+    validate_name("name", &r.name)?;
+    if let Some(rl) = r.rate_limit_per_minute
+        && !(1..=1_000_000).contains(&rl)
+    {
+        return Err(err("rate_limit_per_minute", "must be 1..=1000000"));
+    }
+    if let Some(t) = r.query_timeout_ms
+        && !(10..=60_000).contains(&t)
+    {
+        return Err(err("query_timeout_ms", "must be 10..=60000"));
+    }
+    Ok(())
+}
+
+pub fn validate_create(r: &CreateMemoryRequest, limits: &Limits) -> VResult {
+    validate_content(&r.content, limits)?;
+    if let Some(m) = &r.metadata {
+        validate_json_object("metadata", m, limits)?;
+    }
+    if let Some(p) = &r.provenance {
+        validate_json_object("provenance", p, limits)?;
+    }
+    if let Some(e) = &r.embedding {
+        validate_embedding("embedding", e, limits.max_embedding_dim)?;
+        if r.embedding_model.is_none() {
+            return Err(err(
+                "embedding_model",
+                "is required when an embedding is supplied",
+            ));
+        }
+    }
+    opt_text("embedding_model", r.embedding_model.as_deref(), 256)?;
+    opt_text(
+        "embedding_model_version",
+        r.embedding_model_version.as_deref(),
+        128,
+    )?;
+    opt_text("user_id", r.user_id.as_deref(), 256)?;
+    opt_text("source", r.source.as_deref(), 512)?;
+    unit_interval("confidence", r.confidence)?;
+    unit_interval("importance", r.importance)?;
+    validity(r.valid_from, r.valid_to)?;
+    if r.expires_at.is_some() && r.ttl_seconds.is_some() {
+        return Err(err("ttl_seconds", "cannot be combined with expires_at"));
+    }
+    if let Some(ttl) = r.ttl_seconds
+        && (ttl <= 0 || ttl > limits.max_ttl_seconds)
+    {
+        return Err(err(
+            "ttl_seconds",
+            format!("must be 1..={}", limits.max_ttl_seconds),
+        ));
+    }
+    if let Some(k) = &r.idempotency_key {
+        validate_idempotency_key(k)?;
+    }
+    Ok(())
+}
+
+pub fn validate_update(r: &UpdateMemoryRequest, limits: &Limits) -> VResult {
+    if r.is_noop() {
+        return Err(err("body", "at least one field must be updated"));
+    }
+    if let Some(c) = &r.content {
+        validate_content(c, limits)?;
+    }
+    if let Some(m) = &r.metadata {
+        validate_json_object("metadata", m, limits)?;
+    }
+    if let Some(p) = &r.provenance {
+        validate_json_object("provenance", p, limits)?;
+    }
+    if let Some(Some(e)) = &r.embedding {
+        validate_embedding("embedding", e, limits.max_embedding_dim)?;
+        if r.embedding_model.is_none() {
+            return Err(err(
+                "embedding_model",
+                "is required when an embedding is supplied",
+            ));
+        }
+    }
+    if r.embedding_model.is_some() && !matches!(r.embedding, Some(Some(_))) {
+        return Err(err(
+            "embedding_model",
+            "may only be set together with a new embedding",
+        ));
+    }
+    opt_text("embedding_model", r.embedding_model.as_deref(), 256)?;
+    opt_text(
+        "embedding_model_version",
+        r.embedding_model_version.as_deref(),
+        128,
+    )?;
+    if let Some(Some(s)) = &r.source {
+        opt_text("source", Some(s), 512)?;
+    }
+    opt_text("change_reason", r.change_reason.as_deref(), 1024)?;
+    unit_interval("confidence", r.confidence)?;
+    unit_interval("importance", r.importance)?;
+    if let Some(v) = r.expected_version
+        && v < 1
+    {
+        return Err(err("expected_version", "must be >= 1"));
+    }
+    validity(r.valid_from, r.valid_to.flatten())?;
+    Ok(())
+}
+
+pub fn validate_search(r: &SearchRequest, limits: &Limits) -> VResult {
+    if let Some(q) = &r.query {
+        if q.trim().is_empty() || q.chars().count() > limits.max_query_chars {
+            return Err(err(
+                "query",
+                format!("must be 1..={} characters", limits.max_query_chars),
+            ));
+        }
+        no_nul("query", q)?;
+    }
+    if let Some(e) = &r.embedding {
+        validate_embedding("embedding", e, limits.max_embedding_dim)?;
+    }
+    opt_text("embedding_model", r.embedding_model.as_deref(), 256)?;
+    if let Some(l) = r.limit
+        && (l == 0 || l > limits.max_search_limit)
+    {
+        return Err(err(
+            "limit",
+            format!("must be 1..={}", limits.max_search_limit),
+        ));
+    }
+    if let Some(w) = &r.weights
+        && !w
+            .all()
+            .iter()
+            .all(|x| x.is_finite() && (0.0..=100.0).contains(x))
+    {
+        return Err(err(
+            "weights",
+            "each weight must be a finite number in [0, 100]",
+        ));
+    }
+    if let Some(h) = r.recency_half_life_hours
+        && (!h.is_finite() || h <= 0.0 || h > 1_000_000.0)
+    {
+        return Err(err("recency_half_life_hours", "must be in (0, 1000000]"));
+    }
+    if let Some(f) = &r.filters {
+        if let Some(ts) = &f.memory_types
+            && (ts.is_empty() || ts.len() > MemoryType::ALL.len())
+        {
+            return Err(err("filters.memory_types", "must list 1..=4 types"));
+        }
+        if let Some(a) = &f.agent_ids
+            && (a.is_empty() || a.len() > limits.max_filter_list_len)
+        {
+            return Err(err(
+                "filters.agent_ids",
+                format!("must list 1..={} ids", limits.max_filter_list_len),
+            ));
+        }
+        opt_text("filters.user_id", f.user_id.as_deref(), 256)?;
+        opt_text("filters.source", f.source.as_deref(), 512)?;
+        if let Some(m) = &f.metadata {
+            validate_json_object("filters.metadata", m, limits)?;
+        }
+        unit_interval("filters.min_importance", f.min_importance)?;
+        unit_interval("filters.min_confidence", f.min_confidence)?;
+    }
+    Ok(())
+}
+
+/// Normalize content for deduplication: trim and collapse internal whitespace.
+pub fn normalize_content(content: &str) -> String {
+    content.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Hash identifying "the same memory" for deduplication (scoped per tenant+agent in SQL).
+pub fn content_hash(memory_type: MemoryType, content: &str) -> Vec<u8> {
+    let mut h = Sha256::new();
+    h.update(memory_type.as_str().as_bytes());
+    h.update([0u8]);
+    h.update(normalize_content(content).as_bytes());
+    h.finalize().to_vec()
+}
+
+/// Hash of a full create request, used to detect idempotency-key reuse with a different body.
+pub fn request_hash(r: &CreateMemoryRequest) -> Vec<u8> {
+    let mut canonical = r.clone();
+    canonical.idempotency_key = None;
+    // serde_json::Map is a BTreeMap (no `preserve_order`), so key order is canonical.
+    let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
+    Sha256::digest(&bytes).to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::SearchFilters;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    fn base() -> CreateMemoryRequest {
+        CreateMemoryRequest {
+            memory_type: MemoryType::Semantic,
+            content: "fact".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn rejects_bad_embeddings() {
+        let l = Limits::default();
+        let mut r = base();
+        r.embedding = Some(vec![0.1, f32::NAN]);
+        r.embedding_model = Some("m".into());
+        assert!(validate_create(&r, &l).is_err());
+        r.embedding = Some(vec![0.0; 8]);
+        assert!(validate_create(&r, &l).is_err());
+        r.embedding = Some(vec![0.1; 4097]);
+        assert!(validate_create(&r, &l).is_err());
+        r.embedding = Some(vec![0.1; 8]);
+        assert!(validate_create(&r, &l).is_ok());
+        r.embedding_model = None;
+        assert!(
+            validate_create(&r, &l).is_err(),
+            "model required with embedding"
+        );
+    }
+
+    #[test]
+    fn rejects_nul_and_oversize() {
+        let l = Limits::default();
+        let mut r = base();
+        r.content = "a\0b".into();
+        assert!(validate_create(&r, &l).is_err());
+        r.content = "x".repeat(l.max_content_bytes + 1);
+        assert!(validate_create(&r, &l).is_err());
+        r.content = "ok".into();
+        r.metadata = Some(json!({"k": "v\u{0000}"}));
+        assert!(validate_create(&r, &l).is_err());
+        r.metadata = Some(json!(["not", "object"]));
+        assert!(validate_create(&r, &l).is_err());
+    }
+
+    #[test]
+    fn rejects_deep_json() {
+        let l = Limits::default();
+        let mut v = json!(1);
+        for _ in 0..40 {
+            v = json!({ "a": v });
+        }
+        assert!(validate_json_object("metadata", &v, &l).is_err());
+    }
+
+    #[test]
+    fn validity_and_ttl_rules() {
+        let l = Limits::default();
+        let mut r = base();
+        let now = Utc::now();
+        r.valid_from = Some(now);
+        r.valid_to = Some(now);
+        assert!(validate_create(&r, &l).is_err());
+        r.valid_to = None;
+        r.ttl_seconds = Some(0);
+        assert!(validate_create(&r, &l).is_err());
+        r.ttl_seconds = Some(60);
+        r.expires_at = Some(now);
+        assert!(validate_create(&r, &l).is_err());
+    }
+
+    #[test]
+    fn search_limits() {
+        let l = Limits::default();
+        let r = SearchRequest {
+            limit: Some(0),
+            ..Default::default()
+        };
+        assert!(validate_search(&r, &l).is_err());
+        let r = SearchRequest {
+            filters: Some(SearchFilters {
+                memory_types: Some(vec![]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(validate_search(&r, &l).is_err());
+    }
+
+    #[test]
+    fn names() {
+        assert!(validate_name("name", "agent-1.prod_x").is_ok());
+        assert!(validate_name("name", "").is_err());
+        assert!(validate_name("name", "a b").is_err());
+        assert!(validate_name("name", "a'; DROP TABLE memories;--").is_err());
+    }
+
+    #[test]
+    fn content_hash_normalizes_whitespace_only() {
+        let a = content_hash(MemoryType::Semantic, "  The sky   is blue\n");
+        let b = content_hash(MemoryType::Semantic, "The sky is blue");
+        let c = content_hash(MemoryType::Episodic, "The sky is blue");
+        let d = content_hash(MemoryType::Semantic, "the sky is blue");
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_ne!(a, d, "case is significant");
+    }
+
+    #[test]
+    fn request_hash_ignores_idempotency_key() {
+        let mut a = base();
+        a.idempotency_key = Some("k1".into());
+        let mut b = base();
+        b.idempotency_key = Some("k2".into());
+        assert_eq!(request_hash(&a), request_hash(&b));
+        b.importance = Some(0.9);
+        assert_ne!(request_hash(&a), request_hash(&b));
+    }
+
+    proptest! {
+        // Fuzz-style: validation never panics on arbitrary JSON request bodies.
+        #[test]
+        fn create_validation_never_panics(body in "\\PC{0,400}") {
+            if let Ok(r) = serde_json::from_str::<CreateMemoryRequest>(&body) {
+                let _ = validate_create(&r, &Limits::default());
+            }
+            if let Ok(r) = serde_json::from_str::<SearchRequest>(&body) {
+                let _ = validate_search(&r, &Limits::default());
+            }
+            if let Ok(r) = serde_json::from_str::<UpdateMemoryRequest>(&body) {
+                let _ = validate_update(&r, &Limits::default());
+            }
+        }
+
+        #[test]
+        fn valid_names_roundtrip(s in "[A-Za-z0-9_.-]{1,128}") {
+            prop_assert!(validate_name("name", &s).is_ok());
+        }
+
+        #[test]
+        fn arbitrary_content_validation_is_total(s in "\\PC{0,300}") {
+            let _ = validate_content(&s, &Limits::default());
+        }
+    }
+}

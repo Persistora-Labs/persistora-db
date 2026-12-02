@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  check:
+    name: fmt / clippy / unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: Python SDK unit tests
+        run: python3 -m unittest discover -s sdk/python/tests -v
+
+  integration:
+    name: integration (PostgreSQL + pgvector)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # Production-style roles: migrations run as the owner, tests and the server run as
+      # the DML-only runtime role, so RLS and least-privilege grants are really exercised.
+      COGNIVEX_TEST_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_TEST_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Create least-privilege roles (owner for migrations, runtime for serving)
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - name: Database-backed tests (integration, security, correctness)
+        run: cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
+      - name: Build binaries
+        run: cargo build -p cognivex-server -p cognivex-cli -p cognivex-mcp
+      - name: End-to-end (demo across restart, CLI, MCP, Python SDK live)
+        run: bash scripts/e2e.sh
+      - name: OpenAPI document is up to date
+        run: |
+          ./target/debug/cognivex-server openapi > /tmp/openapi.json
+          diff -u docs/api/openapi.json /tmp/openapi.json
+
+  supply-chain:
+    name: licenses / advisories / secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories licenses bans sources
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+  container:
+    name: container build / SBOM / scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cognivex:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke-test image
+        run: |
+          docker run --rm --entrypoint cognivex-server cognivex:ci --version
+          docker run --rm --entrypoint cognivex cognivex:ci --version
+          test "$(docker run --rm --entrypoint id cognivex:ci -u)" = "10001"
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: cognivex:ci
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: cognivex:ci
+          severity-cutoff: critical
+          only-fixed: true
+          fail-build: true
+
+  benchmark:
+    name: benchmark smoke (release build)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      COGNIVEX_AUDIT_READS: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Create least-privilege roles (owner for migrations, runtime for serving)
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - run: cargo build --release -p cognivex-server
+      - name: Migrate as the owner role
+        run: ./target/release/cognivex-server migrate
+        env:
+          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      - name: Run benchmark (2,000 records, 384-d, 100 queries)
+        run: |
+          ./target/release/cognivex-server serve > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
+          python3 benchmarks/run_bench.py --records 2000 --dim 384 --queries 100 --k 10 --out bench.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results
+          path: bench.json

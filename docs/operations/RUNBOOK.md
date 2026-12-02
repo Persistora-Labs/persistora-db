@@ -1,0 +1,123 @@
+# Operations Runbook (v0.1, single node)
+
+Cognivex v0.1 is **not** declared production-ready. This runbook describes how the
+implemented system is meant to be operated; procedures marked *untested* have not been
+exercised in CI.
+
+## 1. Configuration
+
+Empty values are treated as unset. Server binary: `cognivex-server serve`.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `COGNIVEX_DATABASE_URL` | — (required) | `serve`: the DML-only runtime role (`cognivex`); `migrate`: the owner role (`cognivex_owner`). Never a superuser or `BYPASSRLS` role |
+| `COGNIVEX_DB_MAX_CONNECTIONS` | 20 | sqlx pool size |
+| `COGNIVEX_BIND` | `127.0.0.1:8080` | Use `0.0.0.0:8080` in containers |
+| `COGNIVEX_ADMIN_TOKEN` | unset | ≥32 chars; unset disables `/v1/admin/*` (404) |
+| `COGNIVEX_METRICS_TOKEN` | unset | ≥16 chars; unset leaves `/metrics` open |
+| `COGNIVEX_EMBEDDING_PROVIDER` | `none` | `none` · `hash` · `openai` |
+| `COGNIVEX_EMBEDDING_DIM` | 384 | For `hash` |
+| `COGNIVEX_EMBEDDING_URL` / `_MODEL` / `_API_KEY` | unset | For `openai` (any OpenAI-compatible `/embeddings`) |
+| `COGNIVEX_WORKING_MEMORY_TTL_SECS` | 86400 | Default TTL for `working` memories |
+| `COGNIVEX_REAPER_INTERVAL_SECS` | 30 | Expiry reaper period (batches of 500) |
+| `COGNIVEX_REQUEST_TIMEOUT_MS` | 30000 | Whole-request deadline → 503 |
+| `COGNIVEX_MAX_BODY_BYTES` | 1048576 | → 413 |
+| `COGNIVEX_AUTO_MIGRATE` | true | Apply migrations at startup |
+| `COGNIVEX_AUDIT_READS` | true | Audit get/search/versions |
+| `COGNIVEX_LOG_FORMAT` | `text` | `json` for log shippers |
+| `COGNIVEX_LOG` | `info` | tracing filter, e.g. `cognivex=debug,info` |
+| `COGNIVEX_TLS_CERT` / `COGNIVEX_TLS_KEY` | unset | Requires build with `--features tls` (*untested*) |
+
+Per-agent settings (`rate_limit_per_minute`, `query_timeout_ms`, capped at 30 s by the
+server) are set when the agent is created.
+
+## 2. Deploy
+
+- Compose: see [QUICKSTART.md](../QUICKSTART.md). The image runs as UID 10001.
+- Bare metal / VM: run `cognivex-server serve` under a supervisor (systemd) with the
+  environment above; put a TLS-terminating reverse proxy (with request-rate limits) in front.
+- Probes: liveness `GET /health`, readiness `GET /ready`.
+- Shutdown: SIGTERM/Ctrl-C triggers graceful shutdown (in-flight requests finish, reaper
+  stops); the log line "shut down cleanly" confirms it.
+- Bootstrap without the admin API: `cognivex-server create-tenant --name acme` (uses
+  `COGNIVEX_DATABASE_URL`; prints the admin key once).
+
+## 3. Migrations
+
+Embedded in the binary (`migrations/`), tracked in `_sqlx_migrations`. Run with
+`COGNIVEX_AUTO_MIGRATE=true` or `cognivex-server migrate` before rolling out a new version.
+Migrations are forward-only; take a backup first. `/ready` fails if migrations are missing.
+The migration creates the `vector` extension if absent — that needs a role allowed to
+create it, so pre-create it as a superuser (Compose's `init-db.sh` does).
+
+## 4. Backup and restore
+
+Cognivex has no backup tooling of its own; use PostgreSQL's.
+
+```bash
+# Logical backup (consistent snapshot)
+pg_dump -Fc -d "$URL" -f cognivex-$(date +%F).dump
+# Restore into an empty database that has the vector extension and the app role
+pg_restore --no-owner --role=cognivex -d "$NEW_URL" cognivex-YYYY-MM-DD.dump
+```
+
+For point-in-time recovery use WAL archiving (`archive_mode`, `archive_command`) or a tool
+such as pgBackRest/WAL-G, or your managed provider's PITR. Restore drills are *untested*
+for v0.1 — practice them before relying on them. HNSW indexes are rebuilt on restore and
+can take a while on large tables.
+
+## 5. Data deletion policy
+
+| Action | Effect |
+|---|---|
+| `DELETE /v1/memories/{id}` | Soft delete: hidden from reads/search; tombstone version (`change_kind=delete`); history retained and visible to `as_of` / `versions` |
+| `DELETE …?purge=true` (admin) | Hard delete of the memory and **all** versions in one transaction |
+| Expiry (`expires_at`, working-memory TTL) | Invisible at `expires_at`; reaper writes an `expire` tombstone; history retained |
+| Audit events | Never deleted by the API; contain ids/counts, not content |
+
+For "right to be forgotten" requests: purge every memory for the subject (e.g. search by
+`user_id` as an admin and purge each id), then account for backups and WAL archives, which
+still contain the data until rotated.
+
+## 6. Monitoring
+
+`GET /metrics` (Prometheus):
+
+| Metric | Watch for |
+|---|---|
+| `cognivex_http_requests_total{method,route,status}` | 5xx rate, 429 rate |
+| `cognivex_http_request_duration_seconds` | p95/p99 by route |
+| `cognivex_auth_failures_total{reason}` | spikes (credential stuffing, misconfigured clients) |
+| `cognivex_rate_limited_total` | agents hitting limits |
+| `cognivex_memory_writes_total{op,status}` | write errors |
+| `cognivex_search_results{mode}` | empty-result trends |
+| `cognivex_memories_expired_total` | reaper progress |
+| `cognivex_db_pool_connections{state}` | pool exhaustion |
+
+Also monitor PostgreSQL itself (connections, replication lag, disk, autovacuum on
+`memories`/`memory_versions`).
+
+## 7. Common tasks
+
+```sql
+-- Revoke a key (effective on the next request)
+UPDATE api_keys SET revoked_at = now() WHERE key_prefix = 'cvx_1a2b3c4d';
+-- Disable an agent
+UPDATE agents SET disabled = true WHERE tenant_id = '…' AND name = 'support-bot';
+-- Change an agent's limits
+UPDATE agents SET rate_limit_per_minute = 1200, query_timeout_ms = 10000 WHERE id = '…';
+```
+
+Run these as the application role (identity tables are not under RLS) or an operator role.
+
+## 8. Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `/ready` 503 | DB unreachable or migrations not applied |
+| Server exits with `refusing to start: the database role is a superuser or has BYPASSRLS` | Connect as a `NOSUPERUSER NOBYPASSRLS` role (see QUICKSTART) |
+| All memory queries return nothing | `cognivex.tenant_id` not set (code bug) or rows belong to another tenant |
+| 504 `query_timeout` | Agent `query_timeout_ms` too low, or `as_of` search over large history |
+| 502 `embedding_provider_error` | `openai` provider URL/model/key wrong or provider down |
+| Vector search returns few results with filters | pgvector < 0.8 (no iterative scan) or very selective filter — see QUERY_ENGINE.md |
+| 429 with many replicas | Limits are per process; lower per-agent limit accordingly |

@@ -1,0 +1,42 @@
+# cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# Reviewed exceptions. Each entry needs a reason and a tracking note in
+# docs/DEVELOPMENT_STATUS.md; security vulnerabilities are never ignored here.
+ignore = [
+  # chrono is flagged *unmaintained* (not a vulnerability). It is also a direct
+  # dependency of sqlx-core's `chrono` feature. Migration to `jiff` or `time` is
+  # tracked as a v0.2 task.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained notice only; migration to jiff/time tracked for v0.2" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Permissive licenses compatible with distributing Cognivex under Apache-2.0.
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  "CC0-1.0",
+  "OpenSSL",
+  "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

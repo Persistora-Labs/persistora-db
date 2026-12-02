@@ -1,0 +1,60 @@
+# Cognivex DB single-node deployment: PostgreSQL 18 + pgvector and the Cognivex server.
+# Secrets come from .env (copy .env.example); there are no default credentials.
+name: cognivex
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: cognivex
+      COGNIVEX_DB_PASSWORD: ${COGNIVEX_DB_PASSWORD:?set COGNIVEX_DB_PASSWORD in .env}
+      COGNIVEX_OWNER_DB_PASSWORD: ${COGNIVEX_OWNER_DB_PASSWORD:?set COGNIVEX_OWNER_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/docker/init-db.sh:/docker-entrypoint-initdb.d/10-cognivex.sh:ro
+      - ./deploy/sql/roles.sql:/cognivex/roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cognivex"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Not published to the host by default.
+
+  # One-shot: applies migrations as the owner role, then exits.
+  migrate:
+    build: .
+    image: cognivex:local
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      COGNIVEX_DATABASE_URL: postgres://cognivex_owner:${COGNIVEX_OWNER_DB_PASSWORD}@postgres:5432/cognivex
+
+  # Serves traffic as the DML-only runtime role.
+  cognivex:
+    build: .
+    image: cognivex:local
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      COGNIVEX_DATABASE_URL: postgres://cognivex:${COGNIVEX_DB_PASSWORD}@postgres:5432/cognivex
+      COGNIVEX_AUTO_MIGRATE: "false"
+      COGNIVEX_BIND: 0.0.0.0:8080
+      COGNIVEX_ADMIN_TOKEN: ${COGNIVEX_ADMIN_TOKEN:?set COGNIVEX_ADMIN_TOKEN in .env (min 32 chars)}
+      COGNIVEX_METRICS_TOKEN: ${COGNIVEX_METRICS_TOKEN:-}
+      COGNIVEX_EMBEDDING_PROVIDER: ${COGNIVEX_EMBEDDING_PROVIDER:-hash}
+      COGNIVEX_EMBEDDING_URL: ${COGNIVEX_EMBEDDING_URL:-}
+      COGNIVEX_EMBEDDING_MODEL: ${COGNIVEX_EMBEDDING_MODEL:-}
+      COGNIVEX_LOG: ${COGNIVEX_LOG:-info}
+    ports:
+      - "127.0.0.1:${COGNIVEX_PORT:-8080}:8080"
+
+volumes:
+  pgdata:

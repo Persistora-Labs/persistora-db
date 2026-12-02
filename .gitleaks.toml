@@ -1,0 +1,14 @@
+title = "cognivex gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures and documentation placeholders are not secrets"
+paths = [
+  '''tests/''',
+  '''sdk/python/tests/''',
+  '''\.env\.example''',
+  '''\.github/workflows/ci\.yml''',
+  '''docs/''',
+]

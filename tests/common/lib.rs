@@ -1,0 +1,162 @@
+//! Test harness: runs the real Cognivex router in-process on an ephemeral port against
+//! a real PostgreSQL + pgvector database given by `COGNIVEX_TEST_DATABASE_URL`.
+//!
+//! The URL must use a NON-superuser role, otherwise row-level security is bypassed and
+//! the RLS tests are meaningless (the harness checks this).
+//!
+//! Database tests are `#[ignore]`d by default so `cargo test` works without a database;
+//! run them with `cargo test -p cognivex-tests -- --include-ignored`.
+
+use cognivex_client::Client;
+use cognivex_core::api::CreateTenantRequest;
+use cognivex_server::embedding::{Embedder, HashEmbedder};
+use cognivex_server::{AppState, Settings, router};
+use cognivex_storage::{Store, StoreConfig};
+use std::sync::Arc;
+use uuid::Uuid;
+
+pub const ADMIN_TOKEN: &str = "test-admin-token-0123456789abcdef0123456789";
+pub const DB_IGNORE: &str = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)";
+
+pub struct TestServer {
+    pub base: String,
+    pub store: Store,
+    pub state: AppState,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for TestServer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+pub fn database_url() -> String {
+    std::env::var("COGNIVEX_TEST_DATABASE_URL")
+        .expect("COGNIVEX_TEST_DATABASE_URL must be set for database tests")
+}
+
+/// Optional owner-role URL for migrations (`COGNIVEX_TEST_MIGRATION_DATABASE_URL`).
+/// When set, tests run like production: migrations as the owner, traffic as the
+/// DML-only runtime role in `COGNIVEX_TEST_DATABASE_URL`.
+pub fn migration_url() -> Option<String> {
+    std::env::var("COGNIVEX_TEST_MIGRATION_DATABASE_URL")
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+pub async fn connect_store() -> Store {
+    if let Some(url) = migration_url() {
+        let owner = Store::connect(&url, StoreConfig::default())
+            .await
+            .expect("connect as migration role");
+        owner.migrate().await.expect("migrate as owner");
+        owner.pool().close().await;
+    }
+    let store = Store::connect(
+        &database_url(),
+        StoreConfig {
+            max_connections: 10,
+            ..StoreConfig::default()
+        },
+    )
+    .await
+    .expect("connect to test database");
+    if migration_url().is_none() {
+        store.migrate().await.expect("migrate");
+    }
+    assert!(
+        !store.role_bypasses_rls().await.expect("role check"),
+        "COGNIVEX_TEST_DATABASE_URL must use a NOSUPERUSER NOBYPASSRLS role (else RLS is bypassed)"
+    );
+    store
+}
+
+pub struct Options {
+    pub embedder: Option<Arc<dyn Embedder>>,
+    pub max_body_bytes: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            embedder: Some(Arc::new(HashEmbedder::new(384))),
+            max_body_bytes: 1024 * 1024,
+        }
+    }
+}
+
+pub async fn start() -> TestServer {
+    start_with(Options::default()).await
+}
+
+pub async fn start_with(opts: Options) -> TestServer {
+    let store = connect_store().await;
+    let mut settings = Settings::new(Some(ADMIN_TOKEN), None);
+    settings.max_body_bytes = opts.max_body_bytes;
+    let state = AppState::new(store.clone(), opts.embedder, settings).expect("state");
+    let app = router(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    TestServer {
+        base: format!("http://{addr}"),
+        store,
+        state,
+        task,
+    }
+}
+
+pub fn unique(prefix: &str) -> String {
+    format!("{prefix}-{}", Uuid::new_v4().simple())
+}
+
+/// A fresh tenant: returns a client authenticated as its admin agent.
+pub async fn new_tenant(ts: &TestServer) -> Client {
+    new_tenant_with_key(ts).await.0
+}
+
+/// A fresh tenant: returns the admin client and its plaintext API key.
+pub async fn new_tenant_with_key(ts: &TestServer) -> (Client, String) {
+    let admin = Client::new(&ts.base)
+        .expect("client")
+        .with_admin_token(ADMIN_TOKEN);
+    let t = admin
+        .create_tenant(&CreateTenantRequest {
+            name: unique("tenant"),
+            admin_agent_name: None,
+        })
+        .await
+        .expect("create tenant");
+    (
+        Client::new(&ts.base)
+            .expect("client")
+            .with_api_key(t.api_key.clone()),
+        t.api_key,
+    )
+}
+
+/// Create an agent with `role` in the admin client's tenant.
+pub async fn new_agent(
+    ts: &TestServer,
+    admin: &Client,
+    role: cognivex_core::Role,
+    rate: Option<u32>,
+) -> Client {
+    let r = admin
+        .create_agent(&cognivex_core::api::CreateAgentRequest {
+            name: unique("agent"),
+            role,
+            rate_limit_per_minute: rate,
+            query_timeout_ms: None,
+        })
+        .await
+        .expect("create agent");
+    Client::new(&ts.base)
+        .expect("client")
+        .with_api_key(r.api_key)
+}
