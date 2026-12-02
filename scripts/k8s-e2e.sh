@@ -64,7 +64,8 @@ api() { # api METHOD PATH TOKEN [JSON] -> body on stdout, fails on HTTP >= 400
   fi
 }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1], {'d': d}))" "$1"; }
-ready_replicas() { kubectl -n "$NS" get deploy "$REL" -o jsonpath='{.status.readyReplicas}' | sed 's/^$/0/'; }
+# The API omits status.readyReplicas when it is 0.
+ready_replicas() { local r; r=$(kubectl -n "$NS" get deploy "$REL" -o jsonpath='{.status.readyReplicas}'); echo "${r:-0}"; }
 wait_ready_replicas() { # wait_ready_replicas N TIMEOUT_SECS
   for _ in $(seq 1 "$2"); do [ "$(ready_replicas)" = "$1" ] && return 0; sleep 1; done
   die "expected $1 ready replicas, have $(ready_replicas)"
