@@ -16,6 +16,27 @@ const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
+    // Informational flags work without credentials (image smoke tests, operators).
+    if let Some(arg) = std::env::args().nth(1) {
+        match arg.as_str() {
+            "--version" | "-V" => {
+                println!("cognivex-mcp {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            "--help" | "-h" => {
+                println!(
+                    "cognivex-mcp {}: MCP stdio server for Cognivex DB\n\n\
+                     Environment:\n  \
+                     COGNIVEX_URL               server URL (default http://127.0.0.1:8080)\n  \
+                     COGNIVEX_API_KEY           agent API key (required)\n  \
+                     COGNIVEX_MCP_ALLOW_DELETE  expose memory_delete when \"true\"",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return Ok(());
+            }
+            other => anyhow::bail!("unknown argument {other:?} (try --help)"),
+        }
+    }
     let url = std::env::var("COGNIVEX_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
     let key = std::env::var("COGNIVEX_API_KEY")
         .map_err(|_| anyhow::anyhow!("COGNIVEX_API_KEY must be set to an agent API key"))?;
