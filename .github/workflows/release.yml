@@ -266,10 +266,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only the SBOM and the chart are release assets (not the per-arch digest markers).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: sbom
           path: assets
-          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chart
+          path: assets
       - name: Create DRAFT release (a maintainer reviews and publishes it)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

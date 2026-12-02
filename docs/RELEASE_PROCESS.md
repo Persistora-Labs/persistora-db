@@ -13,9 +13,30 @@ never publishes a stable release on its own and never merges pull requests.
 | Provenance | BuildKit SLSA provenance (`mode=max`) + GitHub artifact attestation |
 | Signatures | Keyless cosign (GitHub OIDC) on the image index and the chart |
 
+## Dry run (no publication)
+
+`.github/workflows/release-dry-run.yml` runs on pull requests that touch the Dockerfile,
+`Cargo.lock`, the chart, the Kind e2e or the release workflows, and on demand
+(`gh workflow run "Release dry run" --ref <branch>`; manual dispatch needs the file on the
+default branch). It has read-only permissions and pushes nothing. It checks:
+
+- crate, chart `version` and `appVersion` agree and match the tag patterns;
+- native amd64 and arm64 builds with the release build args, smoke-tested (architecture,
+  UID 10001, OCI `revision`/`version` labels, `--version`/`--help` of all three binaries
+  read-only with no capabilities, no shell), SBOM, and the same critical/fixable CVE gate;
+- the release digest-pin `sed` changes exactly one line and renders `image@digest`;
+- `helm lint --strict`, `helm package`, no test files in the package;
+- the full Kind e2e (`scripts/k8s-e2e.sh`, all steps) installing the **packaged** `.tgz`
+  with the scanned amd64 image.
+
+Not covered by the dry run: registry push, multi-arch index, attestations, cosign
+signatures, OCI chart push, anonymous pull and the draft release. Those run only from a
+tag.
+
 ## Checklist
 
 1. `main` is green (all required checks) and contains the release PR, merged by a human.
+   The latest **Release dry run** on that commit is green.
 2. Versions agree: workspace `Cargo.toml`, `charts/cognivex/Chart.yaml` `version` and
    `appVersion`, Python SDK (`0.2.0a1` ↔ `0.2.0-alpha.1`), OpenAPI regenerated.
 3. `CHANGELOG.md` has the release section; `docs/DEVELOPMENT_STATUS.md` lists the evidence
