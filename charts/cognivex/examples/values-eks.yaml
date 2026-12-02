@@ -1,0 +1,93 @@
+# AWS EKS: RDS/Aurora PostgreSQL with pgvector, internal ALB via the AWS Load Balancer
+# Controller, ACM certificate, secrets from AWS Secrets Manager via External Secrets
+# Operator, Graviton (arm64) or x86 nodes, Spot-eligible API pods. See docs/deployment/EKS.md.
+
+image:
+  # Multi-arch manifest (linux/amd64 + linux/arm64): runs on Graviton unchanged.
+  repository: vsakati6691/cognivex
+
+replicaCount: 2
+
+database:
+  existingSecret: cognivex-db-runtime      # synced from Secrets Manager (ExternalSecret)
+  tls:
+    caSecret: { name: rds-ca-bundle, key: ca.crt }   # AWS RDS global bundle
+  maxConnections: 10
+
+migration:
+  database:
+    existingSecret: cognivex-db-owner
+
+config:
+  adminToken: { existingSecret: cognivex-admin, key: admin-token }
+  # The ALB appends the client address to X-Forwarded-For. It is honored only for
+  # connections from the ALB's subnets (IP target mode: the ALB ENIs connect to pods).
+  clientIpHeader: x-forwarded-for
+  trustedProxies: [10.0.0.0/20, 10.0.16.0/20, 10.0.32.0/20]   # your ALB subnets
+  shutdownDelaySecs: 15       # ALB target deregistration needs time
+
+terminationGracePeriodSeconds: 60
+
+service:
+  type: ClusterIP
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal          # or internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:REGION:ACCOUNT:certificate/ID
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=10
+  hosts:
+    - host: cognivex.internal.example.com
+      paths:
+        - { path: /v1, pathType: Prefix }
+        - { path: /health, pathType: Exact }
+        - { path: /openapi.json, pathType: Exact }
+
+# Stateless API pods may run on Spot; the database never does.
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: karpenter.sh/capacity-type
+    operator: Equal
+    value: spot
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 50
+        preference:
+          matchExpressions:
+            - { key: kubernetes.io/arch, operator: In, values: [arm64] }
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true                  # requires VPC CNI network policy support (enableNetworkPolicy)
+  strict: true                   # every peer below must be explicit
+  ingress:
+    # Only the ALB (its subnets) may call the API.
+    from:
+      - { ipBlock: { cidr: 10.0.0.0/20 } }
+      - { ipBlock: { cidr: 10.0.16.0/20 } }
+      - { ipBlock: { cidr: 10.0.32.0/20 } }
+    # Only Prometheus may scrape /metrics.
+    metricsFrom:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+        podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+  egress:
+    dnsNamespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+    database:
+      ports: [5432]
+      to: [{ ipBlock: { cidr: 10.0.64.0/20 } }]   # the RDS/Aurora database subnets only

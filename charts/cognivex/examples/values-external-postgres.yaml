@@ -1,0 +1,43 @@
+# Production-oriented: external/managed PostgreSQL (RDS, Aurora, Cloud SQL, Azure,
+# CloudNativePG, ...) with pgvector, TLS with certificate verification, credentials
+# from pre-created Secrets (e.g. synced by External Secrets Operator).
+#
+# Secrets (create or sync before installing):
+#   cognivex-db-runtime: database-url = postgres://cognivex:<pct-encoded>@db.internal:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt
+#   cognivex-db-owner:   database-url = postgres://cognivex_owner:<pct-encoded>@db.internal:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt
+#   cognivex-db-ca:      ca.crt       = CA bundle of the database server certificate
+#   cognivex-admin:      admin-token  = 32+ random characters
+
+database:
+  existingSecret: cognivex-db-runtime
+  urlKey: database-url
+  tls:
+    caSecret: { name: cognivex-db-ca, key: ca.crt }
+  maxConnections: 10
+
+migration:
+  database:
+    existingSecret: cognivex-db-owner
+    urlKey: database-url
+
+config:
+  adminToken: { existingSecret: cognivex-admin, key: admin-token }
+  embedding:
+    provider: none          # clients send embeddings; or configure an openai-compatible endpoint
+
+# Explicit allow-lists (strict mode refuses to render with permissive defaults).
+# Replace the selectors and CIDRs with your cluster's.
+networkPolicy:
+  enabled: true
+  strict: true
+  ingress:
+    from:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+        podSelector: { matchLabels: { app.kubernetes.io/name: ingress-nginx } }
+    metricsFrom:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+  egress:
+    dnsNamespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+    database:
+      ports: [5432]
+      to: [{ ipBlock: { cidr: 10.0.32.0/20 } }]

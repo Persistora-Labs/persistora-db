@@ -3,25 +3,26 @@
 **The Database for Autonomous Intelligence.**
 
 Cognivex DB is an open-source (Apache-2.0), AI-native database for autonomous agents.
-Version 0.1 is a **single-node persistent agent-memory service** written in Rust and
-built on top of PostgreSQL + pgvector. It gives every agent an authenticated identity,
+It is a **persistent agent-memory service** written in Rust and built on top of
+PostgreSQL + pgvector: stateless API replicas in front of one PostgreSQL database. It gives every agent an authenticated identity,
 stores its memories with full bitemporal version history, and retrieves them with
 deterministic, explainable hybrid search — over a REST API, a CLI, a Python SDK and an
 MCP server.
 
-> **Status: pre-release (0.1.0, unreleased).** Not production-ready. See
-> [Verification status](#verification-status) for exactly what has and has not been tested.
+> **Status: pre-release 0.2.0-alpha.1 (unreleased until a maintainer tags it).** Not
+> production-ready: a working Kubernetes install is not a production-readiness claim.
+> See [Verification status](#verification-status) for exactly what has and has not been tested.
 
-## What v0.1 is — and is not
+## What Cognivex is — and is not
 
-| v0.1 **is** | v0.1 is **not** |
+| Cognivex **is** | Cognivex is **not** (yet) |
 |---|---|
 | A memory service for AI agents on PostgreSQL + pgvector | A new storage engine (that is a v0.5 research goal) |
-| Single node; durability and crash recovery are PostgreSQL's | Distributed, replicated or sharded (planned v0.7) |
+| One PostgreSQL primary + any number of stateless API replicas; durability and crash recovery are PostgreSQL's | Distributed, replicated or sharded itself (planned v0.7) |
 | Tenant/agent-scoped, authenticated, audited | A general SQL database or a PostgreSQL wire endpoint |
 | Fully usable offline, with no external AI provider | A semantic embedding model (bring your own, or use a local one) |
 
-## Features (v0.1)
+## Features
 
 | Capability | Status |
 |---|---|
@@ -34,15 +35,21 @@ MCP server.
 | Soft delete (history kept) and admin purge (memory + history erased) | Implemented |
 | Per-agent API keys (SHA-256 stored), roles (admin/writer/reader), private/tenant visibility | Implemented |
 | Tenant isolation in queries **and** PostgreSQL row-level security | Implemented |
-| Per-agent rate limits and query time budgets (`statement_timeout`) | Implemented |
+| Per-agent rate limits and query time budgets (`statement_timeout`); pre-auth failure limiter per client IP (all per replica) | Implemented |
+| Agent governance API: list/get/update/disable agents, rotate/revoke API keys (audited) | Implemented |
+| Embedding-space safety: vectors compared only within the same model, version and dimension | Implemented |
+| Consistent search snapshots (REPEATABLE READ, bounded retry) | Implemented |
 | Append-only audit log (no memory content) | Implemented |
 | REST API `/v1` + OpenAPI 3.1 (`/openapi.json`, [docs/api/openapi.json](docs/api/openapi.json)) | Implemented |
-| `/health`, `/ready`, Prometheus `/metrics` | Implemented |
+| `/health`, `/ready` (DB + schema + drain), Prometheus `/metrics` (optionally on a separate listener), graceful drain | Implemented |
 | CLI (`cognivex`), Rust client, Python SDK (stdlib only) | Implemented |
 | MCP stdio server (`cognivex-mcp`) | Implemented |
 | Optional server-side embeddings: `hash` (offline, lexical) or any OpenAI-compatible endpoint (e.g. Ollama) | Implemented |
-| Native TLS (`--features tls`) | Implemented, untested |
-| TypeScript SDK, Helm chart, Kubernetes operator, Terraform | Planned |
+| Native TLS (`--features tls`, enabled in the image) | Implemented; built/linted/unit-tested in CI, HTTPS serving not covered end to end |
+| Container image `ghcr.io/vsakati6691/cognivex` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
+| Helm chart `oci://ghcr.io/vsakati6691/charts/cognivex` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
+| Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented (docs; EKS guide not executed on AWS) |
+| TypeScript SDK, Kubernetes operator, Terraform | Planned |
 | Branching, graph, time-series, SQL interface, autonomous index advice | Planned (see [ROADMAP](docs/ROADMAP.md)) |
 
 ## Architecture
@@ -63,6 +70,20 @@ MCP server.
 ```
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Kubernetes
+
+```bash
+helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.2.0-alpha.1 \
+  -n cognivex --create-namespace -f charts/cognivex/examples/values-external-postgres.yaml
+```
+
+The chart deploys the API tier; PostgreSQL comes from a managed service, CloudNativePG,
+or (demos only) `deploy/kubernetes/postgres-demo.yaml`. Credentials are always
+pre-created Secrets. Guides: [Kubernetes](docs/deployment/KUBERNETES.md) ·
+[EKS](docs/deployment/EKS.md) · [Docker](docs/deployment/DOCKER.md) ·
+[chart README](charts/cognivex/README.md). Until the first release is tagged, build the
+image yourself and install the chart from the repository.
 
 ## Quickstart (Docker Compose)
 
@@ -128,12 +149,13 @@ the correction?" (`seed` → restart → `recall`). `scripts/e2e.sh` runs it in 
 | Check | Status |
 |---|---|
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | Passed locally (Windows) and in CI (Linux) |
-| `cargo test --workspace`: 35 unit + property tests | Passed locally and in CI |
-| 22 database-backed integration / security / concurrency tests (PostgreSQL 18 + pgvector 0.8.7) | Passed in CI |
-| Python SDK tests (9 mocked + 1 live) | Passed locally (mocked) and in CI (all) |
+| `cargo test --workspace`: 42 unit + property tests | Passed locally and in CI |
+| 42 database-backed integration / security / concurrency / governance / P1-regression tests (PostgreSQL 18 + pgvector 0.8.7, separate owner and runtime roles) | Passed in CI ([run 46922781068](https://github.com/vsakati6691/COGNIVEX/actions/runs/46922781068)) |
+| Python SDK tests (mocked + live) | Passed in CI |
 | End-to-end restart demo, CLI and MCP smoke tests | Passed in CI |
-| Docker image build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
-| Benchmarks | CI smoke run only (2,000 records), **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); no performance claims are made |
+| Container build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
+| Helm lint / unittest / kubeconform, Kind end-to-end (install → outage → NetworkPolicy → rollback → reinstall), TLS feature tests, arm64 image | Passed in CI ([run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827)); details in [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) |
+| Benchmarks | CI smoke runs only, **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); 10K representative-workload recall@10 = 1.0 in CI; no performance claims are made |
 
 Cognivex makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL
 provides and what the test suite verifies.
@@ -145,6 +167,11 @@ provides and what the test suite verifies.
 [Query engine](docs/QUERY_ENGINE.md) · [AI memory](docs/AI_MEMORY.md) ·
 [API reference](docs/api/README.md) · [Security model](docs/SECURITY_MODEL.md) ·
 [Threat model](docs/THREAT_MODEL.md) · [Operations runbook](docs/operations/RUNBOOK.md) ·
+[Docker](docs/deployment/DOCKER.md) · [Kubernetes](docs/deployment/KUBERNETES.md) ·
+[EKS](docs/deployment/EKS.md) · [Backup/restore](docs/operations/BACKUP_RESTORE.md) ·
+[Scaling](docs/operations/SCALING.md) · [Upgrades](docs/operations/UPGRADES.md) ·
+[Troubleshooting](docs/operations/TROUBLESHOOTING.md) · [Release process](docs/RELEASE_PROCESS.md) ·
+[Changelog](CHANGELOG.md) ·
 [Distributed design](docs/DISTRIBUTED_DESIGN.md) · [Benchmarks](docs/BENCHMARKS.md) ·
 [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) · [Roadmap](docs/ROADMAP.md) ·
 [Development status](docs/DEVELOPMENT_STATUS.md) · [ADRs](docs/adr/) ·

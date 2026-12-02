@@ -1,0 +1,91 @@
+# CloudNativePG cluster for Cognivex (example; requires the CNPG operator, see
+# https://cloudnative-pg.io). Three instances with synchronous replication and
+# continuous WAL archiving to object storage = point-in-time recovery.
+#
+# This file is an EXAMPLE: it is schema-checked in CI but not installed there. Adjust
+# storage, resources and backup settings, and test restores before relying on it.
+#
+# Pre-create (never commit values):
+#   kubectl -n cognivex create secret generic cognivex-owner \
+#     --type=kubernetes.io/basic-auth --from-literal=username=cognivex_owner --from-literal=password="$(openssl rand -hex 24)"
+#   kubectl -n cognivex create secret generic cognivex-runtime \
+#     --type=kubernetes.io/basic-auth --from-literal=username=cognivex --from-literal=password="$(openssl rand -hex 24)"
+#
+# CNPG then publishes the service cognivex-pg-rw (primary) with TLS from its own CA in
+# Secret cognivex-pg-ca (key ca.crt). Chart values (no secrets inline):
+#   database:  { host: cognivex-pg-rw, user: cognivex, passwordSecret: { name: cognivex-runtime, key: password },
+#                sslMode: verify-full, tls: { caSecret: { name: cognivex-pg-ca, key: ca.crt } } }
+#   migration: { database: { user: cognivex_owner, passwordSecret: { name: cognivex-owner, key: password } } }
+# (verify-full works because CNPG's server certificate covers <cluster>-rw.)
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cognivex-pg
+spec:
+  instances: 3
+  # CNPG "standard" images include pgvector.
+  imageName: ghcr.io/cloudnative-pg/postgresql:17-standard-bookworm
+  primaryUpdateStrategy: unsupervised
+  minSyncReplicas: 1
+  maxSyncReplicas: 1
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: 512MB
+      # Keep the defaults for durability: fsync=on, synchronous_commit=on, full_page_writes=on.
+  bootstrap:
+    initdb:
+      database: cognivex
+      owner: cognivex_owner
+      secret: { name: cognivex-owner }
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS vector
+        # Created here so the grants below work; spec.managed.roles then enables LOGIN
+        # and sets its password from the Secret.
+        - CREATE ROLE cognivex NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS
+        - REVOKE CREATE ON SCHEMA public FROM PUBLIC
+        - GRANT USAGE ON SCHEMA public TO cognivex
+        - ALTER DEFAULT PRIVILEGES FOR ROLE cognivex_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cognivex
+        - ALTER DEFAULT PRIVILEGES FOR ROLE cognivex_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO cognivex
+  managed:
+    roles:
+      # Runtime role: login, DML only (granted above), never superuser or BYPASSRLS.
+      - name: cognivex
+        ensure: present
+        login: true
+        superuser: false
+        bypassrls: false
+        createdb: false
+        createrole: false
+        inherit: true
+        passwordSecret: { name: cognivex-runtime }
+  storage:
+    size: 20Gi
+    # storageClass: gp3
+  resources:
+    requests: { cpu: "1", memory: 2Gi }
+    limits: { memory: 2Gi }
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: topology.kubernetes.io/zone
+  monitoring:
+    enablePodMonitor: false
+  # Continuous backup (WAL archiving + base backups) to object storage. Fill in and
+  # create the credentials Secret, or use IRSA / workload identity instead.
+  # backup:
+  #   retentionPolicy: 30d
+  #   barmanObjectStore:
+  #     destinationPath: s3://my-bucket/cognivex
+  #     s3Credentials:
+  #       inheritFromIAMRole: true
+  #     wal: { compression: gzip }
+---
+# Daily base backup (requires spec.backup above).
+# apiVersion: postgresql.cnpg.io/v1
+# kind: ScheduledBackup
+# metadata:
+#   name: cognivex-pg-daily
+# spec:
+#   schedule: "0 0 3 * * *"
+#   backupOwnerReference: self
+#   cluster: { name: cognivex-pg }

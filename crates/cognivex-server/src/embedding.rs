@@ -60,10 +60,14 @@ impl Embedder for HashEmbedder {
     }
 }
 
+/// Any OpenAI-compatible `/embeddings` endpoint: hosted APIs, or self-hosted Ollama
+/// (`http://ollama:11434/v1`), vLLM, llama.cpp server, LocalAI, TEI.
 pub struct OpenAiCompatibleEmbedder {
     client: reqwest::Client,
     url: String,
     model: String,
+    model_version: Option<String>,
+    expected_dim: Option<usize>,
     api_key: Option<String>,
 }
 
@@ -76,8 +80,23 @@ impl OpenAiCompatibleEmbedder {
             client,
             url: format!("{}/embeddings", base_url.trim_end_matches('/')),
             model,
+            model_version: None,
+            expected_dim: None,
             api_key,
         })
+    }
+
+    /// Version label stored with every embedding (embedding-space identity).
+    pub fn with_model_version(mut self, version: Option<String>) -> Self {
+        self.model_version = version;
+        self
+    }
+
+    /// Reject provider vectors whose dimension differs (e.g. after a model swap
+    /// behind the same name), instead of silently storing a different space.
+    pub fn with_expected_dim(mut self, dim: Option<usize>) -> Self {
+        self.expected_dim = dim;
+        self
     }
 }
 
@@ -96,7 +115,7 @@ impl Embedder for OpenAiCompatibleEmbedder {
         &self.model
     }
     fn model_version(&self) -> Option<&str> {
-        None
+        self.model_version.as_deref()
     }
     fn embed<'a>(&'a self, text: &'a str) -> EmbedFuture<'a> {
         Box::pin(async move {
@@ -126,6 +145,14 @@ impl Embedder for OpenAiCompatibleEmbedder {
                 .ok_or_else(|| EmbedError::Provider("empty response".into()))?;
             validate_embedding("embedding", &v, 4096)
                 .map_err(|e| EmbedError::Provider(e.to_string()))?;
+            if let Some(d) = self.expected_dim
+                && v.len() != d
+            {
+                return Err(EmbedError::Provider(format!(
+                    "provider returned {} dimensions, expected {d}",
+                    v.len()
+                )));
+            }
             Ok(v)
         })
     }

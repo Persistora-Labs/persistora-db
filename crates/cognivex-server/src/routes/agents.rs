@@ -1,14 +1,20 @@
 use crate::AppState;
 use crate::error::{ApiError, ApiResult};
 use crate::extract::ApiJson;
+use crate::extract::{ApiPath, ApiQuery};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use cognivex_auth::ApiKey;
 use cognivex_core::Agent;
-use cognivex_core::api::{CreateAgentRequest, CreateAgentResponse, ErrorBody};
-use cognivex_core::validation::validate_create_agent;
+use cognivex_core::api::{
+    ApiKeyInfo, CreateAgentRequest, CreateAgentResponse, ErrorBody, ListAgentsParams,
+    ListAgentsResponse, ListApiKeysResponse, RotateApiKeyRequest, RotateApiKeyResponse,
+    UpdateAgentRequest,
+};
+use cognivex_core::validation::{validate_create_agent, validate_update_agent};
 use cognivex_storage::{AuditEvent, Ctx, NewAgent, StoreError};
+use uuid::Uuid;
 
 /// Create an agent identity in the caller's tenant (admin role). Returns its API key once.
 #[utoipa::path(post, path = "/v1/agents", tag = "agents",
@@ -58,6 +64,141 @@ pub async fn whoami(
     Extension(ctx): Extension<Ctx>,
 ) -> ApiResult<Json<Agent>> {
     Ok(Json(st.store.get_agent(&ctx.principal).await?))
+}
+
+/// List the tenant's agents (admin role), ordered by id.
+#[utoipa::path(get, path = "/v1/agents", tag = "agents",
+    params(ListAgentsParams),
+    responses(
+        (status = 200, body = ListAgentsResponse),
+        (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 429, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn list_agents(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiQuery(q): ApiQuery<ListAgentsParams>,
+) -> ApiResult<Json<ListAgentsResponse>> {
+    let limit = q.limit.unwrap_or(50);
+    if !(1..=100).contains(&limit) {
+        return Err(ApiError::bad_request("limit must be 1..=100"));
+    }
+    let (agents, next_after) = st
+        .store
+        .list_agents(&ctx, limit, q.after)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.list", e))?;
+    Ok(Json(ListAgentsResponse { agents, next_after }))
+}
+
+/// One agent of the caller's tenant. Admins may read any agent; others only themselves.
+#[utoipa::path(get, path = "/v1/agents/{id}", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id")),
+    responses((status = 200, body = Agent), (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn get_agent(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> ApiResult<Json<Agent>> {
+    Ok(Json(st.store.get_agent_by_id(&ctx, id).await?))
+}
+
+/// Change an agent's role, rate limit, query budget or enabled state (admin role).
+/// Disabling takes effect on the next request on every replica.
+#[utoipa::path(patch, path = "/v1/agents/{id}", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id")),
+    request_body = UpdateAgentRequest,
+    responses((status = 200, body = Agent), (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, description = "self_lockout", body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn update_agent(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<UpdateAgentRequest>,
+) -> ApiResult<Json<Agent>> {
+    validate_update_agent(&req)?;
+    let agent = st
+        .store
+        .update_agent(&ctx, id, &req)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.update", e))?;
+    Ok(Json(agent))
+}
+
+/// API key metadata for an agent (admin role). Key material is never returned.
+#[utoipa::path(get, path = "/v1/agents/{id}/keys", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id")),
+    responses((status = 200, body = ListApiKeysResponse), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn list_keys(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> ApiResult<Json<ListApiKeysResponse>> {
+    let keys = st
+        .store
+        .list_api_keys(&ctx, id)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.key.list", e))?;
+    Ok(Json(ListApiKeysResponse { keys }))
+}
+
+/// Issue a new API key for an agent (admin role); by default revokes its other keys.
+/// The new key is returned exactly once.
+#[utoipa::path(post, path = "/v1/agents/{id}/keys", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id")),
+    request_body = RotateApiKeyRequest,
+    responses((status = 201, body = RotateApiKeyResponse), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, description = "too_many_keys", body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn rotate_key(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<RotateApiKeyRequest>,
+) -> ApiResult<(StatusCode, Json<RotateApiKeyResponse>)> {
+    let key = ApiKey::generate().map_err(|_| ApiError::internal())?;
+    let (info, revoked_keys) = st
+        .store
+        .rotate_api_key(&ctx, id, &key, req.revoke_existing.unwrap_or(true))
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.key.rotate", e))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(RotateApiKeyResponse {
+            key: info,
+            api_key: key.plaintext,
+            revoked_keys,
+        }),
+    ))
+}
+
+/// Revoke one API key (admin role). Idempotent; effective on the next request.
+#[utoipa::path(delete, path = "/v1/agents/{id}/keys/{key_id}", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id"),
+        ("key_id" = Uuid, Path, description = "API key id")),
+    responses((status = 200, body = ApiKeyInfo), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, description = "self_lockout", body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn revoke_key(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath((id, key_id)): ApiPath<(Uuid, Uuid)>,
+) -> ApiResult<Json<ApiKeyInfo>> {
+    let info = st
+        .store
+        .revoke_api_key(&ctx, id, key_id)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.key.revoke", e))?;
+    Ok(Json(info))
 }
 
 /// Record authorization denials in the audit log, then convert to an API error.

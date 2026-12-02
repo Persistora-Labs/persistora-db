@@ -1,7 +1,8 @@
 # Benchmarks
 
-**No benchmark results have been published for v0.1.** This document defines the
-methodology so that results, when produced, are reproducible and honestly comparable.
+**No benchmark results have been published.** Only CI smoke runs exist (§5), which are
+explicitly not comparable. This document defines the methodology so that results, when
+produced, are reproducible and honestly comparable.
 
 ## 1. Harness
 
@@ -25,9 +26,21 @@ limiter does not distort results) and a 60 s query timeout, then measures:
 | Recall@k | `|ANN top-k ∩ exact top-k| / k`, mean and min over queries; exact = brute-force cosine in Python over the same vectors |
 | Hybrid search latency | p50/p95/p99 for 3 random words + the query embedding, default weights |
 
-Data: deterministic pseudo-random unit vectors (Gaussian, normalized, seeded) and
-12-word synthetic texts. Random vectors are a hard case for ANN (no cluster structure)
-and say nothing about semantic quality.
+Data (seeded, deterministic) and 12-word synthetic texts; `--distribution`:
+
+- `clustered` (default, the **defined representative workload**): text embeddings sit
+  near a low-dimensional manifold with topical clusters. Points are drawn from a
+  50-component Gaussian mixture in a 24-dimensional latent space (`--clusters`,
+  `--latent-dim`, `--spread 0.5`), mapped to `--dim` by a fixed random projection, plus
+  isotropic noise (`--noise 0.5`), then normalized. Queries are fresh draws from the
+  same distribution. Resulting cosine similarities resemble sentence embeddings: best
+  match ≈ 0.85–0.92, same-topic ≈ 0.75–0.85, unrelated ≈ 0.1.
+- `uniform` (stress test only): isotropic random unit vectors with unrelated random
+  queries. In 384 dimensions all distances concentrate, so the exact top-k is nearly
+  arbitrary; every approximate index scores poorly. It bounds the worst case and says
+  nothing about semantic quality.
+
+Neither is a labeled retrieval-quality dataset; recall here is ANN-vs-exact agreement.
 
 Output JSON includes parameters, Python/OS/machine info and the server `/health` body.
 
@@ -53,6 +66,38 @@ Output JSON includes parameters, Python/OS/machine info and the server `/health`
 | hash vs. external embeddings | Retrieval quality on a labeled agent-memory dataset (dataset TBD) |
 | Other memory stores / vector DBs | Only under rule 5 |
 
+## 3a. Query plans
+
+`scripts/explain-plans.sh` captures `EXPLAIN (ANALYZE, BUFFERS)` for the vector channel
+(as implemented, and with a distance-only `ORDER BY` for comparison), the keyword
+channel, the filter channel and the reaper scan, executed as the runtime role under RLS
+on the database the benchmark just populated. It then runs an **SQL-level recall sweep**
+(R1): for every 384-d dataset with ≥ 1,000 rows, 50 perturbed stored vectors as queries,
+exact top-10 by sequential scan versus the server's ANN query shape at `ef_search` 40,
+64, 100, 200 and 400, with mean/min recall@10 and SQL time per query (R2 shows the probe
+uses the HNSW index). CI uploads it with the benchmark JSON (`benchmark-results`
+artifact: `bench.json`, `bench-uniform.json`, `explain.txt`).
+
+## 3b. Recall tuning
+
+Vector search uses pgvector HNSW with iterative scans (`relaxed_order`) and
+`hnsw.ef_search = max(COGNIVEX_HNSW_EF_SEARCH, candidate_k)`; `candidate_k =
+clamp(4 × limit, 50, 400)`. Because `relaxed_order` may return candidates slightly out
+of order, the candidates are materialized and re-sorted by exact distance (then id)
+before ranking — the pattern pgvector documents. Default `COGNIVEX_HNSW_EF_SEARCH` = 100 (pgvector's own
+default is 40). Measure recall@k against the exact baseline with your embeddings before
+lowering it; raise it (≤ 1000) if recall matters more than database CPU.
+
+## 3c. Not yet run (needed before any comparative claim)
+
+| Run | Status |
+|---|---|
+| 100K and 1M records, dims 384/768/1536, documented dedicated hardware | Not run |
+| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | Not run |
+| Qdrant on the same hardware with equivalent recall targets | Not run |
+| Filtered recall: one agent among many / tenant visibility filters | Not run |
+| Concurrent read/write mix, soak, history growth for `as_of` | Not run |
+
 ## 4. Known gaps in the harness
 
 - Only one host, one tenant, one agent; no multi-tenant or filtered workloads yet.
@@ -60,6 +105,104 @@ Output JSON includes parameters, Python/OS/machine info and the server `/health`
 - Exact baseline is O(N) Python per query — slow above ~50k records.
 
 ## 5. Recorded runs
+
+### CI smoke — 2026-12-02, commit `cc10389` ([run 46934544664](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934544664))
+
+**Not a benchmark result** (rule 4). Same setup as the `539b92f` run below, with the
+server forcing custom plans for search (`plan_cache_mode = force_custom_plan`).
+
+| Dataset (HTTP) | Write/s | Vector p50 / p95 / p99 ms | Recall@10 mean / p05 / min | Hybrid p50 ms |
+|---|---|---|---|---|
+| `clustered`, 200 queries | 377.7 | 4.49 / 19.90 / 105.42 | **1.0 / 1.0 / 1.0** | 25.90 |
+| `uniform`, 100 queries | 447.0 | 7.87 / 9.28 / 40.49 | 0.342 / 0.1 / 0.0 | 34.01 |
+
+SQL sweep (R1) unchanged: `clustered` 1.000 at every `ef_search` 40–400 (0.43–2.07 ms
+SQL/query); `uniform` 0.394–0.548. V4 (custom plan of the prepared statement): HNSW
+index scan, 1.7 ms.
+
+Reading: with custom plans the HTTP results now agree with the index's own recall
+(uniform 0.34 ≈ SQL 0.42) and vector p50 fell from 21.25 ms to 4.49 ms (clustered),
+consistent with the earlier run having used sequential scans. The psql generic plan
+(V3) chose the index too, so the fallback was not reproduced directly; the evidence is
+this before/after change from that one setting. On the representative workload,
+recall@10 meets the ≥ 0.95 target at the default `ef_search` 100, measured both over
+HTTP and in SQL. Single CI run on a shared runner; not comparable, no throughput claim.
+
+### CI smoke — 2026-12-02, commit `539b92f` ([run 46933221800](https://github.com/vsakati6691/COGNIVEX/actions/runs/46933221800))
+
+**Not a benchmark result** (rule 4). 10,000 records per dataset (two tenants, 20,000
+rows in total), dim 384, k = 10, concurrency 8, seed 42, `ef_search` 100, PostgreSQL
+18.7 + pgvector 0.8.7.
+
+| Dataset (HTTP) | Write/s | Vector p50 / p95 / p99 ms | Recall@10 mean / p05 / min | Hybrid p50 ms |
+|---|---|---|---|---|
+| `clustered`, 200 queries | 671.4 | 21.25 / 23.20 / 24.72 | 1.0 / 1.0 / 1.0 | 46.98 |
+| `uniform`, 100 queries | 412.8 | 18.62 / 20.84 / 21.19 | 0.957 / 0.5 / 0.2 | 42.13 |
+
+SQL recall sweep (R1; 50 perturbed stored vectors per dataset, server query shape,
+index plan confirmed by R2):
+
+| Dataset | ef_search 40 | 64 | 100 | 200 | 400 |
+|---|---|---|---|---|---|
+| `clustered` recall@10 mean (min) | 1.000 (1.0) | 1.000 (1.0) | 1.000 (1.0) | 1.000 (1.0) | 1.000 (1.0) |
+| `clustered` SQL ms/query | 0.48 | 0.41 | 0.49 | 0.75 | 1.73 |
+| `uniform` recall@10 mean (min) | 0.386 (0.1) | 0.396 (0.1) | 0.416 (0.1) | 0.448 (0.1) | 0.534 (0.2) |
+| `uniform` SQL ms/query | 1.94 | 1.95 | 2.14 | 2.40 | 3.31 |
+
+Analysis:
+- On the representative `clustered` workload the HNSW index returns the exact top-10
+  for every sampled query at every `ef_search` from 40 to 400; 100 costs ≈ 0.5 ms of SQL.
+- The HTTP numbers do **not** measure the index. The uniform recall over HTTP (0.957,
+  p05 0.5) is far above the index's 0.42, and vector latency tripled versus `45608dd`
+  (6.4 → ~20 ms). Both fit PostgreSQL switching the reused prepared statement to a
+  generic plan (vector and LIMIT unknown) that scans the tenant sequentially, i.e. exact
+  search: a few early queries used the index, the rest were exact. Exact scans do not
+  scale with tenant size, so the next commit makes the server force custom plans in the
+  search transaction, and EXPLAIN now also captures the generic plan (V3) and the
+  custom plan (V4) of the prepared statement. To be re-measured.
+- `uniform` remains a worst case: no index setting tested reaches useful recall there.
+
+### CI smoke — 2026-12-02, commit `45608dd` ([run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379))
+
+**Not a benchmark result** (rule 4). 10,000 records, dim 384, **`uniform` random
+vectors** (the only distribution the harness had then), 200 queries, k = 10,
+concurrency 8, seed 42, `ef_search` 100, PostgreSQL 18.7 + pgvector 0.8.7.
+
+| Workload | p50 ms | p95 ms | p99 ms | Other |
+|---|---|---|---|---|
+| Write | 12.97 | 36.70 | 203.89 | 417.1 writes/s |
+| Vector search | 6.40 | 39.50 | 155.21 | **recall@10 mean 0.621, min 0.1** vs. exact |
+| Hybrid search | 27.23 | 45.22 | 92.24 | — |
+
+EXPLAIN (same run): the vector channel is an `Index Scan using memories_hnsw_384` (41
+rows, 2,809 shared buffer hits, 2.5 ms execution); keyword channel a sequential scan
+with a full-text filter (21.8 ms; GIN index not chosen at 10K rows with a 3-term OR
+query matching 77% of rows); filter channel and reaper use their B-tree indexes
+(< 0.1 ms).
+
+Analysis: low recall on isotropic random 384-d vectors with unrelated queries is
+expected for any HNSW configuration (distance concentration); the queries were not
+drawn from the data distribution. This run did **not** show whether recall meets the
+≥ 0.95 target on a representative workload. Follow-up in the next commit: the
+`clustered` workload, an exact re-sort of `relaxed_order` candidates, and the SQL recall
+sweep across `ef_search`. Results are recorded here once CI has run them.
+
+### CI smoke — 2026-12-02, commit `cde11c4` ([run 46922781068](https://github.com/vsakati6691/COGNIVEX/actions/runs/46922781068))
+
+**Not a benchmark result** (rule 4). Same environment and parameters as the run below
+(2,000 records, dim 384, 100 queries, k = 10, concurrency 8, seed 42).
+
+| Workload | p50 ms | p95 ms | p99 ms | Other |
+|---|---|---|---|---|
+| Write | 14.09 | 19.72 | 25.11 | 545.6 writes/s |
+| Vector search | 6.02 | 9.90 | 11.25 | **recall@10 mean 0.813, min 0.5** vs. exact |
+| Hybrid search | 11.69 | 15.35 | 20.32 | — |
+
+Recall fell from 1.0 (below) after search started binding one snapshot `now()` instead
+of the volatile `clock_timestamp()` (DEVELOPMENT_STATUS finding F8). The likely cause is
+that the planner can now use the HNSW index, with `ef_search` = 50 at this limit, where it
+previously scanned exactly. Mitigation: configurable `ef_search`, default 100 (§3b); the
+10,000-record CI run with EXPLAIN capture is meant to confirm the plan and the new recall.
 
 ### CI smoke — 2026-12-02, commit `92ea00e` ([run 46830943082](https://github.com/vsakati6691/COGNIVEX/actions/runs/46830943082))
 

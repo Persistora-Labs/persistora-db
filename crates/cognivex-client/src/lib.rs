@@ -157,6 +157,56 @@ impl Client {
         Self::send(self.req(Method::GET, "/v1/agents/me")?).await
     }
 
+    /// Admin: list agents of the tenant (cursor pagination by id).
+    pub async fn list_agents(
+        &self,
+        limit: Option<u32>,
+        after: Option<Uuid>,
+    ) -> Result<ListAgentsResponse> {
+        let mut q: Vec<(&str, String)> = Vec::new();
+        if let Some(l) = limit {
+            q.push(("limit", l.to_string()));
+        }
+        if let Some(a) = after {
+            q.push(("after", a.to_string()));
+        }
+        Self::send(self.req(Method::GET, "/v1/agents")?.query(&q)).await
+    }
+
+    pub async fn get_agent(&self, id: Uuid) -> Result<Agent> {
+        Self::send(self.req(Method::GET, &format!("/v1/agents/{id}"))?).await
+    }
+
+    /// Admin: change role, rate limit, query budget or enabled state.
+    pub async fn update_agent(&self, id: Uuid, req: &UpdateAgentRequest) -> Result<Agent> {
+        self.json(Method::PATCH, &format!("/v1/agents/{id}"), req)
+            .await
+    }
+
+    /// Admin: API key metadata of an agent (never the keys themselves).
+    pub async fn list_api_keys(&self, agent_id: Uuid) -> Result<ListApiKeysResponse> {
+        Self::send(self.req(Method::GET, &format!("/v1/agents/{agent_id}/keys"))?).await
+    }
+
+    /// Admin: issue a new key; `revoke_existing` (default true) revokes the others.
+    pub async fn rotate_api_key(
+        &self,
+        agent_id: Uuid,
+        req: &RotateApiKeyRequest,
+    ) -> Result<RotateApiKeyResponse> {
+        self.json(Method::POST, &format!("/v1/agents/{agent_id}/keys"), req)
+            .await
+    }
+
+    /// Admin: revoke one key (idempotent).
+    pub async fn revoke_api_key(&self, agent_id: Uuid, key_id: Uuid) -> Result<ApiKeyInfo> {
+        Self::send(self.req(
+            Method::DELETE,
+            &format!("/v1/agents/{agent_id}/keys/{key_id}"),
+        )?)
+        .await
+    }
+
     pub async fn create_memory(&self, req: &CreateMemoryRequest) -> Result<CreateMemoryResponse> {
         self.json(Method::POST, "/v1/memories", req).await
     }

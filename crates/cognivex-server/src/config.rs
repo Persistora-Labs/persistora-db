@@ -24,6 +24,19 @@ pub struct DbArgs {
     pub database_url: String,
     #[arg(long, env = "COGNIVEX_DB_MAX_CONNECTIONS", default_value_t = 20)]
     pub db_max_connections: u32,
+    /// Max time to wait for a pooled connection before failing a request with 503.
+    #[arg(long, env = "COGNIVEX_DB_ACQUIRE_TIMEOUT_MS", default_value_t = 5_000)]
+    pub db_acquire_timeout_ms: u64,
+    /// Keep retrying the initial database connection for up to this many seconds
+    /// (useful when the database starts after the application, e.g. on Kubernetes).
+    #[arg(long, env = "COGNIVEX_DB_CONNECT_RETRY_SECS", default_value_t = 0)]
+    pub db_connect_retry_secs: u64,
+    /// HNSW search candidate list (`hnsw.ef_search`, 1..=1000). Higher values raise
+    /// vector recall at the cost of CPU; the per-query value is never below the
+    /// search's candidate count.
+    #[arg(long, env = "COGNIVEX_HNSW_EF_SEARCH", default_value_t = cognivex_storage::DEFAULT_HNSW_EF_SEARCH,
+          value_parser = clap::value_parser!(u32).range(1..=1000))]
+    pub hnsw_ef_search: u32,
 }
 
 #[derive(Clone, Args)]
@@ -39,6 +52,25 @@ pub struct ServeArgs {
     /// If set, `/metrics` requires `Authorization: Bearer <token>`.
     #[arg(long, env = "COGNIVEX_METRICS_TOKEN", hide_env_values = true)]
     pub metrics_token: Option<String>,
+    /// Separate listen address for `/metrics` (plus `/health`, `/ready`), e.g.
+    /// 0.0.0.0:9090. When set, the API listener no longer serves `/metrics`.
+    #[arg(long, env = "COGNIVEX_METRICS_BIND")]
+    pub metrics_bind: Option<SocketAddr>,
+    /// Failed authentication attempts allowed per client IP per minute before further
+    /// requests from that IP are rejected without a credential lookup. 0 disables.
+    /// Enforced per replica.
+    #[arg(long, env = "COGNIVEX_AUTH_FAILURES_PER_MINUTE", default_value_t = 120)]
+    pub auth_failures_per_minute: u32,
+    /// Header from a trusted reverse proxy that carries the client IP
+    /// (`x-forwarded-for` or `x-real-ip`). Honored only for connections from
+    /// `COGNIVEX_TRUSTED_PROXIES`; requires it.
+    #[arg(long, env = "COGNIVEX_CLIENT_IP_HEADER")]
+    pub client_ip_header: Option<String>,
+    /// Comma-separated CIDRs (or addresses) of the reverse proxies allowed to set
+    /// `COGNIVEX_CLIENT_IP_HEADER`, e.g. the ingress controller's pod network or the
+    /// load balancer's subnets.
+    #[arg(long, env = "COGNIVEX_TRUSTED_PROXIES", value_delimiter = ',')]
+    pub trusted_proxies: Vec<String>,
     #[arg(
         long,
         env = "COGNIVEX_EMBEDDING_PROVIDER",
@@ -46,14 +78,19 @@ pub struct ServeArgs {
         default_value = "none"
     )]
     pub embedding_provider: EmbeddingProviderKind,
-    /// Output dimension of the `hash` provider.
-    #[arg(long, env = "COGNIVEX_EMBEDDING_DIM", default_value_t = 384)]
-    pub embedding_dim: usize,
+    /// Output dimension of the `hash` provider (default 384). With the `openai`
+    /// provider, when set, every provider vector must have exactly this dimension.
+    #[arg(long, env = "COGNIVEX_EMBEDDING_DIM")]
+    pub embedding_dim: Option<usize>,
     /// Base URL of an OpenAI-compatible API, e.g. http://localhost:11434/v1 for Ollama.
     #[arg(long, env = "COGNIVEX_EMBEDDING_URL")]
     pub embedding_url: Option<String>,
     #[arg(long, env = "COGNIVEX_EMBEDDING_MODEL")]
     pub embedding_model: Option<String>,
+    /// Version label stored with provider embeddings (part of the embedding space
+    /// identity). Change it whenever the provider's model weights change.
+    #[arg(long, env = "COGNIVEX_EMBEDDING_MODEL_VERSION")]
+    pub embedding_model_version: Option<String>,
     #[arg(long, env = "COGNIVEX_EMBEDDING_API_KEY", hide_env_values = true)]
     pub embedding_api_key: Option<String>,
     /// Default TTL for `working` memories created without an explicit expiry (0 = none).
@@ -65,6 +102,10 @@ pub struct ServeArgs {
     pub working_memory_ttl_secs: i64,
     #[arg(long, env = "COGNIVEX_REAPER_INTERVAL_SECS", default_value_t = 30)]
     pub reaper_interval_secs: u64,
+    /// On SIGTERM, fail readiness and keep serving for this many seconds before
+    /// draining (lets Kubernetes remove the pod from Service endpoints first).
+    #[arg(long, env = "COGNIVEX_SHUTDOWN_DELAY_SECS", default_value_t = 0)]
+    pub shutdown_delay_secs: u64,
     #[arg(long, env = "COGNIVEX_REQUEST_TIMEOUT_MS", default_value_t = 30_000)]
     pub request_timeout_ms: u64,
     #[arg(long, env = "COGNIVEX_MAX_BODY_BYTES", default_value_t = 1024 * 1024)]
@@ -82,6 +123,19 @@ pub struct ServeArgs {
     pub tls_key: Option<std::path::PathBuf>,
 }
 
+fn parse_nets(items: &[String]) -> anyhow::Result<Vec<ipnet::IpNet>> {
+    items
+        .iter()
+        .map(|s| {
+            let s = s.trim();
+            s.parse::<ipnet::IpNet>()
+                .or_else(|_| s.parse::<std::net::IpAddr>().map(ipnet::IpNet::from))
+                .map(|n| n.trunc())
+                .map_err(|_| anyhow::anyhow!("COGNIVEX_TRUSTED_PROXIES: {s:?} is not a CIDR or IP"))
+        })
+        .collect()
+}
+
 fn non_empty(v: &mut Option<String>) {
     if v.as_deref().is_some_and(|s| s.trim().is_empty()) {
         *v = None;
@@ -95,7 +149,15 @@ impl ServeArgs {
         non_empty(&mut self.metrics_token);
         non_empty(&mut self.embedding_url);
         non_empty(&mut self.embedding_model);
+        non_empty(&mut self.embedding_model_version);
         non_empty(&mut self.embedding_api_key);
+        non_empty(&mut self.client_ip_header);
+        self.trusted_proxies.retain(|s| !s.trim().is_empty());
+    }
+
+    /// `COGNIVEX_TRUSTED_PROXIES` parsed: CIDRs, or single addresses (host networks).
+    pub fn trusted_proxy_nets(&self) -> anyhow::Result<Vec<ipnet::IpNet>> {
+        parse_nets(&self.trusted_proxies)
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
@@ -116,12 +178,54 @@ impl ServeArgs {
                 "the openai embedding provider needs COGNIVEX_EMBEDDING_URL and COGNIVEX_EMBEDDING_MODEL"
             );
         }
-        if !(1..=4096).contains(&self.embedding_dim) {
+        if let Some(d) = self.embedding_dim
+            && !(1..=4096).contains(&d)
+        {
             anyhow::bail!("COGNIVEX_EMBEDDING_DIM must be 1..=4096");
+        }
+        if let Some(h) = &self.client_ip_header
+            && axum::http::HeaderName::from_bytes(h.as_bytes()).is_err()
+        {
+            anyhow::bail!("COGNIVEX_CLIENT_IP_HEADER is not a valid header name");
+        }
+        let proxies = self.trusted_proxy_nets()?;
+        if self.client_ip_header.is_some() && proxies.is_empty() {
+            anyhow::bail!(
+                "COGNIVEX_CLIENT_IP_HEADER requires COGNIVEX_TRUSTED_PROXIES (the networks of \
+                 the proxies that set it); otherwise clients could spoof their address"
+            );
+        }
+        if let Some(m) = self.metrics_bind
+            && m.port() == self.bind.port()
+            && (m.ip() == self.bind.ip()
+                || m.ip().is_unspecified()
+                || self.bind.ip().is_unspecified())
+        {
+            anyhow::bail!("COGNIVEX_METRICS_BIND must differ from COGNIVEX_BIND");
         }
         if self.tls_cert.is_some() != self.tls_key.is_some() {
             anyhow::bail!("COGNIVEX_TLS_CERT and COGNIVEX_TLS_KEY must be set together");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_nets;
+
+    #[test]
+    fn trusted_proxies_accept_cidrs_and_addresses() {
+        let n = parse_nets(&[
+            "10.0.0.0/8".into(),
+            " 192.168.1.7 ".into(),
+            "fd00::/8".into(),
+        ])
+        .unwrap();
+        assert_eq!(n.len(), 3);
+        assert!(n[1].contains(&"192.168.1.7".parse::<std::net::IpAddr>().unwrap()));
+        assert!(!n[1].contains(&"192.168.1.8".parse::<std::net::IpAddr>().unwrap()));
+        assert!(parse_nets(&["10.0.0.0/33".into()]).is_err());
+        assert!(parse_nets(&["proxy.internal".into()]).is_err());
     }
 }

@@ -1,6 +1,9 @@
-# Operations Runbook (v0.1, single node)
+# Operations Runbook
 
-Cognivex v0.1 is **not** declared production-ready. This runbook describes how the
+Cognivex is **not** declared production-ready. Kubernetes specifics:
+[deployment/KUBERNETES.md](../deployment/KUBERNETES.md); see also
+[BACKUP_RESTORE](BACKUP_RESTORE.md), [SCALING](SCALING.md), [UPGRADES](UPGRADES.md),
+[TROUBLESHOOTING](TROUBLESHOOTING.md). This runbook describes how the
 implemented system is meant to be operated; procedures marked *untested* have not been
 exercised in CI.
 
@@ -11,13 +14,22 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 | Variable | Default | Notes |
 |---|---|---|
 | `COGNIVEX_DATABASE_URL` | — (required) | `serve`: the DML-only runtime role (`cognivex`); `migrate`: the owner role (`cognivex_owner`). Never a superuser or `BYPASSRLS` role |
-| `COGNIVEX_DB_MAX_CONNECTIONS` | 20 | sqlx pool size |
+| `COGNIVEX_DB_MAX_CONNECTIONS` | 20 | sqlx pool size (per replica) |
+| `COGNIVEX_DB_ACQUIRE_TIMEOUT_MS` | 5000 | Wait for a pooled connection |
+| `COGNIVEX_HNSW_EF_SEARCH` | 100 | pgvector `hnsw.ef_search` floor for vector search (1–1000); recall vs. CPU |
+| `COGNIVEX_DB_CONNECT_RETRY_SECS` | 0 | Keep retrying the initial connection this long (containers starting before the database) |
 | `COGNIVEX_BIND` | `127.0.0.1:8080` | Use `0.0.0.0:8080` in containers |
 | `COGNIVEX_ADMIN_TOKEN` | unset | ≥32 chars; unset disables `/v1/admin/*` (404) |
 | `COGNIVEX_METRICS_TOKEN` | unset | ≥16 chars; unset leaves `/metrics` open |
+| `COGNIVEX_METRICS_BIND` | unset | e.g. `0.0.0.0:9090`: serve `/metrics` (+ `/health`, `/ready`) there and not on the API port |
+| `COGNIVEX_AUTH_FAILURES_PER_MINUTE` | 120 | Pre-auth limiter per client IP per replica; 0 disables |
+| `COGNIVEX_CLIENT_IP_HEADER` | unset | Proxy header with the client IP, e.g. `x-forwarded-for`; honored only from `COGNIVEX_TRUSTED_PROXIES` (required with it) |
+| `COGNIVEX_TRUSTED_PROXIES` | unset | Comma-separated CIDRs/addresses of the proxies allowed to set the header |
+| `COGNIVEX_SHUTDOWN_DELAY_SECS` | 0 | Readiness fails this long before draining on SIGTERM |
 | `COGNIVEX_EMBEDDING_PROVIDER` | `none` | `none` · `hash` · `openai` |
-| `COGNIVEX_EMBEDDING_DIM` | 384 | For `hash` |
+| `COGNIVEX_EMBEDDING_DIM` | 384 (`hash`) | `hash`: output size; `openai`: enforced if set |
 | `COGNIVEX_EMBEDDING_URL` / `_MODEL` / `_API_KEY` | unset | For `openai` (any OpenAI-compatible `/embeddings`) |
+| `COGNIVEX_EMBEDDING_MODEL_VERSION` | unset | Recorded with every server-made embedding; part of the embedding space |
 | `COGNIVEX_WORKING_MEMORY_TTL_SECS` | 86400 | Default TTL for `working` memories |
 | `COGNIVEX_REAPER_INTERVAL_SECS` | 30 | Expiry reaper period (batches of 500) |
 | `COGNIVEX_REQUEST_TIMEOUT_MS` | 30000 | Whole-request deadline → 503 |
@@ -26,10 +38,14 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 | `COGNIVEX_AUDIT_READS` | true | Audit get/search/versions |
 | `COGNIVEX_LOG_FORMAT` | `text` | `json` for log shippers |
 | `COGNIVEX_LOG` | `info` | tracing filter, e.g. `cognivex=debug,info` |
-| `COGNIVEX_TLS_CERT` / `COGNIVEX_TLS_KEY` | unset | Requires build with `--features tls` (*untested*) |
+| `COGNIVEX_TLS_CERT` / `COGNIVEX_TLS_KEY` | unset | Requires `--features tls` (enabled in the image); HTTPS serving not covered by an automated test |
 
 Per-agent settings (`rate_limit_per_minute`, `query_timeout_ms`, capped at 30 s by the
-server) are set when the agent is created.
+server) are set when the agent is created and changed with `PATCH /v1/agents/{id}`.
+
+Other commands: `cognivex-server migrate`, `schema-status [--wait-secs N]`,
+`create-tenant`, `prune-audit --older-than-days N [--batch N]` (owner role),
+`openapi`.
 
 ## 2. Deploy
 
@@ -99,13 +115,24 @@ Also monitor PostgreSQL itself (connections, replication lag, disk, autovacuum o
 
 ## 7. Common tasks
 
+Use the API (audited) rather than SQL. With a tenant-admin key:
+
+```bash
+# Rotate a key with overlap (old key keeps working until revoked)
+curl -X POST $URL/v1/agents/$AGENT/keys -H "Authorization: Bearer $ADMIN_KEY" -H 'Content-Type: application/json' -d '{"revoke_existing": false}'
+# Revoke a key (effective on the next request, every replica)
+curl -X DELETE $URL/v1/agents/$AGENT/keys/$KEY_ID -H "Authorization: Bearer $ADMIN_KEY"
+# Disable an agent / change its limits
+curl -X PATCH $URL/v1/agents/$AGENT -H "Authorization: Bearer $ADMIN_KEY" -H 'Content-Type: application/json' -d '{"disabled": true}'
+curl -X PATCH $URL/v1/agents/$AGENT -H "Authorization: Bearer $ADMIN_KEY" -H 'Content-Type: application/json' -d '{"rate_limit_per_minute": 1200, "query_timeout_ms": 10000}'
+# Audit retention (owner role; records an audit.prune event)
+COGNIVEX_DATABASE_URL=$OWNER_URL cognivex-server prune-audit --older-than-days 365
+```
+
+Break-glass only (no audit event is written by SQL):
+
 ```sql
--- Revoke a key (effective on the next request)
 UPDATE api_keys SET revoked_at = now() WHERE key_prefix = 'cvx_1a2b3c4d';
--- Disable an agent
-UPDATE agents SET disabled = true WHERE tenant_id = '…' AND name = 'support-bot';
--- Change an agent's limits
-UPDATE agents SET rate_limit_per_minute = 1200, query_timeout_ms = 10000 WHERE id = '…';
 ```
 
 Run these as the application role (identity tables are not under RLS) or an operator role.
@@ -114,7 +141,7 @@ Run these as the application role (identity tables are not under RLS) or an oper
 
 | Symptom | Likely cause |
 |---|---|
-| `/ready` 503 | DB unreachable or migrations not applied |
+| `/ready` 503 | DB unreachable, migrations not applied, an applied migration was edited (`modified`) or a newer migration is marked breaking (`incompatible`); run `cognivex-server schema-status` |
 | Server exits with `refusing to start: the database role is a superuser or has BYPASSRLS` | Connect as a `NOSUPERUSER NOBYPASSRLS` role (see QUICKSTART) |
 | All memory queries return nothing | `cognivex.tenant_id` not set (code bug) or rows belong to another tenant |
 | 504 `query_timeout` | Agent `query_timeout_ms` too low, or `as_of` search over large history |

@@ -132,8 +132,8 @@ class Memories:
                                query={"purge": True if purge else None})
 
     def search(self, query: Optional[str] = None, *, embedding: Optional[List[float]] = None,
-               embedding_model: Optional[str] = None, limit: Optional[int] = None,
-               memory_types: Optional[Iterable[str]] = None, agent_ids: Optional[Iterable[str]] = None,
+               embedding_model: Optional[str] = None, embedding_model_version: Optional[str] = None,
+               limit: Optional[int] = None, memory_types: Optional[Iterable[str]] = None, agent_ids: Optional[Iterable[str]] = None,
                user_id: Optional[str] = None, source: Optional[str] = None,
                metadata: Optional[dict] = None, min_importance: Optional[float] = None,
                min_confidence: Optional[float] = None, valid_at: Optional[datetime] = None,
@@ -147,7 +147,8 @@ class Memories:
             valid_at=valid_at, created_after=created_after, created_before=created_before,
         ))
         body = _clean(dict(
-            query=query, embedding=embedding, embedding_model=embedding_model, limit=limit,
+            query=query, embedding=embedding, embedding_model=embedding_model,
+            embedding_model_version=embedding_model_version, limit=limit,
             filters=filters or None, as_of=as_of, fusion=fusion, weights=weights,
             recency_half_life_hours=recency_half_life_hours,
         ))
@@ -181,6 +182,52 @@ class Agents:
         return self._h.request("POST", "/v1/agents", _clean(dict(
             name=name, role=role, rate_limit_per_minute=rate_limit_per_minute,
             query_timeout_ms=query_timeout_ms)))
+
+    def list(self, *, limit: Optional[int] = None, after: Optional[str] = None) -> dict:
+        """List agents of the tenant (admin role). Returns ``{"agents": [...], "next_after": ...}``."""
+        return self._h.request("GET", "/v1/agents", query={"limit": limit, "after": after})
+
+    def iter_all(self, page_size: int = 100):
+        """Yield every agent of the tenant (admin role), following the cursor."""
+        after = None
+        while True:
+            page = self.list(limit=page_size, after=after)
+            yield from page["agents"]
+            after = page.get("next_after")
+            if after is None:
+                return
+
+    def get(self, agent_id: str) -> dict:
+        return self._h.request("GET", f"/v1/agents/{urllib.parse.quote(agent_id)}")
+
+    def update(self, agent_id: str, *, role: Optional[str] = None,
+               rate_limit_per_minute: Optional[int] = None, query_timeout_ms: Optional[int] = None,
+               disabled: Optional[bool] = None) -> dict:
+        """Change role, limits or enabled state (admin role). Takes effect on the next request."""
+        return self._h.request("PATCH", f"/v1/agents/{urllib.parse.quote(agent_id)}", _clean(dict(
+            role=role, rate_limit_per_minute=rate_limit_per_minute,
+            query_timeout_ms=query_timeout_ms, disabled=disabled)))
+
+    def disable(self, agent_id: str) -> dict:
+        return self.update(agent_id, disabled=True)
+
+    def enable(self, agent_id: str) -> dict:
+        return self.update(agent_id, disabled=False)
+
+    def keys(self, agent_id: str) -> List[dict]:
+        """API key metadata (admin role). Key material is never returned after creation."""
+        return self._h.request("GET", f"/v1/agents/{urllib.parse.quote(agent_id)}/keys")["keys"]
+
+    def rotate_key(self, agent_id: str, *, revoke_existing: bool = True) -> dict:
+        """Issue a new key (admin role). Returns ``{"key": ..., "api_key": ..., "revoked_keys": n}``;
+        the plaintext ``api_key`` is shown only in this response."""
+        return self._h.request("POST", f"/v1/agents/{urllib.parse.quote(agent_id)}/keys",
+                               {"revoke_existing": revoke_existing})
+
+    def revoke_key(self, agent_id: str, key_id: str) -> dict:
+        """Revoke one key (admin role, idempotent)."""
+        return self._h.request(
+            "DELETE", f"/v1/agents/{urllib.parse.quote(agent_id)}/keys/{urllib.parse.quote(key_id)}")
 
 
 class Cognivex:

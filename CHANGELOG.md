@@ -3,7 +3,85 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
-## [0.1.0] — Unreleased
+## [0.2.0-alpha.1] — Unreleased
+
+Kubernetes, security and performance hardening. Pre-release; not production-ready.
+
+### Added
+- Agent governance API (tenant admins): `GET /v1/agents` (keyset pagination),
+  `GET/PATCH /v1/agents/{id}` (role, rate limit, query timeout, disable/enable),
+  `GET/POST /v1/agents/{id}/keys` (rotation with optional overlap, max 5 active keys),
+  `DELETE /v1/agents/{id}/keys/{key_id}` (idempotent revocation). Every change is
+  audited; keys are shown only once; self-lockout is refused. Rust client, CLI-ready
+  client methods and Python SDK (`agents.list/iter_all/get/update/disable/enable/keys/
+  rotate_key/revoke_key`).
+- Pre-authentication abuse limiter: failed authentications per client IP
+  (`COGNIVEX_AUTH_FAILURES_PER_MINUTE`, default 120) → 429 before key lookup or body
+  parsing, including the admin endpoint; atomic per-attempt reservation (concurrent
+  attempts cannot overshoot); optional proxy header (`COGNIVEX_CLIENT_IP_HEADER`)
+  honored only from `COGNIVEX_TRUSTED_PROXIES` (required with it).
+- `409 last_admin`: no governance change (also concurrent ones) may leave a tenant
+  without an enabled admin holding an active key; governance mutations re-check the
+  caller under lock.
+- Readiness verifies applied migration checksums (`modified`) and refuses newer
+  migrations explicitly marked breaking (`incompatible`).
+- `cognivex-mcp --version/--help`.
+- Embedding spaces: `embedding_model_version` on search; vectors are compared only within
+  the same model, version and dimension; server-side query embedding only when the
+  request's model matches the server's; `COGNIVEX_EMBEDDING_MODEL_VERSION`,
+  `COGNIVEX_EMBEDDING_DIM` enforced for OpenAI-compatible providers.
+- Separate metrics listener (`COGNIVEX_METRICS_BIND`); many new metrics (in-flight,
+  pre-auth rejections, search duration/candidates, reaper runs/duration/last success,
+  pool in-use/max/acquire time, schema readiness, embedding failures/latency,
+  build info, process CPU/memory/fds).
+- `cognivex-server schema-status [--wait-secs N]` (exit code + JSON) and
+  `prune-audit --older-than-days N` (owner role; audited).
+- Graceful shutdown: readiness fails on SIGTERM, `COGNIVEX_SHUTDOWN_DELAY_SECS`, then
+  drain. Startup connection retry (`COGNIVEX_DB_CONNECT_RETRY_SECS`), pool acquire
+  timeout (`COGNIVEX_DB_ACQUIRE_TIMEOUT_MS`).
+- Helm chart (`charts/cognivex`) with migration Job, wait-for-schema init container,
+  NetworkPolicy (with `strict` mode and a separate migration-Job policy), HPA, PDB,
+  Ingress, ServiceMonitor, PrometheusRule, `helm test`,
+  values schema, examples (local, external PostgreSQL, HA, EKS), helm-unittest suites.
+- `deploy/kubernetes/postgres-demo.yaml`, `deploy/kubernetes/cnpg-cluster.yaml`,
+  `deploy/grafana/cognivex-dashboard.json`.
+- CI: TLS feature build/tests, native arm64 image build, Helm lint/unittest/kubeconform,
+  Kind end-to-end (`scripts/k8s-e2e.sh`), 10,000-record benchmark with
+  `scripts/explain-plans.sh` (EXPLAIN ANALYZE, BUFFERS). Release workflow publishing
+  multi-arch images to GHCR and the chart to `oci://ghcr.io/vsakati6691/charts`
+  with SBOM, provenance, attestations and cosign signatures (tag-triggered only).
+- Docs: deployment (Docker, Kubernetes, EKS), operations (backup/restore, scaling,
+  upgrades, troubleshooting), release process, ADR 0008.
+- Tests: P1 regression suite (visibility transitions on every historical path,
+  cross-tenant history, purge vs. soft delete, role privileges, pooled tenant-context
+  leakage, pool recovery after backend termination), governance suite, snapshot
+  consistency, concurrent reapers, purge races, embedding-space isolation, readiness
+  while draining.
+
+### Changed
+- Get, version listing and search run in one REPEATABLE READ snapshot with a single
+  bound `now()`; serialization failures/deadlocks retried at most 3 times.
+- A search `embedding` now requires `embedding_model` (400 otherwise).
+- Embedding-provider failures during search are counted and degrade to non-vector
+  channels instead of being silently ignored.
+- `/ready` checks that every migration the binary expects is applied (not just a count)
+  and fails while draining.
+- Expiry reaper bounded to 40 batches per pass and instrumented.
+- Container image: digest-pinned builder and distroless runtime, `--locked`, TLS
+  enabled, OCI labels, commit in `--version`, read-only root FS, no shell.
+- Version 0.2.0-alpha.1 (Python SDK 0.2.0a1).
+
+### Security
+- Migration `20261202000004_runtime_privileges.sql`: the runtime role can no longer
+  UPDATE/DELETE/TRUNCATE `tenants`, DELETE/TRUNCATE `agents`/`api_keys`, or write
+  `_sqlx_migrations`.
+- Migration `20261202000003_governance_indexes.sql`: indexes for key listing and audit
+  retention.
+- Search could compare a server-embedded query against memories of a different
+  client-specified model, and client embeddings without a model mixed embedding spaces;
+  both fixed.
+
+## [0.1.0] — Unreleased (merged in PR #1)
 
 ### Added
 - Rust workspace: `cognivex-core`, `-auth`, `-storage`, `-server`, `-client`, `-cli`, `-mcp`.

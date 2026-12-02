@@ -1,6 +1,16 @@
+# Keep the build context small and free of secrets. The Rust workspace (including the
+# tests crate, a workspace member) and migrations/ are required.
 target
 .git
+.github
 .env
+.env.*
+!.env.example
 **/__pycache__
 sdk/python/build
 sdk/python/dist
+charts
+docs
+examples
+benchmarks/results
+*.log

@@ -11,13 +11,17 @@ pub mod openapi;
 pub mod reaper;
 pub mod routes;
 
-use cognivex_auth::RateLimiter;
+use cognivex_auth::{PreAuthLimiter, RateLimiter};
 use cognivex_core::validation::Limits;
 use cognivex_storage::Store;
 use embedding::Embedder;
 use metrics::Metrics;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// Git commit the binary was built from (`COGNIVEX_GIT_COMMIT` at build time, see
+/// build.rs), or "unknown".
+pub const GIT_COMMIT: &str = env!("COGNIVEX_BUILD_COMMIT");
 
 /// Runtime settings that affect request handling.
 #[derive(Clone)]
@@ -29,6 +33,18 @@ pub struct Settings {
     pub request_timeout: Duration,
     pub max_body_bytes: usize,
     pub limits: Limits,
+    /// Failed authentication attempts allowed per client IP per minute before the
+    /// client is rejected without a credential lookup (0 = disabled). Per replica.
+    pub auth_failures_per_minute: u32,
+    /// Header set by a trusted reverse proxy carrying the client IP (e.g.
+    /// `x-forwarded-for` or `x-real-ip`). `None` = TCP peer. Honored only for
+    /// requests whose TCP peer is in `trusted_proxies`.
+    pub client_ip_header: Option<axum::http::HeaderName>,
+    /// Networks of the reverse proxies allowed to set `client_ip_header`.
+    pub trusted_proxies: Vec<ipnet::IpNet>,
+    /// Serve `/metrics` on the main listener. False when a separate metrics listener
+    /// is configured, so the API port (and any Ingress) never exposes metrics.
+    pub metrics_on_main_listener: bool,
 }
 
 impl Settings {
@@ -40,6 +56,10 @@ impl Settings {
             request_timeout: Duration::from_secs(30),
             max_body_bytes: 1024 * 1024,
             limits: Limits::default(),
+            auth_failures_per_minute: 0,
+            client_ip_header: None,
+            trusted_proxies: Vec::new(),
+            metrics_on_main_listener: true,
         }
     }
 }
@@ -48,25 +68,35 @@ impl Settings {
 pub struct AppState {
     pub store: Store,
     pub limiter: Arc<RateLimiter>,
+    pub preauth: Arc<PreAuthLimiter>,
     pub metrics: Metrics,
     pub embedder: Option<Arc<dyn Embedder>>,
     pub settings: Arc<Settings>,
+    /// Set when shutdown begins: readiness then fails so load balancers stop routing
+    /// new requests here while in-flight requests drain.
+    pub draining: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AppState {
     pub fn new(
-        store: Store,
+        mut store: Store,
         embedder: Option<Arc<dyn Embedder>>,
         settings: Settings,
     ) -> anyhow::Result<Self> {
+        let metrics = Metrics::new()?;
+        let acquire = metrics.db_acquire_duration.clone();
+        store.set_acquire_observer(Arc::new(move |d| acquire.observe(d.as_secs_f64())));
+        metrics.db_pool_max.set(i64::from(store.max_connections()));
         Ok(Self {
             store,
             limiter: Arc::new(RateLimiter::new()),
-            metrics: Metrics::new()?,
+            preauth: Arc::new(PreAuthLimiter::new(settings.auth_failures_per_minute)),
+            metrics,
             embedder,
             settings: Arc::new(settings),
+            draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         })
     }
 }
 
-pub use routes::router;
+pub use routes::{metrics_router, router};

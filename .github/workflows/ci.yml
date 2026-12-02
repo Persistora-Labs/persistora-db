@@ -104,13 +104,26 @@ jobs:
           push: false
           load: true
           tags: cognivex:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Smoke-test image
+          build-args: |
+            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            VERSION=ci
+          cache-from: type=gha,scope=amd64
+          cache-to: type=gha,mode=max,scope=amd64
+      - name: Smoke-test image (non-root, read-only root FS, no capabilities)
         run: |
-          docker run --rm --entrypoint cognivex-server cognivex:ci --version
-          docker run --rm --entrypoint cognivex cognivex:ci --version
-          test "$(docker run --rm --entrypoint id cognivex:ci -u)" = "10001"
+          set -eux
+          test "$(docker inspect -f '{{.Config.User}}' cognivex:ci)" = "10001:10001"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' cognivex:ci)" = "${{ github.sha }}"
+          run() { docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$@"; }
+          run --entrypoint cognivex-server cognivex:ci --version | tee version.txt
+          grep -q "${{ github.sha }}" version.txt
+          run --entrypoint cognivex cognivex:ci --version
+          run --entrypoint cognivex-mcp cognivex:ci --version
+          # --help needs no credentials or database for any binary.
+          for b in cognivex-server cognivex cognivex-mcp; do run --entrypoint "$b" cognivex:ci --help > /dev/null; done
+          # No shell or package manager in the runtime image.
+          ! docker run --rm --entrypoint /bin/sh cognivex:ci -c true
+          docker image inspect cognivex:ci --format 'size={{.Size}}'
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: cognivex:ci
@@ -158,12 +171,119 @@ jobs:
         run: ./target/release/cognivex-server migrate
         env:
           COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
-      - name: Run benchmark (2,000 records, 384-d, 100 queries)
+      - name: Run benchmarks (10,000 records, 384-d; clustered + uniform stress)
         run: |
           ./target/release/cognivex-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
-          python3 benchmarks/run_bench.py --records 2000 --dim 384 --queries 100 --k 10 --out bench.json
+          python3 benchmarks/run_bench.py --distribution clustered --records 10000 --dim 384 --queries 200 --k 10 --out bench.json
+          python3 benchmarks/run_bench.py --distribution uniform --records 10000 --dim 384 --queries 100 --k 10 --out bench-uniform.json
+          cat bench.json bench-uniform.json
+      - name: Capture query plans (EXPLAIN ANALYZE, BUFFERS) on the populated database
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: ci-superuser-password
+          PGDATABASE: cognivex
+        run: bash scripts/explain-plans.sh | tee explain.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-results
-          path: bench.json
+          path: |
+            bench.json
+            bench-uniform.json
+            explain.txt
+
+  # ---------------------------------------------------------------------------------
+  # Jobs below are not (yet) required status checks; the five above are (AGENTS.md §6).
+
+  tls:
+    name: TLS feature build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy -p cognivex-server -p cognivex-cli -p cognivex-mcp --all-targets --features cognivex-server/tls,cognivex-cli/tls,cognivex-mcp/tls -- -D warnings
+      - run: cargo test -p cognivex-server -p cognivex-cli -p cognivex-mcp --features cognivex-server/tls,cognivex-cli/tls,cognivex-mcp/tls
+
+  container-arm64:
+    name: container build (linux/arm64, native)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cognivex:ci-arm64
+          build-args: |
+            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,mode=max,scope=arm64
+      - name: Smoke-test image
+        run: |
+          set -eux
+          test "$(docker inspect -f '{{.Architecture}}' cognivex:ci-arm64)" = "arm64"
+          docker run --rm --read-only --cap-drop ALL --entrypoint cognivex-server cognivex:ci-arm64 --version
+
+  helm:
+    name: helm lint / template / kubeconform / unittest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned helm, kubeconform, helm-unittest
+        run: bash scripts/ci/install-k8s-tools.sh
+      - name: helm lint (every example values file)
+        run: |
+          set -eux
+          for f in charts/cognivex/examples/values-*.yaml; do
+            # helm lint has no --api-versions: lint with the CRD-backed resources off;
+            # they are rendered with the CRD APIs and validated by kubeconform below.
+            helm lint --strict charts/cognivex -f "$f"               --set metrics.serviceMonitor.enabled=false --set metrics.prometheusRule.enabled=false
+          done
+      - name: helm unittest
+        run: helm unittest --strict -f 'unittests/*_test.yaml' charts/cognivex
+      - name: Render and validate manifests (Kubernetes 1.30 and 1.33 schemas)
+        run: |
+          set -eux
+          mkdir -p rendered
+          for f in charts/cognivex/examples/values-*.yaml; do
+            helm template cognivex charts/cognivex -n cognivex -f "$f" \
+              --api-versions monitoring.coreos.com/v1/ServiceMonitor --api-versions monitoring.coreos.com/v1/PrometheusRule > "rendered/$(basename "$f" .yaml).yaml"
+          done
+          for v in 1.30.0 1.33.0; do
+            kubeconform -strict -summary -kubernetes-version "$v" \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+              rendered/*.yaml deploy/kubernetes/*.yaml
+          done
+      - name: Guardrails (schema rejects unknown keys; no secrets rendered)
+        run: |
+          set -eux
+          ! helm template x charts/cognivex -f charts/cognivex/examples/values-local.yaml --set notAValue=1
+          ! grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|COGNIVEX_DATABASE_URL'
+          python3 - <<'PY'
+          import re, sys, glob
+          for path in glob.glob("rendered/*.yaml"):
+              text = open(path).read()
+              for doc in text.split("\n---"):
+                  if "kind: ConfigMap" in doc and re.search(r"PASSWORD|_TOKEN|API_KEY|DATABASE_URL", doc):
+                      sys.exit(f"{path}: credential-like key in a ConfigMap")
+          print("no credentials in ConfigMaps")
+          PY
+      - name: Package chart
+        run: helm package charts/cognivex -d dist && ls -l dist
+
+  kubernetes-e2e:
+    name: kubernetes e2e (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned helm, kind, kubeconform
+        run: bash scripts/ci/install-k8s-tools.sh
+      - name: Kind end-to-end (install, restart, upgrade, rollback, outage, netpol, uninstall)
+        run: bash scripts/k8s-e2e.sh

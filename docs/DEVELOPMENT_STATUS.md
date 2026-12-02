@@ -1,12 +1,94 @@
 # Development Status
 
-Last updated: 2026-12-02 · Version: 0.1.0 (unreleased) · Branch: `feat/cognivex-v0.1-bootstrap`
+Last updated: 2026-12-02 · Version: 0.2.0-alpha.1 (unreleased, untagged) · Branch:
+`feat/v0.2-kubernetes-hardening` (draft PR [#2](https://github.com/vsakati6691/COGNIVEX/pull/2)),
+started from `main` at `af858cd`.
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
 
-## 1. Verification so far
+## 0. v0.2.0-alpha.1 — verification
+
+| Check | Where | Result |
+|---|---|---|
+| fmt, clippy `-D warnings`, `cargo test --workspace` (42 unit/property tests), Python SDK (13 tests, 2 live skipped) | Local, Windows 11 (GNU toolchain) | Pass |
+| Same, on Linux | CI [run 46922781068](https://github.com/vsakati6691/COGNIVEX/actions/runs/46922781068) at `cde11c4` | Pass |
+| Database tests, PostgreSQL 18 + pgvector 0.8.7, separate owner/runtime roles: correctness 8, governance 7, integration 10, P1 regression 6, security 11 | CI run 46922781068 | **Pass 42/42** |
+| e2e (demo across restart, CLI, MCP smoke, live SDK tests, graceful shutdown), OpenAPI drift | CI run 46922781068 | Pass |
+| cargo-deny, gitleaks; container build, SBOM, critical-CVE scan | CI run 46922781068 | Pass |
+| Benchmark, 2,000 records (smoke) | CI run 46922781068 | Pass; recall regression found, see §0b |
+| CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `cognivex-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
+| Kind e2e at `45608dd` (superseded) | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
+| **Fixes for the review of `45608dd` (§0d) — run of record** | [run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827) at `c091146` | **Pass, all 9 jobs**: fmt/clippy/unit; DB integration (incl. new spoofing, concurrent pre-auth, concurrent last-admin tests); cargo-deny/gitleaks; amd64 image + `--version`/`--help` smoke, SBOM, critical-CVE scan; native arm64 image; TLS feature tests; helm lint/unittest/kubeconform/guardrails; 10K benchmarks + EXPLAIN + recall sweep; **Kind e2e steps 1–14** (install, helm test, app/DB restart, upgrade, schema metric, scale to 3, DB outage with 0 restarts, NetworkPolicy DB + API allow/deny, rollback to rev 2, uninstall keeping data, re-install) |
+| Release workflow (GHCR push, signing, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
+| Benchmarks at 100K / 1M, comparison with pgvector and Qdrant | — | **Not run** (see §0c) |
+
+No local PostgreSQL, Docker, Helm or Kubernetes was available in the development
+environment; everything database- or cluster-backed relies on CI.
+
+## 0a. Audit findings (severity, status)
+
+| # | Sev | Finding | Fix | Evidence |
+|---|---|---|---|---|
+| F1 | P1 | Search could compare a server-embedded query against memories of a *different* client-specified model; client embeddings without a model compared vectors across embedding spaces | Search embedding requires `embedding_model`; vector channel filters model (+ version) and dimension; server embeds only when the request's model matches | DB test `embedding_spaces_are_never_mixed` (pass, run 46922781068) |
+| F2 | P1 (re-verify) | v0.1 P1 fixes (historical authorization, RLS bypass) needed real-PostgreSQL regression tests across every path | New suite `tests/security/p1_regression.rs`: visibility round trips on get/versions/`as_of` get/`as_of` search, cross-tenant history, purge vs. soft delete, role privileges, pooled tenant-context leakage, pool recovery | 6/6 pass (run 46922781068) |
+| F3 | P2 | Runtime role could `DELETE` tenants (cascading), `DELETE`/`TRUNCATE` agents and keys, and write `_sqlx_migrations` | Migration `20261202000004_runtime_privileges.sql` | `database_role_privileges_are_least_privilege` (pass) |
+| F4 | P2 | Search channels and row load used separate READ COMMITTED snapshots and per-statement clocks | REPEATABLE READ snapshot, one bound `now()`, bounded retry | `search_channels_and_rows_share_one_snapshot` (pass) |
+| F5 | P2 | No API to list/disable agents or rotate/revoke keys (SQL only, unaudited) | Governance API, audited, self-lockout guard, key cap | `tests/security/governance.rs` 7/7 (pass) |
+| F6 | P2 | No pre-authentication abuse protection | Per-IP failure limiter before key lookup/body parsing | `repeated_auth_failures_are_rejected_before_credential_lookup` (pass) |
+| F7 | P2 | `/ready` counted migrations instead of comparing versions; no schema gate for rollouts | `schema_status()` (missing/failed/newer), `schema-status` command, chart init container | Unit + DB tests (pass); Kind e2e pending |
+| F8 | P2 | Vector recall@10 dropped to 0.813 (min 0.5) after F4: binding `now()` instead of volatile `clock_timestamp()` lets the planner use HNSW, whose `ef_search` was only 50 | `hnsw.ef_search` configurable (`COGNIVEX_HNSW_EF_SEARCH`, default 100); exact re-sort of `relaxed_order` candidates; representative `clustered` benchmark + SQL recall sweep | EXPLAIN confirms HNSW is used (run 46928864379). Run 46933221800: SQL recall sweep on the `clustered` 10K workload = 1.0 at `ef_search` 40–400 (index plan confirmed); `uniform` 0.39–0.53 (worst case). HTTP numbers in that run reflected sequential scans; with `plan_cache_mode = force_custom_plan` (run 46934544664) HTTP `clustered` recall@10 = 1.0 at vector p50 4.49 ms, `uniform` 0.342 (matches the index) — BENCHMARKS.md §5 |
+| F9 | P3 | `/metrics` only on the API port | Optional separate listener; chart always uses it | `metrics_can_be_moved_off_the_api_listener` (pass) |
+| F10 | P3 | Embedding-provider failures during search silently ignored | Counted (`cognivex_embedding_failures_total`), search degrades to other channels | Code review; covered indirectly |
+| F11 | P3 | No readiness drain on shutdown (in-flight requests could hit terminating pods) | Draining flag, `COGNIVEX_SHUTDOWN_DELAY_SECS` | `readiness_fails_while_draining_but_liveness_holds` (pending CI) |
+| F12 | P3 | Container: unpinned bases, shell present, no OCI revision, Compose without read-only FS | Digest pins + Dependabot, distroless, labels, read-only/cap-drop | Container job (pending CI for the new Dockerfile) |
+
+No P0 findings.
+
+## 0b. Benchmark evidence so far
+
+CI benchmark at `cde11c4` (run 46922781068, shared runner, **not comparable**,
+BENCHMARKS.md §5): 2,000 records, dim 384 — writes 545.6/s (p50 14.09 ms); vector search
+p50 6.02 ms, **recall@10 mean 0.813, min 0.5**; hybrid p50 11.69 ms. The v0.1 run
+(`92ea00e`) had recall 1.0, most likely from exact scans (F8). The CI job now runs
+10,000 records and captures EXPLAIN (ANALYZE, BUFFERS) to confirm the plan.
+
+## 0d. Review of `45608dd` (PR #2 comment, 2026-12-02) — triage
+
+| Item | Sev | Status | Evidence / remaining |
+|---|---|---|---|
+| cargo-deny advisories | P1 | **Fixed** | Not an advisory: `error[yanked]` for `pin-project-lite 0.2.18`; updated to 0.2.19 (no exception added) |
+| Docker smoke: `--version` needed credentials | P1 | **Fixed** | `cognivex-mcp --version/--help` parse before reading env; CI now runs `--version` and `--help` for all three binaries in the read-only, cap-dropped image |
+| `helm lint --api-versions` | P1 | **Fixed** | Lint with CRD-backed resources off; `helm template --api-versions` + kubeconform still render and validate them |
+| Kind e2e `readyReplicas` | P1 | **Fixed** | Empty field → 0; a kubectl error prints a marker that can never equal a number (no masking). Run 46933221800: steps 1–11 pass incl. DB outage (pods unready, 0 restarts, recovered); step 12 failed in the probe itself (`pg_isready` without `-U` as a UID without passwd entry exits 3 "no attempt"; the denied probe passed vacuously) — fixed in `bff6fdf`, denied probe must now time out |
+| Trusted proxy boundary | P1 | **Fixed** | Confirmed: any direct client could set the header. Now honored only from `COGNIVEX_TRUSTED_PROXIES` (required with the header; chart: `config.trustedProxies`, render fails without it); right-to-left walk skipping trusted hops. Unit tests (spoofing, chains, garbage, IPv4-mapped) + DB test `forwarded_header_from_untrusted_peer_cannot_evade_preauth_limit` (pending CI). EKS ALB config not executed on AWS |
+| NetworkPolicy breadth, migration Jobs | P1 | **Fixed (chart)** | `networkPolicy.strict` refuses permissive peers (API, metrics, DNS, database); production examples use it with explicit peers. Migration pods get their own policy (no ingress; DNS + DB egress), created as a hook at weight −10 before the hook Job (−5). helm-unittest cases added (pending CI). Enforcement of the migration policy is not probed in Kind yet |
+| PreAuthLimiter overshoot | P2 | **Fixed** | Confirmed (check and debit were separate). Atomic reservation with refund-on-drop permit; unit test with 32 concurrent threads admits exactly the budget; DB test `concurrent_failed_auth_cannot_overshoot_the_preauth_budget` (pending CI). Still per replica (documented) |
+| Governance: losing every admin, in-flight semantics | P2 | **Fixed** | Confirmed race (two admins disabling/demoting/revoking each other). Admin rows locked in id order, usable admins recounted → `409 last_admin`; caller re-checked under lock (403). DB test `concurrent_admin_changes_never_remove_every_admin` (pending CI) |
+| Schema readiness: checksums, newer schemas | P2 | **Fixed** | Readiness compares applied checksums (`modified`); newer migrations tolerated only by the expand/contract rule and refused when named `*_breaking_*` (`incompatible`). Unit tests for the classifier |
+| Database TLS `verify-full` | P2 | Partly | Production examples already use `verify-full` + CA; local example states `disable` is demo-only. Real TLS connections / rejected certificates not tested |
+| Upgrade test with distinct v0.1/v0.2 images, populated data | P2 | **Open** | Kind upgrades change config with one image (now stated in UPGRADES.md) |
+| Re-validate historical auth, isolation, snapshots, … on latest SHA | P2 | **Done** | Full DB suite passed at `c091146` (run 46934938827) |
+| Full Kind matrix (GitOps Job mode, external PG, concurrent reapers, …) | P2 | Partly | Steps 1–14 pass (run 46934938827); GitOps Job mode, external PostgreSQL and migration-policy enforcement not in the e2e |
+| EKS validation | P2 | **Open** | No AWS resources (not authorized) |
+| Automated backup/restore drill | P2 | **Open** | Documented only |
+| 100K benchmarks, pgvector/Qdrant comparisons | — | **Open** | Needs dedicated hardware (§0c) |
+| Recall ≥ 0.95 on a representative workload | — | **Met** (10K, CI smoke) | `clustered` 10K: recall@10 1.0 over HTTP (run 46934544664) and in SQL at `ef_search` 40–400; 100K not run; see F8 |
+| Release integrity (multi-arch scan, protected env, packaged chart install) | — | **Open** | Workflow unexecuted; no tags (maintainer only) |
+
+## 0c. Not done in this milestone (blockers)
+
+- 100K/1M-record benchmarks and comparisons with plain pgvector SQL and Qdrant: need
+  dedicated, documented hardware (shared CI runners are noisy and time-limited); no
+  results are claimed.
+- Release publication (GHCR image, Helm OCI chart): the workflow exists but runs only on a
+  maintainer-pushed tag; nothing has been published. First publication also requires a
+  maintainer to make the GHCR packages public.
+- EKS: guide only; no AWS resources were created (no authorization to incur charges).
+- CNPG cluster manifest: schema-validated only; failover and backup/restore not exercised.
+
+## 1. v0.1 verification (historical)
 
 | Check | Where | Result |
 |---|---|---|
@@ -34,58 +116,63 @@ virtualization disabled), which is why database-backed checks rely on CI.
 |---|---|
 | P1 Historical authorization: `list_versions` checked only current visibility (versions recorded while private leaked after a change to `tenant`); `as_of` reads ignored later revocation | **Fixed**: `Principal::can_read_version` (tenant-visible when recorded AND now, unless owner/admin) applied to `GET /versions`, `as_of` get and `as_of` search. Unit tests + DB tests `history_does_not_disclose_versions_recorded_while_private`, `making_a_memory_private_revokes_historical_access` |
 | P1 RLS hardening: policies trusted a `cognivex.bypass_rls` session flag settable by the runtime role; runtime role owned the tables | **Fixed**: migration `20261202000002_rls_harden.sql` removes the bypass; reaper runs per tenant under RLS; `deploy/sql/roles.sql` separates owner (migrations) and DML-only runtime roles, `audit_events` narrowed to INSERT/SELECT; CI uses both roles. DB test `runtime_role_cannot_bypass_or_alter_rls`. No separate maintenance role is needed (no job bypasses RLS) |
-| P2 Consistent snapshot across search channels and row load (REPEATABLE READ + retry) | Open |
-| P2 Enforce embedding model/version/dimension compatibility | Open |
-| P2 EXPLAIN (ANALYZE, BUFFERS) evidence of HNSW use; filtered-ANN recall/latency | Open |
-| P2 Audited key rotation/revocation and agent-disable APIs | Open |
-| P2 TLS test, pre-auth abuse protection, bounded historical search | Open |
-| P2 Verify dedup/idempotency/expiry/concurrency (partly covered by DB tests), backup/restore, crash recovery, hard-delete/retention semantics | Open |
-| Release: 10K/100K benchmarks vs. PostgreSQL+pgvector and Qdrant | Open |
+| P2 Consistent snapshot across search channels and row load (REPEATABLE READ + retry) | Done in v0.2 (F4) |
+| P2 Enforce embedding model/version/dimension compatibility | Done in v0.2 (F1) |
+| P2 EXPLAIN (ANALYZE, BUFFERS) evidence of HNSW use; filtered-ANN recall/latency | EXPLAIN capture in CI (pending first run); filtered-ANN recall still open |
+| P2 Audited key rotation/revocation and agent-disable APIs | Done in v0.2 (F5) |
+| P2 TLS test, pre-auth abuse protection, bounded historical search | Pre-auth done (F6); TLS feature build/tests in CI (HTTPS e2e open); bounded `as_of` search open |
+| P2 Verify dedup/idempotency/expiry/concurrency (partly covered by DB tests), backup/restore, crash recovery, hard-delete/retention semantics | Expiry/purge races and pool recovery tested in v0.2; backup/restore documented, not drilled; DB restart/outage in Kind e2e (pending) |
+| Release: 10K/100K benchmarks vs. PostgreSQL+pgvector and Qdrant | 10K in CI (pending); 100K+ and comparisons open |
 
-DB-backed verification of the P1 fixes: **pending the CI run on the fix commit**.
+DB-backed verification of the P1 fixes: **passed** (CI run 46831718981 and, with the extended regression suite, run 46922781068).
 
 ## 2. Acceptance checklist
 
-Legend: ✅ yes · ⏳ pending CI · — not applicable
+Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passed in run 46922781068 unless noted.
 
-| Capability | Implemented | Verified locally | Pending CI |
+| Capability | Implemented | Verified locally | CI |
 |---|---|---|---|
 | Rust workspace, edition 2024, 7 crates + tests crate | ✅ | ✅ build/fmt/clippy | — |
-| PostgreSQL schema + migrations (RLS, versions, audit, HNSW) | ✅ | — | ⏳ |
-| Tenants, agents, API keys (hashed), roles | ✅ | ✅ unit (key format/hash) | ⏳ |
-| Memory CRUD with validation and limits | ✅ | ✅ unit (validation) | ⏳ |
-| Idempotency keys and deduplication under concurrency | ✅ | — | ⏳ |
-| Optimistic concurrency (`expected_version`) | ✅ | — | ⏳ |
-| Bitemporal history, `as_of` get/search, `valid_at` | ✅ | — | ⏳ |
-| Soft delete, purge, TTL + reaper | ✅ | — | ⏳ |
-| Tenant isolation (app checks + RLS) | ✅ | — | ⏳ |
-| Hybrid search (keyword + vector + recency + importance + confidence; weighted/RRF) | ✅ | ✅ ranking unit + property tests | ⏳ (DB path) |
-| Embedding providers none/hash/openai | ✅ | ✅ hash unit tests | ⏳ (openai not tested against a live provider) |
-| Rate limiting, statement timeouts, request deadline, body limit | ✅ | ✅ rate limiter unit | ⏳ |
-| Audit log (append-only trigger) | ✅ | — | ⏳ |
-| REST API + OpenAPI 3.1 | ✅ | ✅ document generated | ⏳ (drift check) |
-| Prometheus metrics, JSON logs, request ids | ✅ | — | ⏳ |
-| Rust client + CLI | ✅ | ✅ build | ⏳ (e2e smoke) |
-| MCP stdio server | ✅ | ✅ 5 unit tests (protocol, tool parsing, delete gating) | ⏳ (mcp_smoke.py) |
-| Python SDK | ✅ | ✅ 9 mocked tests | ⏳ (live tests) |
-| Agent demo (persistence across restart) | ✅ | — | ⏳ |
-| Dockerfile (non-root) + Compose (no default secrets) | ✅ | — | ⏳ |
+| PostgreSQL schema + migrations (RLS, versions, audit, HNSW) | ✅ | — | ✅ |
+| Tenants, agents, API keys (hashed), roles | ✅ | ✅ unit (key format/hash) | ✅ |
+| Memory CRUD with validation and limits | ✅ | ✅ unit (validation) | ✅ |
+| Idempotency keys and deduplication under concurrency | ✅ | — | ✅ |
+| Optimistic concurrency (`expected_version`) | ✅ | — | ✅ |
+| Bitemporal history, `as_of` get/search, `valid_at` | ✅ | — | ✅ |
+| Soft delete, purge, TTL + reaper | ✅ | — | ✅ |
+| Tenant isolation (app checks + RLS) | ✅ | — | ✅ |
+| Hybrid search (keyword + vector + recency + importance + confidence; weighted/RRF) | ✅ | ✅ ranking unit + property tests | ✅ |
+| Embedding providers none/hash/openai | ✅ | ✅ hash unit tests | ✅ hash/none (openai not tested against a live provider) |
+| Rate limiting, statement timeouts, request deadline, body limit | ✅ | ✅ rate limiter unit | ✅ |
+| Audit log (append-only trigger) | ✅ | — | ✅ |
+| REST API + OpenAPI 3.1 | ✅ | ✅ document generated | ✅ drift check |
+| Prometheus metrics, JSON logs, request ids | ✅ | — | ✅ |
+| Rust client + CLI | ✅ | ✅ build | ✅ e2e smoke |
+| MCP stdio server | ✅ | ✅ 5 unit tests (protocol, tool parsing, delete gating) | ✅ mcp_smoke.py |
+| Python SDK | ✅ | ✅ 13 tests (2 live skipped) | ✅ live tests |
+| Agent demo (persistence across restart) | ✅ | — | ✅ |
+| Dockerfile (non-root) + Compose (no default secrets) | ✅ | — | ✅ |
 | CI workflow + `main` rulesets (5 required checks, PR review with admin merge bypass) | ✅ | — | ✅ green |
-| Benchmark harness | ✅ | — | ⏳ (smoke only) |
+| Benchmark harness | ✅ | — | ✅ smoke (2K); 10K ⏳ |
 | Documentation + ADRs | ✅ | — | — |
-| TLS (`tls` feature) | ✅ (code) | — | Not tested anywhere |
+| TLS (`tls` feature) | ✅ (code) | — | ⏳ build/clippy/tests job; HTTPS e2e not covered |
+| Consistent snapshots, embedding spaces, governance API, pre-auth limiter, least-privilege migration 4 | ✅ | ✅ unit | ✅ 42/42 DB tests |
+| Readiness drain, `COGNIVEX_HNSW_EF_SEARCH` | ✅ | ✅ build/clippy | ⏳ |
+| Hardened multi-arch image (distroless, pinned, read-only) | ✅ | — | ⏳ amd64 + arm64 jobs |
+| Helm chart (schema, unittests, examples) | ✅ | ✅ YAML parse | ⏳ lint/unittest/kubeconform |
+| Kind e2e (install … uninstall, outage, NetworkPolicy, rollback) | ✅ (script) | — | ⏳ |
+| Release workflow (GHCR, cosign, attestations, Helm OCI) | ✅ | — | Not run (needs a maintainer tag) |
 
-## 3. Known limitations (v0.1)
+## 3. Known limitations
 
 - Not production-ready; no published benchmarks; no ACID claims beyond PostgreSQL's.
-- Rate limits are per process; no pre-auth/IP rate limiting.
+- Rate limits and the pre-auth limiter are per replica (no shared limiter).
 - Filtered vector recall depends on pgvector iterative scan; unmeasured.
 - Filter-only search considers only the newest 400 matching memories.
 - `as_of` search scans history without indexes.
 - Expiry reaper visits every tenant each run (one small query per tenant); fine for
   v0.1 tenant counts, needs a due-tenant index or queue at large scale.
 - Keyword search is English-only (`english` text-search config).
-- No key rotation/revocation API (SQL only); no agent update/disable endpoint.
 - Embeddings are stored in every version row.
 - Audit table: runtime role has INSERT/SELECT only, plus an append-only trigger; the
   owner role and superusers can still alter it (ship events externally for tamper evidence).
@@ -98,14 +185,15 @@ Legend: ✅ yes · ⏳ pending CI · — not applicable
 
 ## 4. Next tasks (priority order)
 
-1. Record first benchmark results on documented hardware (BENCHMARKS.md rules).
-2. Measure filtered-ANN recall (single agent among many) and decide on mitigation.
-3. Key management API: rotate/revoke keys, disable agents, list agents.
-4. Index or bound `as_of` search (e.g. time-partitioned history).
-5. Configurable text-search language per tenant.
-6. TLS feature test, pre-auth (per-IP) rate limiting guidance.
-7. Replace `chrono` (RUSTSEC-2026-0543).
-8. TypeScript SDK.
+1. Get PR #2's CI fully green (new helm/Kind/TLS/arm64 jobs) and record the 10K benchmark,
+   recall at `ef_search=100` and EXPLAIN plans here and in BENCHMARKS.md.
+2. Benchmarks at 100K/1M on documented hardware; comparison with plain pgvector SQL and
+   Qdrant under BENCHMARKS.md rules; filtered-ANN recall (one agent among many).
+3. Maintainer: review/merge PR #2, make the five new CI jobs required, configure the
+   `release` environment, tag `v0.2.0-alpha.1`, make GHCR packages public.
+4. Shared (cross-replica) rate limiting in PostgreSQL; then validate the HPA under load.
+5. HTTPS serving end-to-end test; CNPG failover and backup/restore drill in CI.
+6. Bound or index `as_of` search; per-tenant text-search language; replace `chrono`.
 
 See [ROADMAP.md](ROADMAP.md) for later milestones.
 

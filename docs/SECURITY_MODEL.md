@@ -23,8 +23,31 @@ Disabled agents and revoked keys are rejected on the next request (no caching).
   A fast hash is appropriate because keys are high-entropy random values, not passwords.
 - `key_prefix` (first 12 chars) is stored for display/identification.
 - The operator token is compared in constant time; the metrics token is compared via its SHA-256 hash.
-- No key rotation/revocation endpoint yet (Planned); revoke by setting
-  `api_keys.revoked_at` in SQL — see the [runbook](operations/RUNBOOK.md).
+- Key lifecycle API (tenant admins; audited as `agent.key.rotate` / `agent.key.revoke`,
+  details contain ids and counts only):
+  - `GET /v1/agents/{id}/keys` lists key metadata (id, prefix, created/revoked) — never
+    the key or its hash.
+  - `POST /v1/agents/{id}/keys` issues a new key (returned once). With
+    `revoke_existing: true` all other active keys are revoked in the same transaction;
+    otherwise old and new keys overlap for a zero-downtime rollover. At most 5 active
+    keys per agent (`409 too_many_keys`).
+  - `DELETE /v1/agents/{id}/keys/{key_id}` revokes immediately (idempotent).
+  - An admin cannot revoke its own last active key or disable/demote itself
+    (`409 self_lockout`), so a tenant cannot lock out its last administrator by accident.
+  - No change may leave the tenant without an enabled admin that holds an active key
+    (`409 last_admin`), including two admins disabling, demoting or revoking each other
+    concurrently: governance mutations lock the tenant's enabled admins in id order
+    first, then re-count usable admins in a fresh statement.
+  - Governance mutations re-check the caller under that lock: a request authenticated
+    just before its agent was disabled or demoted fails with 403 instead of completing.
+    Other in-flight requests of a disabled agent finish; its next request gets 401.
+- Agent governance: `GET /v1/agents` (admin: all agents, keyset pagination),
+  `GET /v1/agents/{id}` (non-admins: only themselves, otherwise 404),
+  `PATCH /v1/agents/{id}` (role, `rate_limit_per_minute`, `query_timeout_ms`,
+  `disabled`), audited as `agent.update` / `agent.disable` / `agent.enable` with
+  from/to values.
+- Revocation and disabling take effect on the next request on every replica: keys and
+  agent state are looked up in the database for each request (no cache).
 
 ## 3. Authorization rules
 
@@ -70,10 +93,26 @@ query ≤1024 chars, limit ≤100, body ≤1 MiB), NUL bytes rejected, all SQL p
 
 ## 5. Abuse controls
 
-Per-agent token bucket (`rate_limit_per_minute`, default 600) → 429 with `Retry-After`;
-per-agent `statement_timeout`; request deadline; body limit. Limits are per server
-process. There is no pre-authentication rate limiting (e.g. per IP) — place a reverse
-proxy in front of internet-facing deployments.
+- Per-agent token bucket (`rate_limit_per_minute`, default 600) → 429 with `Retry-After`;
+  per-agent `statement_timeout`; request deadline; body limit.
+- **Pre-authentication limiter**: failed authentications (malformed or unknown API keys,
+  wrong operator token) are counted per client IP; after
+  `COGNIVEX_AUTH_FAILURES_PER_MINUTE` (default 120) further requests from that IP get
+  429 **before** any key lookup or body parsing, including on `/v1/admin/tenants`
+  (metric `cognivex_preauth_rejected_total`). Each attempt reserves budget atomically
+  before the key lookup and is refunded unless it fails, so concurrent attempts cannot
+  overshoot the budget. Tracking is bounded (100k IPs); clients without failures are not
+  tracked.
+- **Client IP and proxies**: the client IP is the TCP peer. `COGNIVEX_CLIENT_IP_HEADER`
+  (e.g. `x-forwarded-for`) is honored only for connections whose TCP peer is in
+  `COGNIVEX_TRUSTED_PROXIES` (CIDRs; required with the header, the server refuses to
+  start otherwise). The header list is walked right to left skipping trusted proxies;
+  the first untrusted address is the client. A client that reaches pods directly cannot
+  choose its identity by sending the header (`forwarded_header_from_untrusted_peer_*`
+  test). Restrict who can reach the pods (NetworkPolicy, security groups) as well.
+- **All limits are per replica** (in-process). With N replicas an agent can use up to N
+  × its rate limit and an attacker up to N × the failure budget. Put a gateway/WAF with
+  global limits in front of internet-facing deployments (operations/SCALING.md).
 
 ## 6. Audit
 
@@ -85,15 +124,44 @@ need tamper evidence.
 
 ## 7. Transport and secrets
 
-- TLS: optional `tls` cargo feature (`COGNIVEX_TLS_CERT`/`COGNIVEX_TLS_KEY`); untested in
-  v0.1. Recommended: terminate TLS at a reverse proxy.
+- TLS serving: `tls` cargo feature (enabled in the container image;
+  `COGNIVEX_TLS_CERT`/`COGNIVEX_TLS_KEY`). Built, linted and unit-tested in CI; HTTPS
+  serving end to end is not yet covered by an automated test. Recommended: terminate TLS
+  at the ingress/load balancer.
+- TLS to PostgreSQL: use `sslmode=verify-full` with a CA bundle (the Helm chart mounts it
+  at `/etc/cognivex/db-ca/ca.crt` and adds `sslrootcert`).
+- `/metrics` can be served on a separate listener (`COGNIVEX_METRICS_BIND`; the Helm
+  chart always does), so it is never reachable through the API port or Ingress;
+  optionally bearer-token protected.
+- Kubernetes: restricted Pod Security (non-root, read-only root FS, no capabilities,
+  seccomp), no service-account token, NetworkPolicy (ingress to API/metrics ports,
+  egress DNS + PostgreSQL), secrets only via Secret references (CI checks ConfigMaps).
+- Supply chain: digest-pinned base images (Dependabot), `--locked` builds, SBOM,
+  vulnerability gate (critical, fixable), BuildKit provenance, GitHub attestations,
+  keyless cosign signatures for image and chart (release workflow).
 - Compose binds the API to 127.0.0.1 and does not publish PostgreSQL.
 - No default credentials: Compose refuses to start without secrets in `.env`.
 - CI runs `cargo deny` (RustSec advisories, licenses, bans, sources), gitleaks secret
   scanning, and a container build with SBOM generation and image scan.
 
-## 8. Not provided in v0.1
+## 8. Residual risks and trust boundaries
+
+- **Session-variable trust**: RLS trusts `cognivex.tenant_id`, which the runtime role can
+  set for its own session. RLS therefore protects against application bugs that forget a
+  tenant filter, not against an attacker who can run arbitrary SQL as the runtime role.
+  Every statement also filters by `tenant_id` explicitly (AGENTS.md invariant 2).
+- **Identity tables** (`tenants`, `agents`, `api_keys`) are not under RLS (authentication
+  must find a key before a tenant is known); access is through application code that
+  scopes by tenant. The runtime role cannot DELETE/TRUNCATE them or UPDATE `tenants`
+  (migration `20261202000004_runtime_privileges.sql`, DB test
+  `database_role_privileges_are_least_privilege`).
+- **Audit tamper evidence**: the owner role and superusers can alter `audit_events`;
+  `cognivex-server prune-audit` (owner role) deletes old events and records an
+  `audit.prune` event. Ship events externally if you need tamper evidence.
+- **Per-replica limits** (§5).
+
+## 9. Not provided
 
 SSO/OIDC, mTLS, encryption at rest managed by Cognivex (use disk/PostgreSQL-level
-encryption), field-level encryption, key rotation API, fine-grained ACLs beyond
-private/tenant, external audit sinks.
+encryption), field-level encryption, fine-grained ACLs beyond private/tenant, external
+audit sinks, globally shared rate limiting.

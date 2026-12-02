@@ -11,8 +11,23 @@ use axum::routing::{get, post};
 
 pub fn router(state: AppState) -> Router {
     let agent_api = Router::new()
-        .route("/v1/agents", post(agents::create_agent))
+        .route(
+            "/v1/agents",
+            post(agents::create_agent).get(agents::list_agents),
+        )
         .route("/v1/agents/me", get(agents::whoami))
+        .route(
+            "/v1/agents/{id}",
+            get(agents::get_agent).patch(agents::update_agent),
+        )
+        .route(
+            "/v1/agents/{id}/keys",
+            get(agents::list_keys).post(agents::rotate_key),
+        )
+        .route(
+            "/v1/agents/{id}/keys/{key_id}",
+            axum::routing::delete(agents::revoke_key),
+        )
         .route("/v1/memories", post(memories::create_memory))
         .route("/v1/memories/search", post(memories::search_memories))
         .route(
@@ -27,12 +42,14 @@ pub fn router(state: AppState) -> Router {
             authenticate,
         ));
 
-    let public = Router::new()
+    let mut public = Router::new()
         .route("/health", get(health::health))
         .route("/ready", get(health::ready))
-        .route("/metrics", get(health::metrics))
         .route("/openapi.json", get(health::openapi))
         .route("/v1/admin/tenants", post(admin::create_tenant));
+    if state.settings.metrics_on_main_listener {
+        public = public.route("/metrics", get(health::metrics));
+    }
 
     Router::new()
         .merge(agent_api)
@@ -40,6 +57,17 @@ pub fn router(state: AppState) -> Router {
         .fallback(fallback)
         .layer(DefaultBodyLimit::max(state.settings.max_body_bytes))
         .layer(axum::middleware::from_fn_with_state(state.clone(), observe))
+        .with_state(state)
+}
+
+/// Router for a dedicated metrics listener (`COGNIVEX_METRICS_BIND`): `/metrics` plus
+/// liveness/readiness, nothing else.
+pub fn metrics_router(state: AppState) -> Router {
+    Router::new()
+        .route("/metrics", get(health::metrics))
+        .route("/health", get(health::health))
+        .route("/ready", get(health::ready))
+        .fallback(fallback)
         .with_state(state)
 }
 

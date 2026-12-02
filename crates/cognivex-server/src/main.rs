@@ -4,15 +4,28 @@ use cognivex_auth::ApiKey;
 use cognivex_core::validation::validate_name;
 use cognivex_server::config::{DbArgs, EmbeddingProviderKind, LogFormat, ServeArgs};
 use cognivex_server::embedding::{Embedder, HashEmbedder, OpenAiCompatibleEmbedder};
-use cognivex_server::{AppState, Settings, reaper, router};
+use cognivex_server::{AppState, Settings, metrics_router, reaper, router};
 use cognivex_storage::{Store, StoreConfig};
+use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
 use tracing_subscriber::EnvFilter;
 
+const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    " (commit ",
+    env!("COGNIVEX_BUILD_COMMIT"),
+    ")"
+);
+
 #[derive(Parser)]
-#[command(name = "cognivex-server", version, about = "Cognivex DB server")]
+#[command(
+    name = "cognivex-server",
+    version,
+    long_version = LONG_VERSION,
+    about = "Cognivex DB server"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -35,6 +48,24 @@ enum Cmd {
     },
     /// Print the OpenAPI document as JSON.
     Openapi,
+    /// Report migration state as JSON; exit 0 when the schema is ready for this
+    /// binary, 1 otherwise. With --wait-secs, poll until ready or the deadline.
+    /// Read-only: works with the DML-only runtime role (Kubernetes init container).
+    SchemaStatus {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value_t = 0)]
+        wait_secs: u64,
+    },
+    /// Delete audit events older than N days (OWNER role only; see docs/operations).
+    PruneAudit {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long)]
+        older_than_days: u32,
+        #[arg(long, default_value_t = 10_000)]
+        batch: i64,
+    },
 }
 
 fn init_tracing(format: LogFormat) {
@@ -49,16 +80,27 @@ fn init_tracing(format: LogFormat) {
 }
 
 async fn connect(db: &DbArgs, audit_reads: bool) -> anyhow::Result<Store> {
-    Store::connect(
-        &db.database_url,
-        StoreConfig {
-            max_connections: db.db_max_connections,
-            audit_reads,
-            ..StoreConfig::default()
-        },
-    )
-    .await
-    .context("connecting to PostgreSQL")
+    let cfg = StoreConfig {
+        max_connections: db.db_max_connections,
+        acquire_timeout: Duration::from_millis(db.db_acquire_timeout_ms.max(100)),
+        audit_reads,
+        hnsw_ef_search: db.hnsw_ef_search,
+        ..StoreConfig::default()
+    };
+    let deadline = Instant::now() + Duration::from_secs(db.db_connect_retry_secs);
+    let mut delay = Duration::from_millis(250);
+    loop {
+        match Store::connect(&db.database_url, cfg.clone()).await {
+            Ok(s) => return Ok(s),
+            Err(e) if Instant::now() < deadline => {
+                // The error never contains the password (sqlx redacts URLs).
+                tracing::warn!(error = %e, "database not reachable yet; retrying");
+                tokio::time::sleep(delay).await;
+                delay = (delay * 2).min(Duration::from_secs(5));
+            }
+            Err(e) => return Err(anyhow::Error::new(e).context("connecting to PostgreSQL")),
+        }
+    }
 }
 
 #[tokio::main]
@@ -100,6 +142,51 @@ async fn main() -> anyhow::Result<()> {
             );
             Ok(())
         }
+        Cmd::SchemaStatus { db, wait_secs } => {
+            init_tracing(LogFormat::Text);
+            let deadline = Instant::now() + Duration::from_secs(wait_secs);
+            let store = connect(&db, false).await?;
+            loop {
+                let status = store.schema_status().await;
+                let ready = matches!(&status, Ok(s) if s.is_ready());
+                if ready || Instant::now() >= deadline {
+                    let body = match &status {
+                        Ok(s) => serde_json::json!({
+                            "ready": s.is_ready(),
+                            "missing": s.missing,
+                            "failed": s.failed,
+                            "newer": s.newer,
+                            "incompatible": s.incompatible,
+                            "modified": s.modified,
+                        }),
+                        Err(e) => serde_json::json!({ "ready": false, "error": e.to_string() }),
+                    };
+                    println!("{body}");
+                    std::process::exit(if ready { 0 } else { 1 });
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
+        Cmd::PruneAudit {
+            db,
+            older_than_days,
+            batch,
+        } => {
+            init_tracing(LogFormat::Text);
+            anyhow::ensure!(older_than_days >= 1, "--older-than-days must be >= 1");
+            anyhow::ensure!(
+                (1..=1_000_000).contains(&batch),
+                "--batch must be 1..=1000000"
+            );
+            let store = connect(&db, true).await?;
+            let before = chrono::Utc::now() - chrono::Duration::days(i64::from(older_than_days));
+            let n = store
+                .prune_audit(before, batch)
+                .await
+                .context("pruning audit events (requires the table-owner role)")?;
+            println!("{}", serde_json::json!({ "deleted": n, "before": before }));
+            Ok(())
+        }
         Cmd::Serve(args) => serve(*args).await,
     }
 }
@@ -137,12 +224,24 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
 
     let embedder: Option<Arc<dyn Embedder>> = match args.embedding_provider {
         EmbeddingProviderKind::None => None,
-        EmbeddingProviderKind::Hash => Some(Arc::new(HashEmbedder::new(args.embedding_dim))),
-        EmbeddingProviderKind::Openai => Some(Arc::new(OpenAiCompatibleEmbedder::new(
-            args.embedding_url.as_deref().unwrap_or_default(),
-            args.embedding_model.clone().unwrap_or_default(),
-            args.embedding_api_key.clone(),
-        )?)),
+        EmbeddingProviderKind::Hash => {
+            tracing::warn!(
+                "embedding provider `hash` produces deterministic LEXICAL feature-hashing \
+                 vectors for development and testing; it is not a semantic embedding model"
+            );
+            Some(Arc::new(HashEmbedder::new(
+                args.embedding_dim.unwrap_or(384),
+            )))
+        }
+        EmbeddingProviderKind::Openai => Some(Arc::new(
+            OpenAiCompatibleEmbedder::new(
+                args.embedding_url.as_deref().unwrap_or_default(),
+                args.embedding_model.clone().unwrap_or_default(),
+                args.embedding_api_key.clone(),
+            )?
+            .with_model_version(args.embedding_model_version.clone())
+            .with_expected_dim(args.embedding_dim),
+        )),
     };
     if args.admin_token.is_none() {
         tracing::info!("COGNIVEX_ADMIN_TOKEN not set: admin API disabled");
@@ -153,6 +252,20 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         (args.working_memory_ttl_secs > 0).then_some(args.working_memory_ttl_secs);
     settings.request_timeout = Duration::from_millis(args.request_timeout_ms);
     settings.max_body_bytes = args.max_body_bytes;
+    settings.auth_failures_per_minute = args.auth_failures_per_minute;
+    settings.client_ip_header = args
+        .client_ip_header
+        .as_deref()
+        .map(|h| axum::http::HeaderName::from_bytes(h.to_ascii_lowercase().as_bytes()))
+        .transpose()?;
+    settings.trusted_proxies = args.trusted_proxy_nets()?;
+    if settings.trusted_proxies.iter().any(|n| n.prefix_len() == 0) {
+        tracing::warn!(
+            "COGNIVEX_TRUSTED_PROXIES contains a /0 network: any client can set {:?}",
+            args.client_ip_header
+        );
+    }
+    settings.metrics_on_main_listener = args.metrics_bind.is_none();
     let state = AppState::new(store, embedder, settings)?;
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -162,25 +275,65 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         shutdown_rx,
     ));
 
+    let metrics_handle = match args.metrics_bind {
+        Some(addr) => {
+            let listener = tokio::net::TcpListener::bind(addr)
+                .await
+                .context("binding COGNIVEX_METRICS_BIND")?;
+            let app = metrics_router(state.clone());
+            let mut rx = shutdown_tx.subscribe();
+            tracing::info!(bind = %addr, "metrics listener starting");
+            Some(tokio::spawn(async move {
+                let _ = axum::serve(listener, app)
+                    .with_graceful_shutdown(async move {
+                        let _ = rx.changed().await;
+                    })
+                    .await;
+            }))
+        }
+        None => None,
+    };
+
+    let draining = state.draining.clone();
+    let delay = Duration::from_secs(args.shutdown_delay_secs);
+    let shutdown = async move {
+        shutdown_signal().await;
+        draining.store(true, std::sync::atomic::Ordering::Relaxed);
+        if !delay.is_zero() {
+            tracing::info!(
+                delay_secs = delay.as_secs(),
+                "readiness failing; delaying drain"
+            );
+            tokio::time::sleep(delay).await;
+        }
+        tracing::info!("draining in-flight requests");
+    };
     let app = router(state);
     tracing::info!(
         bind = %args.bind,
         version = env!("CARGO_PKG_VERSION"),
+        commit = cognivex_server::GIT_COMMIT,
         embedding_provider = ?args.embedding_provider,
         "cognivex-server starting"
     );
 
     match (&args.tls_cert, &args.tls_key) {
-        (Some(cert), Some(key)) => serve_tls(app, args.bind, cert, key).await?,
+        (Some(cert), Some(key)) => serve_tls(app, args.bind, cert, key, shutdown).await?,
         _ => {
             let listener = tokio::net::TcpListener::bind(args.bind).await?;
-            axum::serve(listener, app)
-                .with_graceful_shutdown(shutdown_signal())
-                .await?;
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown)
+            .await?;
         }
     }
     let _ = shutdown_tx.send(true);
     let _ = reaper_handle.await;
+    if let Some(h) = metrics_handle {
+        let _ = h.await;
+    }
     tracing::info!("shut down cleanly");
     Ok(())
 }
@@ -191,17 +344,18 @@ async fn serve_tls(
     bind: std::net::SocketAddr,
     cert: &std::path::Path,
     key: &std::path::Path,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?;
     let handle = axum_server::Handle::new();
     let h = handle.clone();
     tokio::spawn(async move {
-        shutdown_signal().await;
+        shutdown.await;
         h.graceful_shutdown(Some(Duration::from_secs(10)));
     });
     axum_server::bind_rustls(bind, config)
         .handle(handle)
-        .serve(app.into_make_service())
+        .serve(app.into_make_service_with_connect_info::<SocketAddr>())
         .await?;
     Ok(())
 }
@@ -212,6 +366,7 @@ async fn serve_tls(
     _bind: std::net::SocketAddr,
     _cert: &std::path::Path,
     _key: &std::path::Path,
+    _shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     anyhow::bail!(
         "this binary was built without the `tls` feature; terminate TLS at a proxy or rebuild with --features tls"

@@ -116,6 +116,25 @@ class MockTests(unittest.TestCase):
         self.assertEqual(cm.exception.code, "unauthorized")
         self.assertEqual(cm.exception.request_id, "r1")
 
+    def test_agent_governance_requests(self):
+        self.db.agents.update("a1", disabled=True, rate_limit_per_minute=30)
+        method, path, _, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("PATCH", "/v1/agents/a1"))
+        self.assertEqual(body, {"disabled": True, "rate_limit_per_minute": 30})
+        self.db.agents.rotate_key("a1", revoke_existing=False)
+        method, path, _, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("POST", "/v1/agents/a1/keys"))
+        self.assertEqual(body, {"revoke_existing": False})
+        self.db.agents.revoke_key("a1", "k1")
+        self.assertEqual(_Handler.calls[-1][:2], ("DELETE", "/v1/agents/a1/keys/k1"))
+        self.db.agents.list(limit=5)
+        self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/agents?limit=5"))
+
+    def test_search_sends_embedding_space(self):
+        self.db.memories.search(embedding=[0.1, 0.2], embedding_model="m", embedding_model_version="v2")
+        body = _Handler.calls[-1][3]
+        self.assertEqual((body["embedding_model"], body["embedding_model_version"]), ("m", "v2"))
+
     def test_transport_error(self):
         with self.assertRaises(CognivexError) as cm:
             Cognivex("http://127.0.0.1:1", api_key="cvx_x", timeout=2).memories.get("m1")
@@ -148,6 +167,23 @@ class LiveTests(unittest.TestCase):
         with self.assertRaises(CognivexError) as cm:
             self.db.memories.get(mid)
         self.assertEqual(cm.exception.status, 404)
+
+    def test_agent_key_rotation_live(self):
+        url = os.environ["COGNIVEX_TEST_URL"]
+        created = self.db.agents.create(f"py-agent-{uuid.uuid4().hex[:8]}", "writer")
+        agent_id, old_key = created["agent"]["id"], created["api_key"]
+        rotated = self.db.agents.rotate_key(agent_id)
+        self.assertEqual(rotated["revoked_keys"], 1)
+        with self.assertRaises(CognivexError) as cm:
+            Cognivex(url, api_key=old_key).agents.me()
+        self.assertEqual(cm.exception.status, 401)
+        self.assertEqual(Cognivex(url, api_key=rotated["api_key"]).agents.me()["id"], agent_id)
+        self.db.agents.disable(agent_id)
+        with self.assertRaises(CognivexError):
+            Cognivex(url, api_key=rotated["api_key"]).agents.me()
+        self.assertIn(agent_id, [a["id"] for a in self.db.agents.iter_all(page_size=1)])
+        keys = self.db.agents.keys(agent_id)
+        self.assertTrue(all("api_key" not in k and "key_hash" not in k for k in keys))
 
 
 if __name__ == "__main__":

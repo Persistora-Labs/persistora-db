@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0-alpha.1"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
@@ -20,11 +20,11 @@ repository = "https://github.com/vsakati6691/COGNIVEX"
 authors = ["Cognivex DB contributors"]
 
 [workspace.dependencies]
-cognivex-core = { path = "crates/cognivex-core", version = "0.1.0" }
-cognivex-auth = { path = "crates/cognivex-auth", version = "0.1.0" }
-cognivex-storage = { path = "crates/cognivex-storage", version = "0.1.0" }
-cognivex-server = { path = "crates/cognivex-server", version = "0.1.0" }
-cognivex-client = { path = "crates/cognivex-client", version = "0.1.0" }
+cognivex-core = { path = "crates/cognivex-core", version = "0.2.0-alpha.1" }
+cognivex-auth = { path = "crates/cognivex-auth", version = "0.2.0-alpha.1" }
+cognivex-storage = { path = "crates/cognivex-storage", version = "0.2.0-alpha.1" }
+cognivex-server = { path = "crates/cognivex-server", version = "0.2.0-alpha.1" }
+cognivex-client = { path = "crates/cognivex-client", version = "0.2.0-alpha.1" }
 
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "original-uri"] }
@@ -32,8 +32,9 @@ axum-server = { version = "0.9.2", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 hex = "0.4.3"
+ipnet = "2.12.3"
 pgvector = { version = "0.4.2", features = ["sqlx"] }
-prometheus = { version = "0.14.0", default-features = false }
+prometheus = { version = "0.14.0", default-features = false, features = ["process"] }
 proptest = "1.12.0"
 getrandom = "0.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "http2", "query"] }

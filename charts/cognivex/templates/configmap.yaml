@@ -1,0 +1,52 @@
+{{- $c := .Values.config -}}
+{{- if and .Values.metrics.enabled (eq (int .Values.metrics.port) 8080) }}
+{{- fail "metrics.port must differ from the API port 8080" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cognivex.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cognivex.labels" . | nindent 4 }}
+# Non-secret settings only. Credentials are injected from Secrets in the Deployment.
+data:
+  COGNIVEX_BIND: "0.0.0.0:8080"
+  {{- if .Values.metrics.enabled }}
+  COGNIVEX_METRICS_BIND: {{ printf "0.0.0.0:%v" .Values.metrics.port | quote }}
+  {{- end }}
+  COGNIVEX_LOG: {{ $c.logLevel | quote }}
+  COGNIVEX_LOG_FORMAT: {{ $c.logFormat | quote }}
+  # Migrations run in the migration Job with the owner role, never from server pods.
+  COGNIVEX_AUTO_MIGRATE: "false"
+  COGNIVEX_DB_MAX_CONNECTIONS: {{ .Values.database.maxConnections | quote }}
+  COGNIVEX_DB_ACQUIRE_TIMEOUT_MS: {{ .Values.database.acquireTimeoutMs | quote }}
+  COGNIVEX_DB_CONNECT_RETRY_SECS: {{ .Values.database.connectRetrySecs | quote }}
+  COGNIVEX_REQUEST_TIMEOUT_MS: {{ $c.requestTimeoutMs | quote }}
+  COGNIVEX_MAX_BODY_BYTES: {{ $c.maxBodyBytes | int64 | quote }}
+  COGNIVEX_WORKING_MEMORY_TTL_SECS: {{ $c.workingMemoryTtlSecs | int64 | quote }}
+  COGNIVEX_REAPER_INTERVAL_SECS: {{ $c.reaperIntervalSecs | quote }}
+  COGNIVEX_AUDIT_READS: {{ $c.auditReads | quote }}
+  COGNIVEX_HNSW_EF_SEARCH: {{ $c.hnswEfSearch | quote }}
+  COGNIVEX_AUTH_FAILURES_PER_MINUTE: {{ $c.authFailuresPerMinute | quote }}
+  {{- if $c.clientIpHeader }}
+  {{- if not $c.trustedProxies }}
+  {{- fail "config.clientIpHeader requires config.trustedProxies (the proxies' CIDRs); otherwise clients could spoof their address" }}
+  {{- end }}
+  COGNIVEX_CLIENT_IP_HEADER: {{ $c.clientIpHeader | quote }}
+  COGNIVEX_TRUSTED_PROXIES: {{ join "," $c.trustedProxies | quote }}
+  {{- end }}
+  COGNIVEX_SHUTDOWN_DELAY_SECS: {{ $c.shutdownDelaySecs | quote }}
+  COGNIVEX_EMBEDDING_PROVIDER: {{ $c.embedding.provider | quote }}
+  {{- with $c.embedding.url }}
+  COGNIVEX_EMBEDDING_URL: {{ . | quote }}
+  {{- end }}
+  {{- with $c.embedding.model }}
+  COGNIVEX_EMBEDDING_MODEL: {{ . | quote }}
+  {{- end }}
+  {{- with $c.embedding.modelVersion }}
+  COGNIVEX_EMBEDDING_MODEL_VERSION: {{ . | quote }}
+  {{- end }}
+  {{- with $c.embedding.dim }}
+  COGNIVEX_EMBEDDING_DIM: {{ . | quote }}
+  {{- end }}

@@ -3,7 +3,7 @@
 
 use crate::audit::{self, AuditEvent};
 use crate::rows::{MEM_COLS, VER_COLS, memory_from_row, strip_embedding};
-use crate::{Ctx, Result, Store};
+use crate::{Ctx, Isolation, Result, Store, with_retry};
 use chrono::{DateTime, Utc};
 use cognivex_core::api::{SearchFilters, SearchHit};
 use cognivex_core::ranking::{self, Candidate, Fusion, RankParams, RankWeights};
@@ -24,7 +24,11 @@ type ChannelHits = (Option<(usize, f64)>, Option<(usize, f64)>);
 pub struct SearchSpec {
     pub query: Option<String>,
     pub embedding: Option<Vec<f32>>,
+    /// Embedding space of `embedding`: vector search only compares against memories with
+    /// the same model (always required with an embedding) and dimension, and, when
+    /// set, the same model version. Similarity is always cosine.
     pub embedding_model: Option<String>,
+    pub embedding_model_version: Option<String>,
     pub limit: u32,
     pub filters: SearchFilters,
     pub as_of: Option<DateTime<Utc>>,
@@ -49,8 +53,14 @@ impl SearchSpec {
 }
 
 /// Appends `WHERE ...` with tenant, liveness, visibility and user filters. The table alias
-/// is `m`; `historical` selects `memory_versions` semantics.
-fn push_filters(qb: &mut QueryBuilder<Postgres>, p: &Principal, s: &SearchSpec) {
+/// is `m`; `s.as_of` selects `memory_versions` semantics. `now` is the single reference
+/// time of the search, so every channel and the final load agree on what has expired.
+fn push_filters(
+    qb: &mut QueryBuilder<Postgres>,
+    p: &Principal,
+    s: &SearchSpec,
+    now: DateTime<Utc>,
+) {
     qb.push(" WHERE m.tenant_id = ").push_bind(p.tenant_id);
     match s.as_of {
         Some(t) => {
@@ -64,7 +74,9 @@ fn push_filters(qb: &mut QueryBuilder<Postgres>, p: &Principal, s: &SearchSpec) 
                 .push(")");
         }
         None => {
-            qb.push(" AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > clock_timestamp())");
+            qb.push(" AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ")
+                .push_bind(now)
+                .push(")");
         }
     }
     if !p.role.is_admin() {
@@ -137,6 +149,7 @@ async fn keyword_channel(
     conn: &mut PgConnection,
     p: &Principal,
     s: &SearchSpec,
+    now: DateTime<Utc>,
     q: &str,
 ) -> Result<Vec<(Uuid, f64)>> {
     let (tbl, id) = table(s);
@@ -154,7 +167,7 @@ async fn keyword_channel(
     ));
     qb.push_bind(q.to_string())
         .push(") AS text), ' & ', ' | ') AS tsquery) AS q(q)");
-    push_filters(&mut qb, p, s);
+    push_filters(&mut qb, p, s, now);
     qb.push(format!(
         " AND {tsv} @@ q.q ORDER BY score DESC, {id} LIMIT "
     ))
@@ -169,7 +182,9 @@ async fn vector_channel(
     conn: &mut PgConnection,
     p: &Principal,
     s: &SearchSpec,
+    now: DateTime<Utc>,
     v: &[f32],
+    ef_search: u32,
 ) -> Result<Vec<(Uuid, f64)>> {
     let (tbl, id) = table(s);
     let dim = v.len();
@@ -179,23 +194,41 @@ async fn vector_channel(
     } else {
         "m.embedding".to_string()
     };
-    sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true)")
-        .bind(s.candidate_k().max(40).to_string())
+    // sqlx reuses prepared statements; after five executions PostgreSQL may switch to a
+    // generic plan that knows neither the query vector nor the LIMIT and can fall back
+    // to a sequential scan (exact, but O(rows) per query). Custom plans keep the plan
+    // shown by scripts/explain-plans.sh (HNSW). Transaction-local, like the others.
+    sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true), set_config('plan_cache_mode', 'force_custom_plan', true)")
+        .bind(s.candidate_k().max(i64::from(ef_search)).clamp(1, 1000).to_string())
         .execute(&mut *conn)
         .await?;
-    let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {id} AS id, (1 - ({expr} <=> "));
+    // `relaxed_order` iterative scans may return index candidates slightly out of
+    // distance order, so the candidates are materialized and re-sorted exactly (the
+    // pattern pgvector documents; `+ 0` keeps the planner from assuming the inner order).
+    // The outer sort is total (distance, id) for deterministic results.
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "WITH c AS MATERIALIZED (SELECT {id} AS id, ({expr} <=> "
+    ));
     qb.push_bind(pgvector::Vector::from(v.to_vec()));
-    qb.push(format!("::vector({dim})))::float8 AS sim FROM {tbl}"));
-    push_filters(&mut qb, p, s);
+    qb.push(format!("::vector({dim})) AS dist FROM {tbl}"));
+    push_filters(&mut qb, p, s, now);
     qb.push(" AND m.embedding_dim = ").push_bind(dim as i32);
-    if let Some(model) = &s.embedding_model {
-        qb.push(" AND m.embedding_model = ")
-            .push_bind(model.clone());
+    // Never compare vectors from different embedding spaces.
+    match &s.embedding_model {
+        Some(model) => {
+            qb.push(" AND m.embedding_model = ")
+                .push_bind(model.clone());
+        }
+        None => return Ok(Vec::new()),
     }
-    qb.push(format!(" ORDER BY {expr} <=> "));
-    qb.push_bind(pgvector::Vector::from(v.to_vec()));
-    qb.push(format!("::vector({dim}), {id} LIMIT "))
-        .push_bind(s.candidate_k());
+    if let Some(version) = &s.embedding_model_version {
+        qb.push(" AND m.embedding_model_version = ")
+            .push_bind(version.clone());
+    }
+    // `id` breaks distance ties so exact (non-indexed) scans pick deterministic rows.
+    qb.push(" ORDER BY dist, id LIMIT ")
+        .push_bind(s.candidate_k())
+        .push(") SELECT id, (1 - dist)::float8 AS sim FROM c ORDER BY dist + 0, id");
     let rows = qb.build().fetch_all(conn).await?;
     rows.iter()
         .map(|r| Ok((r.try_get("id")?, r.try_get("sim")?)))
@@ -206,10 +239,11 @@ async fn filter_channel(
     conn: &mut PgConnection,
     p: &Principal,
     s: &SearchSpec,
+    now: DateTime<Utc>,
 ) -> Result<Vec<Uuid>> {
     let (tbl, id) = table(s);
     let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {id} AS id FROM {tbl}"));
-    push_filters(&mut qb, p, s);
+    push_filters(&mut qb, p, s, now);
     qb.push(format!(" ORDER BY m.created_at DESC, {id} LIMIT "))
         .push_bind(s.candidate_k());
     let rows = qb.build().fetch_all(conn).await?;
@@ -220,6 +254,7 @@ async fn load(
     conn: &mut PgConnection,
     p: &Principal,
     s: &SearchSpec,
+    now: DateTime<Utc>,
     ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Memory>> {
     if ids.is_empty() {
@@ -231,7 +266,7 @@ async fn load(
         }
         None => QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS} FROM memories m")),
     };
-    push_filters(&mut qb, p, s);
+    push_filters(&mut qb, p, s, now);
     let (_, id) = table(s);
     qb.push(format!(" AND {id} = ANY("))
         .push_bind(ids.to_vec())
@@ -246,28 +281,37 @@ async fn load(
 }
 
 impl Store {
+    /// Hybrid search. All channels and the final row load run in ONE
+    /// `REPEATABLE READ` transaction (a single MVCC snapshot) with one reference time,
+    /// so a concurrent update, delete or expiry cannot make channels disagree. Retried
+    /// up to [`crate::MAX_ATTEMPTS`] times on serialization failures.
     pub async fn search(&self, ctx: &Ctx, s: &SearchSpec) -> Result<SearchOutcome> {
+        with_retry(|| self.search_once(ctx, s)).await
+    }
+
+    async fn search_once(&self, ctx: &Ctx, s: &SearchSpec) -> Result<SearchOutcome> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped(p).await?;
+        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
+        // `now()` is the transaction start time: fixed for the whole search.
         let now: DateTime<Utc> = match s.as_of {
             Some(t) => t,
             None => {
-                sqlx::query_scalar("SELECT clock_timestamp()")
+                sqlx::query_scalar("SELECT now()")
                     .fetch_one(&mut *tx)
                     .await?
             }
         };
 
         let kw = match &s.query {
-            Some(q) => keyword_channel(&mut tx, p, s, q).await?,
+            Some(q) => keyword_channel(&mut tx, p, s, now, q).await?,
             None => Vec::new(),
         };
         let vec = match &s.embedding {
-            Some(v) => vector_channel(&mut tx, p, s, v).await?,
+            Some(v) => vector_channel(&mut tx, p, s, now, v, self.hnsw_ef_search()).await?,
             None => Vec::new(),
         };
         let filt = if s.query.is_none() && s.embedding.is_none() {
-            filter_channel(&mut tx, p, s).await?
+            filter_channel(&mut tx, p, s, now).await?
         } else {
             Vec::new()
         };
@@ -284,7 +328,7 @@ impl Store {
             signals.entry(*id).or_default();
         }
         let ids: Vec<Uuid> = signals.keys().copied().collect();
-        let mut rows = load(&mut tx, p, s, &ids).await?;
+        let mut rows = load(&mut tx, p, s, now, &ids).await?;
 
         let candidates: Vec<Candidate> = signals
             .iter()

@@ -1,0 +1,49 @@
+suite: migration job
+templates:
+  - templates/migration-job.yaml
+release:
+  name: cognivex
+  namespace: cvx
+  revision: 3
+set:
+  database.host: db.internal
+  database.passwordSecret.name: db-runtime
+  migration.database.passwordSecret.name: db-owner
+tests:
+  - it: runs as a pre-install/pre-upgrade hook with the owner role
+    asserts:
+      - isKind: { of: Job }
+      - equal: { path: "metadata.name", value: cognivex-migrate }
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: "pre-install,pre-upgrade" }
+      - equal: { path: "spec.template.spec.automountServiceAccountToken", value: false }
+      - equal: { path: "spec.template.spec.containers[0].args", value: [migrate] }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DATABASE_URL
+            value: "postgres://cognivex_owner:$(COGNIVEX_DB_PASSWORD)@db.internal:5432/cognivex?sslmode=prefer"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COGNIVEX_DB_PASSWORD
+            valueFrom: { secretKeyRef: { name: db-owner, key: password } }
+
+  - it: is a plain per-revision Job in GitOps mode
+    set:
+      migration.mode: job
+    asserts:
+      - equal: { path: "metadata.name", value: cognivex-migrate-3 }
+      - notExists: { path: 'metadata.annotations["helm.sh/hook"]' }
+
+  - it: requires owner credentials
+    set:
+      migration.database.passwordSecret.name: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "migration.database"
+
+  - it: can be disabled
+    set:
+      migration.enabled: false
+    asserts:
+      - hasDocuments: { count: 0 }

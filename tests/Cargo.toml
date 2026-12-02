@@ -22,6 +22,14 @@ path = "security/isolation.rs"
 name = "correctness"
 path = "correctness/concurrency.rs"
 
+[[test]]
+name = "governance"
+path = "security/governance.rs"
+
+[[test]]
+name = "regression"
+path = "security/p1_regression.rs"
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true

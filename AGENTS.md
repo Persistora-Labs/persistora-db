@@ -18,6 +18,10 @@ Read it before changing code. If you change an invariant, change this file in th
 | `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
 | `sdk/python` | Python SDK (stdlib only) | HTTP |
 | `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts | — |
+| `charts/cognivex` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
+| `deploy/kubernetes`, `deploy/grafana`, `deploy/sql` | Demo PostgreSQL, CNPG example, dashboard, least-privilege roles | — |
+| `scripts/k8s-e2e.sh`, `scripts/ci/`, `scripts/explain-plans.sh` | Kind e2e, pinned CI tool installer, EXPLAIN capture | K8s, DB |
+| `.github/workflows/release.yml` | Tag-triggered GHCR image + Helm OCI release | registry |
 
 ## 2. Invariants (must never be violated)
 
@@ -50,6 +54,22 @@ Read it before changing code. If you change an invariant, change this file in th
 10. **No mandatory external AI service.** Everything must work with `embedding_provider=none`.
 11. **Never claim** tests passed, benchmarks, ACID, zero data loss or production readiness
     without executed evidence. Record evidence in `docs/DEVELOPMENT_STATUS.md`.
+12. **Multi-statement reads use one snapshot** (`Isolation::RepeatableRead` +
+    `with_retry`, bounded and deterministic) and bind one `now()`.
+13. **Vectors are compared only within one embedding space** (model, version, dimension).
+14. **Server pods never run migrations** (`COGNIVEX_AUTO_MIGRATE=false` in the chart); only
+    the migration Job with the owner role does. Migrations are additive (expand/contract);
+    readiness requires the exact schema the binary expects (applied checksums match).
+    Never edit an applied migration. A migration that older binaries cannot run against
+    must be named `NNNN_breaking_<what>.sql` (they then fail readiness).
+17. **Forwarded client addresses are trusted only from configured proxies**
+    (`COGNIVEX_TRUSTED_PROXIES`); governance never leaves a tenant without a usable admin.
+15. **Kubernetes manifests never contain secret values**: Secrets are referenced
+    (`existingSecret`/`secretKeyRef`), never generated or templated by the chart. Pods keep
+    the restricted Pod Security profile; `/metrics` is never routed through the API
+    Service or Ingress; liveness never touches the database.
+16. **Per-replica state is documented as such** (rate limits, pre-auth limiter); anything
+    that must be global goes through PostgreSQL.
 
 ## 3. Task template (every change)
 
@@ -96,6 +116,17 @@ toolchain plus a full MinGW-w64 (WinLibs) on `PATH`; the GNU toolchain alone lac
 dependencies; `--features tls` pulls in `aws-lc-rs` (needs a C toolchain, CMake on some
 platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Docker/WSL2.
 
+**Kubernetes:** `bash scripts/ci/install-k8s-tools.sh` (pinned helm/kind/kubeconform/
+helm-unittest, Linux amd64), then
+`helm unittest -f 'unittests/*_test.yaml' charts/cognivex`,
+`helm lint --strict charts/cognivex -f charts/cognivex/examples/values-local.yaml`, and the
+full Kind run `bash scripts/k8s-e2e.sh` (needs Docker). Keep
+`deploy/kubernetes/postgres-demo.yaml`'s embedded copy of `deploy/sql/roles.sql` identical
+(the e2e diffs them).
+
+**Releases:** only a maintainer pushes `v*` tags (docs/RELEASE_PROCESS.md). Agents never
+create tags, publish releases, change package visibility or edit environments.
+
 **OpenAPI:** after changing routes or wire types, regenerate
 `cargo run -p cognivex-server -- openapi > docs/api/openapi.json` (CI diffs it).
 
@@ -110,8 +141,11 @@ platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Doc
 ## 6. Branch protection
 
 `main` is protected by two rulesets (see CONTRIBUTING.md): (1) no force push or deletion
-and the five CI jobs in `.github/workflows/ci.yml` as **required status checks by job
-name**, with no bypass; (2) PR-only with 1 approval and resolved conversations, which
+and the five original CI jobs in `.github/workflows/ci.yml` (`fmt / clippy / unit tests`,
+`integration (PostgreSQL + pgvector)`, `licenses / advisories / secrets`,
+`container build / SBOM / scan`, `benchmark smoke (release build)`) as **required status
+checks by job name**, with no bypass (newer jobs — TLS, arm64, helm, Kind e2e — are not
+required yet; a maintainer may add them); (2) PR-only with 1 approval and resolved conversations, which
 repository admins may bypass when merging a PR. Renaming or removing a CI job blocks
 every merge until ruleset 1 is updated in the same change
 (`gh api repos/vsakati6691/COGNIVEX/rulesets`). AI agents never merge, never use the
