@@ -95,7 +95,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          value: ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
 
   - it: omits replicas when the HPA manages them
     template: templates/deployment.yaml

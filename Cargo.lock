@@ -403,7 +403,7 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "cognivex-auth"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "getrandom 0.4.3",
  "hex",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-cli"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-client"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "chrono",
  "cognivex-core",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-core"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "chrono",
  "proptest",
@@ -457,7 +457,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-mcp"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-server"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-storage"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "chrono",
  "cognivex-auth",
@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "cognivex-tests"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "axum",

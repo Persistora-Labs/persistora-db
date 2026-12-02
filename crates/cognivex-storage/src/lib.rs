@@ -53,6 +53,11 @@ pub enum StoreError {
     Timeout,
     #[error("database unavailable")]
     Unavailable,
+    /// Establishing the pool failed. Keeps sqlx's cause (refused connection, TLS
+    /// certificate or host name rejected, pg_hba refusal, bad password) for the
+    /// operator; sqlx never includes the password in it.
+    #[error("cannot connect to PostgreSQL: {0}")]
+    Connect(#[source] sqlx::Error),
     /// Serialization failure or deadlock; the operation may be retried.
     #[error("transaction conflict; retry")]
     Retryable,
@@ -249,7 +254,8 @@ impl Store {
             .max_connections(cfg.max_connections)
             .acquire_timeout(cfg.acquire_timeout)
             .connect(url)
-            .await?;
+            .await
+            .map_err(StoreError::Connect)?;
         Ok(Self::from_pool(pool, cfg))
     }
 
@@ -439,6 +445,32 @@ impl Store {
         )
         .fetch_one(&self.pool)
         .await?)
+    }
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use super::{Store, StoreConfig, StoreError};
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn connect_failure_keeps_the_cause_and_never_the_password() {
+        let cfg = StoreConfig {
+            acquire_timeout: Duration::from_millis(300),
+            ..StoreConfig::default()
+        };
+        // Port 1 on loopback: nothing listens there.
+        let err = Store::connect("postgres://app:s3cret-pw@127.0.0.1:1/cognivex", cfg)
+            .await
+            .err()
+            .expect("connecting to a closed port must fail");
+        assert!(matches!(err, StoreError::Connect(_)), "{err:?}");
+        let shown = format!("{err} / {err:?}");
+        assert!(
+            shown.starts_with("cannot connect to PostgreSQL: "),
+            "{shown}"
+        );
+        assert!(!shown.contains("s3cret-pw"), "password leaked: {shown}");
     }
 }
 

@@ -10,7 +10,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "0.2.0-alpha.1"
+    "version": "0.3.0-alpha.1"
   },
   "paths": {
     "/health": {
@@ -1514,7 +1514,7 @@
             }
           },
           "409": {
-            "description": "version_conflict",
+            "description": "version_conflict, or superseded_validity (a superseded memory's validity cannot be extended past its successor's valid_from)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3681,7 +3681,7 @@
           },
           "truncated": {
             "type": "boolean",
-            "description": "True if `limit` cut the traversal short."
+            "description": "True if `limit` cut the traversal short, or more than 1000 edges connect the\nreturned nodes (only the first 1000, by creation time, are returned)."
           }
         }
       },

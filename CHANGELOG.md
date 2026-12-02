@@ -3,7 +3,33 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
-## [0.3.0-alpha.1] — Unreleased (branch `feat/v0.3-memory-intelligence`)
+## [0.3.0-alpha.1] — Unreleased (merged to `main` as `1ce3f22`; not tagged)
+
+### Fixed (release readiness, branch `fix/alpha-release-readiness`)
+- **P1 mixed-version fact-history loss**: during a v0.2 → v0.3 rolling update, v0.2 pods
+  snapshot versions with a column list that predates the fact columns, so their
+  versions silently recorded "no fact". Migration
+  `20261204000001_version_fact_guard.sql` (additive) adds a `BEFORE INSERT` trigger that
+  fills a new version's fact from the memory row, and repairs current versions written
+  that way. DB test `v02_writers_cannot_drop_fact_history` replays the exact v0.2 SQL.
+- **P2 superseded validity could be reopened by PATCH**: editing `valid_to`/`valid_from`
+  of a superseded memory past its successor's `valid_from` made two contradictory facts
+  current again. Now `409 superseded_validity`.
+- **P3 graph traversal** silently cut the edge list at 1000; `truncated` is now set.
+- **Backups**: the documented `pg_dump` as the owner role cannot work with FORCE RLS
+  (pg_dump refuses, or dumps nothing with `--enable-row-security`). New
+  `deploy/sql/backup-role.sql` (read-only `BYPASSRLS` role); BACKUP_RESTORE.md updated.
+
+### Added (release readiness)
+- `scripts/release-drills.sh` + CI job `release-drills`: real v0.2 → HEAD upgrade with
+  populated data, v0.2/HEAD side by side on one database, two-replica concurrency and
+  governance, HTTPS (trusted/untrusted CA, host mismatch, plaintext), backup and restore
+  into a fresh cluster with per-table checksums, PostgreSQL TLS `verify-full` with three
+  negative cases.
+- Kind e2e step 12b: the migration Job's NetworkPolicy is enforced (database reachable,
+  API not).
+- `scripts/check-versions.sh`: Cargo, chart, appVersion and SDK versions must agree (CI,
+  release dry run, release). Versions bumped to `0.3.0-alpha.1` / Python `0.3.0a1`.
 
 Memory intelligence. Pre-release; not production-ready. Design: docs/MEMORY_INTELLIGENCE.md,
 docs/CONTEXT_ENGINE.md, docs/MEMORY_GRAPH.md, docs/AI_PROVIDER_MODEL.md, ADR 0009.

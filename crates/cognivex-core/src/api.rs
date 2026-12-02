@@ -825,7 +825,8 @@ pub struct RelationshipsResponse {
     pub nodes: Vec<GraphNode>,
     /// Relationships whose both endpoints are the root or a returned node.
     pub edges: Vec<MemoryRelation>,
-    /// True if `limit` cut the traversal short.
+    /// True if `limit` cut the traversal short, or more than 1000 edges connect the
+    /// returned nodes (only the first 1000, by creation time, are returned).
     pub truncated: bool,
 }
 

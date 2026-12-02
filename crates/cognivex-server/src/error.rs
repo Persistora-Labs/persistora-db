@@ -92,7 +92,7 @@ impl From<StoreError> for ApiError {
                     "transaction conflict; retry the request",
                 )
             },
-            StoreError::Unavailable => Self::new(
+            StoreError::Unavailable | StoreError::Connect(_) => Self::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "unavailable",
                 "database unavailable",

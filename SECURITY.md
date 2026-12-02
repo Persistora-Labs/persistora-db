@@ -11,7 +11,7 @@ with the reporter. Credit is given unless you prefer otherwise.
 
 ## Supported versions
 
-Cognivex is pre-release (0.2.0-alpha.1, unreleased). Only the latest `main` receives fixes.
+Cognivex is pre-release (0.3.0-alpha.1, unreleased). Only the latest `main` receives fixes.
 
 ## Scope
 
