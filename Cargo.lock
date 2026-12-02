@@ -481,6 +481,7 @@ dependencies = [
  "cognivex-auth",
  "cognivex-core",
  "cognivex-storage",
+ "ipnet",
  "prometheus",
  "reqwest",
  "serde",

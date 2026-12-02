@@ -61,11 +61,16 @@ pub struct ServeArgs {
     /// Enforced per replica.
     #[arg(long, env = "COGNIVEX_AUTH_FAILURES_PER_MINUTE", default_value_t = 120)]
     pub auth_failures_per_minute: u32,
-    /// Header from a TRUSTED reverse proxy that carries the client IP
-    /// (`x-forwarded-for`: rightmost entry; or `x-real-ip`). Only set this when every
-    /// request passes through that proxy, otherwise clients can spoof it.
+    /// Header from a trusted reverse proxy that carries the client IP
+    /// (`x-forwarded-for` or `x-real-ip`). Honored only for connections from
+    /// `COGNIVEX_TRUSTED_PROXIES`; requires it.
     #[arg(long, env = "COGNIVEX_CLIENT_IP_HEADER")]
     pub client_ip_header: Option<String>,
+    /// Comma-separated CIDRs (or addresses) of the reverse proxies allowed to set
+    /// `COGNIVEX_CLIENT_IP_HEADER`, e.g. the ingress controller's pod network or the
+    /// load balancer's subnets.
+    #[arg(long, env = "COGNIVEX_TRUSTED_PROXIES", value_delimiter = ',')]
+    pub trusted_proxies: Vec<String>,
     #[arg(
         long,
         env = "COGNIVEX_EMBEDDING_PROVIDER",
@@ -118,6 +123,19 @@ pub struct ServeArgs {
     pub tls_key: Option<std::path::PathBuf>,
 }
 
+fn parse_nets(items: &[String]) -> anyhow::Result<Vec<ipnet::IpNet>> {
+    items
+        .iter()
+        .map(|s| {
+            let s = s.trim();
+            s.parse::<ipnet::IpNet>()
+                .or_else(|_| s.parse::<std::net::IpAddr>().map(ipnet::IpNet::from))
+                .map(|n| n.trunc())
+                .map_err(|_| anyhow::anyhow!("COGNIVEX_TRUSTED_PROXIES: {s:?} is not a CIDR or IP"))
+        })
+        .collect()
+}
+
 fn non_empty(v: &mut Option<String>) {
     if v.as_deref().is_some_and(|s| s.trim().is_empty()) {
         *v = None;
@@ -134,6 +152,12 @@ impl ServeArgs {
         non_empty(&mut self.embedding_model_version);
         non_empty(&mut self.embedding_api_key);
         non_empty(&mut self.client_ip_header);
+        self.trusted_proxies.retain(|s| !s.trim().is_empty());
+    }
+
+    /// `COGNIVEX_TRUSTED_PROXIES` parsed: CIDRs, or single addresses (host networks).
+    pub fn trusted_proxy_nets(&self) -> anyhow::Result<Vec<ipnet::IpNet>> {
+        parse_nets(&self.trusted_proxies)
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
@@ -164,6 +188,13 @@ impl ServeArgs {
         {
             anyhow::bail!("COGNIVEX_CLIENT_IP_HEADER is not a valid header name");
         }
+        let proxies = self.trusted_proxy_nets()?;
+        if self.client_ip_header.is_some() && proxies.is_empty() {
+            anyhow::bail!(
+                "COGNIVEX_CLIENT_IP_HEADER requires COGNIVEX_TRUSTED_PROXIES (the networks of \
+                 the proxies that set it); otherwise clients could spoof their address"
+            );
+        }
         if let Some(m) = self.metrics_bind
             && m.port() == self.bind.port()
             && (m.ip() == self.bind.ip()
@@ -176,5 +207,25 @@ impl ServeArgs {
             anyhow::bail!("COGNIVEX_TLS_CERT and COGNIVEX_TLS_KEY must be set together");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_nets;
+
+    #[test]
+    fn trusted_proxies_accept_cidrs_and_addresses() {
+        let n = parse_nets(&[
+            "10.0.0.0/8".into(),
+            " 192.168.1.7 ".into(),
+            "fd00::/8".into(),
+        ])
+        .unwrap();
+        assert_eq!(n.len(), 3);
+        assert!(n[1].contains(&"192.168.1.7".parse::<std::net::IpAddr>().unwrap()));
+        assert!(!n[1].contains(&"192.168.1.8".parse::<std::net::IpAddr>().unwrap()));
+        assert!(parse_nets(&["10.0.0.0/33".into()]).is_err());
+        assert!(parse_nets(&["proxy.internal".into()]).is_err());
     }
 }

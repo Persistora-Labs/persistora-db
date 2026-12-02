@@ -339,6 +339,91 @@ async fn admins_cannot_lock_themselves_out_and_non_admins_cannot_manage() {
     );
 }
 
+/// Exactly one of two racing governance requests may win, and the tenant must keep an
+/// enabled admin that can still authenticate. The loser fails with 401 (it ran after
+/// the winner committed), 403 (its caller was disabled meanwhile) or 409 `last_admin`.
+async fn assert_one_winner_and_admin_survives(
+    ts: &TestServer,
+    results: [Result<(), cognivex_client::ClientError>; 2],
+    keys: [&str; 2],
+) {
+    let wins = results.iter().filter(|r| r.is_ok()).count();
+    assert_eq!(wins, 1, "{results:?}");
+    for r in results.iter().filter_map(|r| r.as_ref().err()) {
+        let ok = matches!(r.status(), Some(401 | 403)) || r.code() == Some("last_admin");
+        assert!(ok, "unexpected loser error: {r:?}");
+    }
+    let mut usable = 0;
+    for k in keys {
+        if let Ok(me) = client(ts, k).whoami().await
+            && me.role == Role::Admin
+            && client(ts, k).list_agents(None, None).await.is_ok()
+        {
+            usable += 1;
+        }
+    }
+    assert!(usable >= 1, "tenant lost every usable admin");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn concurrent_admin_changes_never_remove_every_admin() {
+    let ts = start().await;
+    for _ in 0..5 {
+        // Two admins disable each other at the same time.
+        let (a, a_key) = new_tenant_with_key(&ts).await;
+        let a_id = a.whoami().await.unwrap().id;
+        let (b_id, b_key, b) = agent_with_key(&ts, &a, Role::Admin).await;
+        let disable = UpdateAgentRequest {
+            disabled: Some(true),
+            ..Default::default()
+        };
+        let (r1, r2) = tokio::join!(
+            a.update_agent(b_id, &disable),
+            b.update_agent(a_id, &disable)
+        );
+        assert_one_winner_and_admin_survives(
+            &ts,
+            [r1.map(|_| ()), r2.map(|_| ())],
+            [&a_key, &b_key],
+        )
+        .await;
+
+        // Two admins demote each other.
+        let (a, a_key) = new_tenant_with_key(&ts).await;
+        let a_id = a.whoami().await.unwrap().id;
+        let (b_id, b_key, b) = agent_with_key(&ts, &a, Role::Admin).await;
+        let demote = UpdateAgentRequest {
+            role: Some(Role::Reader),
+            ..Default::default()
+        };
+        let (r1, r2) = tokio::join!(a.update_agent(b_id, &demote), b.update_agent(a_id, &demote));
+        assert_one_winner_and_admin_survives(
+            &ts,
+            [r1.map(|_| ()), r2.map(|_| ())],
+            [&a_key, &b_key],
+        )
+        .await;
+
+        // Two admins revoke each other's only key.
+        let (a, a_key) = new_tenant_with_key(&ts).await;
+        let a_id = a.whoami().await.unwrap().id;
+        let (b_id, b_key, b) = agent_with_key(&ts, &a, Role::Admin).await;
+        let a_key_id = a.list_api_keys(a_id).await.unwrap().keys[0].id;
+        let b_key_id = a.list_api_keys(b_id).await.unwrap().keys[0].id;
+        let (r1, r2) = tokio::join!(
+            a.revoke_api_key(b_id, b_key_id),
+            b.revoke_api_key(a_id, a_key_id)
+        );
+        assert_one_winner_and_admin_survives(
+            &ts,
+            [r1.map(|_| ()), r2.map(|_| ())],
+            [&a_key, &b_key],
+        )
+        .await;
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
 async fn governance_actions_are_audited_without_secrets() {
@@ -415,6 +500,8 @@ async fn repeated_auth_failures_are_rejected_before_credential_lookup() {
     let ts = start_with(Options {
         auth_failures_per_minute: 3,
         client_ip_header: Some("x-forwarded-for"),
+        // The test client is the "proxy": it connects from loopback.
+        trusted_proxies: &["127.0.0.0/8", "::1/128"],
         ..Options::default()
     })
     .await;
@@ -478,6 +565,83 @@ async fn repeated_auth_failures_are_rejected_before_credential_lookup() {
     assert!(
         metrics.contains("cognivex_preauth_rejected_total 3"),
         "{metrics}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn forwarded_header_from_untrusted_peer_cannot_evade_preauth_limit() {
+    // The header is configured, but the connecting peer (loopback) is not a trusted
+    // proxy: rotating X-Forwarded-For must not give the client fresh budgets.
+    let ts = start_with(Options {
+        auth_failures_per_minute: 3,
+        client_ip_header: Some("x-forwarded-for"),
+        trusted_proxies: &["10.0.0.0/8"],
+        ..Options::default()
+    })
+    .await;
+    let http = reqwest::Client::new();
+    let url = format!("{}/v1/agents/me", ts.base);
+    let bad = format!("cvx_{}", "cd".repeat(32));
+    for i in 0..3 {
+        let r = http
+            .get(&url)
+            .bearer_auth(&bad)
+            .header("x-forwarded-for", format!("203.0.113.{i}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 401);
+    }
+    let r = http
+        .get(&url)
+        .bearer_auth(&bad)
+        .header("x-forwarded-for", "203.0.113.200")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 429, "spoofed header must not reset the budget");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn concurrent_failed_auth_cannot_overshoot_the_preauth_budget() {
+    let ts = start_with(Options {
+        auth_failures_per_minute: 5,
+        ..Options::default()
+    })
+    .await;
+    let http = reqwest::Client::new();
+    let url = format!("{}/v1/agents/me", ts.base);
+    let bad = format!("cvx_{}", "ef".repeat(32));
+    let tasks: Vec<_> = (0..40)
+        .map(|_| {
+            let http = http.clone();
+            let url = url.clone();
+            let bad = bad.clone();
+            tokio::spawn(async move {
+                http.get(&url)
+                    .bearer_auth(bad)
+                    .send()
+                    .await
+                    .unwrap()
+                    .status()
+                    .as_u16()
+            })
+        })
+        .collect();
+    let mut statuses = Vec::new();
+    for t in tasks {
+        statuses.push(t.await.unwrap());
+    }
+    let unauthorized = statuses.iter().filter(|s| **s == 401).count();
+    let limited = statuses.iter().filter(|s| **s == 429).count();
+    assert_eq!(unauthorized + limited, 40, "{statuses:?}");
+    // Each attempt reserves budget before the credential lookup, so concurrency
+    // cannot exceed it (refill during the test may add at most one more).
+    assert!(
+        unauthorized <= 6,
+        "{unauthorized} attempts reached the lookup"
     );
 }
 

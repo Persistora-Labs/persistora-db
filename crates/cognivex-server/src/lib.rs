@@ -37,8 +37,11 @@ pub struct Settings {
     /// client is rejected without a credential lookup (0 = disabled). Per replica.
     pub auth_failures_per_minute: u32,
     /// Header set by a trusted reverse proxy carrying the client IP (e.g.
-    /// `x-forwarded-for`, rightmost entry used, or `x-real-ip`). `None` = TCP peer.
+    /// `x-forwarded-for` or `x-real-ip`). `None` = TCP peer. Honored only for
+    /// requests whose TCP peer is in `trusted_proxies`.
     pub client_ip_header: Option<axum::http::HeaderName>,
+    /// Networks of the reverse proxies allowed to set `client_ip_header`.
+    pub trusted_proxies: Vec<ipnet::IpNet>,
     /// Serve `/metrics` on the main listener. False when a separate metrics listener
     /// is configured, so the API port (and any Ingress) never exposes metrics.
     pub metrics_on_main_listener: bool,
@@ -55,6 +58,7 @@ impl Settings {
             limits: Limits::default(),
             auth_failures_per_minute: 0,
             client_ip_header: None,
+            trusted_proxies: Vec::new(),
             metrics_on_main_listener: true,
         }
     }

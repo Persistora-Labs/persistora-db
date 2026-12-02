@@ -25,7 +25,7 @@ audit trail, availability of the service.
 | # | Threat (STRIDE) | Control | Status |
 |---|---|---|---|
 | T1 | Spoofing: forged or guessed API key | 256-bit random keys, SHA-256 lookup, revocation/disable checked per request | Mitigated |
-| T2 | Spoofing: brute force of keys/admin token | Key space makes guessing infeasible; constant-time token compare; auth failures counted in metrics | Mitigated per replica — pre-auth limiter (per client IP, 429 before key lookup); N replicas allow N × budget |
+| T2 | Spoofing: brute force of keys/admin token | Key space makes guessing infeasible; constant-time token compare; auth failures counted in metrics | Mitigated per replica — pre-auth limiter (per client IP, atomic per-attempt reservation, 429 before key lookup); forwarded client IPs trusted only from `COGNIVEX_TRUSTED_PROXIES`, so direct clients cannot rotate identities via headers; N replicas allow N × budget |
 | T3 | Tampering: cross-tenant read/write via id guessing | Tenant filter in every query + FORCEd RLS; 404 for unreadable ids | Mitigated (DB tests in CI) |
 | T4 | Tampering: lost or interleaved updates | Row locks, `expected_version`, transactional versioning | Mitigated (DB tests in CI) |
 | T5 | Repudiation: agent denies an action | Audit events with agent id + request id, append-only trigger | Partial — superuser can alter |

@@ -26,13 +26,15 @@ pub async fn create_tenant(
     let Some(expected) = &st.settings.admin_token_hash else {
         return Err(ApiError::not_found());
     };
-    let ip = crate::middleware::client_ip(&st, &request);
-    if let Some(ip) = ip
-        && let Some(wait) = st.preauth.blocked(ip)
+    let permit = match crate::middleware::client_ip(&st, &request).map(|ip| st.preauth.acquire(ip))
     {
-        st.metrics.preauth_rejected.inc();
-        return Err(ApiError::rate_limited(wait));
-    }
+        Some(Err(wait)) => {
+            st.metrics.preauth_rejected.inc();
+            return Err(ApiError::rate_limited(wait));
+        }
+        Some(Ok(p)) => Some(p),
+        None => None,
+    };
     let (parts, body) = request.into_parts();
     let headers: HeaderMap = parts.headers.clone();
     let given = headers
@@ -43,11 +45,12 @@ pub async fn create_tenant(
         .unwrap_or_default();
     if !constant_time_eq(&given, expected) {
         st.metrics.auth_failures.with_label_values(&["admin"]).inc();
-        if let Some(ip) = ip {
-            st.preauth.record_failure(ip);
+        if let Some(p) = permit {
+            p.failed();
         }
         return Err(ApiError::unauthorized());
     }
+    drop(permit);
     let ApiJson(req): ApiJson<CreateTenantRequest> =
         ApiJson::from_request(Request::from_parts(parts, body), &st).await?;
     validate_create_tenant(&req)?;

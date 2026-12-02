@@ -246,6 +246,52 @@ async fn lock_agent(conn: &mut sqlx::PgConnection, p: &Principal, id: Uuid) -> R
     agent_from_row(&row)
 }
 
+/// Lock the tenant's enabled admins, in id order so that concurrent governance
+/// transactions serialize without deadlocks, and check that the caller is still one of
+/// them. A request authenticated just before its agent was disabled or demoted thus
+/// cannot complete a governance change afterwards.
+async fn lock_admins(conn: &mut sqlx::PgConnection, p: &Principal) -> Result<()> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM agents WHERE tenant_id = $1 AND role = $2 AND NOT disabled          ORDER BY id FOR UPDATE",
+    )
+    .bind(p.tenant_id)
+    .bind(Role::Admin.as_str())
+    .fetch_all(&mut *conn)
+    .await?;
+    if !ids.contains(&p.agent_id) {
+        return Err(StoreError::Forbidden(
+            "the calling agent is no longer an enabled admin".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Enabled admins other than `except` that can still authenticate (hold an active
+/// key). Run after `lock_admins`, as a separate statement, so it sees the state
+/// committed by any governance transaction it waited for.
+async fn other_usable_admins(
+    conn: &mut sqlx::PgConnection,
+    p: &Principal,
+    except: Uuid,
+) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM agents a WHERE a.tenant_id = $1 AND a.role = $2          AND NOT a.disabled AND a.id <> $3 AND EXISTS (SELECT 1 FROM api_keys k          WHERE k.agent_id = a.id AND k.tenant_id = a.tenant_id AND k.revoked_at IS NULL)",
+    )
+    .bind(p.tenant_id)
+    .bind(Role::Admin.as_str())
+    .bind(except)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+fn last_admin() -> StoreError {
+    StoreError::Conflict {
+        code: "last_admin",
+        message: "this would leave the tenant without an enabled admin that can                   authenticate; promote or re-key another admin first"
+            .into(),
+    }
+}
+
 impl Store {
     /// Admin: list the tenant's agents ordered by id (cursor pagination).
     pub async fn list_agents(
@@ -302,7 +348,8 @@ impl Store {
     }
 
     /// Admin: change role, limits or enabled state. An admin cannot disable or demote
-    /// itself (prevents locking a tenant out of administration by accident).
+    /// itself, and no change may leave the tenant without an enabled admin holding an
+    /// active key (also under concurrent changes: admins are locked first).
     pub async fn update_agent(
         &self,
         ctx: &Ctx,
@@ -312,6 +359,7 @@ impl Store {
         let p = &ctx.principal;
         require_admin(p, "updating agents")?;
         let mut tx = self.begin_scoped(p).await?;
+        lock_admins(&mut tx, p).await?;
         let cur = lock_agent(&mut tx, p, id).await?;
         if id == p.agent_id
             && (patch.disabled == Some(true) || patch.role.is_some_and(|r| r != Role::Admin))
@@ -327,6 +375,11 @@ impl Store {
             .unwrap_or(cur.rate_limit_per_minute);
         let timeout = patch.query_timeout_ms.unwrap_or(cur.query_timeout_ms);
         let disabled = patch.disabled.unwrap_or(cur.disabled);
+        let was_admin = cur.role == Role::Admin && !cur.disabled;
+        let stays_admin = role == Role::Admin && !disabled;
+        if was_admin && !stays_admin && other_usable_admins(&mut tx, p, id).await? == 0 {
+            return Err(last_admin());
+        }
         let row = sqlx::query(sql!(
             "UPDATE agents SET role = $3, rate_limit_per_minute = $4, query_timeout_ms = $5, \
              disabled = $6 WHERE id = $1 AND tenant_id = $2 RETURNING {AGENT_COLS}"
@@ -470,7 +523,8 @@ impl Store {
         let p = &ctx.principal;
         require_admin(p, "revoking API keys")?;
         let mut tx = self.begin_scoped(p).await?;
-        lock_agent(&mut tx, p, agent_id).await?;
+        lock_admins(&mut tx, p).await?;
+        let target = lock_agent(&mut tx, p, agent_id).await?;
         if agent_id == p.agent_id {
             let others: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM api_keys WHERE agent_id = $1 AND tenant_id = $2 \
@@ -486,6 +540,19 @@ impl Store {
                     code: "self_lockout",
                     message: "this is your last active key; rotate instead of revoking".into(),
                 });
+            }
+        }
+        if target.role == Role::Admin && !target.disabled {
+            let remaining: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM api_keys WHERE agent_id = $1 AND tenant_id = $2                  AND revoked_at IS NULL AND id <> $3",
+            )
+            .bind(agent_id)
+            .bind(p.tenant_id)
+            .bind(key_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if remaining == 0 && other_usable_admins(&mut tx, p, agent_id).await? == 0 {
+                return Err(last_admin());
             }
         }
         let row = sqlx::query(sql!(

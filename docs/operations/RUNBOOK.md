@@ -23,7 +23,8 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 | `COGNIVEX_METRICS_TOKEN` | unset | ≥16 chars; unset leaves `/metrics` open |
 | `COGNIVEX_METRICS_BIND` | unset | e.g. `0.0.0.0:9090`: serve `/metrics` (+ `/health`, `/ready`) there and not on the API port |
 | `COGNIVEX_AUTH_FAILURES_PER_MINUTE` | 120 | Pre-auth limiter per client IP per replica; 0 disables |
-| `COGNIVEX_CLIENT_IP_HEADER` | unset | Trusted proxy header (rightmost entry used), e.g. `x-forwarded-for` |
+| `COGNIVEX_CLIENT_IP_HEADER` | unset | Proxy header with the client IP, e.g. `x-forwarded-for`; honored only from `COGNIVEX_TRUSTED_PROXIES` (required with it) |
+| `COGNIVEX_TRUSTED_PROXIES` | unset | Comma-separated CIDRs/addresses of the proxies allowed to set the header |
 | `COGNIVEX_SHUTDOWN_DELAY_SECS` | 0 | Readiness fails this long before draining on SIGTERM |
 | `COGNIVEX_EMBEDDING_PROVIDER` | `none` | `none` · `hash` · `openai` |
 | `COGNIVEX_EMBEDDING_DIM` | 384 (`hash`) | `hash`: output size; `openai`: enforced if set |
@@ -140,7 +141,7 @@ Run these as the application role (identity tables are not under RLS) or an oper
 
 | Symptom | Likely cause |
 |---|---|
-| `/ready` 503 | DB unreachable or migrations not applied |
+| `/ready` 503 | DB unreachable, migrations not applied, an applied migration was edited (`modified`) or a newer migration is marked breaking (`incompatible`); run `cognivex-server schema-status` |
 | Server exits with `refusing to start: the database role is a superuser or has BYPASSRLS` | Connect as a `NOSUPERUSER NOBYPASSRLS` role (see QUICKSTART) |
 | All memory queries return nothing | `cognivex.tenant_id` not set (code bug) or rows belong to another tenant |
 | 504 `query_timeout` | Agent `query_timeout_ms` too low, or `as_of` search over large history |

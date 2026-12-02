@@ -258,6 +258,13 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         .as_deref()
         .map(|h| axum::http::HeaderName::from_bytes(h.to_ascii_lowercase().as_bytes()))
         .transpose()?;
+    settings.trusted_proxies = args.trusted_proxy_nets()?;
+    if settings.trusted_proxies.iter().any(|n| n.prefix_len() == 0) {
+        tracing::warn!(
+            "COGNIVEX_TRUSTED_PROXIES contains a /0 network: any client can set {:?}",
+            args.client_ip_header
+        );
+    }
     settings.metrics_on_main_listener = args.metrics_bind.is_none();
     let state = AppState::new(store, embedder, settings)?;
 

@@ -78,6 +78,8 @@ pub struct Options {
     /// Pre-auth failure budget per client IP per minute (0 = disabled).
     pub auth_failures_per_minute: u32,
     pub client_ip_header: Option<&'static str>,
+    /// CIDRs allowed to set `client_ip_header` (the test client connects from loopback).
+    pub trusted_proxies: &'static [&'static str],
     pub metrics_on_main_listener: bool,
     /// Use this store instead of a fresh one (e.g. a pool with a tagged
     /// `application_name` or a single connection).
@@ -91,6 +93,7 @@ impl Default for Options {
             max_body_bytes: 1024 * 1024,
             auth_failures_per_minute: 0,
             client_ip_header: None,
+            trusted_proxies: &[],
             metrics_on_main_listener: true,
             store: None,
         }
@@ -135,6 +138,11 @@ pub async fn start_with(opts: Options) -> TestServer {
     settings.client_ip_header = opts
         .client_ip_header
         .map(axum::http::HeaderName::from_static);
+    settings.trusted_proxies = opts
+        .trusted_proxies
+        .iter()
+        .map(|n| n.parse().expect("trusted proxy CIDR"))
+        .collect();
     settings.metrics_on_main_listener = opts.metrics_on_main_listener;
     let state = AppState::new(store.clone(), opts.embedder, settings).expect("state");
     let app = router(state.clone());

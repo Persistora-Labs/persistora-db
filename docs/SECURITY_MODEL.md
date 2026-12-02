@@ -34,6 +34,13 @@ Disabled agents and revoked keys are rejected on the next request (no caching).
   - `DELETE /v1/agents/{id}/keys/{key_id}` revokes immediately (idempotent).
   - An admin cannot revoke its own last active key or disable/demote itself
     (`409 self_lockout`), so a tenant cannot lock out its last administrator by accident.
+  - No change may leave the tenant without an enabled admin that holds an active key
+    (`409 last_admin`), including two admins disabling, demoting or revoking each other
+    concurrently: governance mutations lock the tenant's enabled admins in id order
+    first, then re-count usable admins in a fresh statement.
+  - Governance mutations re-check the caller under that lock: a request authenticated
+    just before its agent was disabled or demoted fails with 403 instead of completing.
+    Other in-flight requests of a disabled agent finish; its next request gets 401.
 - Agent governance: `GET /v1/agents` (admin: all agents, keyset pagination),
   `GET /v1/agents/{id}` (non-admins: only themselves, otherwise 404),
   `PATCH /v1/agents/{id}` (role, `rate_limit_per_minute`, `query_timeout_ms`,
@@ -92,9 +99,17 @@ query ≤1024 chars, limit ≤100, body ≤1 MiB), NUL bytes rejected, all SQL p
   wrong operator token) are counted per client IP; after
   `COGNIVEX_AUTH_FAILURES_PER_MINUTE` (default 120) further requests from that IP get
   429 **before** any key lookup or body parsing, including on `/v1/admin/tenants`
-  (metric `cognivex_preauth_rejected_total`). The client IP is the TCP peer, or — only if
-  `COGNIVEX_CLIENT_IP_HEADER` is set — the rightmost entry of that header, so configure
-  it only when a trusted proxy always sets it. Tracking is bounded (100k IPs).
+  (metric `cognivex_preauth_rejected_total`). Each attempt reserves budget atomically
+  before the key lookup and is refunded unless it fails, so concurrent attempts cannot
+  overshoot the budget. Tracking is bounded (100k IPs); clients without failures are not
+  tracked.
+- **Client IP and proxies**: the client IP is the TCP peer. `COGNIVEX_CLIENT_IP_HEADER`
+  (e.g. `x-forwarded-for`) is honored only for connections whose TCP peer is in
+  `COGNIVEX_TRUSTED_PROXIES` (CIDRs; required with the header, the server refuses to
+  start otherwise). The header list is walked right to left skipping trusted proxies;
+  the first untrusted address is the client. A client that reaches pods directly cannot
+  choose its identity by sending the header (`forwarded_header_from_untrusted_peer_*`
+  test). Restrict who can reach the pods (NetworkPolicy, security groups) as well.
 - **All limits are per replica** (in-process). With N replicas an agent can use up to N
   × its rate limit and an attacker up to N × the failure budget. Put a gateway/WAF with
   global limits in front of internet-facing deployments (operations/SCALING.md).
