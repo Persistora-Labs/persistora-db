@@ -2,11 +2,12 @@
 //! reaches storage. Limits are explicit so resource usage per request is bounded.
 
 use crate::api::{
-    CreateAgentRequest, CreateMemoryRequest, CreateTenantRequest, SearchRequest,
-    UpdateAgentRequest, UpdateMemoryRequest,
+    CompileContextRequest, CreateAgentRequest, CreateMemoryRequest, CreateRelationRequest,
+    CreateTenantRequest, DetectConflictsRequest, RelationshipsParams, SearchFilters, SearchRequest,
+    SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest,
 };
 use crate::error::ValidationError;
-use crate::model::MemoryType;
+use crate::model::{Fact, MemoryType, RelationType};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -23,6 +24,8 @@ pub struct Limits {
     pub max_query_chars: usize,
     pub max_ttl_seconds: i64,
     pub max_filter_list_len: usize,
+    /// Upper bound for `max_tokens` of context compilation.
+    pub max_context_tokens: u32,
 }
 
 impl Default for Limits {
@@ -36,6 +39,7 @@ impl Default for Limits {
             max_query_chars: 1024,
             max_ttl_seconds: 10 * 366 * 24 * 3600,
             max_filter_list_len: 64,
+            max_context_tokens: 32_000,
         }
     }
 }
@@ -159,6 +163,20 @@ pub fn validate_idempotency_key(k: &str) -> VResult {
     Ok(())
 }
 
+/// A structured fact: every part non-empty after trimming, bounded, no NUL.
+pub fn validate_fact(field: &'static str, f: &Fact) -> VResult {
+    for (part, max) in [(&f.entity, 256), (&f.attribute, 256), (&f.value, 1024)] {
+        if part.trim().is_empty() || part.len() > max {
+            return Err(err(
+                field,
+                "entity and attribute must be 1..=256 bytes, value 1..=1024 bytes",
+            ));
+        }
+        no_nul(field, part)?;
+    }
+    Ok(())
+}
+
 fn validity(from: Option<DateTime<Utc>>, to: Option<DateTime<Utc>>) -> VResult {
     if let (Some(f), Some(t)) = (from, to)
         && t <= f
@@ -240,6 +258,9 @@ pub fn validate_create(r: &CreateMemoryRequest, limits: &Limits) -> VResult {
     unit_interval("confidence", r.confidence)?;
     unit_interval("importance", r.importance)?;
     validity(r.valid_from, r.valid_to)?;
+    if let Some(f) = &r.fact {
+        validate_fact("fact", f)?;
+    }
     if r.expires_at.is_some() && r.ttl_seconds.is_some() {
         return Err(err("ttl_seconds", "cannot be combined with expires_at"));
     }
@@ -303,6 +324,9 @@ pub fn validate_update(r: &UpdateMemoryRequest, limits: &Limits) -> VResult {
         return Err(err("expected_version", "must be >= 1"));
     }
     validity(r.valid_from, r.valid_to.flatten())?;
+    if let Some(Some(f)) = &r.fact {
+        validate_fact("fact", f)?;
+    }
     Ok(())
 }
 
@@ -361,6 +385,13 @@ pub fn validate_search(r: &SearchRequest, limits: &Limits) -> VResult {
         return Err(err("recency_half_life_hours", "must be in (0, 1000000]"));
     }
     if let Some(f) = &r.filters {
+        validate_filters(f, limits)?;
+    }
+    Ok(())
+}
+
+fn validate_filters(f: &SearchFilters, limits: &Limits) -> VResult {
+    {
         if let Some(ts) = &f.memory_types
             && (ts.is_empty() || ts.len() > MemoryType::ALL.len())
         {
@@ -381,8 +412,130 @@ pub fn validate_search(r: &SearchRequest, limits: &Limits) -> VResult {
         }
         unit_interval("filters.min_importance", f.min_importance)?;
         unit_interval("filters.min_confidence", f.min_confidence)?;
+        opt_text("filters.entity", f.entity.as_deref(), 256)?;
+        opt_text("filters.attribute", f.attribute.as_deref(), 256)?;
     }
     Ok(())
+}
+
+pub fn validate_detect_conflicts(r: &DetectConflictsRequest, limits: &Limits) -> VResult {
+    match (&r.proposed, r.memory_id) {
+        (Some(p), None) => {
+            let f = p
+                .fact
+                .as_ref()
+                .ok_or_else(|| err("proposed.fact", "is required"))?;
+            validate_fact("proposed.fact", f)?;
+            if let Some(c) = &p.content {
+                validate_content(c, limits)?;
+            }
+            opt_text("proposed.source", p.source.as_deref(), 512)?;
+            unit_interval("proposed.confidence", p.confidence)?;
+            validity(p.valid_from, p.valid_to)?;
+        }
+        (None, Some(_)) => {}
+        _ => {
+            return Err(err(
+                "body",
+                "exactly one of `proposed` and `memory_id` must be set",
+            ));
+        }
+    }
+    if let Some(l) = r.limit
+        && !(1..=100).contains(&l)
+    {
+        return Err(err("limit", "must be 1..=100"));
+    }
+    Ok(())
+}
+
+pub fn validate_supersede(r: &SupersedeRequest) -> VResult {
+    opt_text("reason", r.reason.as_deref(), 1024)?;
+    if let Some(v) = r.expected_version
+        && v < 1
+    {
+        return Err(err("expected_version", "must be >= 1"));
+    }
+    Ok(())
+}
+
+pub fn validate_create_relation(r: &CreateRelationRequest) -> VResult {
+    if r.relation_type == RelationType::Supersedes {
+        return Err(err(
+            "relation_type",
+            "use POST /v1/memories/{id}/supersede to create `supersedes` (it also ends the \
+             superseded memory's validity)",
+        ));
+    }
+    opt_text("reason", r.reason.as_deref(), 1024)?;
+    unit_interval("confidence", r.confidence)
+}
+
+/// Parsed relationship traversal parameters: (depth, types, limit).
+pub fn parse_relationships_params(
+    q: &RelationshipsParams,
+) -> Result<(u32, Option<Vec<RelationType>>, u32), ValidationError> {
+    let depth = q.depth.unwrap_or(1);
+    if !(1..=3).contains(&depth) {
+        return Err(err("depth", "must be 1..=3"));
+    }
+    let limit = q.limit.unwrap_or(50);
+    if !(1..=200).contains(&limit) {
+        return Err(err("limit", "must be 1..=200"));
+    }
+    let types = match &q.types {
+        None => None,
+        Some(s) => {
+            let mut v = Vec::new();
+            for t in s.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+                let rt: RelationType = t.parse().map_err(|e: String| err("types", e))?;
+                if !v.contains(&rt) {
+                    v.push(rt);
+                }
+            }
+            if v.is_empty() {
+                return Err(err("types", "must list at least one relation type"));
+            }
+            Some(v)
+        }
+    };
+    Ok((depth, types, limit))
+}
+
+pub fn validate_compile_context(r: &CompileContextRequest, limits: &Limits) -> VResult {
+    if !(16..=limits.max_context_tokens).contains(&r.max_tokens) {
+        return Err(err(
+            "max_tokens",
+            format!("must be 16..={}", limits.max_context_tokens),
+        ));
+    }
+    if let Some(c) = r.candidate_limit
+        && !(1..=limits.max_search_limit).contains(&c)
+    {
+        return Err(err(
+            "candidate_limit",
+            format!("must be 1..={}", limits.max_search_limit),
+        ));
+    }
+    // Reuse the search rules for the retrieval part.
+    validate_search(
+        &SearchRequest {
+            query: r.query.clone(),
+            embedding: r.embedding.clone(),
+            embedding_model: r.embedding_model.clone(),
+            embedding_model_version: r.embedding_model_version.clone(),
+            recency_half_life_hours: r.recency_half_life_hours,
+            filters: Some(SearchFilters {
+                memory_types: r.memory_types.clone(),
+                metadata: r.metadata.clone(),
+                min_confidence: r.min_confidence,
+                entity: r.entity.clone(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        limits,
+    )
 }
 
 /// Normalize content for deduplication: trim and collapse internal whitespace.

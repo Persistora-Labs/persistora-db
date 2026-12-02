@@ -251,6 +251,67 @@ impl Client {
         self.json(Method::POST, "/v1/memories/search", req).await
     }
 
+    /// Deterministic conflict check on structured facts.
+    pub async fn detect_conflicts(
+        &self,
+        req: &DetectConflictsRequest,
+    ) -> Result<DetectConflictsResponse> {
+        self.json(Method::POST, "/v1/memories/conflicts", req).await
+    }
+
+    /// Supersede memory `id` by `req.superseded_by` (transactional).
+    pub async fn supersede(&self, id: Uuid, req: &SupersedeRequest) -> Result<SupersedeResponse> {
+        self.json(Method::POST, &format!("/v1/memories/{id}/supersede"), req)
+            .await
+    }
+
+    /// Assert a relationship from memory `id` to `req.target_id`.
+    pub async fn create_relation(
+        &self,
+        id: Uuid,
+        req: &CreateRelationRequest,
+    ) -> Result<CreateRelationResponse> {
+        self.json(
+            Method::POST,
+            &format!("/v1/memories/{id}/relationships"),
+            req,
+        )
+        .await
+    }
+
+    /// Bounded relationship traversal around memory `id`.
+    pub async fn relationships(
+        &self,
+        id: Uuid,
+        depth: Option<u32>,
+        types: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<RelationshipsResponse> {
+        let mut q: Vec<(&str, String)> = Vec::new();
+        if let Some(d) = depth {
+            q.push(("depth", d.to_string()));
+        }
+        if let Some(t) = types {
+            q.push(("types", t.to_string()));
+        }
+        if let Some(l) = limit {
+            q.push(("limit", l.to_string()));
+        }
+        Self::send(
+            self.req(Method::GET, &format!("/v1/memories/{id}/relationships"))?
+                .query(&q),
+        )
+        .await
+    }
+
+    /// Compile relevant, authorized, currently valid memory within a token budget.
+    pub async fn compile_context(
+        &self,
+        req: &CompileContextRequest,
+    ) -> Result<CompileContextResponse> {
+        self.json(Method::POST, "/v1/context/compile", req).await
+    }
+
     pub async fn list_versions(
         &self,
         id: Uuid,

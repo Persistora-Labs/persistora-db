@@ -720,6 +720,77 @@
         ]
       }
     },
+    "/v1/context/compile": {
+      "post": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Compile authorized, currently valid memories into a context block within a token\nbudget (approximate counts; whole memories only; omissions and conflicts reported).",
+        "operationId": "compile_context",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompileContextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompileContextResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories": {
       "post": {
         "tags": [
@@ -818,6 +889,68 @@
             }
           },
           "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/memories/conflicts": {
+      "post": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Deterministic conflict detection on structured facts (entity, attribute, value).",
+        "operationId": "detect_conflicts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectConflictsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectConflictsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1122,6 +1255,268 @@
         ]
       }
     },
+    "/v1/memories/{id}/relationships": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Bounded traversal of relationships around a memory (authorized at every hop).",
+        "operationId": "relationships",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Root memory",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "depth",
+            "in": "query",
+            "description": "Traversal depth, 1..=3 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "description": "Comma-separated relation types to follow (default: all).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum nodes returned besides the root, 1..=200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Assert a typed relationship from the path memory to `target_id`.",
+        "operationId": "create_relation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Source memory",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRelationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Already existed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRelationResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRelationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "relation_cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/memories/{id}/supersede": {
+      "post": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Supersede the path memory by `superseded_by` (transactional; history preserved).",
+        "operationId": "supersede",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The memory being superseded",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupersedeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupersedeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already_superseded, supersession_cycle, invalid_supersession or version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories/{id}/versions": {
       "get": {
         "tags": [
@@ -1284,6 +1679,402 @@
           "expire"
         ]
       },
+      "CompileContextRequest": {
+        "type": "object",
+        "description": "Compile the caller's authorized, currently valid memory relevant to `query` into\na context block that fits `max_tokens` (approximate count, see `token_estimator`).\nWhole memories are included or omitted: content is never truncated.",
+        "required": [
+          "max_tokens"
+        ],
+        "properties": {
+          "candidate_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Candidates retrieved before packing, 1..=100 (default 50).",
+            "minimum": 0
+          },
+          "deduplicate": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Drop repeated content (default true)."
+          },
+          "embedding": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "embedding_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedding_model_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only memories whose fact has this entity (case-insensitive)."
+          },
+          "include_provenance": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include each memory's provenance object (default false)."
+          },
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Token budget for the rendered context, 16..=32000.",
+            "minimum": 0
+          },
+          "memory_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MemoryType"
+            }
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "JSON containment filter on metadata."
+          },
+          "min_confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Minimum source confidence, 0..=1."
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recency_half_life_hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Recency half-life in hours for ranking (default 168)."
+          },
+          "valid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Valid-time point (default: now). Superseded and not-yet-valid memories are\nexcluded."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompileContextResponse": {
+        "type": "object",
+        "required": [
+          "context",
+          "items",
+          "omitted",
+          "conflicts",
+          "estimated_tokens",
+          "max_tokens",
+          "token_estimator",
+          "tokens_are_approximate",
+          "valid_at",
+          "candidates_considered",
+          "took_ms"
+        ],
+        "properties": {
+          "candidates_considered": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextConflict"
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "Rendered context, one line per included memory."
+          },
+          "estimated_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Approximate token count of `context`.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextItem"
+            }
+          },
+          "max_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OmittedItem"
+            }
+          },
+          "token_estimator": {
+            "type": "string",
+            "description": "Estimator used, e.g. `approx_chars_div_4`."
+          },
+          "tokens_are_approximate": {
+            "type": "boolean",
+            "description": "Always true until an exact model tokenizer is configured."
+          },
+          "took_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "valid_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConflictAssessment": {
+        "type": "object",
+        "description": "One deterministic conflict assessment. `score` is a rule-based heuristic in\n[0, 1] (see docs/MEMORY_INTELLIGENCE.md), NOT a calibrated probability.",
+        "required": [
+          "existing_memory_id",
+          "existing_version",
+          "existing_agent_id",
+          "existing_fact",
+          "existing_valid_from",
+          "existing_confidence",
+          "proposed_fact",
+          "conflict_type",
+          "score",
+          "basis",
+          "explanation",
+          "recommended_resolution"
+        ],
+        "properties": {
+          "basis": {
+            "type": "string",
+            "description": "How the assessment was made: `structured_fact_match` (deterministic)."
+          },
+          "conflict_type": {
+            "$ref": "#/components/schemas/ConflictType"
+          },
+          "existing_agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "existing_confidence": {
+            "type": "number",
+            "format": "float"
+          },
+          "existing_fact": {
+            "$ref": "#/components/schemas/Fact"
+          },
+          "existing_memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "existing_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`source` of the existing memory, if any."
+          },
+          "existing_valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "existing_valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "existing_version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "proposed_fact": {
+            "$ref": "#/components/schemas/Fact"
+          },
+          "recommended_resolution": {
+            "$ref": "#/components/schemas/Resolution"
+          },
+          "score": {
+            "type": "number",
+            "format": "float",
+            "description": "Rule-based heuristic score in [0, 1]; not a probability."
+          }
+        }
+      },
+      "ConflictType": {
+        "type": "string",
+        "enum": [
+          "contradiction",
+          "duplicate",
+          "temporal_change"
+        ]
+      },
+      "ContextConflict": {
+        "type": "object",
+        "description": "Currently valid memories that disagree on the same entity and attribute. Both\nsides are reported even if one was omitted for budget, so a caller is never shown\none side of a contradiction as if it were settled.",
+        "required": [
+          "entity",
+          "attribute",
+          "memory_ids"
+        ],
+        "properties": {
+          "attribute": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "memory_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ContextItem": {
+        "type": "object",
+        "required": [
+          "memory_id",
+          "rank",
+          "memory_type",
+          "agent_id",
+          "content",
+          "source_confidence",
+          "valid_from",
+          "created_at",
+          "relevance",
+          "breakdown",
+          "estimated_tokens",
+          "explanation"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "breakdown": {
+            "$ref": "#/components/schemas/ScoreBreakdown"
+          },
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimated_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Approximate tokens of this item's rendered line.",
+            "minimum": 0
+          },
+          "explanation": {
+            "type": "string",
+            "description": "Human-readable reason for inclusion."
+          },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memory_type": {
+            "$ref": "#/components/schemas/MemoryType"
+          },
+          "provenance": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based position in the ranking of candidates.",
+            "minimum": 0
+          },
+          "relevance": {
+            "type": "number",
+            "format": "double",
+            "description": "Retrieval relevance (fused ranking score) and its components."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_confidence": {
+            "type": "number",
+            "format": "float",
+            "description": "Source confidence stored with the memory (client-asserted, 0..=1)."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "CreateAgentRequest": {
         "type": "object",
         "required": [
@@ -1389,6 +2180,17 @@
             "format": "date-time",
             "description": "Absolute expiry. Mutually exclusive with `ttl_seconds`."
           },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fact",
+                "description": "Optional structured statement (entity, attribute, value) used for deterministic\nconflict detection and supersession. Stored trimmed with collapsed whitespace."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "idempotency_key": {
             "type": [
               "string",
@@ -1488,6 +2290,53 @@
           }
         }
       },
+      "CreateRelationRequest": {
+        "type": "object",
+        "description": "Assert a relationship from the path memory (source) to `target_id`. Use the\nsupersede operation for `supersedes`.",
+        "required": [
+          "target_id",
+          "relation_type"
+        ],
+        "properties": {
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relation_type": {
+            "$ref": "#/components/schemas/RelationType"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateRelationResponse": {
+        "type": "object",
+        "required": [
+          "created",
+          "relation"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "description": "`false` if the identical relationship already existed (idempotent)."
+          },
+          "relation": {
+            "$ref": "#/components/schemas/MemoryRelation"
+          }
+        }
+      },
       "CreateTenantRequest": {
         "type": "object",
         "required": [
@@ -1556,6 +2405,65 @@
           }
         }
       },
+      "DetectConflictsRequest": {
+        "type": "object",
+        "description": "Check a proposed statement, or an existing memory, against the currently stored,\nreadable memories about the same entity and attribute. Exactly one of `proposed`\nand `memory_id` must be set.",
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum assessments returned, 1..=100 (default 20).",
+            "minimum": 0
+          },
+          "memory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Check this stored memory (it must carry a fact) against the others."
+          },
+          "proposed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposedMemory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DetectConflictsResponse": {
+        "type": "object",
+        "required": [
+          "conflicts",
+          "compared",
+          "proposed_fact"
+        ],
+        "properties": {
+          "compared": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of stored memories with the same entity and attribute that were compared.",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictAssessment"
+            }
+          },
+          "proposed_fact": {
+            "$ref": "#/components/schemas/Fact"
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "required": [
@@ -1588,12 +2496,54 @@
           }
         }
       },
+      "Fact": {
+        "type": "object",
+        "description": "A structured statement carried by a memory: `entity`.`attribute` = `value`\n(for example `customer:acme` / `billing_preference` / `monthly`). Optional. When\npresent it enables deterministic conflict detection: two currently valid memories\nwith the same entity and attribute (compared case-insensitively) but different\nvalues are a potential contradiction. Vector similarity alone is never treated as\na contradiction.",
+        "required": [
+          "entity",
+          "attribute",
+          "value"
+        ],
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "description": "The property, e.g. `billing_preference`. 1..=256 bytes."
+          },
+          "entity": {
+            "type": "string",
+            "description": "The subject, e.g. `customer:acme`. 1..=256 bytes."
+          },
+          "value": {
+            "type": "string",
+            "description": "The asserted value, e.g. `annual`. 1..=1024 bytes."
+          }
+        },
+        "additionalProperties": false
+      },
       "Fusion": {
         "type": "string",
         "enum": [
           "weighted",
           "rrf"
         ]
+      },
+      "GraphNode": {
+        "type": "object",
+        "required": [
+          "memory",
+          "depth"
+        ],
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hops from the root.",
+            "minimum": 0
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Memory"
+          }
+        }
       },
       "HealthResponse": {
         "type": "object",
@@ -1750,6 +2700,17 @@
             "format": "date-time",
             "description": "When the memory stops being returned and is reaped."
           },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fact",
+                "description": "Optional structured statement (entity, attribute, value)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -1818,6 +2779,60 @@
           }
         }
       },
+      "MemoryRelation": {
+        "type": "object",
+        "description": "A stored relationship between two memories.",
+        "required": [
+          "id",
+          "source_id",
+          "target_id",
+          "relation_type",
+          "created_at"
+        ],
+        "properties": {
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Asserting agent's confidence in the relationship (0..=1), if given. A\nclient-supplied heuristic, not a calibrated probability."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Agent that asserted the relationship."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relation_type": {
+            "$ref": "#/components/schemas/RelationType"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "MemoryType": {
         "type": "string",
         "description": "The four memory types of the Cognivex agent-memory model.",
@@ -1883,6 +2898,101 @@
           }
         }
       },
+      "OmissionReason": {
+        "type": "string",
+        "enum": [
+          "token_budget",
+          "duplicate"
+        ]
+      },
+      "OmittedItem": {
+        "type": "object",
+        "required": [
+          "memory_id",
+          "rank",
+          "reason",
+          "estimated_tokens"
+        ],
+        "properties": {
+          "duplicate_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "estimated_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/OmissionReason"
+          }
+        }
+      },
+      "ProposedMemory": {
+        "type": "object",
+        "description": "A statement to check for conflicts before (or instead of) storing it.",
+        "properties": {
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Source confidence of the proposal, 0..=1 (default 1.0)."
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fact",
+                "description": "Required: conflicts are detected on structured facts only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the proposed information becomes valid (default: now)."
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "RankWeights": {
         "type": "object",
         "properties": {
@@ -1908,6 +3018,60 @@
           }
         },
         "additionalProperties": false
+      },
+      "RelationType": {
+        "type": "string",
+        "description": "Typed, directed relationship between two memories of the same tenant\n(`source` --type--> `target`).",
+        "enum": [
+          "supersedes",
+          "contradicts",
+          "supports",
+          "derived_from",
+          "related_to",
+          "duplicate_of"
+        ]
+      },
+      "RelationshipsResponse": {
+        "type": "object",
+        "required": [
+          "root",
+          "nodes",
+          "edges",
+          "truncated"
+        ],
+        "properties": {
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryRelation"
+            },
+            "description": "Relationships whose both endpoints are the root or a returned node."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "description": "Memories reached (excluding the root), each readable by the caller."
+          },
+          "root": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True if `limit` cut the traversal short."
+          }
+        }
+      },
+      "Resolution": {
+        "type": "string",
+        "enum": [
+          "supersede_existing",
+          "skip_duplicate",
+          "keep_both",
+          "review"
+        ]
       },
       "Role": {
         "type": "string",
@@ -2015,6 +3179,13 @@
             },
             "description": "Restrict to memories owned by these agents (still subject to visibility rules)."
           },
+          "attribute": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only memories whose fact has this attribute (case-insensitive)."
+          },
           "created_after": {
             "type": [
               "string",
@@ -2028,6 +3199,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only memories whose fact has this entity (case-insensitive)."
           },
           "memory_types": {
             "type": [
@@ -2260,6 +3438,67 @@
           }
         }
       },
+      "SupersedeRequest": {
+        "type": "object",
+        "description": "Mark the path memory as superseded by `superseded_by`. Transactional: the path\nmemory's `valid_to` is set to the superseding memory's `valid_from` (a new version\nis recorded), and a `supersedes` relationship is stored. History is preserved.",
+        "required": [
+          "superseded_by"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optimistic concurrency on the superseded memory."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recorded in the version history and on the relationship."
+          },
+          "superseded_by": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SupersedeResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "superseded",
+          "superseded_by",
+          "relation"
+        ],
+        "properties": {
+          "relation": {
+            "$ref": "#/components/schemas/MemoryRelation"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupersedeStatus"
+          },
+          "superseded": {
+            "$ref": "#/components/schemas/Memory",
+            "description": "The superseded memory after the change (its `valid_to` is set)."
+          },
+          "superseded_by": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SupersedeStatus": {
+        "type": "string",
+        "enum": [
+          "superseded",
+          "already_applied"
+        ]
+      },
       "UpdateAgentRequest": {
         "type": "object",
         "description": "Admin: change an agent's role, limits or enabled state. Absent fields are unchanged.",
@@ -2364,6 +3603,17 @@
             ],
             "format": "date-time"
           },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fact",
+                "description": "Replaces the structured fact; `null` removes it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "importance": {
             "type": [
               "number",
@@ -2458,6 +3708,10 @@
     {
       "name": "memories",
       "description": "Agent memory CRUD, search and history"
+    },
+    {
+      "name": "intelligence",
+      "description": "Conflict detection, supersession, relationships and context compilation"
     },
     {
       "name": "agents",

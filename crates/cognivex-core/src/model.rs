@@ -222,6 +222,138 @@ pub struct Agent {
     pub created_at: DateTime<Utc>,
 }
 
+/// A structured statement carried by a memory: `entity`.`attribute` = `value`
+/// (for example `customer:acme` / `billing_preference` / `monthly`). Optional. When
+/// present it enables deterministic conflict detection: two currently valid memories
+/// with the same entity and attribute (compared case-insensitively) but different
+/// values are a potential contradiction. Vector similarity alone is never treated as
+/// a contradiction.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Fact {
+    /// The subject, e.g. `customer:acme`. 1..=256 bytes.
+    pub entity: String,
+    /// The property, e.g. `billing_preference`. 1..=256 bytes.
+    pub attribute: String,
+    /// The asserted value, e.g. `annual`. 1..=1024 bytes.
+    pub value: String,
+}
+
+impl Fact {
+    /// Trim and collapse internal whitespace in every part (stored form).
+    pub fn canonical(&self) -> Fact {
+        let c = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        Fact {
+            entity: c(&self.entity),
+            attribute: c(&self.attribute),
+            value: c(&self.value),
+        }
+    }
+
+    /// Case-insensitive comparison key for one part (matches SQL `lower()` for the
+    /// ASCII and common Unicode cases; the database compares with `lower()`).
+    pub fn key(s: &str) -> String {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    /// Whether `other` is about the same entity and attribute.
+    pub fn same_subject(&self, other: &Fact) -> bool {
+        Self::key(&self.entity) == Self::key(&other.entity)
+            && Self::key(&self.attribute) == Self::key(&other.attribute)
+    }
+
+    /// Whether `other` asserts the same value (case- and whitespace-insensitive).
+    pub fn same_value(&self, other: &Fact) -> bool {
+        Self::key(&self.value) == Self::key(&other.value)
+    }
+}
+
+/// Typed, directed relationship between two memories of the same tenant
+/// (`source` --type--> `target`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RelationType {
+    /// `source` replaces `target`; `target`'s validity ends when `source` becomes valid.
+    /// Created only through the supersede operation (transactional).
+    Supersedes,
+    /// `source` and `target` assert incompatible things.
+    Contradicts,
+    /// `source` is evidence for `target`.
+    Supports,
+    /// `source` was derived (e.g. consolidated or summarized) from `target`.
+    DerivedFrom,
+    /// Loosely related.
+    RelatedTo,
+    /// `source` repeats `target`.
+    DuplicateOf,
+}
+
+impl RelationType {
+    pub const ALL: [RelationType; 6] = [
+        RelationType::Supersedes,
+        RelationType::Contradicts,
+        RelationType::Supports,
+        RelationType::DerivedFrom,
+        RelationType::RelatedTo,
+        RelationType::DuplicateOf,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RelationType::Supersedes => "supersedes",
+            RelationType::Contradicts => "contradicts",
+            RelationType::Supports => "supports",
+            RelationType::DerivedFrom => "derived_from",
+            RelationType::RelatedTo => "related_to",
+            RelationType::DuplicateOf => "duplicate_of",
+        }
+    }
+
+    /// Relation types whose chains must stay acyclic (a memory cannot transitively
+    /// supersede, derive from, or duplicate itself).
+    pub fn must_be_acyclic(self) -> bool {
+        matches!(
+            self,
+            RelationType::Supersedes | RelationType::DerivedFrom | RelationType::DuplicateOf
+        )
+    }
+}
+
+impl fmt::Display for RelationType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for RelationType {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|t| t.as_str() == s)
+            .ok_or_else(|| format!("unknown relation type `{s}`"))
+    }
+}
+
+/// A stored relationship between two memories.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct MemoryRelation {
+    pub id: Uuid,
+    pub source_id: Uuid,
+    pub target_id: Uuid,
+    pub relation_type: RelationType,
+    /// Agent that asserted the relationship.
+    pub created_by: Option<Uuid>,
+    pub reason: Option<String>,
+    /// Asserting agent's confidence in the relationship (0..=1), if given. A
+    /// client-supplied heuristic, not a calibrated probability.
+    pub confidence: Option<f32>,
+    pub created_at: DateTime<Utc>,
+}
+
 /// The current state of a memory record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Memory {
@@ -252,6 +384,9 @@ pub struct Memory {
     pub valid_from: DateTime<Utc>,
     /// End of the validity period (exclusive); `None` = still valid.
     pub valid_to: Option<DateTime<Utc>>,
+    /// Optional structured statement (entity, attribute, value).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Fact>,
     /// When the memory stops being returned and is reaped.
     pub expires_at: Option<DateTime<Utc>>,
     pub version: i32,

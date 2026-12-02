@@ -1,6 +1,8 @@
 //! Wire types for the versioned REST API (`/v1`). Shared by server, client, CLI and MCP.
 
-use crate::model::{Agent, Memory, MemoryType, MemoryVersion, Role, Visibility};
+use crate::model::{
+    Agent, Fact, Memory, MemoryRelation, MemoryType, MemoryVersion, RelationType, Role, Visibility,
+};
 use crate::ranking::{Fusion, RankWeights, ScoreBreakdown};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -165,6 +167,10 @@ pub struct CreateMemoryRequest {
     pub valid_from: Option<DateTime<Utc>>,
     #[serde(default)]
     pub valid_to: Option<DateTime<Utc>>,
+    /// Optional structured statement (entity, attribute, value) used for deterministic
+    /// conflict detection and supersession. Stored trimmed with collapsed whitespace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Fact>,
     /// Absolute expiry. Mutually exclusive with `ttl_seconds`.
     #[serde(default)]
     pub expires_at: Option<DateTime<Utc>>,
@@ -257,6 +263,14 @@ pub struct UpdateMemoryRequest {
     )]
     #[schema(value_type = Option<DateTime<Utc>>)]
     pub valid_to: Option<Option<DateTime<Utc>>>,
+    /// Replaces the structured fact; `null` removes it.
+    #[serde(
+        default,
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<Fact>)]
+    pub fact: Option<Option<Fact>>,
     #[serde(
         default,
         deserialize_with = "double_option",
@@ -281,6 +295,7 @@ impl UpdateMemoryRequest {
             && self.occurred_at.is_none()
             && self.valid_from.is_none()
             && self.valid_to.is_none()
+            && self.fact.is_none()
             && self.expires_at.is_none()
     }
 }
@@ -362,6 +377,12 @@ pub struct SearchFilters {
     /// Valid-time point: only memories whose validity period contains this instant.
     #[serde(default)]
     pub valid_at: Option<DateTime<Utc>>,
+    /// Only memories whose fact has this entity (case-insensitive).
+    #[serde(default)]
+    pub entity: Option<String>,
+    /// Only memories whose fact has this attribute (case-insensitive).
+    #[serde(default)]
+    pub attribute: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -418,6 +439,308 @@ pub struct SearchResponse {
     pub vector_candidates: u32,
     pub filter_candidates: u32,
     pub as_of: Option<DateTime<Utc>>,
+    pub took_ms: u64,
+}
+
+// ---------- memory intelligence ----------
+
+/// A statement to check for conflicts before (or instead of) storing it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProposedMemory {
+    /// Required: conflicts are detected on structured facts only.
+    pub fact: Option<Fact>,
+    #[serde(default)]
+    pub content: Option<String>,
+    /// When the proposed information becomes valid (default: now).
+    #[serde(default)]
+    pub valid_from: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub valid_to: Option<DateTime<Utc>>,
+    /// Source confidence of the proposal, 0..=1 (default 1.0).
+    #[serde(default)]
+    pub confidence: Option<f32>,
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+/// Check a proposed statement, or an existing memory, against the currently stored,
+/// readable memories about the same entity and attribute. Exactly one of `proposed`
+/// and `memory_id` must be set.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DetectConflictsRequest {
+    #[serde(default)]
+    pub proposed: Option<ProposedMemory>,
+    /// Check this stored memory (it must carry a fact) against the others.
+    #[serde(default)]
+    pub memory_id: Option<Uuid>,
+    /// Maximum assessments returned, 1..=100 (default 20).
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictType {
+    /// Same entity and attribute, different value, overlapping validity periods.
+    Contradiction,
+    /// Same entity, attribute and value.
+    Duplicate,
+    /// Different value, but the validity periods do not overlap (the value changed
+    /// over time): not a contradiction, reported for context.
+    TemporalChange,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Resolution {
+    /// The proposal is newer and at least as confident: supersede the existing memory
+    /// (`POST /v1/memories/{existing}/supersede`) after storing the proposal.
+    SupersedeExisting,
+    /// Do not store the proposal again; optionally link it as `duplicate_of`.
+    SkipDuplicate,
+    /// Keep both: they describe different periods.
+    KeepBoth,
+    /// A human or an authorized agent must decide (e.g. the proposal is older or less
+    /// confident than the stored memory).
+    Review,
+}
+
+/// One deterministic conflict assessment. `score` is a rule-based heuristic in
+/// [0, 1] (see docs/MEMORY_INTELLIGENCE.md), NOT a calibrated probability.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ConflictAssessment {
+    pub existing_memory_id: Uuid,
+    pub existing_version: i32,
+    pub existing_agent_id: Uuid,
+    pub existing_fact: Fact,
+    pub existing_valid_from: DateTime<Utc>,
+    pub existing_valid_to: Option<DateTime<Utc>>,
+    pub existing_confidence: f32,
+    /// `source` of the existing memory, if any.
+    pub existing_source: Option<String>,
+    pub proposed_fact: Fact,
+    pub conflict_type: ConflictType,
+    /// Rule-based heuristic score in [0, 1]; not a probability.
+    pub score: f32,
+    /// How the assessment was made: `structured_fact_match` (deterministic).
+    pub basis: String,
+    pub explanation: String,
+    pub recommended_resolution: Resolution,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DetectConflictsResponse {
+    pub conflicts: Vec<ConflictAssessment>,
+    /// Number of stored memories with the same entity and attribute that were compared.
+    pub compared: u32,
+    pub proposed_fact: Fact,
+}
+
+/// Mark the path memory as superseded by `superseded_by`. Transactional: the path
+/// memory's `valid_to` is set to the superseding memory's `valid_from` (a new version
+/// is recorded), and a `supersedes` relationship is stored. History is preserved.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SupersedeRequest {
+    pub superseded_by: Uuid,
+    /// Optimistic concurrency on the superseded memory.
+    #[serde(default)]
+    pub expected_version: Option<i32>,
+    /// Recorded in the version history and on the relationship.
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SupersedeStatus {
+    Superseded,
+    /// The same supersession already existed; nothing changed.
+    AlreadyApplied,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SupersedeResponse {
+    pub status: SupersedeStatus,
+    /// The superseded memory after the change (its `valid_to` is set).
+    pub superseded: Memory,
+    pub superseded_by: Uuid,
+    pub relation: MemoryRelation,
+}
+
+/// Assert a relationship from the path memory (source) to `target_id`. Use the
+/// supersede operation for `supersedes`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateRelationRequest {
+    pub target_id: Uuid,
+    pub relation_type: RelationType,
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub confidence: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CreateRelationResponse {
+    /// `false` if the identical relationship already existed (idempotent).
+    pub created: bool,
+    pub relation: MemoryRelation,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RelationshipsParams {
+    /// Traversal depth, 1..=3 (default 1).
+    #[serde(default)]
+    pub depth: Option<u32>,
+    /// Comma-separated relation types to follow (default: all).
+    #[serde(default)]
+    pub types: Option<String>,
+    /// Maximum nodes returned besides the root, 1..=200 (default 50).
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct GraphNode {
+    pub memory: Memory,
+    /// Hops from the root.
+    pub depth: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RelationshipsResponse {
+    pub root: Uuid,
+    /// Memories reached (excluding the root), each readable by the caller.
+    pub nodes: Vec<GraphNode>,
+    /// Relationships whose both endpoints are the root or a returned node.
+    pub edges: Vec<MemoryRelation>,
+    /// True if `limit` cut the traversal short.
+    pub truncated: bool,
+}
+
+/// Compile the caller's authorized, currently valid memory relevant to `query` into
+/// a context block that fits `max_tokens` (approximate count, see `token_estimator`).
+/// Whole memories are included or omitted: content is never truncated.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompileContextRequest {
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub embedding: Option<Vec<f32>>,
+    #[serde(default)]
+    pub embedding_model: Option<String>,
+    #[serde(default)]
+    pub embedding_model_version: Option<String>,
+    /// Token budget for the rendered context, 16..=32000.
+    pub max_tokens: u32,
+    #[serde(default)]
+    pub memory_types: Option<Vec<MemoryType>>,
+    /// Only memories whose fact has this entity (case-insensitive).
+    #[serde(default)]
+    pub entity: Option<String>,
+    /// JSON containment filter on metadata.
+    #[serde(default)]
+    #[schema(value_type = Option<Object>)]
+    pub metadata: Option<serde_json::Value>,
+    /// Minimum source confidence, 0..=1.
+    #[serde(default)]
+    pub min_confidence: Option<f32>,
+    /// Valid-time point (default: now). Superseded and not-yet-valid memories are
+    /// excluded.
+    #[serde(default)]
+    pub valid_at: Option<DateTime<Utc>>,
+    /// Recency half-life in hours for ranking (default 168).
+    #[serde(default)]
+    pub recency_half_life_hours: Option<f64>,
+    /// Drop repeated content (default true).
+    #[serde(default)]
+    pub deduplicate: Option<bool>,
+    /// Include each memory's provenance object (default false).
+    #[serde(default)]
+    pub include_provenance: Option<bool>,
+    /// Candidates retrieved before packing, 1..=100 (default 50).
+    #[serde(default)]
+    pub candidate_limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ContextItem {
+    pub memory_id: Uuid,
+    /// 1-based position in the ranking of candidates.
+    pub rank: u32,
+    pub memory_type: MemoryType,
+    pub agent_id: Uuid,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Fact>,
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub provenance: Option<serde_json::Value>,
+    /// Source confidence stored with the memory (client-asserted, 0..=1).
+    pub source_confidence: f32,
+    pub valid_from: DateTime<Utc>,
+    pub valid_to: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    /// Retrieval relevance (fused ranking score) and its components.
+    pub relevance: f64,
+    pub breakdown: ScoreBreakdown,
+    /// Approximate tokens of this item's rendered line.
+    pub estimated_tokens: u32,
+    /// Human-readable reason for inclusion.
+    pub explanation: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OmissionReason {
+    /// Would exceed `max_tokens`.
+    TokenBudget,
+    /// Same content as a higher-ranked included memory (`duplicate_of`).
+    Duplicate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct OmittedItem {
+    pub memory_id: Uuid,
+    pub rank: u32,
+    pub reason: OmissionReason,
+    pub estimated_tokens: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_of: Option<Uuid>,
+}
+
+/// Currently valid memories that disagree on the same entity and attribute. Both
+/// sides are reported even if one was omitted for budget, so a caller is never shown
+/// one side of a contradiction as if it were settled.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ContextConflict {
+    pub entity: String,
+    pub attribute: String,
+    pub memory_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CompileContextResponse {
+    /// Rendered context, one line per included memory.
+    pub context: String,
+    pub items: Vec<ContextItem>,
+    pub omitted: Vec<OmittedItem>,
+    pub conflicts: Vec<ContextConflict>,
+    /// Approximate token count of `context`.
+    pub estimated_tokens: u32,
+    pub max_tokens: u32,
+    /// Estimator used, e.g. `approx_chars_div_4`.
+    pub token_estimator: String,
+    /// Always true until an exact model tokenizer is configured.
+    pub tokens_are_approximate: bool,
+    pub valid_at: DateTime<Utc>,
+    pub candidates_considered: u32,
     pub took_ms: u64,
 }
 

@@ -47,7 +47,10 @@ async fn current_visibility(
         .transpose()
 }
 
-async fn db_now(conn: &mut PgConnection, at_least: Option<DateTime<Utc>>) -> Result<DateTime<Utc>> {
+pub(crate) async fn db_now(
+    conn: &mut PgConnection,
+    at_least: Option<DateTime<Utc>>,
+) -> Result<DateTime<Utc>> {
     // Transaction-time timestamps must be monotonic per memory even if the wall clock
     // steps backwards, so never go below the previous version's timestamp.
     let ts: DateTime<Utc> = sqlx::query_scalar("SELECT GREATEST(clock_timestamp(), $1)")
@@ -57,7 +60,7 @@ async fn db_now(conn: &mut PgConnection, at_least: Option<DateTime<Utc>>) -> Res
     Ok(ts)
 }
 
-async fn lock_key(conn: &mut PgConnection, key: &str) -> Result<()> {
+pub(crate) async fn lock_key(conn: &mut PgConnection, key: &str) -> Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(key)
         .execute(conn)
@@ -65,7 +68,7 @@ async fn lock_key(conn: &mut PgConnection, key: &str) -> Result<()> {
     Ok(())
 }
 
-async fn snapshot(
+pub(crate) async fn snapshot(
     conn: &mut PgConnection,
     id: Uuid,
     kind: ChangeKind,
@@ -202,13 +205,15 @@ impl Store {
         let embedding = r.embedding.clone().map(pgvector::Vector::from);
         let dim = r.embedding.as_ref().map(|e| e.len() as i32);
         let id = Uuid::now_v7();
+        let fact = r.fact.as_ref().map(cognivex_core::Fact::canonical);
         let row = sqlx::query(sql!(
             "INSERT INTO memories AS m (id, tenant_id, agent_id, user_id, memory_type, content, \
              metadata, embedding, embedding_dim, embedding_model, embedding_model_version, source, \
              provenance, confidence, importance, visibility, occurred_at, valid_from, valid_to, \
              expires_at, content_hash, idempotency_key, request_hash, version, created_at, \
-             updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, \
-             $15, $16, $17, $18, $19, $20, $21, $22, $23, 1, $24, $24) \
+             updated_at, fact_entity, fact_attribute, fact_value) VALUES ($1, $2, $3, $4, $5, \
+             $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, \
+             $23, 1, $24, $24, $25, $26, $27) \
              ON CONFLICT (tenant_id, agent_id, idempotency_key) \
              WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING {MEM_COLS}"
         ))
@@ -236,6 +241,9 @@ impl Store {
         .bind(&r.idempotency_key)
         .bind(r.idempotency_key.as_ref().map(|_| new.request_hash.clone()))
         .bind(ts)
+        .bind(fact.as_ref().map(|f| f.entity.clone()))
+        .bind(fact.as_ref().map(|f| f.attribute.clone()))
+        .bind(fact.as_ref().map(|f| f.value.clone()))
         .fetch_optional(&mut *tx)
         .await?;
 
@@ -257,6 +265,7 @@ impl Store {
                 "status": "created",
                 "memory_type": r.memory_type.as_str(),
                 "has_embedding": r.embedding.is_some(),
+                "has_fact": fact.is_some(),
             })),
         )
         .await?;
@@ -395,13 +404,18 @@ impl Store {
         let ts = db_now(&mut tx, Some(cur.updated_at)).await?;
         let hash = content_hash(cur.memory_type, &content);
         let visibility: Visibility = patch.visibility.unwrap_or(cur.visibility);
+        let fact = match &patch.fact {
+            None => cur.fact.clone(),
+            Some(f) => f.as_ref().map(cognivex_core::Fact::canonical),
+        };
 
         let row = sqlx::query(sql!(
             "UPDATE memories AS m SET content = $3, metadata = $4, embedding = $5, \
              embedding_dim = $6, embedding_model = $7, embedding_model_version = $8, source = $9, \
              provenance = $10, confidence = $11, importance = $12, visibility = $13, \
              occurred_at = $14, valid_from = $15, valid_to = $16, expires_at = $17, \
-             content_hash = $18, version = m.version + 1, updated_at = $19 \
+             content_hash = $18, version = m.version + 1, updated_at = $19, \
+             fact_entity = $20, fact_attribute = $21, fact_value = $22 \
              WHERE m.id = $1 AND m.tenant_id = $2 RETURNING {MEM_COLS}"
         ))
         .bind(id)
@@ -433,6 +447,9 @@ impl Store {
         .bind(patch.expires_at.unwrap_or(cur.expires_at))
         .bind(&hash)
         .bind(ts)
+        .bind(fact.as_ref().map(|f| f.entity.clone()))
+        .bind(fact.as_ref().map(|f| f.attribute.clone()))
+        .bind(fact.as_ref().map(|f| f.value.clone()))
         .fetch_one(&mut *tx)
         .await?;
         let updated = memory_from_row(&row)?;

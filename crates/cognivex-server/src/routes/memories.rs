@@ -232,37 +232,14 @@ pub async fn search_memories(
 ) -> ApiResult<Json<SearchResponse>> {
     let started = Instant::now();
     validate_search(&req, &st.settings.limits)?;
-    let mut embedding = req.embedding.clone();
-    let mut embedding_model = req.embedding_model.clone();
-    let mut embedding_model_version = req.embedding_model_version.clone();
-    if embedding.is_none()
-        && let (Some(q), Some(e)) = (&req.query, &st.embedder)
-        // Only embed server-side when the requested embedding space (if any) IS the
-        // server's: a server vector must never be compared with another model's.
-        && embedding_model.as_deref().is_none_or(|m| m == e.model())
-        && (embedding_model_version.is_none()
-            || embedding_model_version.as_deref() == e.model_version())
-    {
-        let embed_started = Instant::now();
-        let embedded = e.embed(q).await;
-        st.metrics
-            .embedding_duration
-            .observe(embed_started.elapsed().as_secs_f64());
-        match embedded {
-            Ok(v) => {
-                embedding = Some(v);
-                embedding_model = Some(e.model().to_string());
-                embedding_model_version = e.model_version().map(str::to_string);
-            }
-            // Lexically empty queries simply skip the vector channel.
-            Err(EmbedError::NoTokens) => {}
-            // Degrade to keyword/filter search, but make the failure visible.
-            Err(EmbedError::Provider(m)) => {
-                tracing::warn!(error = %m, "embedding provider failed; vector channel skipped");
-                st.metrics.embedding_failures.inc();
-            }
-        }
-    }
+    let (embedding, embedding_model, embedding_model_version) = resolve_query_embedding(
+        &st,
+        req.query.as_deref(),
+        req.embedding.clone(),
+        req.embedding_model.clone(),
+        req.embedding_model_version.clone(),
+    )
+    .await;
     let spec = SearchSpec {
         query: req.query.clone(),
         embedding,
@@ -310,6 +287,44 @@ pub async fn search_memories(
         as_of: spec.as_of,
         took_ms: started.elapsed().as_millis() as u64,
     }))
+}
+
+/// Query embedding for vector retrieval: the client's, or the server provider's when
+/// the requested embedding space (if any) IS the server's (a server vector must never
+/// be compared with another model's). Provider failures degrade to non-vector
+/// channels and are counted; lexically empty queries skip the vector channel.
+pub(crate) async fn resolve_query_embedding(
+    st: &AppState,
+    query: Option<&str>,
+    mut embedding: Option<Vec<f32>>,
+    mut embedding_model: Option<String>,
+    mut embedding_model_version: Option<String>,
+) -> (Option<Vec<f32>>, Option<String>, Option<String>) {
+    if embedding.is_none()
+        && let (Some(q), Some(e)) = (query, &st.embedder)
+        && embedding_model.as_deref().is_none_or(|m| m == e.model())
+        && (embedding_model_version.is_none()
+            || embedding_model_version.as_deref() == e.model_version())
+    {
+        let embed_started = Instant::now();
+        let embedded = e.embed(q).await;
+        st.metrics
+            .embedding_duration
+            .observe(embed_started.elapsed().as_secs_f64());
+        match embedded {
+            Ok(v) => {
+                embedding = Some(v);
+                embedding_model = Some(e.model().to_string());
+                embedding_model_version = e.model_version().map(str::to_string);
+            }
+            Err(EmbedError::NoTokens) => {}
+            Err(EmbedError::Provider(m)) => {
+                tracing::warn!(error = %m, "embedding provider failed; vector channel skipped");
+                st.metrics.embedding_failures.inc();
+            }
+        }
+    }
+    (embedding, embedding_model, embedding_model_version)
 }
 
 /// Version history (bitemporal), ascending, cursor-paginated.

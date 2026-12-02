@@ -2,7 +2,7 @@
 
 use crate::{Result, StoreError};
 use chrono::{DateTime, Utc};
-use cognivex_core::{ChangeKind, Memory, MemoryVersion};
+use cognivex_core::{ChangeKind, Fact, Memory, MemoryRelation, MemoryVersion};
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
@@ -11,7 +11,8 @@ use uuid::Uuid;
 pub const MEM_COLS: &str = "m.id, m.tenant_id, m.agent_id, m.user_id, m.memory_type, m.content, \
     m.metadata, m.embedding, m.embedding_dim, m.embedding_model, m.embedding_model_version, \
     m.source, m.provenance, m.confidence, m.importance, m.visibility, m.occurred_at, \
-    m.valid_from, m.valid_to, m.expires_at, m.version, m.created_at, m.updated_at, m.deleted_at";
+    m.valid_from, m.valid_to, m.expires_at, m.version, m.created_at, m.updated_at, m.deleted_at, \
+    m.fact_entity, m.fact_attribute, m.fact_value";
 
 /// Columns of `memory_versions` (aliased `m`) shaped like `MEM_COLS` plus history fields.
 pub const VER_COLS: &str = "m.memory_id AS id, m.tenant_id, m.agent_id, m.user_id, \
@@ -20,7 +21,8 @@ pub const VER_COLS: &str = "m.memory_id AS id, m.tenant_id, m.agent_id, m.user_i
     m.visibility, m.occurred_at, m.valid_from, m.valid_to, m.expires_at, m.version, \
     m.created_at, m.recorded_at AS updated_at, \
     CASE WHEN m.change_kind IN ('delete', 'expire') THEN m.recorded_at END AS deleted_at, \
-    m.change_kind, m.changed_by, m.change_reason, m.recorded_at, m.superseded_at";
+    m.change_kind, m.changed_by, m.change_reason, m.recorded_at, m.superseded_at, \
+    m.fact_entity, m.fact_attribute, m.fact_value";
 
 /// Copies the current `memories` row into `memory_versions`.
 /// Binds: $1 change_kind, $2 changed_by, $3 change_reason, $4 recorded_at, $5 memory id.
@@ -28,11 +30,12 @@ pub const SNAPSHOT_SQL: &str = "INSERT INTO memory_versions (memory_id, version,
     agent_id, change_kind, changed_by, change_reason, user_id, memory_type, content, metadata, \
     embedding, embedding_dim, embedding_model, embedding_model_version, source, provenance, \
     confidence, importance, visibility, occurred_at, valid_from, valid_to, expires_at, \
-    created_at, recorded_at, superseded_at) \
+    created_at, recorded_at, superseded_at, fact_entity, fact_attribute, fact_value) \
     SELECT id, version, tenant_id, agent_id, $1, $2, $3, user_id, memory_type, content, \
     metadata, embedding, embedding_dim, embedding_model, embedding_model_version, source, \
     provenance, confidence, importance, visibility, occurred_at, valid_from, valid_to, \
-    expires_at, created_at, $4, NULL FROM memories WHERE id = $5";
+    expires_at, created_at, $4, NULL, fact_entity, fact_attribute, fact_value \
+    FROM memories WHERE id = $5";
 
 fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> Result<T> {
     s.parse::<T>()
@@ -43,6 +46,18 @@ pub fn memory_from_row(row: &PgRow) -> Result<Memory> {
     let embedding: Option<pgvector::Vector> = row.try_get("embedding")?;
     let memory_type: String = row.try_get("memory_type")?;
     let visibility: String = row.try_get("visibility")?;
+    let fact = match (
+        row.try_get::<Option<String>, _>("fact_entity")?,
+        row.try_get::<Option<String>, _>("fact_attribute")?,
+        row.try_get::<Option<String>, _>("fact_value")?,
+    ) {
+        (Some(entity), Some(attribute), Some(value)) => Some(Fact {
+            entity,
+            attribute,
+            value,
+        }),
+        _ => None,
+    };
     Ok(Memory {
         id: row.try_get("id")?,
         tenant_id: row.try_get("tenant_id")?,
@@ -63,6 +78,7 @@ pub fn memory_from_row(row: &PgRow) -> Result<Memory> {
         occurred_at: row.try_get("occurred_at")?,
         valid_from: row.try_get("valid_from")?,
         valid_to: row.try_get("valid_to")?,
+        fact,
         expires_at: row.try_get("expires_at")?,
         version: row.try_get("version")?,
         created_at: row.try_get("created_at")?,
@@ -87,6 +103,24 @@ pub fn version_from_row(row: &PgRow) -> Result<MemoryVersion> {
         recorded_at,
         superseded_at,
         memory,
+    })
+}
+
+/// Columns of `memory_relations`, aliased `r`.
+pub const REL_COLS: &str = "r.id, r.source_id, r.target_id, r.relation_type, r.created_by, r.reason, r.confidence, \
+     r.created_at";
+
+pub fn relation_from_row(row: &PgRow) -> Result<MemoryRelation> {
+    let t: String = row.try_get("relation_type")?;
+    Ok(MemoryRelation {
+        id: row.try_get("id")?,
+        source_id: row.try_get("source_id")?,
+        target_id: row.try_get("target_id")?,
+        relation_type: parse(&t)?,
+        created_by: row.try_get("created_by")?,
+        reason: row.try_get("reason")?,
+        confidence: row.try_get("confidence")?,
+        created_at: row.try_get("created_at")?,
     })
 }
 

@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod agents;
 pub mod health;
+pub mod intelligence;
 pub mod memories;
 
 use crate::AppState;
@@ -37,6 +38,16 @@ pub fn router(state: AppState) -> Router {
                 .delete(memories::delete_memory),
         )
         .route("/v1/memories/{id}/versions", get(memories::list_versions))
+        .route(
+            "/v1/memories/conflicts",
+            post(intelligence::detect_conflicts),
+        )
+        .route("/v1/memories/{id}/supersede", post(intelligence::supersede))
+        .route(
+            "/v1/memories/{id}/relationships",
+            get(intelligence::relationships).post(intelligence::create_relation),
+        )
+        .route("/v1/context/compile", post(intelligence::compile_context))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,
