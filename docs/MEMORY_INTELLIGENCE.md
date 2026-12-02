@@ -125,9 +125,10 @@ explicitly chooses to store it.
 
 - **Free-text contradictions are not detected.** Two memories without facts, such as
   "Acme pays monthly" and "Acme switched to annual", are not compared. Detecting those
-  needs extraction (a model) or a caller-supplied fact. LLM-driven systems (Mem0,
-  Graphiti) attempt this automatically, with model cost and non-determinism; see
-  [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md).
+  needs extraction (a model) or a caller-supplied fact. Graphiti has an LLM judge
+  this; Mem0 Platform's "Supersede" does it by an undocumented method. Both cost model
+  calls and are not deterministic. See
+  [COMPETITIVE_ANALYSIS.md §8](COMPETITIVE_ANALYSIS.md).
 - **Exact matching only.** `"customer:acme"` and `"customer:acme-corp"` are different
   entities, and `"annual"` and `"yearly"` are different values. No entity resolution
   or synonym handling exists.
