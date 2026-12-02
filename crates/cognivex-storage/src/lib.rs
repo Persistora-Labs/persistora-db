@@ -138,6 +138,17 @@ impl Store {
         Ok(())
     }
 
+    /// Whether the connected role bypasses row-level security (superuser or
+    /// BYPASSRLS). Tenant isolation's RLS layer is void for such roles, so the server
+    /// refuses to serve with one (AGENTS.md invariant 8).
+    pub async fn role_bypasses_rls(&self) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user",
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// Readiness: the database answers and all embedded migrations are applied.
     pub async fn ready(&self) -> Result<bool> {
         let applied: i64 =

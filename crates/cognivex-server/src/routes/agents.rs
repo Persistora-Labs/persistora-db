@@ -64,7 +64,13 @@ pub async fn whoami(
 pub fn denied(st: &AppState, ctx: &Ctx, action: &'static str, e: StoreError) -> ApiError {
     if let StoreError::Forbidden(_) = &e {
         let store = st.store.clone();
-        let mut ev = AuditEvent::success(ctx, action, None);
+        let resource = action.split('.').next().unwrap_or("unknown");
+        let resource = match resource {
+            "agent" => "agent",
+            "memory" => "memory",
+            _ => "unknown",
+        };
+        let mut ev = AuditEvent::success(ctx, action, None).resource(resource);
         ev.outcome = "denied";
         tokio::spawn(async move {
             if let Err(err) = store.audit(&ev).await {

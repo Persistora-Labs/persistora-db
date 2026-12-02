@@ -47,14 +47,9 @@ pub async fn connect_store() -> Store {
     .await
     .expect("connect to test database");
     store.migrate().await.expect("migrate");
-    let is_super: bool =
-        sqlx::query_scalar("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
-            .fetch_one(store.pool())
-            .await
-            .expect("role check");
     assert!(
-        !is_super,
-        "COGNIVEX_TEST_DATABASE_URL must use a non-superuser role (superusers bypass RLS)"
+        !store.role_bypasses_rls().await.expect("role check"),
+        "COGNIVEX_TEST_DATABASE_URL must use a NOSUPERUSER NOBYPASSRLS role (else RLS is bypassed)"
     );
     store
 }

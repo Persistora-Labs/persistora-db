@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::embedding::EmbedError;
+use crate::embedding::{EmbedError, Embedder};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::routes::agents::denied;
@@ -22,16 +22,20 @@ use uuid::Uuid;
 
 pub const IDEMPOTENCY_HEADER: &str = "idempotency-key";
 
-fn embed_error(e: EmbedError) -> ApiError {
-    match e {
-        EmbedError::NoTokens => ApiError::bad_request("content has no embeddable tokens"),
-        EmbedError::Provider(m) => {
+/// Embed `text` with the server provider. Text with no embeddable tokens (e.g. only
+/// punctuation) yields `None`: the memory is stored without an embedding and stays
+/// reachable through keyword and filter search. Provider failures are errors.
+async fn embed_optional(e: &dyn Embedder, text: &str) -> ApiResult<Option<Vec<f32>>> {
+    match e.embed(text).await {
+        Ok(v) => Ok(Some(v)),
+        Err(EmbedError::NoTokens) => Ok(None),
+        Err(EmbedError::Provider(m)) => {
             tracing::warn!(error = %m, "embedding provider failed");
-            ApiError::new(
+            Err(ApiError::new(
                 StatusCode::BAD_GATEWAY,
                 "embedding_provider_error",
                 "the configured embedding provider failed",
-            )
+            ))
         }
     }
 }
@@ -72,8 +76,9 @@ pub async fn create_memory(
 
     if req.embedding.is_none()
         && let Some(e) = &st.embedder
+        && let Some(v) = embed_optional(e.as_ref(), &req.content).await?
     {
-        req.embedding = Some(e.embed(&req.content).await.map_err(embed_error)?);
+        req.embedding = Some(v);
         req.embedding_model = Some(e.model().to_string());
         req.embedding_model_version = e.model_version().map(str::to_string);
     }
@@ -143,8 +148,10 @@ pub async fn update_memory(
     validate_update(&patch, &st.settings.limits)?;
     if let (Some(content), None) = (&patch.content, &patch.embedding)
         && let Some(e) = &st.embedder
+        // No tokens: leave `embedding` unset; storage drops the now-stale embedding.
+        && let Some(v) = embed_optional(e.as_ref(), content).await?
     {
-        patch.embedding = Some(Some(e.embed(content).await.map_err(embed_error)?));
+        patch.embedding = Some(Some(v));
         patch.embedding_model = Some(e.model().to_string());
         patch.embedding_model_version = e.model_version().map(str::to_string);
     }

@@ -109,6 +109,16 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
     args.normalize();
     args.validate()?;
     let store = connect(&args.db, args.audit_reads).await?;
+    if store
+        .role_bypasses_rls()
+        .await
+        .context("checking database role")?
+    {
+        anyhow::bail!(
+            "refusing to start: the database role is a superuser or has BYPASSRLS, which \
+             disables row-level tenant isolation; connect as a NOSUPERUSER NOBYPASSRLS role"
+        );
+    }
     if args.auto_migrate {
         store.migrate().await.context("applying migrations")?;
     }
