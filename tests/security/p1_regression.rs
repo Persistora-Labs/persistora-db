@@ -339,6 +339,11 @@ async fn database_role_privileges_are_least_privilege() {
         "DELETE FROM agents WHERE false",
         "DELETE FROM api_keys WHERE false",
         "CREATE POLICY p ON memories USING (true)",
+        // v0.3: relationships are append-only for the runtime role.
+        "DELETE FROM memory_relations WHERE false",
+        "UPDATE memory_relations SET reason = NULL WHERE false",
+        "TRUNCATE memory_relations",
+        "ALTER TABLE memory_relations DISABLE ROW LEVEL SECURITY",
     ] {
         let r = sqlx::query(stmt).execute(&mut *conn).await;
         assert!(r.is_err(), "runtime role was allowed to run: {stmt}");
