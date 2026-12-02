@@ -68,6 +68,9 @@ pub struct AppState {
     pub metrics: Metrics,
     pub embedder: Option<Arc<dyn Embedder>>,
     pub settings: Arc<Settings>,
+    /// Set when shutdown begins: readiness then fails so load balancers stop routing
+    /// new requests here while in-flight requests drain.
+    pub draining: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AppState {
@@ -87,6 +90,7 @@ impl AppState {
             metrics,
             embedder,
             settings: Arc::new(settings),
+            draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         })
     }
 }

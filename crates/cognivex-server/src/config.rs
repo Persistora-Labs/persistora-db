@@ -91,6 +91,10 @@ pub struct ServeArgs {
     pub working_memory_ttl_secs: i64,
     #[arg(long, env = "COGNIVEX_REAPER_INTERVAL_SECS", default_value_t = 30)]
     pub reaper_interval_secs: u64,
+    /// On SIGTERM, fail readiness and keep serving for this many seconds before
+    /// draining (lets Kubernetes remove the pod from Service endpoints first).
+    #[arg(long, env = "COGNIVEX_SHUTDOWN_DELAY_SECS", default_value_t = 0)]
+    pub shutdown_delay_secs: u64,
     #[arg(long, env = "COGNIVEX_REQUEST_TIMEOUT_MS", default_value_t = 30_000)]
     pub request_timeout_ms: u64,
     #[arg(long, env = "COGNIVEX_MAX_BODY_BYTES", default_value_t = 1024 * 1024)]

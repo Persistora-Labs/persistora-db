@@ -17,12 +17,14 @@ pub async fn health() -> Json<HealthResponse> {
     })
 }
 
-/// Readiness: the database is reachable and all migrations are applied.
+/// Readiness: the database is reachable, all migrations this binary expects are
+/// applied, and the server is not shutting down.
 #[utoipa::path(get, path = "/ready", tag = "operations",
     responses((status = 200, body = HealthResponse), (status = 503, body = HealthResponse)))]
 pub async fn ready(State(st): State<AppState>) -> Response {
-    let ok = matches!(st.store.ready().await, Ok(true));
-    st.metrics.schema_ready.set(i64::from(ok));
+    let schema_ok = matches!(st.store.ready().await, Ok(true));
+    st.metrics.schema_ready.set(i64::from(schema_ok));
+    let ok = schema_ok && !st.draining.load(std::sync::atomic::Ordering::Relaxed);
     let body = Json(HealthResponse {
         status: if ok { "ready" } else { "not_ready" }.into(),
         version: env!("CARGO_PKG_VERSION").into(),

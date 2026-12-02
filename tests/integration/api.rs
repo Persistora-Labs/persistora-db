@@ -52,6 +52,28 @@ async fn health_ready_metrics_openapi() {
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn readiness_fails_while_draining_but_liveness_holds() {
+    let ts = start().await;
+    let http = reqwest::Client::new();
+    let get = |p: &'static str| http.get(format!("{}{p}", ts.base)).send();
+    assert_eq!(get("/ready").await.unwrap().status(), 200);
+    // What the SIGTERM handler does before draining in-flight requests.
+    ts.state
+        .draining
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let r = get("/ready").await.unwrap();
+    assert_eq!(r.status(), 503);
+    let body: serde_json::Value = r.json().await.unwrap();
+    assert_eq!(body["status"], "not_ready");
+    // Liveness must not fail (Kubernetes would restart the pod mid-drain).
+    assert_eq!(get("/health").await.unwrap().status(), 200);
+    // Schema is still complete: the metric reflects the schema, not the drain.
+    let m = get("/metrics").await.unwrap().text().await.unwrap();
+    assert!(m.contains("cognivex_schema_ready 1"), "{m}");
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
 async fn memory_crud_and_versioning() {
     let ts = start().await;
     let c = new_tenant(&ts).await;

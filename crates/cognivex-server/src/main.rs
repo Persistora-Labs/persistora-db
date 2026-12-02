@@ -284,6 +284,20 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         None => None,
     };
 
+    let draining = state.draining.clone();
+    let delay = Duration::from_secs(args.shutdown_delay_secs);
+    let shutdown = async move {
+        shutdown_signal().await;
+        draining.store(true, std::sync::atomic::Ordering::Relaxed);
+        if !delay.is_zero() {
+            tracing::info!(
+                delay_secs = delay.as_secs(),
+                "readiness failing; delaying drain"
+            );
+            tokio::time::sleep(delay).await;
+        }
+        tracing::info!("draining in-flight requests");
+    };
     let app = router(state);
     tracing::info!(
         bind = %args.bind,
@@ -294,14 +308,14 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
     );
 
     match (&args.tls_cert, &args.tls_key) {
-        (Some(cert), Some(key)) => serve_tls(app, args.bind, cert, key).await?,
+        (Some(cert), Some(key)) => serve_tls(app, args.bind, cert, key, shutdown).await?,
         _ => {
             let listener = tokio::net::TcpListener::bind(args.bind).await?;
             axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<SocketAddr>(),
             )
-            .with_graceful_shutdown(shutdown_signal())
+            .with_graceful_shutdown(shutdown)
             .await?;
         }
     }
@@ -320,12 +334,13 @@ async fn serve_tls(
     bind: std::net::SocketAddr,
     cert: &std::path::Path,
     key: &std::path::Path,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await?;
     let handle = axum_server::Handle::new();
     let h = handle.clone();
     tokio::spawn(async move {
-        shutdown_signal().await;
+        shutdown.await;
         h.graceful_shutdown(Some(Duration::from_secs(10)));
     });
     axum_server::bind_rustls(bind, config)
@@ -341,6 +356,7 @@ async fn serve_tls(
     _bind: std::net::SocketAddr,
     _cert: &std::path::Path,
     _key: &std::path::Path,
+    _shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     anyhow::bail!(
         "this binary was built without the `tls` feature; terminate TLS at a proxy or rebuild with --features tls"
