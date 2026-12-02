@@ -1,3 +1,3 @@
-# Default reviewers for every path. Branch protection on `main` does not yet require
-# code-owner review (single maintainer); add it once there are two or more maintainers.
+# Default reviewers for every path. Branch protection on `main` requires 1 approval but
+# not yet code-owner review; require it once there are two or more maintainers.
 * @vsakati6691

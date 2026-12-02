@@ -108,7 +108,8 @@ platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Doc
 
 ## 6. Branch protection
 
-`main` is protected: PR-only, no force push or deletion, conversations resolved, and the
+`main` is protected: PR-only with 1 approving review (author approvals do not count), no
+force push or deletion, conversations resolved, and the
 five CI jobs in `.github/workflows/ci.yml` are **required status checks by job name**.
 Renaming or removing a CI job blocks every merge until the protection rule is updated in
 the same change (`gh api repos/vsakati6691/COGNIVEX/branches/main/protection`).

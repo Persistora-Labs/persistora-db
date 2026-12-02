@@ -40,6 +40,6 @@ All notable changes to this project are documented here. Format follows
   OpenAPI drift check.
 
 ### Repository
-- `main` branch protection: PR-only, 5 required CI checks (strict), conversation
+- `main` branch protection: PR-only with 1 required approval, 5 required CI checks (strict), conversation
   resolution, no force push/deletion, enforced for admins. `.github/CODEOWNERS` added.
 - See docs/DEVELOPMENT_STATUS.md for the current state.

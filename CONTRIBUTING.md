@@ -32,9 +32,11 @@ contribution is licensed under the same terms (inbound = outbound).
   `fmt / clippy / unit tests`, `integration (PostgreSQL + pgvector)`,
   `licenses / advisories / secrets`, `container build / SBOM / scan`,
   `benchmark smoke (release build)`.
-- All review conversations must be resolved; new pushes dismiss earlier approvals.
-- Required approvals is currently 0 (single maintainer). Raise it to at least 1 and
-  enable code-owner review (`.github/CODEOWNERS`) once there is a second maintainer.
+- At least 1 approving review is required; new pushes dismiss earlier approvals, and
+  all review conversations must be resolved. GitHub does not count an author's own
+  approval, so every PR needs a second person with write access to approve it.
+- Code-owner review (`.github/CODEOWNERS`) is not yet required; enable it once there
+  are two or more maintainers.
 
 ## Guidelines
 
