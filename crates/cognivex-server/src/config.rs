@@ -31,6 +31,12 @@ pub struct DbArgs {
     /// (useful when the database starts after the application, e.g. on Kubernetes).
     #[arg(long, env = "COGNIVEX_DB_CONNECT_RETRY_SECS", default_value_t = 0)]
     pub db_connect_retry_secs: u64,
+    /// HNSW search candidate list (`hnsw.ef_search`, 1..=1000). Higher values raise
+    /// vector recall at the cost of CPU; the per-query value is never below the
+    /// search's candidate count.
+    #[arg(long, env = "COGNIVEX_HNSW_EF_SEARCH", default_value_t = cognivex_storage::DEFAULT_HNSW_EF_SEARCH,
+          value_parser = clap::value_parser!(u32).range(1..=1000))]
+    pub hnsw_ef_search: u32,
 }
 
 #[derive(Clone, Args)]

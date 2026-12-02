@@ -154,7 +154,16 @@ pub struct StoreConfig {
     pub max_statement_timeout_ms: u32,
     /// Also audit reads (get/search/list), not only writes.
     pub audit_reads: bool,
+    /// HNSW candidate list size for vector search (`hnsw.ef_search`, pgvector range
+    /// 1..=1000). The effective value is `max(this, candidate_k)`. Higher = better recall,
+    /// more CPU per query.
+    pub hnsw_ef_search: u32,
 }
+
+/// Default `hnsw.ef_search`. pgvector's own default is 40; at 50 candidates the CI
+/// benchmark (2,000 random 384-d vectors) measured mean recall@10 of 0.81, so the
+/// default trades some CPU for recall. Tune per workload (docs/BENCHMARKS.md).
+pub const DEFAULT_HNSW_EF_SEARCH: u32 = 100;
 
 impl Default for StoreConfig {
     fn default() -> Self {
@@ -163,6 +172,7 @@ impl Default for StoreConfig {
             acquire_timeout: Duration::from_secs(5),
             max_statement_timeout_ms: 30_000,
             audit_reads: true,
+            hnsw_ef_search: DEFAULT_HNSW_EF_SEARCH,
         }
     }
 }
@@ -203,6 +213,11 @@ impl Store {
 
     pub fn max_connections(&self) -> u32 {
         self.cfg.max_connections
+    }
+
+    /// Configured `hnsw.ef_search` floor for vector search.
+    pub fn hnsw_ef_search(&self) -> u32 {
+        self.cfg.hnsw_ef_search
     }
 
     async fn begin_tx(&self) -> Result<Transaction<'static, Postgres>> {

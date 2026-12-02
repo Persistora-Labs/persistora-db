@@ -183,6 +183,9 @@ config:
   workingMemoryTtlSecs: 86400
   reaperIntervalSecs: 30
   auditReads: true
+  # HNSW candidate list for vector search (pgvector hnsw.ef_search, 1-1000). Higher =
+  # better recall, more database CPU. See docs/BENCHMARKS.md before tuning.
+  hnswEfSearch: 100
   # Failed authentications per client IP per minute before pre-auth rejection
   # (per replica; 0 disables). Behind an Ingress, set clientIpHeader too.
   authFailuresPerMinute: 120

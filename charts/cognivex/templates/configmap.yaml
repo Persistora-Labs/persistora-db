@@ -27,6 +27,7 @@ data:
   COGNIVEX_WORKING_MEMORY_TTL_SECS: {{ $c.workingMemoryTtlSecs | int64 | quote }}
   COGNIVEX_REAPER_INTERVAL_SECS: {{ $c.reaperIntervalSecs | quote }}
   COGNIVEX_AUDIT_READS: {{ $c.auditReads | quote }}
+  COGNIVEX_HNSW_EF_SEARCH: {{ $c.hnswEfSearch | quote }}
   COGNIVEX_AUTH_FAILURES_PER_MINUTE: {{ $c.authFailuresPerMinute | quote }}
   {{- if $c.clientIpHeader }}
   COGNIVEX_CLIENT_IP_HEADER: {{ $c.clientIpHeader | quote }}

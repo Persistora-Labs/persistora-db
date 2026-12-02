@@ -184,6 +184,7 @@ async fn vector_channel(
     s: &SearchSpec,
     now: DateTime<Utc>,
     v: &[f32],
+    ef_search: u32,
 ) -> Result<Vec<(Uuid, f64)>> {
     let (tbl, id) = table(s);
     let dim = v.len();
@@ -194,7 +195,7 @@ async fn vector_channel(
         "m.embedding".to_string()
     };
     sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true)")
-        .bind(s.candidate_k().max(40).to_string())
+        .bind(s.candidate_k().max(i64::from(ef_search)).clamp(1, 1000).to_string())
         .execute(&mut *conn)
         .await?;
     let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {id} AS id, (1 - ({expr} <=> "));
@@ -296,7 +297,7 @@ impl Store {
             None => Vec::new(),
         };
         let vec = match &s.embedding {
-            Some(v) => vector_channel(&mut tx, p, s, now, v).await?,
+            Some(v) => vector_channel(&mut tx, p, s, now, v, self.hnsw_ef_search()).await?,
             None => Vec::new(),
         };
         let filt = if s.query.is_none() && s.embedding.is_none() {
