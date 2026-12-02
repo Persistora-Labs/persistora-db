@@ -59,7 +59,11 @@ Read it before changing code. If you change an invariant, change this file in th
 13. **Vectors are compared only within one embedding space** (model, version, dimension).
 14. **Server pods never run migrations** (`COGNIVEX_AUTO_MIGRATE=false` in the chart); only
     the migration Job with the owner role does. Migrations are additive (expand/contract);
-    readiness requires the exact schema the binary expects.
+    readiness requires the exact schema the binary expects (applied checksums match).
+    Never edit an applied migration. A migration that older binaries cannot run against
+    must be named `NNNN_breaking_<what>.sql` (they then fail readiness).
+17. **Forwarded client addresses are trusted only from configured proxies**
+    (`COGNIVEX_TRUSTED_PROXIES`); governance never leaves a tenant without a usable admin.
 15. **Kubernetes manifests never contain secret values**: Secrets are referenced
     (`existingSecret`/`secretKeyRef`), never generated or templated by the chart. Pods keep
     the restricted Pod Security profile; `/metrics` is never routed through the API

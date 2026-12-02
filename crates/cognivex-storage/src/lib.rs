@@ -130,12 +130,64 @@ pub struct SchemaStatus {
     /// Migrations recorded as failed (`success = false`): manual repair needed.
     pub failed: Vec<i64>,
     /// Applied migrations newer than this binary knows (rolling upgrade in progress).
+    /// Tolerated because migrations are additive (expand/contract), unless marked
+    /// breaking (see `incompatible`).
     pub newer: Vec<i64>,
+    /// Newer applied migrations whose description contains `breaking` (file name
+    /// `NNN_breaking_...sql`): an explicit declaration that binaries predating them
+    /// cannot run against the schema. Such binaries report not ready.
+    pub incompatible: Vec<i64>,
+    /// Applied migrations whose checksum differs from the one embedded in this binary:
+    /// the migration file was edited after it was applied. Manual repair needed.
+    pub modified: Vec<i64>,
 }
 
 impl SchemaStatus {
     pub fn is_ready(&self) -> bool {
-        self.missing.is_empty() && self.failed.is_empty()
+        self.missing.is_empty()
+            && self.failed.is_empty()
+            && self.incompatible.is_empty()
+            && self.modified.is_empty()
+    }
+}
+
+/// Classify applied migrations `(version, success, checksum, description)` against
+/// the migrations this binary embeds `(version, checksum)`.
+fn classify_schema(
+    applied_rows: &[(i64, bool, Vec<u8>, String)],
+    expected: &[(i64, &[u8])],
+) -> SchemaStatus {
+    let applied: std::collections::BTreeMap<i64, &[u8]> = applied_rows
+        .iter()
+        .filter(|r| r.1)
+        .map(|r| (r.0, r.2.as_slice()))
+        .collect();
+    let failed = applied_rows.iter().filter(|r| !r.1).map(|r| r.0).collect();
+    let missing = expected
+        .iter()
+        .filter(|(v, _)| !applied.contains_key(v))
+        .map(|(v, _)| *v)
+        .collect();
+    let modified = expected
+        .iter()
+        .filter(|(v, c)| applied.get(v).is_some_and(|a| a != c))
+        .map(|(v, _)| *v)
+        .collect();
+    let newest_known = expected.iter().map(|(v, _)| *v).max().unwrap_or_default();
+    let newer_rows: Vec<_> = applied_rows
+        .iter()
+        .filter(|r| r.1 && r.0 > newest_known)
+        .collect();
+    SchemaStatus {
+        missing,
+        failed,
+        newer: newer_rows.iter().map(|r| r.0).collect(),
+        incompatible: newer_rows
+            .iter()
+            .filter(|r| r.3.to_ascii_lowercase().contains("breaking"))
+            .map(|r| r.0)
+            .collect(),
+        modified,
     }
 }
 
@@ -259,30 +311,17 @@ impl Store {
 
     /// Detailed schema state for readiness and the `schema-status` command.
     pub async fn schema_status(&self) -> Result<SchemaStatus> {
-        let rows: Vec<(i64, bool)> =
-            sqlx::query_as("SELECT version, success FROM _sqlx_migrations ORDER BY version")
-                .fetch_all(&self.pool)
-                .await?;
-        let applied: std::collections::BTreeSet<i64> =
-            rows.iter().filter(|r| r.1).map(|r| r.0).collect();
-        let failed = rows.iter().filter(|r| !r.1).map(|r| r.0).collect();
-        let expected: Vec<i64> = MIGRATOR.iter().map(|m| m.version).collect();
-        let missing = expected
+        let rows: Vec<(i64, bool, Vec<u8>, String)> = sqlx::query_as(
+            "SELECT version, success, checksum, description FROM _sqlx_migrations              ORDER BY version",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let expected: Vec<(i64, &[u8])> = MIGRATOR
             .iter()
-            .copied()
-            .filter(|v| !applied.contains(v))
+            .filter(|m| m.migration_type.is_up_migration())
+            .map(|m| (m.version, m.checksum.as_ref()))
             .collect();
-        let newest_known = expected.iter().copied().max().unwrap_or_default();
-        let newer = applied
-            .iter()
-            .copied()
-            .filter(|v| *v > newest_known)
-            .collect();
-        Ok(SchemaStatus {
-            missing,
-            failed,
-            newer,
-        })
+        Ok(classify_schema(&rows, &expected))
     }
 
     /// Owner-role maintenance: delete audit events older than `before`, in batches.
@@ -397,5 +436,63 @@ impl Store {
         )
         .fetch_one(&self.pool)
         .await?)
+    }
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::classify_schema;
+
+    fn row(v: i64, ok: bool, c: &[u8], d: &str) -> (i64, bool, Vec<u8>, String) {
+        (v, ok, c.to_vec(), d.to_string())
+    }
+
+    #[test]
+    fn exact_schema_is_ready() {
+        let s = classify_schema(
+            &[row(1, true, b"a", "init"), row(2, true, b"b", "x")],
+            &[(1, b"a"), (2, b"b")],
+        );
+        assert!(s.is_ready(), "{s:?}");
+    }
+
+    #[test]
+    fn missing_failed_and_edited_migrations_are_not_ready() {
+        let expected: &[(i64, &[u8])] = &[(1, b"a"), (2, b"b")];
+        assert_eq!(
+            classify_schema(&[row(1, true, b"a", "init")], expected).missing,
+            vec![2]
+        );
+        let s = classify_schema(
+            &[row(1, true, b"a", "init"), row(2, false, b"b", "x")],
+            expected,
+        );
+        assert_eq!((s.failed.clone(), s.missing.clone()), (vec![2], vec![2]));
+        let s = classify_schema(
+            &[row(1, true, b"EDITED", "init"), row(2, true, b"b", "x")],
+            expected,
+        );
+        assert_eq!(s.modified, vec![1]);
+        assert!(!s.is_ready());
+    }
+
+    #[test]
+    fn newer_additive_migrations_are_tolerated_breaking_ones_are_not() {
+        let expected: &[(i64, &[u8])] = &[(1, b"a")];
+        let s = classify_schema(
+            &[row(1, true, b"a", "init"), row(2, true, b"z", "add column")],
+            expected,
+        );
+        assert_eq!(s.newer, vec![2]);
+        assert!(s.is_ready());
+        let s = classify_schema(
+            &[
+                row(1, true, b"a", "init"),
+                row(3, true, b"z", "breaking drop column"),
+            ],
+            expected,
+        );
+        assert_eq!(s.incompatible, vec![3]);
+        assert!(!s.is_ready());
     }
 }

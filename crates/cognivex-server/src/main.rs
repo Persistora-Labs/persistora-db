@@ -156,6 +156,8 @@ async fn main() -> anyhow::Result<()> {
                             "missing": s.missing,
                             "failed": s.failed,
                             "newer": s.newer,
+                            "incompatible": s.incompatible,
+                            "modified": s.modified,
                         }),
                         Err(e) => serde_json::json!({ "ready": false, "error": e.to_string() }),
                     };

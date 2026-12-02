@@ -16,6 +16,15 @@ configuration; read CHANGELOG.md before upgrading. The image version and chart
 - Migrations are forward-only; there are no down migrations. Recovery from a bad
   migration is restore-from-backup (BACKUP_RESTORE.md), which is why the procedure below
   takes a backup first.
+- Readiness requires the exact schema the binary embeds: every expected migration
+  applied, none failed, and each applied migration's **checksum** equal to the embedded
+  one (an edited migration file reports `modified` and the pod stays unready).
+- Newer migrations (applied by a newer release during a rolling upgrade or rollback)
+  are tolerated only because of the expand/contract rule. A migration that breaks
+  older binaries must say so explicitly: name it `NNNN_breaking_<what>.sql`. Binaries
+  that predate it then report `incompatible` and fail readiness, so a rollback of the
+  API tier past a breaking migration cannot silently serve on an incompatible schema —
+  restore the pre-upgrade backup instead. No breaking migration exists today.
 - Large index builds: migrations use plain `CREATE INDEX` (sqlx runs each migration in a
   transaction). For big tables, pre-create the index with `CREATE INDEX CONCURRENTLY`
   under the same name during low traffic; the migration's `IF NOT EXISTS` then no-ops.
@@ -58,15 +67,18 @@ helm rollback cognivex <revision> -n cognivex --wait
 - If the newer schema is incompatible (a policy violation or a failed contract step),
   restore the database to the pre-upgrade backup, then roll back.
 
-Verified in the Kind e2e: install (rev 1) → upgrade (rev 2) → upgrade (rev 3) →
-`helm rollback` to rev 2 → `helm test`.
+Exercised by the Kind e2e (`scripts/k8s-e2e.sh`; results in DEVELOPMENT_STATUS.md):
+install (rev 1) → upgrade (rev 2) → upgrade (rev 3) → `helm rollback` to rev 2 →
+`helm test`. **Limitation:** those upgrades change configuration with the same image;
+an upgrade from a released 0.1 image with populated data has not been tested yet.
 
 ## 0.1.0 → 0.2.0-alpha.1
 
 - New migrations `20261202000003_governance_indexes` and `20261202000004_runtime_privileges`
   (additive; the latter revokes TRUNCATE/DELETE privileges the runtime role never needed).
 - New configuration: `COGNIVEX_METRICS_BIND`, `COGNIVEX_AUTH_FAILURES_PER_MINUTE` (default 120),
-  `COGNIVEX_CLIENT_IP_HEADER`, `COGNIVEX_SHUTDOWN_DELAY_SECS`, `COGNIVEX_DB_ACQUIRE_TIMEOUT_MS`,
+  `COGNIVEX_CLIENT_IP_HEADER` + `COGNIVEX_TRUSTED_PROXIES` (the header now requires
+  trusted proxies), `COGNIVEX_SHUTDOWN_DELAY_SECS`, `COGNIVEX_DB_ACQUIRE_TIMEOUT_MS`,
   `COGNIVEX_DB_CONNECT_RETRY_SECS`, `COGNIVEX_EMBEDDING_MODEL_VERSION`.
 - Behavior: a search embedding now **requires** `embedding_model` (400 otherwise); vectors
   from different models/versions/dimensions are never compared.
