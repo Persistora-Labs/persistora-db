@@ -10,7 +10,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "0.1.0"
+    "version": "0.2.0-alpha.1"
   },
   "paths": {
     "/health": {
@@ -55,7 +55,7 @@
         "tags": [
           "operations"
         ],
-        "summary": "Readiness: the database is reachable and all migrations are applied.",
+        "summary": "Readiness: the database is reachable, all migrations this binary expects are\napplied, and the server is not shutting down.",
         "operationId": "ready",
         "responses": {
           "200": {
