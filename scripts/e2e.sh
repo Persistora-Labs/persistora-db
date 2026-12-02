@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# End-to-end check with the real binaries: demo seed -> server restart -> recall,
+# End-to-end check with the real binaries: demo seed -> server restart -> recall (both
+# examples/agent_demo.py and examples/intelligent-agent-memory/demo.py),
 # plus the MCP stdio smoke test. Requires: COGNIVEX_DATABASE_URL (non-superuser role),
 # COGNIVEX_ADMIN_TOKEN, built binaries in target/${PROFILE:-debug}.
 set -euo pipefail
@@ -7,7 +8,9 @@ BIN="target/${PROFILE:-debug}"
 export COGNIVEX_BIND="${COGNIVEX_BIND:-127.0.0.1:8080}"
 export COGNIVEX_URL="http://${COGNIVEX_BIND}"
 export COGNIVEX_EMBEDDING_PROVIDER="${COGNIVEX_EMBEDDING_PROVIDER:-hash}"
-export COGNIVEX_DEMO_STATE="$(mktemp -d)/demo-state.json"
+STATE_DIR="$(mktemp -d)"
+export COGNIVEX_DEMO_STATE="$STATE_DIR/demo-state.json"
+export COGNIVEX_INTEL_DEMO_STATE="$STATE_DIR/intel-demo-state.json"
 LOG="$(mktemp)"
 
 start() {
@@ -20,7 +23,7 @@ start() {
   echo "server failed to become ready"; cat "$LOG"; exit 1
 }
 stop() { kill -TERM "$PID"; wait "$PID" || true; }
-trap 'kill $PID 2>/dev/null || true' EXIT
+trap 'kill $PID 2>/dev/null || true; rm -rf "$STATE_DIR"' EXIT
 
 # Production-style roles: migrate as the owner role when one is given; the server then
 # runs as the DML-only runtime role in COGNIVEX_DATABASE_URL.
@@ -30,10 +33,12 @@ fi
 
 start
 python3 examples/agent_demo.py seed
+python3 examples/intelligent-agent-memory/demo.py setup
 stop
 echo "--- server restarted ---"
 start
 python3 examples/agent_demo.py recall
+python3 examples/intelligent-agent-memory/demo.py verify
 
 # CLI smoke
 KEY="$(python3 -c 'import json,os;print(json.load(open(os.environ["COGNIVEX_DEMO_STATE"]))["api_key"])')"
