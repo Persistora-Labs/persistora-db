@@ -50,6 +50,25 @@ WHERE m.tenant_id = :'tenant'
 ORDER BY (m.embedding::vector(384)) <=> :'qv'::vector(384)
 LIMIT 40;
 
+\echo '=== V3 vector channel as a prepared statement, GENERIC plan (sqlx reuses statements) ==='
+SET LOCAL plan_cache_mode = force_generic_plan;
+PREPARE v3(vector, uuid, uuid, text, bigint) AS
+WITH c AS MATERIALIZED (
+  SELECT m.id AS id, ((m.embedding::vector(384)) <=> $1::vector(384)) AS dist
+  FROM memories m
+  WHERE m.tenant_id = $2
+    AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+    AND (m.agent_id = $3 OR m.visibility = 'tenant')
+    AND m.embedding_dim = 384 AND m.embedding_model = $4
+  ORDER BY dist, id LIMIT $5)
+SELECT id, (1 - dist)::float8 AS sim FROM c ORDER BY dist + 0, id;
+EXPLAIN (ANALYZE, BUFFERS) EXECUTE v3(:'qv', :'tenant', :'agent', :'model', 50);
+
+\echo '=== V4 same prepared statement, CUSTOM plan (the server sets force_custom_plan) ==='
+SET LOCAL plan_cache_mode = force_custom_plan;
+EXPLAIN (ANALYZE, BUFFERS) EXECUTE v3(:'qv', :'tenant', :'agent', :'model', 50);
+DEALLOCATE v3;
+
 \echo '=== K1 keyword channel (any-term full text) ==='
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT m.id, ts_rank_cd(m.search_tsv, q.q)::float8 AS score

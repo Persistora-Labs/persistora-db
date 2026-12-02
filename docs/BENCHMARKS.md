@@ -106,6 +106,40 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 
 ## 5. Recorded runs
 
+### CI smoke — 2026-12-02, commit `539b92f` ([run 46933221800](https://github.com/vsakati6691/COGNIVEX/actions/runs/46933221800))
+
+**Not a benchmark result** (rule 4). 10,000 records per dataset (two tenants, 20,000
+rows in total), dim 384, k = 10, concurrency 8, seed 42, `ef_search` 100, PostgreSQL
+18.7 + pgvector 0.8.7.
+
+| Dataset (HTTP) | Write/s | Vector p50 / p95 / p99 ms | Recall@10 mean / p05 / min | Hybrid p50 ms |
+|---|---|---|---|---|
+| `clustered`, 200 queries | 671.4 | 21.25 / 23.20 / 24.72 | 1.0 / 1.0 / 1.0 | 46.98 |
+| `uniform`, 100 queries | 412.8 | 18.62 / 20.84 / 21.19 | 0.957 / 0.5 / 0.2 | 42.13 |
+
+SQL recall sweep (R1; 50 perturbed stored vectors per dataset, server query shape,
+index plan confirmed by R2):
+
+| Dataset | ef_search 40 | 64 | 100 | 200 | 400 |
+|---|---|---|---|---|---|
+| `clustered` recall@10 mean (min) | 1.000 (1.0) | 1.000 (1.0) | 1.000 (1.0) | 1.000 (1.0) | 1.000 (1.0) |
+| `clustered` SQL ms/query | 0.48 | 0.41 | 0.49 | 0.75 | 1.73 |
+| `uniform` recall@10 mean (min) | 0.386 (0.1) | 0.396 (0.1) | 0.416 (0.1) | 0.448 (0.1) | 0.534 (0.2) |
+| `uniform` SQL ms/query | 1.94 | 1.95 | 2.14 | 2.40 | 3.31 |
+
+Analysis:
+- On the representative `clustered` workload the HNSW index returns the exact top-10
+  for every sampled query at every `ef_search` from 40 to 400; 100 costs ≈ 0.5 ms of SQL.
+- The HTTP numbers do **not** measure the index. The uniform recall over HTTP (0.957,
+  p05 0.5) is far above the index's 0.42, and vector latency tripled versus `45608dd`
+  (6.4 → ~20 ms). Both fit PostgreSQL switching the reused prepared statement to a
+  generic plan (vector and LIMIT unknown) that scans the tenant sequentially, i.e. exact
+  search: a few early queries used the index, the rest were exact. Exact scans do not
+  scale with tenant size, so the next commit makes the server force custom plans in the
+  search transaction, and EXPLAIN now also captures the generic plan (V3) and the
+  custom plan (V4) of the prepared statement. To be re-measured.
+- `uniform` remains a worst case: no index setting tested reaches useful recall there.
+
 ### CI smoke — 2026-12-02, commit `45608dd` ([run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379))
 
 **Not a benchmark result** (rule 4). 10,000 records, dim 384, **`uniform` random

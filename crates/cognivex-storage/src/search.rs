@@ -194,7 +194,11 @@ async fn vector_channel(
     } else {
         "m.embedding".to_string()
     };
-    sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true)")
+    // sqlx reuses prepared statements; after five executions PostgreSQL may switch to a
+    // generic plan that knows neither the query vector nor the LIMIT and can fall back
+    // to a sequential scan (exact, but O(rows) per query). Custom plans keep the plan
+    // shown by scripts/explain-plans.sh (HNSW). Transaction-local, like the others.
+    sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true), set_config('plan_cache_mode', 'force_custom_plan', true)")
         .bind(s.candidate_k().max(i64::from(ef_search)).clamp(1, 1000).to_string())
         .execute(&mut *conn)
         .await?;
