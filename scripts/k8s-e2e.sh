@@ -237,11 +237,16 @@ echo "no restarts during outage: $AFTER"
 # ---- 12. network policy -----------------------------------------------------------
 step "12. NetworkPolicy enforcement"
 PG_IMAGE=$(kubectl -n "$NS" get statefulset cognivex-postgres -o jsonpath='{.spec.template.spec.containers[0].image}')
-# PostgreSQL accepts only Cognivex pods.
-rc=$(probe_pod np-db-denied '{ app: np-probe }' "$PG_IMAGE" pg_isready -h cognivex-postgres -p 5432 -t 5)
-[ "$rc" != "0" ] || die "unlabelled pod reached PostgreSQL (NetworkPolicy not enforced?)"
-rc=$(probe_pod np-db-allowed '{ app.kubernetes.io/name: cognivex }' "$PG_IMAGE" pg_isready -h cognivex-postgres -p 5432 -t 5)
+# PostgreSQL accepts only Cognivex pods. Probes run as UID 10001, which has no passwd
+# entry in the postgres image: without -U, libpq cannot pick a default user and
+# pg_isready exits 3 ("no attempt") without connecting. Exit codes: 0 accepting,
+# 1 rejecting, 2 no response (dropped by the policy), 3 no attempt.
+PG_PROBE=(pg_isready -h cognivex-postgres -p 5432 -U cognivex -d cognivex -t 5)
+rc=$(probe_pod np-db-allowed '{ app.kubernetes.io/name: cognivex }' "$PG_IMAGE" "${PG_PROBE[@]}")
 [ "$rc" = "0" ] || die "Cognivex-labelled pod could not reach PostgreSQL (rc=$rc)"
+# Same command, other labels: must time out (2), not fail for any other reason.
+rc=$(probe_pod np-db-denied '{ app: np-probe }' "$PG_IMAGE" "${PG_PROBE[@]}")
+[ "$rc" = "2" ] || die "unlabelled pod: expected no response from PostgreSQL (2), got rc=$rc"
 # Restrict API ingress to labelled clients.
 helm_install --set replicaCount=3 \
   --set-string 'networkPolicy.ingress.from[0].podSelector.matchLabels.cognivex-client=true'
