@@ -106,6 +106,28 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 
 ## 5. Recorded runs
 
+### CI smoke — 2026-12-02, commit `cc10389` ([run 46934544664](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934544664))
+
+**Not a benchmark result** (rule 4). Same setup as the `539b92f` run below, with the
+server forcing custom plans for search (`plan_cache_mode = force_custom_plan`).
+
+| Dataset (HTTP) | Write/s | Vector p50 / p95 / p99 ms | Recall@10 mean / p05 / min | Hybrid p50 ms |
+|---|---|---|---|---|
+| `clustered`, 200 queries | 377.7 | 4.49 / 19.90 / 105.42 | **1.0 / 1.0 / 1.0** | 25.90 |
+| `uniform`, 100 queries | 447.0 | 7.87 / 9.28 / 40.49 | 0.342 / 0.1 / 0.0 | 34.01 |
+
+SQL sweep (R1) unchanged: `clustered` 1.000 at every `ef_search` 40–400 (0.43–2.07 ms
+SQL/query); `uniform` 0.394–0.548. V4 (custom plan of the prepared statement): HNSW
+index scan, 1.7 ms.
+
+Reading: with custom plans the HTTP results now agree with the index's own recall
+(uniform 0.34 ≈ SQL 0.42) and vector p50 fell from 21.25 ms to 4.49 ms (clustered),
+consistent with the earlier run having used sequential scans. The psql generic plan
+(V3) chose the index too, so the fallback was not reproduced directly; the evidence is
+this before/after change from that one setting. On the representative workload,
+recall@10 meets the ≥ 0.95 target at the default `ef_search` 100, measured both over
+HTTP and in SQL. Single CI run on a shared runner; not comparable, no throughput claim.
+
 ### CI smoke — 2026-12-02, commit `539b92f` ([run 46933221800](https://github.com/vsakati6691/COGNIVEX/actions/runs/46933221800))
 
 **Not a benchmark result** (rule 4). 10,000 records per dataset (two tenants, 20,000
