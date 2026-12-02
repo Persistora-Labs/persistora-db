@@ -50,8 +50,9 @@ export function Temporal() {
   const [entity, setEntity] = useState("");
   const [attribute, setAttribute] = useState("");
   const [fact, setFact] = useState<{ entity: string; attribute: string } | null>(null);
-  const [validAtInput, setValidAtInput] = useState(() => toLocalInput(new Date().toISOString()));
-  const validAt = fromLocalInput(validAtInput) ?? new Date().toISOString();
+  // The exact instant (ms precision); the input shows it to the second. Truncating "now"
+  // to whole seconds would ask about a moment before a statement recorded <1 s ago.
+  const [validAt, setValidAt] = useState(() => new Date().toISOString());
 
   const memory = useQuery({
     queryKey: ["memory", routeId],
@@ -107,7 +108,7 @@ export function Temporal() {
             <Button type="submit">Show</Button>
           </form>
           <div className="mb-4 max-w-xs">
-            <Field label="What was valid at">{(id) => <Input id={id} type="datetime-local" step={1} value={validAtInput} onChange={(e) => setValidAtInput(e.target.value)} />}</Field>
+            <Field label="What was valid at">{(id) => <Input id={id} type="datetime-local" step={1} value={toLocalInput(validAt)} onChange={(e) => setValidAt(fromLocalInput(e.target.value) ?? new Date().toISOString())} />}</Field>
           </div>
           {!activeFact && <Empty>Choose an entity and attribute, or open a memory with a fact.</Empty>}
           {activeFact && (

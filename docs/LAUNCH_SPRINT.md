@@ -64,18 +64,18 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 
 | # | Item | Status |
 |---|---|---|
-| 3.1 | TypeScript SDK with live-server tests in CI | open → branch `feat/typescript-sdk` |
-| 3.2 | Python SDK v0.3 coverage, typed models, packaging build (no publishing) | open |
-| 3.3 | Docker Compose five-minute quickstart, verified by CI | open |
-| 3.4 | Integrations: MCP hosts, LangGraph, OpenAI-compatible, Ollama (one fully offline) | open |
+| 3.1 | TypeScript SDK with live-server tests in CI | done in PR #6 (CI green); not published |
+| 3.2 | Python SDK v0.3 coverage, typed models, packaging build (no publishing) | done in PR #7: listing/stats/audit + live tests, `py.typed`, build + `twine check` job. Typed response models: not done (responses stay dicts) |
+| 3.3 | Docker Compose five-minute quickstart, verified by CI | done in PR #7 (`scripts/quickstart.sh`, CI job `quickstart`) |
+| 3.4 | Integrations: MCP hosts, LangGraph, OpenAI-compatible, Ollama (one fully offline) | partly done in PR #7: offline agent example tested in CI; MCP (e2e-tested), Ollama/OpenAI-compatible and LangGraph documented as recipes, **not** CI-tested (docs/INTEGRATIONS.md) |
 
 ## P4: Studio
 
 | # | Item | Status |
 |---|---|---|
-| 4.1 | React/TS Studio on the real `/v1` API via the TypeScript SDK; keys in memory only | open → branch `feat/cognivex-studio` |
-| 4.2 | Playwright e2e against a live server in CI; accessibility checks | open |
-| 4.3 | Studio image (multi-arch, non-root, read-only) and optional Helm component | open |
+| 4.1 | React/TS Studio on the real `/v1` API via the TypeScript SDK; keys in memory only | done in PR #7: 8 screens, threat model in docs/STUDIO.md |
+| 4.2 | Playwright e2e against a live server in CI; accessibility checks | done in PR #7: security, explorer, axe WCAG 2 A/AA (light + dark), 11-step demo, run against the Studio container |
+| 4.3 | Studio image (multi-arch, non-root, read-only) and optional Helm component | done in PR #7 (job `studio-container`; 8 helm-unittest cases); image not published, not yet in the release workflow or the Kind e2e |
 
 ## P5: evidence and outreach
 
@@ -84,8 +84,8 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 | 5.1 | 100K benchmarks on documented hardware; plain pgvector baseline; unfavorable results included | open |
 | 5.2 | Competitive analysis refresh, sourced and dated | done (PR #4) |
 | 5.3 | Static site (deploying it needs maintainer approval) | open |
-| 5.4 | `docs/business/*` drafts with no invented figures | open |
-| 5.5 | README refresh for launch with real screenshots | open |
+| 5.4 | `docs/business/*` drafts with no invented figures | partly done: PRODUCT_POSITIONING.md, DEMO_SCRIPT.md (PR #7) |
+| 5.5 | README refresh for launch with real screenshots | done in PR #7 (positioning, Studio screenshot from the CI demo run) |
 
 ## Progress log
 
@@ -94,3 +94,10 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
     CI green on all 9 jobs.
   - Release dry run green (packaged chart installs in Kind).
   - Phase 4 started: v0.3 review (one P1 fixed), release drills, version sync.
+  - PR #5 green incl. drills 1–6 (run 46981212908) and the release dry run; drill 6
+    exposed that connection failures lost their cause (fixed).
+  - PR #6 (TypeScript SDK) green. PR #7: read endpoints for Studio, Studio, container,
+    Helm component, quickstart, Python SDK additions, offline integration, docs. Defects
+    found by the new tests and fixed: a fixable critical CVE in the nginx base image,
+    ambiguous UUIDv7 short ids, unfocusable scroll regions (axe), a vanishing
+    resolution confirmation, "valid now" truncated to whole seconds, an order-dependent live test.
