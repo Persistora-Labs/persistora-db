@@ -1,0 +1,62 @@
+// Friendly names for the wire types generated from docs/api/openapi.json.
+import type { components } from "./generated/openapi.js";
+
+type S = components["schemas"];
+
+export type Agent = S["Agent"];
+export type ApiKeyInfo = S["ApiKeyInfo"];
+export type Role = S["Role"];
+export type CreateTenantRequest = S["CreateTenantRequest"];
+export type CreateTenantResponse = S["CreateTenantResponse"];
+export type CreateAgentRequest = S["CreateAgentRequest"];
+export type CreateAgentResponse = S["CreateAgentResponse"];
+export type UpdateAgentRequest = S["UpdateAgentRequest"];
+export type ListAgentsResponse = S["ListAgentsResponse"];
+export type ListApiKeysResponse = S["ListApiKeysResponse"];
+export type RotateApiKeyRequest = S["RotateApiKeyRequest"];
+export type RotateApiKeyResponse = S["RotateApiKeyResponse"];
+
+export type Memory = S["Memory"];
+export type MemoryType = S["MemoryType"];
+export type Visibility = S["Visibility"];
+export type Fact = S["Fact"];
+export type MemoryVersion = S["MemoryVersion"];
+export type ChangeKind = S["ChangeKind"];
+export type CreateMemoryRequest = S["CreateMemoryRequest"];
+export type CreateMemoryResponse = S["CreateMemoryResponse"];
+export type WriteStatus = S["WriteStatus"];
+export type UpdateMemoryRequest = S["UpdateMemoryRequest"];
+export type DeleteMemoryResponse = S["DeleteMemoryResponse"];
+export type ListVersionsResponse = S["ListVersionsResponse"];
+
+export type SearchRequest = S["SearchRequest"];
+export type SearchFilters = S["SearchFilters"];
+export type SearchResponse = S["SearchResponse"];
+export type SearchHit = S["SearchHit"];
+export type ScoreBreakdown = S["ScoreBreakdown"];
+
+export type DetectConflictsRequest = S["DetectConflictsRequest"];
+export type DetectConflictsResponse = S["DetectConflictsResponse"];
+export type ConflictAssessment = S["ConflictAssessment"];
+export type ConflictType = S["ConflictType"];
+export type Resolution = S["Resolution"];
+export type ProposedMemory = S["ProposedMemory"];
+export type SupersedeRequest = S["SupersedeRequest"];
+export type SupersedeResponse = S["SupersedeResponse"];
+export type MemoryRelation = S["MemoryRelation"];
+export type RelationType = S["RelationType"];
+export type CreateRelationRequest = S["CreateRelationRequest"];
+export type CreateRelationResponse = S["CreateRelationResponse"];
+export type RelationshipsResponse = S["RelationshipsResponse"];
+export type GraphNode = S["GraphNode"];
+
+export type CompileContextRequest = S["CompileContextRequest"];
+export type CompileContextResponse = S["CompileContextResponse"];
+export type ContextItem = S["ContextItem"];
+export type OmittedItem = S["OmittedItem"];
+export type ContextConflict = S["ContextConflict"];
+
+export type ErrorBody = S["ErrorBody"];
+export type HealthResponse = S["HealthResponse"];
+
+export type { components, paths, operations } from "./generated/openapi.js";

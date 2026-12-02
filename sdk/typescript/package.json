@@ -1,0 +1,50 @@
+{
+  "name": "@cognivex/sdk",
+  "version": "0.3.0-alpha.1",
+  "private": true,
+  "description": "TypeScript client for Cognivex, open-source memory infrastructure for autonomous AI agents (REST /v1).",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vsakati6691/COGNIVEX.git",
+    "directory": "sdk/typescript"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "generate": "openapi-typescript ../../docs/api/openapi.json --empty-objects-unknown -o src/generated/openapi.ts && node scripts/header.mjs src/generated/openapi.ts",
+    "check:generated": "openapi-typescript ../../docs/api/openapi.json --empty-objects-unknown -o .generated-check.ts && node scripts/header.mjs .generated-check.ts && node scripts/same.mjs .generated-check.ts src/generated/openapi.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run test/unit",
+    "test:live": "vitest run test/live",
+    "pack:check": "npm run build && publint && node scripts/pack-smoke.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "openapi-typescript": "7.13.0",
+    "publint": "0.3.25",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

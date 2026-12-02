@@ -285,6 +285,86 @@ jobs:
       - name: Package chart
         run: helm package charts/cognivex -d dist && ls -l dist
 
+  typescript:
+    name: typescript sdk (lint, types, unit, package, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Generated types match docs/api/openapi.json
+        run: npm run check:generated
+      - run: npm test
+      - name: Package (build, publint, install the tarball and import it)
+        run: npm run pack:check
+      - name: Dependency audit (high and critical)
+        run: npm audit --audit-level=high
+
+  live-clients:
+    name: live clients (TypeScript SDK against a real server)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      COGNIVEX_EMBEDDING_PROVIDER: hash
+      COGNIVEX_AUTO_MIGRATE: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - name: Create least-privilege roles
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - run: cargo build -p cognivex-server
+      - name: Migrate (owner) and start the server (runtime role)
+        run: |
+          COGNIVEX_DATABASE_URL=postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex ./target/debug/cognivex-server migrate
+          ./target/debug/cognivex-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
+      - name: TypeScript SDK live tests and example
+        working-directory: sdk/typescript
+        env:
+          COGNIVEX_TEST_URL: http://127.0.0.1:8080
+          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          COGNIVEX_URL: http://127.0.0.1:8080
+        run: |
+          npm ci --no-audit --no-fund
+          npm run test:live
+          npm run build
+          node examples/agents-that-remember.mjs
+      - if: failure()
+        run: tail -200 "$RUNNER_TEMP/server.log"
+
   kubernetes-e2e:
     name: kubernetes e2e (kind)
     runs-on: ubuntu-latest
