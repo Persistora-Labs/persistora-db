@@ -82,7 +82,22 @@ pub struct ServeArgs {
     pub tls_key: Option<std::path::PathBuf>,
 }
 
+fn non_empty(v: &mut Option<String>) {
+    if v.as_deref().is_some_and(|s| s.trim().is_empty()) {
+        *v = None;
+    }
+}
+
 impl ServeArgs {
+    /// Treat empty environment variables (common in compose files) as unset.
+    pub fn normalize(&mut self) {
+        non_empty(&mut self.admin_token);
+        non_empty(&mut self.metrics_token);
+        non_empty(&mut self.embedding_url);
+        non_empty(&mut self.embedding_model);
+        non_empty(&mut self.embedding_api_key);
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         if let Some(t) = &self.admin_token
             && t.len() < 32

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cognivex"
+version = "0.1.0"
+description = "Python client for Cognivex DB, the AI-native agent memory database"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = []  # standard library only
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Database",
+]
+
+[project.urls]
+Repository = "https://github.com/vsakati6691/COGNIVEX"
+
+[tool.setuptools.packages.find]
+include = ["cognivex*"]

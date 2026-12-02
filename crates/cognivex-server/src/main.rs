@@ -104,8 +104,9 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
-async fn serve(args: ServeArgs) -> anyhow::Result<()> {
+async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
     init_tracing(args.log_format);
+    args.normalize();
     args.validate()?;
     let store = connect(&args.db, args.audit_reads).await?;
     if args.auto_migrate {

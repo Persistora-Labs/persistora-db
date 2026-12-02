@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# End-to-end check with the real binaries: demo seed -> server restart -> recall,
+# plus the MCP stdio smoke test. Requires: COGNIVEX_DATABASE_URL (non-superuser role),
+# COGNIVEX_ADMIN_TOKEN, built binaries in target/${PROFILE:-debug}.
+set -euo pipefail
+BIN="target/${PROFILE:-debug}"
+export COGNIVEX_BIND="${COGNIVEX_BIND:-127.0.0.1:8080}"
+export COGNIVEX_URL="http://${COGNIVEX_BIND}"
+export COGNIVEX_EMBEDDING_PROVIDER="${COGNIVEX_EMBEDDING_PROVIDER:-hash}"
+export COGNIVEX_DEMO_STATE="$(mktemp -d)/demo-state.json"
+LOG="$(mktemp)"
+
+start() {
+  "$BIN/cognivex-server" serve >>"$LOG" 2>&1 &
+  PID=$!
+  for _ in $(seq 1 60); do
+    curl -fsS "$COGNIVEX_URL/ready" >/dev/null 2>&1 && return 0
+    sleep 0.5
+  done
+  echo "server failed to become ready"; cat "$LOG"; exit 1
+}
+stop() { kill -TERM "$PID"; wait "$PID" || true; }
+trap 'kill $PID 2>/dev/null || true' EXIT
+
+start
+python3 examples/agent_demo.py seed
+stop
+echo "--- server restarted ---"
+start
+python3 examples/agent_demo.py recall
+
+# CLI smoke
+KEY="$(python3 -c 'import json,os;print(json.load(open(os.environ["COGNIVEX_DEMO_STATE"]))["api_key"])')"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" memory search "PostgreSQL version production" --limit 3 | grep -q "version 17 in production"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" agent whoami | grep -q '"role": "writer"'
+echo "cli smoke: ok"
+
+# Python SDK live tests (creates its own tenant)
+COGNIVEX_TEST_URL="$COGNIVEX_URL" COGNIVEX_TEST_ADMIN_TOKEN="$COGNIVEX_ADMIN_TOKEN"   python3 -m unittest discover -s sdk/python/tests -v
+
+# MCP smoke
+COGNIVEX_API_KEY="$KEY" python3 tests/e2e/mcp_smoke.py "$BIN/cognivex-mcp"
+stop
+grep -q "shut down cleanly" "$LOG" && echo "graceful shutdown: ok"

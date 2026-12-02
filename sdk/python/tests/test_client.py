@@ -1,0 +1,154 @@
+"""Unit tests against a local mock server, plus optional live tests.
+
+Live tests run when COGNIVEX_TEST_URL and COGNIVEX_TEST_ADMIN_TOKEN are set.
+"""
+
+import json
+import os
+import sys
+import threading
+import unittest
+import uuid
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from cognivex import Cognivex, CognivexError  # noqa: E402
+
+
+class _Handler(BaseHTTPRequestHandler):
+    calls = []
+
+    def log_message(self, *args):
+        pass
+
+    def _reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _record(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length)) if length else None
+        _Handler.calls.append((self.command, self.path, dict(self.headers), body))
+        return body
+
+    def do_GET(self):
+        self._record()
+        if self.path == "/health":
+            return self._reply(200, {"status": "ok", "version": "0.1.0"})
+        if self.headers.get("Authorization") != "Bearer cvx_test":
+            return self._reply(401, {"error": {"code": "unauthorized", "message": "no", "request_id": "r1"}})
+        self._reply(200, {"id": "m1", "path": self.path})
+
+    def do_POST(self):
+        body = self._record()
+        self._reply(201, {"status": "created", "memory": {"id": "m1", **body}})
+
+    def do_PATCH(self):
+        body = self._record()
+        self._reply(200, {"id": "m1", "patch": body})
+
+    def do_DELETE(self):
+        self._record()
+        self._reply(200, {"id": "m1", "purged": "purge=true" in self.path, "version": 2})
+
+
+class MockTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = HTTPServer(("127.0.0.1", 0), _Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.srv.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def setUp(self):
+        _Handler.calls.clear()
+        self.db = Cognivex(self.url, api_key="cvx_test")
+
+    def test_health_needs_no_auth(self):
+        self.assertEqual(Cognivex(self.url).health()["status"], "ok")
+
+    def test_create_sends_idempotency_header_and_omits_nulls(self):
+        self.db.memories.create("semantic", "hello", importance=0.5, idempotency_key="k1",
+                                occurred_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+        method, path, headers, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("POST", "/v1/memories"))
+        self.assertEqual(headers.get("Idempotency-Key"), "k1")
+        self.assertEqual(headers.get("Authorization"), "Bearer cvx_test")
+        self.assertNotIn("metadata", body)
+        self.assertEqual(body["occurred_at"], "2026-01-01T00:00:00+00:00")
+
+    def test_invalid_memory_type(self):
+        with self.assertRaises(ValueError):
+            self.db.memories.create("bogus", "x")
+
+    def test_naive_datetime_rejected(self):
+        with self.assertRaises(ValueError):
+            self.db.memories.create("semantic", "x", occurred_at=datetime(2026, 1, 1))
+
+    def test_update_can_clear_fields(self):
+        self.db.memories.update("m1", valid_to=None, importance=0.2)
+        body = _Handler.calls[-1][3]
+        self.assertIn("valid_to", body)
+        self.assertIsNone(body["valid_to"])
+        self.assertNotIn("expires_at", body)
+
+    def test_search_builds_filters(self):
+        self.db.memories.search("q", memory_types=["semantic"], metadata={"a": 1}, limit=3)
+        body = _Handler.calls[-1][3]
+        self.assertEqual(body["filters"], {"memory_types": ["semantic"], "metadata": {"a": 1}})
+        self.assertEqual(body["limit"], 3)
+
+    def test_delete_purge_query(self):
+        self.assertTrue(self.db.memories.delete("m1", purge=True)["purged"])
+
+    def test_api_error_is_raised(self):
+        with self.assertRaises(CognivexError) as cm:
+            Cognivex(self.url, api_key="cvx_wrong").memories.get("m1")
+        self.assertEqual(cm.exception.status, 401)
+        self.assertEqual(cm.exception.code, "unauthorized")
+        self.assertEqual(cm.exception.request_id, "r1")
+
+    def test_transport_error(self):
+        with self.assertRaises(CognivexError) as cm:
+            Cognivex("http://127.0.0.1:1", api_key="cvx_x", timeout=2).memories.get("m1")
+        self.assertIsNone(cm.exception.status)
+
+
+@unittest.skipUnless(os.environ.get("COGNIVEX_TEST_URL") and os.environ.get("COGNIVEX_TEST_ADMIN_TOKEN"),
+                     "live server not configured")
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        url = os.environ["COGNIVEX_TEST_URL"]
+        op = Cognivex(url, admin_token=os.environ["COGNIVEX_TEST_ADMIN_TOKEN"])
+        t = op.create_tenant(f"py-{uuid.uuid4().hex[:12]}")
+        self.db = Cognivex(url, api_key=t["api_key"])
+
+    def test_round_trip(self):
+        r = self.db.memories.create("semantic", "Python SDK live test fact", importance=0.7)
+        mid = r["memory"]["id"]
+        self.assertEqual(r["status"], "created")
+        self.assertEqual(self.db.memories.get(mid)["content"], "Python SDK live test fact")
+        self.db.memories.update(mid, content="Python SDK live test fact (corrected)", change_reason="test")
+        versions = list(self.db.memories.iter_versions(mid, page_size=1))
+        self.assertEqual([v["version"] for v in versions], [1, 2])
+        hits = self.db.memories.search("live test fact")["results"]
+        self.assertEqual(hits[0]["memory"]["id"], mid)
+        with self.assertRaises(CognivexError) as cm:
+            self.db.memories.update(mid, importance=0.1, expected_version=1)
+        self.assertEqual(cm.exception.code, "version_conflict")
+        self.db.memories.delete(mid)
+        with self.assertRaises(CognivexError) as cm:
+            self.db.memories.get(mid)
+        self.assertEqual(cm.exception.status, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

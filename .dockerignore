@@ -1,0 +1,6 @@
+target
+.git
+.env
+**/__pycache__
+sdk/python/build
+sdk/python/dist

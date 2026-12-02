@@ -15,3 +15,4 @@ node_modules/
 .idea/
 .vscode/
 benchmarks/results/*.tmp
+.cognivex-demo-state.json
