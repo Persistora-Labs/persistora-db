@@ -109,12 +109,14 @@ platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Doc
 
 ## 6. Branch protection
 
-`main` is protected: PR-only with 1 approving review (author approvals do not count), no
-force push or deletion, conversations resolved, and the
-five CI jobs in `.github/workflows/ci.yml` are **required status checks by job name**.
-Renaming or removing a CI job blocks every merge until the protection rule is updated in
-the same change (`gh api repos/vsakati6691/COGNIVEX/branches/main/protection`).
-Never disable protection or merge with admin bypass to get a change in.
+`main` is protected by two rulesets (see CONTRIBUTING.md): (1) no force push or deletion
+and the five CI jobs in `.github/workflows/ci.yml` as **required status checks by job
+name**, with no bypass; (2) PR-only with 1 approval and resolved conversations, which
+repository admins may bypass when merging a PR. Renaming or removing a CI job blocks
+every merge until ruleset 1 is updated in the same change
+(`gh api repos/vsakati6691/COGNIVEX/rulesets`). AI agents never merge, never use the
+admin review bypass (`gh pr merge --admin`) and never edit or disable the rulesets; the
+bypass is for the human maintainer only.
 
 ## 7. Resuming work
 

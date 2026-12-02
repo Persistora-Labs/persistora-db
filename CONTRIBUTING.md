@@ -24,19 +24,24 @@ contribution is licensed under the same terms (inbound = outbound).
 
 ### Branch protection on `main`
 
-`main` is protected (administrators included):
+`main` is protected by two repository rulesets (Settings → Rules → Rulesets):
 
-- Changes land only through pull requests; direct pushes, force pushes and branch
-  deletion are blocked.
-- All five CI jobs must pass on a branch that is up to date with `main`:
-  `fmt / clippy / unit tests`, `integration (PostgreSQL + pgvector)`,
-  `licenses / advisories / secrets`, `container build / SBOM / scan`,
-  `benchmark smoke (release build)`.
-- At least 1 approving review is required; new pushes dismiss earlier approvals, and
-  all review conversations must be resolved. GitHub does not count an author's own
-  approval, so every PR needs a second person with write access to approve it.
-- Code-owner review (`.github/CODEOWNERS`) is not yet required; enable it once there
-  are two or more maintainers.
+1. **main: required CI and history protection** — no bypass for anyone:
+   - force pushes and branch deletion are blocked;
+   - all five CI jobs must pass on a branch that is up to date with `main`:
+     `fmt / clippy / unit tests`, `integration (PostgreSQL + pgvector)`,
+     `licenses / advisories / secrets`, `container build / SBOM / scan`,
+     `benchmark smoke (release build)`.
+2. **main: pull request review** — changes land only through pull requests with
+   1 approving review (new pushes dismiss earlier approvals) and all review
+   conversations resolved. Repository **admins may bypass this ruleset when merging a
+   pull request** (bypass mode "pull request"), which lets the single maintainer merge
+   their own PRs, since GitHub never lets an author approve their own PR. The bypass
+   cannot skip CI (ruleset 1) and does not allow direct pushes. Bypasses are recorded
+   in the ruleset insights log.
+
+Code-owner review (`.github/CODEOWNERS`) is not yet required. Once there is a second
+maintainer, remove the admin bypass from ruleset 2 and require code-owner review.
 
 ## Guidelines
 

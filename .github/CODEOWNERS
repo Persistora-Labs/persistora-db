@@ -1,3 +1,4 @@
-# Default reviewers for every path. Branch protection on `main` requires 1 approval but
-# not yet code-owner review; require it once there are two or more maintainers.
+# Default reviewers for every path. The `main` review ruleset requires 1 approval (admins
+# may bypass when merging a PR) but not yet code-owner review; require it and remove
+# the admin bypass once there are two or more maintainers.
 * @vsakati6691

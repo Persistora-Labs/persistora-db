@@ -49,6 +49,8 @@ All notable changes to this project are documented here. Format follows
   OpenAPI drift check.
 
 ### Repository
-- `main` branch protection: PR-only with 1 required approval, 5 required CI checks (strict), conversation
-  resolution, no force push/deletion, enforced for admins. `.github/CODEOWNERS` added.
+- `main` protected by two rulesets: (1) 5 required CI checks (strict), no force
+  push/deletion, no bypass; (2) PR-only, 1 approval, conversation resolution, which
+  repository admins may bypass when merging a PR (single-maintainer self-merge).
+  Replaces the earlier classic branch protection. `.github/CODEOWNERS` added.
 - See docs/DEVELOPMENT_STATUS.md for the current state.

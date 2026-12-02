@@ -70,7 +70,7 @@ Legend: ✅ yes · ⏳ pending CI · — not applicable
 | Python SDK | ✅ | ✅ 9 mocked tests | ⏳ (live tests) |
 | Agent demo (persistence across restart) | ✅ | — | ⏳ |
 | Dockerfile (non-root) + Compose (no default secrets) | ✅ | — | ⏳ |
-| CI workflow + `main` branch protection (5 required checks) | ✅ | — | ✅ green |
+| CI workflow + `main` rulesets (5 required checks, PR review with admin merge bypass) | ✅ | — | ✅ green |
 | Benchmark harness | ✅ | — | ⏳ (smoke only) |
 | Documentation + ADRs | ✅ | — | — |
 | TLS (`tls` feature) | ✅ (code) | — | Not tested anywhere |
