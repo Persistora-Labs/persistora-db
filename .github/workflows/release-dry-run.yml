@@ -1,0 +1,207 @@
+name: Release dry run
+
+# Exercises everything in release.yml that can run WITHOUT publishing, so the first real
+# tag does not discover packaging bugs: version agreement, native amd64 + arm64 builds
+# with the release build args, image smoke tests (non-root, no shell, read-only,
+# no capabilities), SBOM, vulnerability gate, the chart digest-pin step, `helm package`,
+# and a full Kind e2e that installs the PACKAGED chart (.tgz) with the amd64 image built
+# here. Nothing is pushed, signed, attested or released: permissions are read-only.
+#
+# Not covered here (needs a tag and the `release` environment, see RELEASE_PROCESS.md):
+# registry push, multi-arch index, provenance attestation, cosign signing, OCI chart push,
+# anonymous pull and the draft GitHub release.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - Cargo.lock
+      - charts/**
+      - scripts/k8s-e2e.sh
+      - scripts/ci/install-k8s-tools.sh
+      - .github/workflows/release.yml
+      - .github/workflows/release-dry-run.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  meta:
+    name: dry run - version checks
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        name: Crate, chart and appVersion agree (the tag must equal them at release time)
+        run: |
+          set -eu
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          chart=$(sed -n 's/^version: *//p' charts/cognivex/Chart.yaml)
+          app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' charts/cognivex/Chart.yaml)
+          echo "crate=$crate chart=$chart app=$app"
+          [ -n "$crate" ] && [ "$crate" = "$chart" ] && [ "$crate" = "$app" ]
+          # The release tag patterns accept only X.Y.Z and X.Y.Z-{alpha,beta,rc}.N.
+          echo "$crate" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'
+          echo "version=$crate" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: dry run - build ${{ matrix.arch }}
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      REF: cognivex:dryrun-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build date
+        id: date
+        run: echo "created=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          # Same build args as release.yml; loaded locally instead of pushed by digest.
+          build-args: |
+            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            VERSION=${{ needs.meta.outputs.version }}
+            BUILD_DATE=${{ steps.date.outputs.created }}
+          push: false
+          load: true
+          tags: ${{ env.REF }}
+          cache-from: type=gha,scope=release-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
+      - name: Smoke-test (native arch, non-root, no shell, read-only, no capabilities)
+        env:
+          ARCH: ${{ matrix.arch }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -eux
+          test "$(docker inspect -f '{{.Architecture}}' "$REF")" = "$ARCH"
+          test "$(docker inspect -f '{{.Config.User}}' "$REF")" = "10001:10001"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$REF")" = "$SHA"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$REF")" = "$VERSION"
+          run() { docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$@"; }
+          run --entrypoint cognivex-server "$REF" --version | tee version.txt
+          grep -q "$SHA" version.txt
+          for b in cognivex-server cognivex cognivex-mcp; do
+            run --entrypoint "$b" "$REF" --version
+            run --entrypoint "$b" "$REF" --help > /dev/null
+          done
+          # (`! cmd` never trips `set -e`, so negative checks use an explicit exit.)
+          if docker run --rm --entrypoint /bin/sh "$REF" -c true; then echo 'FAIL: image has a shell'; exit 1; fi
+          docker image inspect "$REF" --format 'size={{.Size}}'
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.REF }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.arch }}.spdx.json
+          artifact-name: dryrun-sbom-${{ matrix.arch }}.spdx.json
+      - name: Vulnerability gate (critical, fix available) - same policy as release.yml
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.REF }}
+          severity-cutoff: critical
+          only-fixed: true
+          fail-build: true
+      - name: Export the amd64 image for the packaged-chart Kind install
+        if: matrix.arch == 'amd64'
+        run: docker save "$REF" | gzip -1 > image-amd64.tar.gz && ls -l image-amd64.tar.gz
+      - if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dryrun-image-amd64
+          path: image-amd64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  chart:
+    name: dry run - chart package
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned helm
+        run: bash scripts/ci/install-k8s-tools.sh
+      - name: The release digest-pin step edits exactly one line and renders image@digest
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          cp -r charts/cognivex "$tmp/"
+          d="sha256:$(printf 'dry-run' | sha256sum | cut -d' ' -f1)"
+          # Identical to release.yml "Pin the released image digest in the chart defaults".
+          sed -i "s|^  digest: \"\"|  digest: \"$d\"|" "$tmp/cognivex/values.yaml"
+          grep -q "digest: \"$d\"" "$tmp/cognivex/values.yaml"
+          test "$(diff charts/cognivex/values.yaml "$tmp/cognivex/values.yaml" | grep -c '^>')" = 1
+          helm template t "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml > pinned.yaml
+          grep -q "image: \".*@$d\"" pinned.yaml || grep -q "image: .*@$d" pinned.yaml
+          helm lint --strict "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml
+      - name: Lint and package (as release.yml does)
+        env:
+          V: ${{ needs.meta.outputs.version }}
+        run: |
+          set -eu
+          helm lint --strict charts/cognivex -f charts/cognivex/examples/values-local.yaml
+          helm package charts/cognivex -d dist
+          tgz="dist/cognivex-${V}.tgz"
+          test -f "$tgz"
+          test "$(helm show chart "$tgz" | sed -n 's/^version: *//p')" = "$V"
+          # Test-only files stay out of the published chart.
+          if tar -tzf "$tgz" | grep -q '/unittests/'; then echo 'FAIL: unittests packaged'; exit 1; fi
+          tar -tzf "$tgz" | sort
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dryrun-chart
+          path: dist/*.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  packaged-install:
+    name: dry run - Kind e2e of the packaged chart
+    needs: [meta, build, chart]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned helm, kind, kubeconform
+        run: bash scripts/ci/install-k8s-tools.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dryrun-image-amd64
+          path: artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dryrun-chart
+          path: artifacts
+      - name: Load the scanned image
+        run: gunzip -c artifacts/image-amd64.tar.gz | docker load
+      - name: Kind end-to-end against the packaged chart (all steps)
+        env:
+          SKIP_BUILD: "1"
+          IMAGE_REPO: cognivex
+          IMAGE_TAG: dryrun-amd64
+          CHART: artifacts/cognivex-${{ needs.meta.outputs.version }}.tgz
+        run: bash scripts/k8s-e2e.sh

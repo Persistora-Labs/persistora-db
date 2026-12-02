@@ -107,6 +107,14 @@ Kubernetes, security and performance hardening. Pre-release; not production-read
 - Container image: digest-pinned builder and distroless runtime, `--locked`, TLS
   enabled, OCI labels, commit in `--version`, read-only root FS, no shell.
 - Version 0.2.0-alpha.1 (Python SDK 0.2.0a1).
+- Release dry run (`release-dry-run.yml`, no publication): native amd64/arm64 builds
+  and smoke tests, SBOM, critical-CVE gate, digest-pin check, `helm package`, and the
+  full Kind e2e installing the packaged chart. `scripts/k8s-e2e.sh` accepts `CHART`,
+  `IMAGE_REPO` and `VALUES_FILE`.
+- The draft GitHub release attaches only the SBOM and the chart (previously also the
+  per-arch digest marker files).
+- CI negative checks (no shell in the image, schema rejects unknown keys, no secret
+  literals in rendered manifests) now fail the job: `! cmd` is ignored by `set -e`.
 
 ### Security
 - Migration `20261202000004_runtime_privileges.sql`: the runtime role can no longer

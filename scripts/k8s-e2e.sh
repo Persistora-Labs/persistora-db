@@ -16,9 +16,12 @@ set -euo pipefail
 CLUSTER="${CLUSTER:-cognivex-e2e}"
 NS="${NS:-cognivex}"
 REL="${REL:-cognivex}"
-IMAGE_REPO="cognivex"
+IMAGE_REPO="${IMAGE_REPO:-cognivex}"
 IMAGE_TAG="${IMAGE_TAG:-e2e}"
-CHART="charts/cognivex"
+# CHART may be the source directory or a packaged chart (.tgz): the release dry run
+# installs exactly what `helm package` produced. Values come from the source tree.
+CHART="${CHART:-charts/cognivex}"
+VALUES_FILE="${VALUES_FILE:-charts/cognivex/examples/values-local.yaml}"
 PF_PORT=18080
 METRICS_PORT=19090
 PF_PID=""
@@ -114,7 +117,7 @@ EOF
 
 HELM_IMAGE_ARGS=(--set image.registry= --set "image.repository=$IMAGE_REPO" --set "image.tag=$IMAGE_TAG" --set image.pullPolicy=Never)
 helm_install() { # extra args...
-  helm upgrade --install "$REL" "$CHART" -n "$NS" -f "$CHART/examples/values-local.yaml" \
+  helm upgrade --install "$REL" "$CHART" -n "$NS" -f "$VALUES_FILE" \
     "${HELM_IMAGE_ARGS[@]}" --wait --timeout 10m "$@"
 }
 

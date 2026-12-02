@@ -1,7 +1,10 @@
 # Development Status
 
-Last updated: 2026-12-02 · Version: 0.2.0-alpha.1 on `main` (v0.2 merged in PR #2);
-0.3.0-alpha.1 in progress on `feat/v0.3-memory-intelligence`. Both unreleased and untagged.
+Last updated: 2026-12-02 · Version: 0.2.0-alpha.1 on `main` (unreleased, untagged) · PR
+[#2](https://github.com/vsakati6691/COGNIVEX/pull/2) was merged into `main` by the
+maintainer as `de75741`, PR [#3](https://github.com/vsakati6691/COGNIVEX/pull/3) (release
+dry run) as `a22988a`. 0.3.0-alpha.1 is in progress on `feat/v0.3-memory-intelligence`
+(unreleased). Launch backlog and progress: [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
@@ -34,7 +37,9 @@ TypeScript SDK, server-side model-assisted extraction, evaluations above.
 | CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `cognivex-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
 | Kind e2e at `45608dd` (superseded) | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
 | **Fixes for the review of `45608dd` (§0d) — run of record** | [run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827) at `c091146` | **Pass, all 9 jobs**: fmt/clippy/unit; DB integration (incl. new spoofing, concurrent pre-auth, concurrent last-admin tests); cargo-deny/gitleaks; amd64 image + `--version`/`--help` smoke, SBOM, critical-CVE scan; native arm64 image; TLS feature tests; helm lint/unittest/kubeconform/guardrails; 10K benchmarks + EXPLAIN + recall sweep; **Kind e2e steps 1–14** (install, helm test, app/DB restart, upgrade, schema metric, scale to 3, DB outage with 0 restarts, NetworkPolicy DB + API allow/deny, rollback to rev 2, uninstall keeping data, re-install) |
-| Release workflow (GHCR push, signing, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
+| Release dry run (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest-pin, `helm package`, Kind e2e of the packaged chart) | `release-dry-run.yml`, branch `ci/release-dry-run` | **Pending**: results recorded here only once a run is green |
+| Release workflow (GHCR push, signing, attestations, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
+| CI negative guards (`! cmd` under `set -e`) | `ci.yml` image smoke + chart guardrails | **Defect found 2026-12-02**: bash ignores `set -e` for negated commands, so "no shell in image", "schema rejects unknown keys" and "no secret literals rendered" could not fail the step. Rewritten as explicit `if …; then exit 1; fi` on `ci/release-dry-run`; earlier green runs did not actually enforce these three checks |
 | Benchmarks at 100K / 1M, comparison with pgvector and Qdrant | — | **Not run** (see §0c) |
 
 No local PostgreSQL, Docker, Helm or Kubernetes was available in the development
@@ -198,8 +203,10 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 
 ## 4. Next tasks (priority order)
 
-1. Get PR #2's CI fully green (new helm/Kind/TLS/arm64 jobs) and record the 10K benchmark,
-   recall at `ef_search=100` and EXPLAIN plans here and in BENCHMARKS.md.
+The full prioritized launch backlog is [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
+
+1. Green release dry run (`ci/release-dry-run`), then a maintainer tags
+   `v0.2.0-alpha.1`.
 2. Benchmarks at 100K/1M on documented hardware; comparison with plain pgvector SQL and
    Qdrant under BENCHMARKS.md rules; filtered-ANN recall (one agent among many).
 3. Maintainer: review/merge PR #2, make the five new CI jobs required, configure the

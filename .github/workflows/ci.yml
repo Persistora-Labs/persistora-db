@@ -122,7 +122,8 @@ jobs:
           # --help needs no credentials or database for any binary.
           for b in cognivex-server cognivex cognivex-mcp; do run --entrypoint "$b" cognivex:ci --help > /dev/null; done
           # No shell or package manager in the runtime image.
-          ! docker run --rm --entrypoint /bin/sh cognivex:ci -c true
+          # (`! cmd` never trips `set -e`, so negative checks use an explicit exit.)
+          if docker run --rm --entrypoint /bin/sh cognivex:ci -c true; then echo 'FAIL: image has a shell'; exit 1; fi
           docker image inspect cognivex:ci --format 'size={{.Size}}'
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -263,8 +264,15 @@ jobs:
       - name: Guardrails (schema rejects unknown keys; no secrets rendered)
         run: |
           set -eux
-          ! helm template x charts/cognivex -f charts/cognivex/examples/values-local.yaml --set notAValue=1
-          ! grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|COGNIVEX_DATABASE_URL'
+          # (`! cmd` never trips `set -e`, so negative checks use an explicit exit.)
+          if helm template x charts/cognivex -f charts/cognivex/examples/values-local.yaml --set notAValue=1 > /dev/null; then
+            echo 'FAIL: values schema accepted an unknown key'; exit 1
+          fi
+          if grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|COGNIVEX_DATABASE_URL|\$\(COGNIVEX_DB_PASSWORD\)'; then
+            # (The database URL embeds the Kubernetes env reference $(COGNIVEX_DB_PASSWORD),
+            # resolved by the kubelet from a Secret: a reference, not a literal.)
+            echo 'FAIL: secret-like literal in rendered manifests'; exit 1
+          fi
           python3 - <<'PY'
           import re, sys, glob
           for path in glob.glob("rendered/*.yaml"):
