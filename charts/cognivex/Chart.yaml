@@ -5,8 +5,8 @@ description: >-
   pgvector. Deploys the stateless API tier; PostgreSQL is provided separately
   (external/managed, an operator such as CloudNativePG, or a demo instance).
 type: application
-version: 0.2.0-alpha.1
-appVersion: "0.2.0-alpha.1"
+version: 0.3.0-alpha.1
+appVersion: "0.3.0-alpha.1"
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/vsakati6691/COGNIVEX
 sources:

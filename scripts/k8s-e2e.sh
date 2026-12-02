@@ -271,6 +271,28 @@ rc=$(probe_pod np-api-denied '{ app: np-probe }' "$IMAGE_REPO:$IMAGE_TAG" /usr/l
 kubectl -n "$NS" delete pod np-db-denied np-db-allowed np-api-allowed np-api-denied --ignore-not-found >/dev/null
 echo "network policies enforced"
 
+step "12b. Migration NetworkPolicy enforcement (DNS + database egress only)"
+# In hook mode the migration policy exists only while the hook Job runs, so apply the
+# chart's rendered policy (same values) and probe with the migration pods' labels.
+helm template "$REL" "$CHART" -n "$NS" -f "$VALUES_FILE" "${HELM_IMAGE_ARGS[@]}" \
+  --show-only templates/networkpolicy.yaml \
+  | python3 -c 'import sys
+docs = sys.stdin.read().split("\n---")
+mig = [d for d in docs if "name: '"$REL"'-migrate" in d]
+assert len(mig) == 1, "migration NetworkPolicy not rendered"
+print(mig[0])' | kubectl -n "$NS" apply -f - >/dev/null
+MIG_LABELS="{ app.kubernetes.io/name: cognivex, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: migration }"
+rc=$(probe_pod np-mig-db "$MIG_LABELS" "$PG_IMAGE" "${PG_PROBE[@]}")
+[ "$rc" = "0" ] || die "migration-labelled pod could not reach PostgreSQL (rc=$rc)"
+# The API Service admits labelled clients only (see above); give the probe that label
+# too, so only the migration EGRESS policy can block it.
+MIG_CLIENT_LABELS="{ app.kubernetes.io/name: cognivex, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: migration, cognivex-client: \"true\" }"
+rc=$(probe_pod np-mig-api "$MIG_CLIENT_LABELS" "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$URL" health)
+[ "$rc" != "0" ] || die "migration pod reached the API: egress is not restricted"
+kubectl -n "$NS" delete networkpolicy "$REL-migrate" >/dev/null
+kubectl -n "$NS" delete pod np-mig-db np-mig-api --ignore-not-found >/dev/null
+echo "migration network policy enforced"
+
 step "13. helm rollback to revision 2"
 helm rollback "$REL" 2 -n "$NS" --wait --timeout 10m
 wait_ready_replicas 2 180

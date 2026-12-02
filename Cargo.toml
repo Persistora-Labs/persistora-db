@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
@@ -20,11 +20,11 @@ repository = "https://github.com/vsakati6691/COGNIVEX"
 authors = ["Cognivex DB contributors"]
 
 [workspace.dependencies]
-cognivex-core = { path = "crates/cognivex-core", version = "0.2.0-alpha.1" }
-cognivex-auth = { path = "crates/cognivex-auth", version = "0.2.0-alpha.1" }
-cognivex-storage = { path = "crates/cognivex-storage", version = "0.2.0-alpha.1" }
-cognivex-server = { path = "crates/cognivex-server", version = "0.2.0-alpha.1" }
-cognivex-client = { path = "crates/cognivex-client", version = "0.2.0-alpha.1" }
+cognivex-core = { path = "crates/cognivex-core", version = "0.3.0-alpha.1" }
+cognivex-auth = { path = "crates/cognivex-auth", version = "0.3.0-alpha.1" }
+cognivex-storage = { path = "crates/cognivex-storage", version = "0.3.0-alpha.1" }
+cognivex-server = { path = "crates/cognivex-server", version = "0.3.0-alpha.1" }
+cognivex-client = { path = "crates/cognivex-client", version = "0.3.0-alpha.1" }
 
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "original-uri"] }

@@ -17,6 +17,8 @@ on:
       - Dockerfile
       - .dockerignore
       - Cargo.lock
+      - Cargo.toml
+      - scripts/check-versions.sh
       - charts/**
       - scripts/k8s-e2e.sh
       - scripts/ci/install-k8s-tools.sh
@@ -41,16 +43,11 @@ jobs:
         with:
           persist-credentials: false
       - id: v
-        name: Crate, chart and appVersion agree (the tag must equal them at release time)
+        name: Crate, chart, appVersion and SDK versions agree (the tag must equal them at release time)
         run: |
           set -eu
-          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          chart=$(sed -n 's/^version: *//p' charts/cognivex/Chart.yaml)
-          app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' charts/cognivex/Chart.yaml)
-          echo "crate=$crate chart=$chart app=$app"
-          [ -n "$crate" ] && [ "$crate" = "$chart" ] && [ "$crate" = "$app" ]
-          # The release tag patterns accept only X.Y.Z and X.Y.Z-{alpha,beta,rc}.N.
-          echo "$crate" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'
+          # Also enforces the tag pattern X.Y.Z / X.Y.Z-{alpha,beta,rc}.N.
+          crate=$(bash scripts/check-versions.sh)
           echo "version=$crate" >> "$GITHUB_OUTPUT"
 
   build:
