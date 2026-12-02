@@ -35,5 +35,11 @@ All notable changes to this project are documented here. Format follows
 ### Verification
 - Local: fmt, clippy `-D warnings`, 35 unit/property tests, 9 Python SDK mock tests pass.
 - CI run 46830943082: fmt/clippy/unit, cargo-deny + gitleaks, container build/SBOM/scan
-  and benchmark smoke pass; DB tests 21/22 (failure fixed since, re-run pending).
+  and benchmark smoke pass; DB tests 21/22 (failure fixed since).
+- CI run 46831718981 (`a4daed3`): all jobs pass, including 22/22 DB tests, e2e and
+  OpenAPI drift check.
+
+### Repository
+- `main` branch protection: PR-only, 5 required CI checks (strict), conversation
+  resolution, no force push/deletion, enforced for admins. `.github/CODEOWNERS` added.
 - See docs/DEVELOPMENT_STATUS.md for the current state.

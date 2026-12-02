@@ -106,7 +106,15 @@ platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Doc
 - Docs updated: API reference, data model, `DEVELOPMENT_STATUS.md`, ADR for major decisions.
 - No new dependency without license/advisory check (`cargo deny check`).
 
-## 6. Resuming work
+## 6. Branch protection
+
+`main` is protected: PR-only, no force push or deletion, conversations resolved, and the
+five CI jobs in `.github/workflows/ci.yml` are **required status checks by job name**.
+Renaming or removing a CI job blocks every merge until the protection rule is updated in
+the same change (`gh api repos/vsakati6691/COGNIVEX/branches/main/protection`).
+Never disable protection or merge with admin bypass to get a change in.
+
+## 7. Resuming work
 
 Start with `docs/DEVELOPMENT_STATUS.md` (acceptance checklist, verified evidence, exact
 next tasks), then `docs/ROADMAP.md` and the ADRs in `docs/adr/`. Check the latest CI run

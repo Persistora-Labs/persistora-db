@@ -22,6 +22,20 @@ contribution is licensed under the same terms (inbound = outbound).
 6. Open a pull request; CI must be green. Maintainers review; nothing is merged without
    review and passing checks.
 
+### Branch protection on `main`
+
+`main` is protected (administrators included):
+
+- Changes land only through pull requests; direct pushes, force pushes and branch
+  deletion are blocked.
+- All five CI jobs must pass on a branch that is up to date with `main`:
+  `fmt / clippy / unit tests`, `integration (PostgreSQL + pgvector)`,
+  `licenses / advisories / secrets`, `container build / SBOM / scan`,
+  `benchmark smoke (release build)`.
+- All review conversations must be resolved; new pushes dismiss earlier approvals.
+- Required approvals is currently 0 (single maintainer). Raise it to at least 1 and
+  enable code-owner review (`.github/CODEOWNERS`) once there is a second maintainer.
+
 ## Guidelines
 
 - Correctness and security before performance. Add a failing test first for bugs.

@@ -14,13 +14,16 @@ proves it.
 | `cargo clippy --workspace --all-targets -- -D warnings` | Local, Windows | Pass |
 | `cargo test --workspace` | Local, Windows | Pass: 35 unit/property tests; the 22 database integration tests compile but are `#[ignore]`d without a database |
 | Python SDK unit tests (mocked HTTP) | Local, Windows | Pass: 9 tests |
-| fmt, clippy, unit tests, Python SDK tests (Linux) | CI [run 46830943082](https://github.com/vsakati6691/COGNIVEX/actions/runs/46830943082) at `92ea00e` | Pass |
-| cargo-deny (advisories, licenses, bans, sources), gitleaks | CI run 46830943082 | Pass (one documented advisory exception, see §3) |
-| Docker image build, smoke test, SBOM, vulnerability scan | CI run 46830943082 | Pass |
-| Benchmark smoke run (2,000 records, dim 384) | CI run 46830943082 | Pass; numbers in BENCHMARKS.md §5 (not comparable) |
-| Database tests (`--include-ignored`, PostgreSQL 18 + pgvector 0.8.7) | CI run 46830943082 | correctness 5/5, integration 9/9, security 7/8. The failure (punctuation-only content rejected when a server embedder is set) is fixed in `da73f20`; re-run **pending** |
-| End-to-end script (`scripts/e2e.sh`: demo across restart, CLI, live SDK tests, MCP smoke, graceful shutdown) | CI | **Pending** (skipped while DB tests failed) |
-| OpenAPI document up to date | CI | **Pending** (skipped while DB tests failed) |
+| fmt, clippy, unit tests, Python SDK tests (Linux) | CI [run 46831718981](https://github.com/vsakati6691/COGNIVEX/actions/runs/46831718981) at `a4daed3` | Pass |
+| cargo-deny (advisories, licenses, bans, sources), gitleaks | CI run 46831718981 | Pass (one documented advisory exception, see §3) |
+| Docker image build, smoke test, SBOM, vulnerability scan | CI run 46831718981 | Pass |
+| Database tests (`--include-ignored`, PostgreSQL 18 + pgvector 0.8.7, non-superuser role) | CI run 46831718981 | Pass: correctness 5/5, integration 9/9, security 8/8 |
+| End-to-end script (`scripts/e2e.sh`: demo across restart, CLI, live SDK tests, MCP smoke, graceful shutdown) | CI run 46831718981 | Pass (Python SDK: 10 tests incl. live) |
+| OpenAPI document up to date | CI run 46831718981 | Pass |
+| Benchmark smoke run (2,000 records, dim 384) | CI run 46830943082 (`92ea00e`) | Pass; numbers in BENCHMARKS.md §5 (not comparable) |
+
+Earlier CI runs found three defects (AND-only keyword matching, punctuation-only content
+rejected, rustfmt/cargo-deny config); all are fixed (`92ea00e`, `da73f20`).
 
 No local PostgreSQL or Docker was available in the development environment (WSL2
 virtualization disabled), which is why database-backed checks rely on CI.
@@ -51,7 +54,7 @@ Legend: ✅ yes · ⏳ pending CI · — not applicable
 | Python SDK | ✅ | ✅ 9 mocked tests | ⏳ (live tests) |
 | Agent demo (persistence across restart) | ✅ | — | ⏳ |
 | Dockerfile (non-root) + Compose (no default secrets) | ✅ | — | ⏳ |
-| CI workflow | ✅ | — | ⏳ (first run) |
+| CI workflow + `main` branch protection (5 required checks) | ✅ | — | ✅ green |
 | Benchmark harness | ✅ | — | ⏳ (smoke only) |
 | Documentation + ADRs | ✅ | — | — |
 | TLS (`tls` feature) | ✅ (code) | — | Not tested anywhere |
@@ -76,15 +79,14 @@ Legend: ✅ yes · ⏳ pending CI · — not applicable
 
 ## 4. Next tasks (priority order)
 
-1. Get CI fully green: DB-test re-run, e2e and OpenAPI drift check (see §1).
-2. Record first benchmark results on documented hardware (BENCHMARKS.md rules).
-3. Measure filtered-ANN recall (single agent among many) and decide on mitigation.
-4. Key management API: rotate/revoke keys, disable agents, list agents.
-5. Index or bound `as_of` search (e.g. time-partitioned history).
-6. Configurable text-search language per tenant.
-7. TLS feature test, pre-auth (per-IP) rate limiting guidance.
-8. Replace `chrono` (RUSTSEC-2026-0543).
-9. TypeScript SDK.
+1. Record first benchmark results on documented hardware (BENCHMARKS.md rules).
+2. Measure filtered-ANN recall (single agent among many) and decide on mitigation.
+3. Key management API: rotate/revoke keys, disable agents, list agents.
+4. Index or bound `as_of` search (e.g. time-partitioned history).
+5. Configurable text-search language per tenant.
+6. TLS feature test, pre-auth (per-IP) rate limiting guidance.
+7. Replace `chrono` (RUSTSEC-2026-0543).
+8. TypeScript SDK.
 
 See [ROADMAP.md](ROADMAP.md) for later milestones.
 

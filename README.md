@@ -128,9 +128,9 @@ the correction?" (`seed` → restart → `recall`). `scripts/e2e.sh` runs it in 
 |---|---|
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | Passed locally (Windows) and in CI (Linux) |
 | `cargo test --workspace`: 35 unit + property tests | Passed locally and in CI |
-| 22 database-backed integration / security / concurrency tests (PostgreSQL 18 + pgvector 0.8.7) | CI: 21/22 passed on the first full run; the failure is fixed, re-run **pending** |
-| Python SDK mock tests (9) | Passed locally and in CI; live tests **pending CI** (e2e) |
-| End-to-end restart demo, CLI and MCP smoke tests | **Pending CI** |
+| 22 database-backed integration / security / concurrency tests (PostgreSQL 18 + pgvector 0.8.7) | Passed in CI |
+| Python SDK tests (9 mocked + 1 live) | Passed locally (mocked) and in CI (all) |
+| End-to-end restart demo, CLI and MCP smoke tests | Passed in CI |
 | Docker image build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
 | Benchmarks | CI smoke run only (2,000 records), **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); no performance claims are made |
 
