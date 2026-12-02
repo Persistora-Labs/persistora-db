@@ -1,26 +1,63 @@
 # syntax=docker/dockerfile:1
-# Multi-stage build for Cognivex DB (server, CLI, MCP server) with native TLS support.
-FROM rust:1.100-slim-bookworm AS build
-WORKDIR /src
-RUN apt-get update && apt-get install -y --no-install-recommends cmake perl make \
+#
+# Cognivex DB container image: cognivex-server, cognivex (CLI) and cognivex-mcp, built
+# with native TLS (rustls + aws-lc-rs) for HTTPS serving and TLS to PostgreSQL.
+#
+# - Base images are pinned by digest; Dependabot (.github/dependabot.yml) proposes
+#   updates. Builder and runtime share the same Debian release (glibc match).
+# - Dependencies resolve exactly from Cargo.lock (--locked).
+# - Runtime: distroless "cc" (glibc, libgcc, CA certificates, tzdata; no shell, no
+#   package manager), numeric non-root user 10001, no capabilities needed, nothing
+#   written to the root filesystem (works with readOnlyRootFilesystem: true).
+# - Multi-arch: build natively per platform (linux/amd64, linux/arm64), see
+#   .github/workflows/release.yml. Emulated builds also work but are slow.
+#
+# Build:  docker buildx build --build-arg COGNIVEX_GIT_COMMIT=$(git rev-parse HEAD) -t cognivex:dev .
+
+# Image references stay literal in FROM lines so Dependabot can update tag + digest.
+FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS build
+# aws-lc-rs (TLS) needs cmake, perl, make and a C compiler (gcc is in the rust image).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake perl make \
     && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
 COPY . .
-RUN cargo build --release --locked \
+ARG COGNIVEX_GIT_COMMIT=unknown
+ENV COGNIVEX_GIT_COMMIT=${COGNIVEX_GIT_COMMIT} \
+    CARGO_TERM_COLOR=never
+RUN --mount=type=cache,id=cognivex-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cognivex-target,target=/src/target \
+    cargo build --release --locked \
       -p cognivex-server -p cognivex-cli -p cognivex-mcp \
       --features cognivex-server/tls,cognivex-cli/tls,cognivex-mcp/tls \
     && mkdir -p /out \
-    && cp target/release/cognivex-server target/release/cognivex target/release/cognivex-mcp /out/
+    && cp target/release/cognivex-server target/release/cognivex target/release/cognivex-mcp /out/ \
+    && /out/cognivex-server --version
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin cognivex
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+ARG VERSION=0.0.0-dev
+ARG COGNIVEX_GIT_COMMIT=unknown
+ARG BUILD_DATE=1970-01-01T00:00:00Z
+LABEL org.opencontainers.image.title="cognivex" \
+      org.opencontainers.image.description="Cognivex DB: AI-native agent memory database (server, CLI, MCP server)" \
+      org.opencontainers.image.source="https://github.com/vsakati6691/COGNIVEX" \
+      org.opencontainers.image.url="https://github.com/vsakati6691/COGNIVEX" \
+      org.opencontainers.image.documentation="https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/DOCKER.md" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Cognivex DB contributors" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${COGNIVEX_GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_DATE}"
 COPY --from=build /out/ /usr/local/bin/
-USER 10001
+# Numeric UID/GID so Kubernetes runAsNonRoot can verify it without /etc/passwd.
+USER 10001:10001
 ENV COGNIVEX_BIND=0.0.0.0:8080 \
     COGNIVEX_LOG_FORMAT=json
-EXPOSE 8080
+# 8080: API. 9090: optional metrics listener (COGNIVEX_METRICS_BIND=0.0.0.0:9090).
+EXPOSE 8080 9090
+# The server is PID 1 and handles SIGTERM itself (graceful drain, then exit).
+STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
-    CMD ["cognivex", "--url", "http://127.0.0.1:8080", "health"]
-ENTRYPOINT ["cognivex-server"]
+    CMD ["/usr/local/bin/cognivex", "--url", "http://127.0.0.1:8080", "health"]
+ENTRYPOINT ["/usr/local/bin/cognivex-server"]
 CMD ["serve"]
