@@ -134,7 +134,9 @@ tests:
       - equal: { path: "data.COGNIVEX_TRUSTED_PROXIES", value: "10.0.0.0/20,10.0.16.0/20" }
 
   - it: rejects a client IP header without trusted proxies
-    template: templates/configmap.yaml
+    # The guard lives in configmap.yaml, but the Deployment includes that template for
+    # its checksum annotation, so Helm reports the failure there.
+    template: templates/deployment.yaml
     set:
       config.clientIpHeader: x-forwarded-for
     asserts:
@@ -142,7 +144,9 @@ tests:
           errorPattern: "requires config.trustedProxies"
 
   - it: rejects a metrics port equal to the API port
-    template: templates/configmap.yaml
+    # The guard lives in configmap.yaml, but the Deployment includes that template for
+    # its checksum annotation, so Helm reports the failure there.
+    template: templates/deployment.yaml
     set:
       metrics.port: 8080
     asserts:
