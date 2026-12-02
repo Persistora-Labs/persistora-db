@@ -301,8 +301,13 @@ async fn supersession_is_transactional_and_preserves_history() {
         let e = c.update_memory(old.id, &patch).await.unwrap_err();
         assert_eq!(code(&e), (Some(409), Some("superseded_validity".into())));
     }
-    // Ending it earlier is allowed; other fields stay editable.
-    let earlier = old.valid_from + (new.valid_from - old.valid_from) / 2;
+    // Ending it earlier is allowed; other fields stay editable. (Whole microseconds:
+    // PostgreSQL stores timestamps at microsecond precision.)
+    let half = (new.valid_from - old.valid_from)
+        .num_microseconds()
+        .unwrap()
+        / 2;
+    let earlier = old.valid_from + Duration::microseconds(half);
     let edited = c
         .update_memory(
             old.id,
