@@ -26,6 +26,8 @@ Usage:
 """
 
 import argparse
+import shlex
+import subprocess
 import json
 import math
 import os
@@ -79,7 +81,8 @@ def pct(values, p):
 
 def dataset(args):
     """The seeded corpus [(text, vector)] and query vectors; identical for every system
-    compared (benchmarks/compare_qdrant.py imports it). Returns the rng for later use."""
+    compared (benchmarks/compare_qdrant.py imports it). Returns the rng for later use and
+    `args.warmup` extra, untimed warm-up queries from the same distribution."""
     rng = random.Random(args.seed)
     sample = make_sampler(rng, args)
     corpus = []
@@ -87,13 +90,17 @@ def dataset(args):
         text = " ".join(rng.choice(WORDS) for _ in range(12)) + f" record {i}"
         corpus.append((text, sample()))
     queries = [sample() for _ in range(args.queries)]
-    return rng, corpus, queries
+    warm = [sample() for _ in range(args.warmup)]
+    return rng, corpus, queries, warm
 
 
 def add_dataset_args(ap):
     ap.add_argument("--records", type=int, default=2000)
     ap.add_argument("--dim", type=int, default=384)
     ap.add_argument("--queries", type=int, default=100)
+    ap.add_argument("--warmup", type=int, default=20,
+                    help="untimed queries (not the measured ones) per workload and strategy before "
+                         "timing, so the first strategy measured does not pay for cold caches")
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--distribution", choices=("clustered", "uniform"), default="clustered")
@@ -129,6 +136,10 @@ def main():
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--strategies", default="auto,approximate,exact",
                     help="comma-separated vector_strategy values to measure (approximate = pre-0.3 behaviour)")
+    ap.add_argument("--after-load", default="",
+                    help="command run after loading and before any query, e.g. "
+                         "'psql $OWNER_URL -c \"ANALYZE memories\"', so plans use current "
+                         "statistics instead of racing autovacuum. Recorded in the output.")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
     strategies = [x for x in args.strategies.split(",") if x]
@@ -146,7 +157,7 @@ def main():
     writers = [agent(f"bench-{i}", "writer") for i in range(max(1, args.agents))]
     reader_admin = agent("bench-admin", "admin")[1] if args.agents > 1 else None
 
-    rng, corpus, queries = dataset(args)
+    rng, corpus, queries, warm = dataset(args)
     model = f"bench-{args.distribution}-{args.dim}"
 
     def write(i):
@@ -162,6 +173,11 @@ def main():
     write_secs = time.perf_counter() - t0
     ids = [w[0] for w in written]
     write_lat = [w[1] for w in written]
+    after_load = None
+    if args.after_load:
+        t = time.perf_counter()
+        subprocess.run(shlex.split(args.after_load), check=True, stdout=subprocess.DEVNULL)
+        after_load = {"command": args.after_load.split()[0], "seconds": round(time.perf_counter() - t, 3)}
 
     everything = range(len(corpus))
     mine = [j for j in everything if j % len(writers) == 0]
@@ -177,6 +193,9 @@ def main():
     for name, client, subset, extra in workloads:
         exact_sets = [{ids[j] for j in exact_top_k(q, corpus, subset, args.k)} for q in queries]
         for strategy in strategies:
+            for q in warm:
+                client.memories.search(embedding=q, embedding_model=model, limit=args.k,
+                                       weights=VECTOR_ONLY, vector_strategy=strategy, **extra)
             lat, recalls, paths = [], [], {}
             for q, exact_ids in zip(queries, exact_sets):
                 t = time.perf_counter()
@@ -208,6 +227,7 @@ def main():
                         "system": platform.system(), "server": op.health()},
         "write": {"records": args.records, "seconds": round(write_secs, 3),
                   "throughput_per_s": round(args.records / write_secs, 1), "latency_ms": ms(write_lat)},
+        "after_load": after_load,
         "workload_rows": {name: len(subset) for name, _, subset, _ in workloads},
         "search_vector": vector,
         "search_hybrid": {"latency_ms": ms(hyb_lat)},

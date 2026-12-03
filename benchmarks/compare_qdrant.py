@@ -59,7 +59,7 @@ def main():
     base = os.environ.get("QDRANT_URL", "http://127.0.0.1:6333").rstrip("/")
     info = call(base, "GET", "/")
 
-    _, corpus, queries = dataset(args)
+    _, corpus, queries, warm = dataset(args)
     agents = max(1, args.agents)
     try:
         call(base, "DELETE", f"/collections/{COLLECTION}")
@@ -106,6 +106,11 @@ def main():
     for name, subset, flt in workloads:
         exact_sets = [set(exact_top_k(q, corpus, subset, args.k)) for q in queries]
         for strategy, params in (("approximate", {"hnsw_ef": args.ef}), ("exact", {"exact": True})):
+            for q in warm:  # untimed, as on the Cognivex side
+                body = {"query": q, "limit": args.k, "params": params, "with_payload": False}
+                if flt:
+                    body["filter"] = flt
+                call(base, "POST", f"/collections/{COLLECTION}/points/query", body)
             lat, recalls = [], []
             for q, ex in zip(queries, exact_sets):
                 body = {"query": q, "limit": args.k, "params": params, "with_payload": False}

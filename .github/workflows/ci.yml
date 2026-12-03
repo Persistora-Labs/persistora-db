@@ -182,8 +182,10 @@ jobs:
         run: |
           ./target/release/cognivex-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
-          python3 benchmarks/run_bench.py --distribution clustered --records 10000 --dim 384 --queries 200 --k 10 --agents 50 --out bench.json
-          python3 benchmarks/run_bench.py --distribution uniform --records 10000 --dim 384 --queries 100 --k 10 --out bench-uniform.json
+          # Fresh statistics before timing (as the owner role; the app role cannot ANALYZE).
+          AL="psql postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex -qc 'ANALYZE memories'"
+          python3 benchmarks/run_bench.py --distribution clustered --records 10000 --dim 384 --queries 200 --k 10 --agents 50 --after-load "$AL" --out bench.json
+          python3 benchmarks/run_bench.py --distribution uniform --records 10000 --dim 384 --queries 100 --k 10 --after-load "$AL" --out bench-uniform.json
       - name: Capture query plans (EXPLAIN ANALYZE, BUFFERS) on the populated database
         env:
           PGHOST: localhost
@@ -249,9 +251,10 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6333/readyz && break; sleep 0.5; done
           A="--records 10000 --dim 384 --k 10 --seed 42"
-          python3 benchmarks/run_bench.py --distribution clustered --queries 200 --agents 50 $A --out cvx-clustered.json
+          AL="psql postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex -qc 'ANALYZE memories'"
+          python3 benchmarks/run_bench.py --distribution clustered --queries 200 --agents 50 $A --after-load "$AL" --out cvx-clustered.json
           python3 benchmarks/compare_qdrant.py --distribution clustered --queries 200 --agents 50 $A --out qdrant-clustered.json
-          python3 benchmarks/run_bench.py --distribution uniform --queries 100 $A --out cvx-uniform.json
+          python3 benchmarks/run_bench.py --distribution uniform --queries 100 $A --after-load "$AL" --out cvx-uniform.json
           python3 benchmarks/compare_qdrant.py --distribution uniform --queries 100 $A --out qdrant-uniform.json
           python3 benchmarks/summarize.py cvx-clustered.json qdrant-clustered.json cvx-uniform.json qdrant-uniform.json | tee summary.md
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
