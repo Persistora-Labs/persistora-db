@@ -127,7 +127,7 @@ jobs:
               -c "ALTER SYSTEM SET shared_buffers = '2GB'" \
               -c "ALTER SYSTEM SET effective_cache_size = '6GB'" \
               -c "ALTER SYSTEM SET maintenance_work_mem = '512MB'" \
-              -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements,auto_explain'"               -c "ALTER SYSTEM SET auto_explain.log_min_duration = -1"
+              -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'auto_explain'"               -c "ALTER SYSTEM SET auto_explain.log_min_duration = -1"
           done
           docker restart "$PG_CVX_ID" "$PG_PLAIN_ID"
           for port in 5432 5433; do
@@ -203,8 +203,15 @@ jobs:
           stats > results/pg_stat_statements.md
           maint -c "ALTER SYSTEM SET auto_explain.log_min_duration = -1" -c "SELECT pg_reload_conf()"
           docker logs "$PG_CVX_ID" > results/postgres.log 2>&1 || true
+          # Also in the job log (artifacts can be unavailable for download).
+          echo "::group::candidate pg_stat_statements"; cat results/pg_stat_statements.md; echo "::endgroup::"
+          echo "::group::auto_explain: candidate estimate statements over 30 ms (first 3)"
+          grep -n -A22 "Query Text: SELECT count(\*) FROM (SELECT 1 FROM memories m" results/postgres.log | head -75 || true
+          echo "auto_explain estimate plans logged: $(grep -c 'Query Text: SELECT count(\*) FROM (SELECT 1 FROM memories m' results/postgres.log || true)"
+          echo "::endgroup::"
           # Plans of the filtered auto path on the loaded clustered data (generic vs custom).
           $PY benchmarks/scale/diagnose_plans.py > results/plans-filtered-auto.txt
+          sed -n '/client-side time/,$p' results/plans-filtered-auto.txt
           others clustered "$REPEATS" "$RECORDS" results
           if [ "$UNIFORM" = "true" ]; then
             cognivex uniform 1 "$RECORDS" results/scale-cognivex-uniform.json
