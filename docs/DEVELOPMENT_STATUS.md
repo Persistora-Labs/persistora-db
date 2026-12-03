@@ -205,6 +205,8 @@ design.
   - With the model, segment context coverage falls (0.567 → 0.433) while answer-turn
     coverage rises (0.250 → 0.283). 30 questions is a small sample; neither change is
     a basis for new defaults yet.
+  - Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+    identical; MRR@10 and mean context tokens differ in the fourth decimal.
 - **Labelling correction.** The CI `evaluations` job sets no embedding provider. The
   Phase 5/6 LoCoMo figures (0.588 / 0.649) are keyword + filter retrieval, not "hash
   embedder" as first recorded. The labels are corrected throughout.

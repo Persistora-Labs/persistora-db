@@ -262,4 +262,6 @@ No threshold was lowered, and no test, label or fixture was removed.
 
 The LoCoMo target of 0.75 is not met (best 0.675 recall@10, 0.693 context coverage).
 LongMemEval-S coverage is above 0 with segments only. Details: BENCHMARKS.md §5.
+Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+identical; MRR@10 and mean context tokens differ in the fourth decimal.
 

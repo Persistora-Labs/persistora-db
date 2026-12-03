@@ -183,6 +183,8 @@ tokens.
   truncates a memory. Segments make coverage non-zero.
 - The model lowers segment context coverage on LongMemEval-S while raising answer-turn
   coverage. With 30 questions this is a small sample.
+- Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+  identical; MRR@10 and mean context tokens differ in the fourth decimal.
 
 ### CI smoke — 2026-12-03, ingestion: single-record API vs `POST /v1/memories/batch` (PR #24, [run 47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245), commit `e8db4dd`)
 
