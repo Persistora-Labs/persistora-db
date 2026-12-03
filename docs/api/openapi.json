@@ -1243,6 +1243,59 @@
         ]
       }
     },
+    "/v1/memories/consolidation": {
+      "post": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Read-only consolidation proposals: readable memories stating the same fact with\noverlapping validity, grouped around a canonical memory. Never writes; apply a\nproposal by creating the `duplicate_of` relationship it names.",
+        "operationId": "consolidation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsolidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsolidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories/search": {
       "post": {
         "tags": [
@@ -2428,6 +2481,140 @@
           "duplicate",
           "temporal_change"
         ]
+      },
+      "ConsolidationGroup": {
+        "type": "object",
+        "required": [
+          "fact",
+          "canonical_id",
+          "memories",
+          "proposals",
+          "already_linked"
+        ],
+        "properties": {
+          "already_linked": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Members already linked `duplicate_of` another member (no proposal needed)."
+          },
+          "canonical_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The statement the others would be linked to: the one valid earliest (then\ncreated earliest, then lowest id) among those not already a duplicate of another\nmember."
+          },
+          "fact": {
+            "$ref": "#/components/schemas/Fact",
+            "description": "The shared statement, as recorded by the canonical memory."
+          },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Memory"
+            },
+            "description": "Every member, ordered by `valid_from`, `created_at`, `id`. Their validity\nperiods all overlap the canonical memory's."
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsolidationProposal"
+            }
+          }
+        }
+      },
+      "ConsolidationProposal": {
+        "type": "object",
+        "description": "One proposed `duplicate_of` relationship: `source_id` duplicate_of `target_id`.",
+        "required": [
+          "source_id",
+          "target_id",
+          "relation_type",
+          "can_apply"
+        ],
+        "properties": {
+          "can_apply": {
+            "type": "boolean",
+            "description": "Whether the caller may apply it: admin, or a writer that owns `source_id`.\nOtherwise the owner of `source_id` (or an admin) has to approve it."
+          },
+          "relation_type": {
+            "$ref": "#/components/schemas/RelationType"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ConsolidationRequest": {
+        "type": "object",
+        "description": "Read-only consolidation proposals: groups of readable, live memories that state the\nsame fact (entity, attribute and value, case-insensitive) with overlapping validity.\nNothing is changed; each proposal is applied only when an authorized agent creates\nthe `duplicate_of` relationship itself (`POST /v1/memories/{source_id}/relationships`).",
+        "properties": {
+          "attribute": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only facts with this attribute (case-insensitive)."
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only facts about this entity (case-insensitive)."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum groups returned, 1..=200 (default 50).",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsolidationResponse": {
+        "type": "object",
+        "required": [
+          "groups",
+          "rule",
+          "applied",
+          "truncated",
+          "reference_time"
+        ],
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "description": "Always false: this endpoint never writes."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsolidationGroup"
+            }
+          },
+          "reference_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Expiry was evaluated at this database time."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The deterministic rule used: `same_fact_overlapping_validity`."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More groups (or more than 100 memories in one fact) exist than were returned."
+          }
+        }
       },
       "ContextConflict": {
         "type": "object",
