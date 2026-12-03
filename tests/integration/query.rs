@@ -309,7 +309,7 @@ async fn relationships_segments_agents_and_audit_are_scoped() {
 
     // Segments: only through a readable parent, only current ones.
     let mut seg = mem(
-        "First sentence here. Second sentence here. Third one.",
+        "The first sentence is long enough to fill most of a sixteen token segment.          The second sentence is also long enough to need a segment of its own here.          The third sentence closes the memory with yet another long clause of text.",
         Visibility::Private,
     );
     seg.segmentation = Some(SegmentationConfig {
