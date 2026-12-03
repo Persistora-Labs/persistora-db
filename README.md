@@ -9,7 +9,7 @@ stores its memories with full bitemporal version history, and retrieves them wit
 deterministic, explainable hybrid search — over a REST API, a CLI, a Python SDK and an
 MCP server.
 
-> **Status: pre-release 0.2.0-alpha.1 (unreleased until a maintainer tags it).** Not
+> **Status: pre-release 0.3.0-alpha.1 (unreleased until a maintainer tags it).** Not
 > production-ready: a working Kubernetes install is not a production-readiness claim.
 > See [Verification status](#verification-status) for exactly what has and has not been tested.
 
@@ -78,7 +78,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Kubernetes
 
 ```bash
-helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.2.0-alpha.1 \
+helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1 \
   -n cognivex --create-namespace -f charts/cognivex/examples/values-external-postgres.yaml
 ```
 

@@ -70,7 +70,8 @@ helm rollback cognivex <revision> -n cognivex --wait
 Exercised by the Kind e2e (`scripts/k8s-e2e.sh`; passed in CI run 46934938827):
 install (rev 1) → upgrade (rev 2) → upgrade (rev 3) → `helm rollback` to rev 2 →
 `helm test`. **Limitation:** those upgrades change configuration with the same image;
-an upgrade from a released 0.1 image with populated data has not been tested yet.
+a version-to-version upgrade with populated data is covered by the release drills
+(0.2 -> 0.3, below), not by the Kind e2e.
 
 ## 0.1.0 → 0.2.0-alpha.1
 
@@ -83,3 +84,32 @@ an upgrade from a released 0.1 image with populated data has not been tested yet
 - Behavior: a search embedding now **requires** `embedding_model` (400 otherwise); vectors
   from different models/versions/dimensions are never compared.
 - New commands: `cognivex-server schema-status [--wait-secs N]`, `prune-audit`.
+
+## 0.2.0-alpha.1 → 0.3.0-alpha.1
+
+- Migrations: `20261203000001_memory_intelligence` (fact columns, `memory_relations`) and
+  `20261204000001_version_fact_guard` (trigger + repair, see below). Both are additive:
+  v0.2 pods stay **ready** against the new schema (expand/contract), so a normal rolling
+  update works.
+- **Mixed-version window.** While v0.2 and v0.3 pods serve together, a v0.2 pod that
+  edits a memory carrying a structured fact used to record a version *without* the fact
+  (its SQL predates the columns). The `version_fact_guard` trigger now copies the fact
+  from the memory row into every new version written without one, and the migration
+  repairs current versions written that way before it ran. Versions written by v0.2 in
+  a window *between* `20261203000001` and `20261204000001` that were superseded again
+  before the repair cannot be reconstructed; apply both migrations together (a v0.3
+  binary always does) to avoid that window.
+- A v0.2 pod cannot *set or clear* facts: an edit of the content by a v0.2 pod keeps the
+  memory's existing fact unchanged, which may then describe the previous content. Keep
+  the mixed window short (one rollout); re-check facts on memories edited during it with
+  `POST /v1/memories/conflicts`.
+- New behavior: `PATCH` of a superseded memory's validity past its successor's
+  `valid_from` returns `409 superseded_validity`.
+
+**Verified** with real binaries in CI (`scripts/release-drills.sh`, drills 1–2): the v0.2
+binary (`de75741`) migrates and is populated through its API (150 memories, updates,
+soft deletes, private and tenant visibility, three agents); the v0.3 binary migrates the
+populated database, every memory, version history and visibility rule is unchanged,
+facts/conflicts/supersession/context work on the old data; then the v0.2 binary is
+started again next to v0.3 on the same database, stays ready, and its edits keep the
+fact in every version.

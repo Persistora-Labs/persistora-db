@@ -33,18 +33,40 @@ Provider figures are the providers' published characteristics, not Cognivex meas
 
 ## Logical backup and restore (any mode)
 
-```bash
-# Backup (consistent snapshot; run as the owner role or a superuser)
-pg_dump -Fc --no-owner -d "$OWNER_URL" -f cognivex-$(date -u +%Y%m%dT%H%MZ).dump
+**Which role backs up.** Every table with tenant data uses `FORCE ROW LEVEL SECURITY`,
+which applies to the table owner as well, and neither `cognivex_owner` nor the runtime
+role has `BYPASSRLS` (by design). `pg_dump` disables row security for a dump and
+therefore **refuses** to dump those tables as either role; with `--enable-row-security`
+it would silently dump **no tenant rows**. Earlier versions of this page said to dump as
+the owner role; that was wrong. Use the dedicated read-only backup role:
 
-# Restore into a NEW, empty database
-createdb -O cognivex_owner cognivex_restore
-psql -d cognivex_restore -c 'CREATE EXTENSION IF NOT EXISTS vector'
-#   roles must exist (deploy/sql/roles.sql with the restore database name)
-pg_restore --no-owner --role=cognivex_owner -d "$RESTORE_OWNER_URL" cognivex-....dump
-# Re-apply grants the runtime role needs (default privileges are not in the dump)
-psql -d cognivex_restore -f deploy/sql/roles.sql   # or the GRANT statements in it
+```bash
+# Once, as a superuser / the managed service's admin role:
+psql -v ON_ERROR_STOP=1 -v backup_pw="$BACKUP_PW" -d cognivex -f deploy/sql/backup-role.sql
+
+# Backup (one consistent snapshot; read-only, BYPASSRLS, member of pg_read_all_data)
+pg_dump -Fc -h "$DB_HOST" -U cognivex_backup -d cognivex -f cognivex-$(date -u +%Y%m%dT%H%MZ).dump
 ```
+
+Run `pg_dump` from a client whose major version is at least the server's (for example
+inside the database container). Restore into a **new** cluster or database, as a
+superuser (or the managed service's admin role): `COPY` into FORCE-RLS tables is refused
+for roles subject to RLS, and the dump recreates ownership and grants.
+
+```bash
+# Target: an empty database named cognivex with the Cognivex roles
+createdb cognivex
+psql -v ON_ERROR_STOP=1 -v owner_pw="$OWNER_PW" -v app_pw="$APP_PW" -d cognivex -f deploy/sql/roles.sql
+pg_restore -U postgres -d cognivex --exit-on-error cognivex-....dump
+```
+
+**Verified** by `scripts/release-drills.sh` (CI job `release-drills`, drill 5): populated
+database (upgraded from v0.2), dump with `cognivex_backup`, restore into a fresh
+PostgreSQL 18 + pgvector cluster, then row counts and MD5 checksums of all eight tables
+(tenants, agents, API keys, memories, versions, relations, audit, migrations) are equal,
+`FORCE ROW LEVEL SECURITY` is still set, `schema-status` passes for the runtime role and
+every memory, history and visibility rule is re-verified through the API. Timings from
+that run are in DEVELOPMENT_STATUS.md (tiny data set; not a capacity statement).
 
 Then validate before switching traffic:
 

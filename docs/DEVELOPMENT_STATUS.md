@@ -1,14 +1,60 @@
 # Development Status
 
-Last updated: 2026-12-02 · Version: 0.2.0-alpha.1 on `main` (unreleased, untagged) · PR
-[#2](https://github.com/vsakati6691/COGNIVEX/pull/2) was merged into `main` by the
-maintainer as `de75741`, PR [#3](https://github.com/vsakati6691/COGNIVEX/pull/3) (release
-dry run) as `a22988a`. 0.3.0-alpha.1 is in progress on `feat/v0.3-memory-intelligence`
-(unreleased). Launch backlog and progress: [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
+Last updated: 2026-12-02 · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
+or package has been published). Launch backlog and progress:
+[LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
+
+## Where `main` is (reconciled 2026-12-02)
+
+| PR | Content | Merged as | CI of record |
+|---|---|---|---|
+| [#1](https://github.com/vsakati6691/COGNIVEX/pull/1) | v0.1 bootstrap | merge on `main` | [46917779365](https://github.com/vsakati6691/COGNIVEX/actions/runs/46917779365) (push to `main`): pass |
+| [#2](https://github.com/vsakati6691/COGNIVEX/pull/2) | v0.2 Kubernetes / security / performance hardening | `de75741` | [46947020738](https://github.com/vsakati6691/COGNIVEX/actions/runs/46947020738): pass |
+| [#3](https://github.com/vsakati6691/COGNIVEX/pull/3) | Release dry run + CI guard fixes | `a22988a` | CI [46967970770](https://github.com/vsakati6691/COGNIVEX/actions/runs/46967970770): pass; **release dry run [46949932671](https://github.com/vsakati6691/COGNIVEX/actions/runs/46949932671) at `c672301`: pass** (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the packaged chart) |
+| [#4](https://github.com/vsakati6691/COGNIVEX/pull/4) | v0.3 memory intelligence | `1ce3f22` | [46970575183](https://github.com/vsakati6691/COGNIVEX/actions/runs/46970575183) (push to `main`): **all 9 jobs pass** (fmt/clippy/unit, DB integration incl. 11 intelligence tests, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS feature, helm, benchmark smoke, Kind e2e) |
+
+The branch names in older sections below (`feat/v0.3-memory-intelligence`,
+`ci/release-dry-run`, "in progress") are historical: all four PRs are merged. Nothing is
+tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
+`v0.3.0-alpha.1`.
+
+## Phase 4 — release readiness (branch `fix/alpha-release-readiness`, from `1ce3f22`)
+
+Independent review of v0.3 (tenant isolation, temporal correctness, concurrent
+supersession, graph traversal, token budgets, deletion/retention, migration
+compatibility, API/SDK consistency):
+
+| # | Sev | Finding | Status |
+|---|---|---|---|
+| R1 | **P1** | Mixed-version rollout: v0.2 pods write `memory_versions` with a pre-v0.3 column list, so their versions of fact-carrying memories record no fact (silent loss of structured-fact history; `as_of` reads lose the fact) | **Fixed**: migration `20261204000001_version_fact_guard` (BEFORE INSERT trigger + repair of current versions). DB test `v02_writers_cannot_drop_fact_history` replays the exact v0.2 SQL; drill 2 runs a real v0.2 binary next to v0.3 |
+| R2 | P1 (ops) | Documented backup (`pg_dump` as owner) cannot work: FORCE RLS applies to the owner, which has no BYPASSRLS | **Fixed (docs + role)**: `deploy/sql/backup-role.sql`; drill 5 records what the owner dump does and restores the backup-role dump into a fresh cluster |
+| R3 | P2 | `PATCH` could extend a superseded memory's validity past its successor (two contradictory facts current again) | **Fixed**: `409 superseded_validity`; covered in `supersession_is_transactional_and_preserves_history` |
+| R4 | P3 | Graph edges silently capped at 1000 | **Fixed**: `truncated` set |
+| R5 | — | Versions disagreed (Cargo/chart 0.2.0-alpha.1 while `main` is v0.3; Python SDK separate) | **Fixed**: all `0.3.0-alpha.1` (Python `0.3.0a1`), enforced by `scripts/check-versions.sh` in CI, dry run and release |
+
+Reviewed with no defect found: tenant filters + RLS on every new statement; 404 for
+unreadable endpoints in conflicts/supersede/relations/traversal (readability is checked
+per hop inside SQL); supersession serialization (per-tenant advisory lock, row locks in
+id order, unique one-successor index, cycle check in the same transaction); token
+accounting (sum of per-line ceilings + newlines ≥ ceil(chars/4) of the whole context,
+header fits the 16-token minimum); purge cascades relations and versions, soft delete
+keeps both; the v0.3 migration is additive.
+
+| Check | Where | Result |
+|---|---|---|
+| fmt, clippy `-D warnings`, unit tests, OpenAPI regenerated | Local, Windows 11 | Pass |
+| All CI jobs at `fc6e8d0` (fmt/clippy/unit, DB integration, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e, release drills) | [run 46981212908](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212908) | **Pass** |
+| DB tests in that run: **58/58** (correctness 8, governance 10, integration 11, intelligence 12, P1 regression 6, security 11), incl. `v02_writers_cannot_drop_fact_history` and the superseded-validity regression | run 46981212908 | **Pass** |
+| Release drills 1–6 (`scripts/release-drills.sh`): (1) upgrade v0.2 `de75741` → this branch, migrations 4 → 6, 150 memories with histories and visibility, v0.3 features on old data; (2) a real v0.2 binary stays ready on the new schema and its writes keep fact history; (3) two replicas: OCC, idempotency, supersession, disable/revoke visible across replicas; (4) native HTTPS: trusted CA OK, no CA / wrong CA / host mismatch / plaintext rejected; (5) backup with the BYPASSRLS read-only role, restore into a fresh cluster: dump 0 s, restore 3 s, 136 KiB, counts and checksums of 8 tables equal, RLS still forced (the owner's `pg_dump` is refused by RLS, as documented); (6) PostgreSQL `verify-full`: 2 TLS connections, 0 plaintext; wrong CA (`UnknownIssuer`), host mismatch (`not valid for name`) and plaintext (`pg_hba … no encryption`) rejected, each with its cause asserted | [job 143822484633](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212908/job/143822484633) | **Pass** |
+| Kind e2e incl. step 12b (migration NetworkPolicy) | [job 143822484586](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212908/job/143822484586) | **Pass** |
+| Release dry run at 0.3.0-alpha.1: version checks, native amd64/arm64 builds, chart package, Kind e2e of the packaged chart (nothing pushed) | [run 46981212699](https://github.com/vsakati6691/COGNIVEX/actions/runs/46981212699) | **Pass** |
+
+Drill sizes are small (150 memories, 136 KiB dump): they prove the procedures, not
+their duration at production scale.
 
 ## v0.3 — memory intelligence (branch `feat/v0.3-memory-intelligence`, from `main` at `de75741`)
 
@@ -37,7 +83,7 @@ TypeScript SDK, server-side model-assisted extraction, evaluations above.
 | CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `cognivex-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
 | Kind e2e at `45608dd` (superseded) | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
 | **Fixes for the review of `45608dd` (§0d) — run of record** | [run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827) at `c091146` | **Pass, all 9 jobs**: fmt/clippy/unit; DB integration (incl. new spoofing, concurrent pre-auth, concurrent last-admin tests); cargo-deny/gitleaks; amd64 image + `--version`/`--help` smoke, SBOM, critical-CVE scan; native arm64 image; TLS feature tests; helm lint/unittest/kubeconform/guardrails; 10K benchmarks + EXPLAIN + recall sweep; **Kind e2e steps 1–14** (install, helm test, app/DB restart, upgrade, schema metric, scale to 3, DB outage with 0 restarts, NetworkPolicy DB + API allow/deny, rollback to rev 2, uninstall keeping data, re-install) |
-| Release dry run (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest-pin, `helm package`, Kind e2e of the packaged chart) | `release-dry-run.yml`, branch `ci/release-dry-run` | **Pending**: results recorded here only once a run is green |
+| Release dry run (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest-pin, `helm package`, Kind e2e of the packaged chart) | `release-dry-run.yml`, [run 46949932671](https://github.com/vsakati6691/COGNIVEX/actions/runs/46949932671) at `c672301` | **Pass** |
 | Release workflow (GHCR push, signing, attestations, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
 | CI negative guards (`! cmd` under `set -e`) | `ci.yml` image smoke + chart guardrails | **Defect found 2026-12-02**: bash ignores `set -e` for negated commands, so "no shell in image", "schema rejects unknown keys" and "no secret literals rendered" could not fail the step. Rewritten as explicit `if …; then exit 1; fi` on `ci/release-dry-run`; earlier green runs did not actually enforce these three checks |
 | Benchmarks at 100K / 1M, comparison with pgvector and Qdrant | — | **Not run** (see §0c) |

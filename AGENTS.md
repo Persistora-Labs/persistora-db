@@ -21,6 +21,8 @@ Read it before changing code. If you change an invariant, change this file in th
 | `charts/cognivex` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
 | `deploy/kubernetes`, `deploy/grafana`, `deploy/sql` | Demo PostgreSQL, CNPG example, dashboard, least-privilege roles | — |
 | `scripts/k8s-e2e.sh`, `scripts/ci/`, `scripts/explain-plans.sh` | Kind e2e, pinned CI tool installer, EXPLAIN capture | K8s, DB |
+| `scripts/release-drills.sh`, `scripts/drills/` | Upgrade from v0.2, mixed versions, replicas, HTTPS, backup/restore, PostgreSQL TLS | Docker, DB |
+| `scripts/check-versions.sh` | Cargo / chart / SDK version agreement | — |
 | `.github/workflows/release.yml` | Tag-triggered GHCR image + Helm OCI release | registry |
 
 ## 2. Invariants (must never be violated)
@@ -61,7 +63,10 @@ Read it before changing code. If you change an invariant, change this file in th
     the migration Job with the owner role does. Migrations are additive (expand/contract);
     readiness requires the exact schema the binary expects (applied checksums match).
     Never edit an applied migration. A migration that older binaries cannot run against
-    must be named `NNNN_breaking_<what>.sql` (they then fail readiness).
+    must be named `NNNN_breaking_<what>.sql` (they then fail readiness). Columns that
+    older binaries do not know about must stay correct when those binaries write (e.g.
+    the `memory_versions` fact guard trigger); prove it with a test that replays the
+    older binary's SQL or a drill that runs the older binary.
 17. **Forwarded client addresses are trusted only from configured proxies**
     (`COGNIVEX_TRUSTED_PROXIES`); governance never leaves a tenant without a usable admin.
 15. **Kubernetes manifests never contain secret values**: Secrets are referenced
@@ -165,6 +170,7 @@ bypass is for the human maintainer only.
 
 ## 7. Resuming work
 
-Start with `docs/DEVELOPMENT_STATUS.md` (acceptance checklist, verified evidence, exact
-next tasks), then `docs/ROADMAP.md` and the ADRs in `docs/adr/`. Check the latest CI run
-on the `feat/cognivex-v0.1-bootstrap` branch / its draft PR before assuming DB tests pass.
+Start with `docs/DEVELOPMENT_STATUS.md` (where `main` is, verified evidence, exact next
+tasks) and `docs/LAUNCH_SPRINT.md`, then `docs/ROADMAP.md` and the ADRs in `docs/adr/`.
+Check the latest CI run on `main` and on any open draft PR (`gh pr list`) before assuming
+DB tests, drills or e2e pass.

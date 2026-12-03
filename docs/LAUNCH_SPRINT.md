@@ -1,7 +1,8 @@
 # Launch sprint: 2026-12-02 to 2026-12-10
 
-The target is a **public alpha** (`v0.2.0-alpha.1`) on 2026-12-10. It is not a stable or
-production release.
+The target is a **public alpha** (`v0.3.0-alpha.1`) on 2026-12-10. It is not a stable or
+production release. (The sprint started with `v0.2.0-alpha.1` as the target; that version
+was never tagged and v0.3 was merged first, so the first tag will be `v0.3.0-alpha.1`.)
 
 Every item below is backed by a merged change and a CI run, or it is marked open. Do not
 mark an item done without the evidence named in its row. Evidence goes in
@@ -34,84 +35,62 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 | # | Item | Status | Evidence / next action |
 |---|---|---|---|
 | 0.1 | PR #2 review fixes: trusted proxies, pre-auth race, last-admin race, schema readiness, NetworkPolicy strict mode, Kind e2e steps 1–14 | done | Merged as `de75741`; CI [run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827) |
-| 0.2 | **Release dry run**: native amd64/arm64 builds, smoke tests, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the **packaged** chart. Also fixes draft-release assets (the per-arch digest markers were uploaded as assets) | in review | Branch `ci/release-dry-run`; needs a green dry run |
-| 0.3 | CI negative guards were ineffective: bash `set -e` ignores `! cmd`. This affected "no shell", "schema rejects unknown keys" and "no secret literals" | in review | Same branch; needs a green CI run with the explicit `exit 1` guards |
-| 0.4 | Tag `v0.2.0-alpha.1` and run `release.yml` (push, attest, sign, chart OCI, anonymous pull) | blocked (maintainer) | After 0.2 is green and merged. Then make the GHCR packages public and re-run `verify` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)) |
-| 0.5 | Fresh install of the published chart from `oci://ghcr.io/vsakati6691/charts/cognivex` with the published image | open | After 0.4: run `scripts/k8s-e2e.sh` with `CHART=oci://…`, using the registry image instead of a loaded one |
+| 0.2 | Release dry run: native amd64/arm64 builds, smoke tests, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the **packaged** chart; draft-release asset fix | done | PR #3 merged as `a22988a`; dry run [46949932671](https://github.com/vsakati6691/COGNIVEX/actions/runs/46949932671) green. Re-runs on `fix/alpha-release-readiness` at 0.3.0-alpha.1 |
+| 0.3 | Ineffective negated CI guards (`! cmd` under `set -e`) | done | PR #3; `main` CI [46970575183](https://github.com/vsakati6691/COGNIVEX/actions/runs/46970575183) green with explicit guards |
+| 0.4 | v0.3 review: P1 mixed-version fact-history loss, P1 backup role, P2 superseded validity, P3 graph truncation; version sync | in review | `fix/alpha-release-readiness` (DEVELOPMENT_STATUS.md "Phase 4") |
+| 0.5 | Tag `v0.3.0-alpha.1` and run `release.yml` (push, attest, sign, chart OCI, anonymous pull) | blocked (maintainer) | After 0.4 is green and merged. Then make the GHCR packages public and re-run `verify` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)) |
+| 0.6 | Fresh install of the published chart from `oci://ghcr.io/vsakati6691/charts/cognivex` with the published image | open | After 0.5: `CHART=oci://… bash scripts/k8s-e2e.sh` with the registry image |
 
-## P1: Phase 1 remainders (correctness and operations)
+## P1: correctness and operations
 
-| # | Item | Status | Plan |
+| # | Item | Status | Plan / evidence |
 |---|---|---|---|
-| 1.1 | Real version-to-version upgrade with populated data | open | Kind e2e: install the image built from v0.1 `af858cd` (no v0.1 tag exists), write memories, upgrade to HEAD, then assert data, versions, audit and search |
-| 1.2 | Backup/restore drill | open | CI job: populate, `pg_dump -Fc` as the owner role, restore into a fresh database, migrate, then compare counts and checksums and run search |
-| 1.3 | Database TLS: `verify-full` connects, and a wrong CA or hostname is rejected | open | CI job with a PostgreSQL service using a generated CA. Positive test plus two negative tests |
-| 1.4 | HTTPS serving end to end (`--features tls`) | open | Extend the TLS job: curl with the CA passes; without it, the request fails |
-| 1.5 | Migration NetworkPolicy enforcement probe in Kind | open | Step 12 extension |
-| 1.6 | GitOps Job mode and external PostgreSQL in Kind | deferred | |
+| 1.1 | Real version-to-version upgrade with populated data | in review | Drill 1 (v0.2 binary `de75741` → HEAD) + drill 2 (both versions on one database) |
+| 1.2 | Backup/restore drill into a fresh database | in review | Drill 5 (backup role, fresh cluster, per-table checksums, API verify) |
+| 1.3 | Database TLS: `verify-full` connects; wrong CA, host mismatch, plaintext rejected | in review | Drill 6 |
+| 1.4 | HTTPS serving end to end (`--features tls`) | in review | Drill 4 |
+| 1.5 | Migration NetworkPolicy enforcement probe in Kind | in review | `k8s-e2e.sh` step 12b |
+| 1.6 | Multi-replica correctness | in review | Drill 3 (OCC, idempotency, supersession, disable/revoke across replicas) |
+| 1.7 | GitOps Job mode and external PostgreSQL in Kind; EKS | deferred | No AWS resources authorized |
 
-## P2: intelligent memory engine (Phase 3, separate PR)
-
-Deterministic rules run first. An AI provider is an optional extra stage on top.
-
-| # | Item | Status |
-|---|---|---|
-| 2.1 | Design ADR: supersession, validity intervals, provenance, confidence, conflict model | open |
-| 2.2 | Explicit supersession and temporal validity (`valid_from`/`valid_to`) with history | open |
-| 2.3 | Provenance: source, agent, derived-from links | open |
-| 2.4 | Conflict detection: same subject and key with contradictory values; deterministic rules | open |
-| 2.5 | Confidence-aware retrieval and explainable scoring (per-channel score breakdown in responses) | open |
-| 2.6 | Token-budget context assembly (deterministic packing) | open |
-| 2.7 | Consolidation, retention policies, controlled forgetting (audited, reversible within retention) | open |
-
-## P3: developer experience (Phase 4)
+## P2: intelligent memory engine
 
 | # | Item | Status |
 |---|---|---|
-| 3.1 | TypeScript SDK with tests against the live server in CI | open |
-| 3.2 | Python SDK packaging workflow (build only, no publishing without approval) | open |
-| 3.3 | Docker Compose and Helm quickstarts, each verified by a CI run | open |
-| 3.4 | Examples: LangGraph-style agent loop, MCP client config | open |
+| 2.1–2.6 | ADR 0009, supersession and validity, provenance, deterministic conflicts, explainable scoring, token-budget context | done (PR #4, `1ce3f22`) |
+| 2.7 | Consolidation proposals, confidence decay, freshness-aware retrieval | deferred unless Studio/SDK are on track |
 
-## P4: Studio (Phase 5)
+## P3: developer experience
 
 | # | Item | Status |
 |---|---|---|
-| 4.1 | React/TS Studio on the real `/v1` API. Keys stay in memory only (no `localStorage`) | open |
-| 4.2 | Browser e2e tests (Playwright) against a live server in CI | open |
+| 3.1 | TypeScript SDK with live-server tests in CI | open → branch `feat/typescript-sdk` |
+| 3.2 | Python SDK v0.3 coverage, typed models, packaging build (no publishing) | open |
+| 3.3 | Docker Compose five-minute quickstart, verified by CI | open |
+| 3.4 | Integrations: MCP hosts, LangGraph, OpenAI-compatible, Ollama (one fully offline) | open |
 
-## P5: evidence and outreach (Phases 6–10)
+## P4: Studio
+
+| # | Item | Status |
+|---|---|---|
+| 4.1 | React/TS Studio on the real `/v1` API via the TypeScript SDK; keys in memory only | open → branch `feat/cognivex-studio` |
+| 4.2 | Playwright e2e against a live server in CI; accessibility checks | open |
+| 4.3 | Studio image (multi-arch, non-root, read-only) and optional Helm component | open |
+
+## P5: evidence and outreach
 
 | # | Item | Status |
 |---|---|---|
 | 5.1 | 100K benchmarks on documented hardware; plain pgvector baseline; unfavorable results included | open |
-| 5.2 | Competitive analysis refresh, sourced and dated | open |
-| 5.3 | Static GitHub Pages site (deploying it needs maintainer approval) | open |
-| 5.4 | `docs/business/*` (pitch, model, positioning, GTM, demo script, pricing hypotheses, design partners, launch announcement): drafts, with no invented figures | open |
-| 5.5 | README refresh, community files, publication drafts (not posted) | open |
-| 5.6 | Long-term roadmap update | open |
-
-## Day plan
-
-The plan is intent, not commitment. It is re-planned daily from CI results.
-
-| Day | Focus |
-|---|---|
-| Dec 2 | 0.2 and 0.3: dry run green and the PR open for review |
-| Dec 3 | 1.2 backup/restore drill, 1.3 database TLS tests |
-| Dec 4 | 1.1 upgrade from v0.1 with data; maintainer tags the alpha if P0 is green |
-| Dec 5–7 | P2 memory engine: ADR, supersession, validity, provenance, explainable scoring, token budget |
-| Dec 8 | P3 TypeScript SDK and quickstarts; 0.5 fresh install from the registry |
-| Dec 9 | P4 Studio minimum (search, inspect, history), with browser e2e |
-| Dec 10 | Docs, site and business drafts; launch checklist review with the maintainer |
-
-Items that are not green by Dec 10 ship as documented limitations. They are not
-claimed.
+| 5.2 | Competitive analysis refresh, sourced and dated | done (PR #4) |
+| 5.3 | Static site (deploying it needs maintainer approval) | open |
+| 5.4 | `docs/business/*` drafts with no invented figures | open |
+| 5.5 | README refresh for launch with real screenshots | open |
 
 ## Progress log
 
 - **2026-12-02:**
-  - PR #2 was merged by the maintainer (`de75741`).
-  - Started the release dry run (0.2).
-  - Found and fixed ineffective negated CI guards (0.3).
-  - Fixed draft-release asset selection in `release.yml`.
+  - PR #2 merged (`de75741`), PR #3 merged (`a22988a`), PR #4 merged (`1ce3f22`); `main`
+    CI green on all 9 jobs.
+  - Release dry run green (packaged chart installs in Kind).
+  - Phase 4 started: v0.3 review (one P1 fixed), release drills, version sync.

@@ -282,6 +282,44 @@ async fn supersession_is_transactional_and_preserves_history() {
         2,
         "a repeated supersession must not write another version"
     );
+
+    // An edit cannot silently make the superseded fact current again.
+    for patch in [
+        UpdateMemoryRequest {
+            valid_to: Some(None),
+            ..Default::default()
+        },
+        UpdateMemoryRequest {
+            valid_to: Some(Some(new.valid_from + Duration::days(1))),
+            ..Default::default()
+        },
+        UpdateMemoryRequest {
+            valid_from: Some(new.valid_from + Duration::seconds(1)),
+            ..Default::default()
+        },
+    ] {
+        let e = c.update_memory(old.id, &patch).await.unwrap_err();
+        assert_eq!(code(&e), (Some(409), Some("superseded_validity".into())));
+    }
+    // Ending it earlier is allowed; other fields stay editable. (Whole microseconds:
+    // PostgreSQL stores timestamps at microsecond precision.)
+    let half = (new.valid_from - old.valid_from)
+        .num_microseconds()
+        .unwrap()
+        / 2;
+    let earlier = old.valid_from + Duration::microseconds(half);
+    let edited = c
+        .update_memory(
+            old.id,
+            &UpdateMemoryRequest {
+                valid_to: Some(Some(earlier)),
+                importance: Some(0.9),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited.valid_to, Some(earlier));
 }
 
 #[tokio::test]
@@ -767,4 +805,113 @@ async fn context_reports_unresolved_contradictions() {
     assert_eq!(r.conflicts.len(), 1);
     let ids: HashSet<Uuid> = r.conflicts[0].memory_ids.iter().copied().collect();
     assert_eq!(ids, HashSet::from([m.id, n.id]));
+}
+
+/// Mixed-version rollout regression: a v0.2 binary snapshots versions with a column
+/// list that predates the fact columns. The `memory_versions_fact_guard` trigger
+/// (migration 20261204000001) must keep the fact in that version row, and a memory
+/// without a fact must keep NULLs.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn v02_writers_cannot_drop_fact_history() {
+    // The exact v0.2 statements (crates/cognivex-storage/src/{memories,rows}.rs at de75741).
+    const V02_UPDATE: &str = "UPDATE memories SET content = $3, version = version + 1, \
+        updated_at = clock_timestamp() WHERE id = $1 AND tenant_id = $2 RETURNING updated_at";
+    const V02_SUPERSEDE: &str = "UPDATE memory_versions SET superseded_at = $1 \
+        WHERE memory_id = $2 AND superseded_at IS NULL";
+    const V02_SNAPSHOT: &str = "INSERT INTO memory_versions (memory_id, version, tenant_id, \
+        agent_id, change_kind, changed_by, change_reason, user_id, memory_type, content, metadata, \
+        embedding, embedding_dim, embedding_model, embedding_model_version, source, provenance, \
+        confidence, importance, visibility, occurred_at, valid_from, valid_to, expires_at, \
+        created_at, recorded_at, superseded_at) \
+        SELECT id, version, tenant_id, agent_id, $1, $2, $3, user_id, memory_type, content, \
+        metadata, embedding, embedding_dim, embedding_model, embedding_model_version, source, \
+        provenance, confidence, importance, visibility, occurred_at, valid_from, valid_to, \
+        expires_at, created_at, $4, NULL FROM memories WHERE id = $5";
+
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let me = c.whoami().await.unwrap();
+    let with_fact = c
+        .create_memory(&billing("monthly", Visibility::Private))
+        .await
+        .unwrap()
+        .memory;
+    let without_fact = c
+        .create_memory(&CreateMemoryRequest {
+            memory_type: MemoryType::Semantic,
+            content: "Acme's office is in Lisbon".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .memory;
+
+    for (id, content) in [
+        (
+            with_fact.id,
+            "Customer Acme prefers monthly billing (edited by v0.2)",
+        ),
+        (
+            without_fact.id,
+            "Acme's office is in Porto (edited by v0.2)",
+        ),
+    ] {
+        let mut tx = ts.store.pool().begin().await.unwrap();
+        sqlx::query("SELECT set_config('cognivex.tenant_id', $1, true)")
+            .bind(me.tenant_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let ts_: chrono::DateTime<Utc> = sqlx::query_scalar(V02_UPDATE)
+            .bind(id)
+            .bind(me.tenant_id)
+            .bind(content)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(V02_SUPERSEDE)
+            .bind(ts_)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(V02_SNAPSHOT)
+            .bind("update")
+            .bind(Some(me.id))
+            .bind(Some("v0.2 writer"))
+            .bind(ts_)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let v = c
+        .list_versions(with_fact.id, None, None)
+        .await
+        .unwrap()
+        .versions;
+    assert_eq!(v.len(), 2);
+    assert_eq!(
+        v[1].memory.fact,
+        Some(fact("customer:acme", "billing_preference", "monthly")),
+        "a version written by a v0.2 binary lost the structured fact"
+    );
+    assert_eq!(v[1].change_reason.as_deref(), Some("v0.2 writer"));
+    // Historical read at the v0.2 version keeps the fact as well.
+    let at = c
+        .get_memory(with_fact.id, Some(v[1].recorded_at), false)
+        .await
+        .unwrap();
+    assert!(at.fact.is_some());
+
+    let v = c
+        .list_versions(without_fact.id, None, None)
+        .await
+        .unwrap()
+        .versions;
+    assert_eq!(v.len(), 2);
+    assert!(v.iter().all(|x| x.memory.fact.is_none()));
 }

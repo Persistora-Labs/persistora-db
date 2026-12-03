@@ -155,7 +155,7 @@ pub async fn get_memory(
     request_body = UpdateMemoryRequest,
     responses((status = 200, body = Memory), (status = 400, body = ErrorBody),
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 409, description = "version_conflict", body = ErrorBody)),
+        (status = 409, description = "version_conflict, or superseded_validity (a superseded memory's validity cannot be extended past its successor's valid_from)", body = ErrorBody)),
     security(("api_key" = [])))]
 pub async fn update_memory(
     State(st): State<AppState>,

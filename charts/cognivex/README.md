@@ -5,7 +5,7 @@ migration Job) on Kubernetes ≥ 1.27. PostgreSQL ≥ 15 with pgvector is provid
 separately. The chart never creates database credentials, never installs CRDs and
 never exposes anything outside the cluster unless you enable an Ingress.
 
-> Status: **0.2.0-alpha.1, pre-release, not production-ready.** See
+> Status: **0.3.0-alpha.1, pre-release, not production-ready.** See
 > [docs/DEVELOPMENT_STATUS.md](../../docs/DEVELOPMENT_STATUS.md) for what has been
 > verified and what has not.
 
@@ -19,7 +19,7 @@ kubectl -n cognivex create secret generic cognivex-db-owner   --from-literal=dat
 kubectl -n cognivex create secret generic cognivex-db-ca      --from-file=ca.crt=./db-ca.pem
 kubectl -n cognivex create secret generic cognivex-admin      --from-literal=admin-token="$(openssl rand -hex 32)"
 # 3. Chart
-helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.2.0-alpha.1 \
+helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1 \
   -n cognivex -f values-external-postgres.yaml
 ```
 

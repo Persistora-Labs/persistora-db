@@ -883,7 +883,10 @@ export interface components {
             nodes: components["schemas"]["GraphNode"][];
             /** Format: uuid */
             root: string;
-            /** @description True if `limit` cut the traversal short. */
+            /**
+             * @description True if `limit` cut the traversal short, or more than 1000 edges connect the
+             *     returned nodes (only the first 1000, by creation time, are returned).
+             */
             truncated: boolean;
         };
         /** @enum {string} */
@@ -2020,7 +2023,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description version_conflict */
+            /** @description version_conflict, or superseded_validity (a superseded memory's validity cannot be extended past its successor's valid_from) */
             409: {
                 headers: {
                     [name: string]: unknown;
