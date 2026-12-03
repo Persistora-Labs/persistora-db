@@ -1,0 +1,73 @@
+---
+title: Contributing
+description: How to contribute to Cognivex — workflow, checks to run before pushing, engineering invariants, conventional commits and branch protection.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Cognivex is Apache-2.0 licensed; by contributing you agree your contribution is licensed
+under the same terms (inbound = outbound). Participation is governed by the
+[Code of Conduct](https://github.com/vsakati6691/COGNIVEX/blob/main/CODE_OF_CONDUCT.md).
+
+## Workflow
+
+<Steps>
+
+1. Open an [issue](https://github.com/vsakati6691/COGNIVEX/issues) (or comment on one)
+   describing the problem or proposal. Larger design changes come with an ADR in `docs/adr/`.
+2. Fork, branch from `main` (`feat/...`, `fix/...`), keep changes small and independently reviewable.
+3. Follow the invariants and the task template in
+   [AGENTS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/AGENTS.md), the
+   engineering contract for every human and AI contributor.
+4. Use conventional commit messages: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`,
+   `perf:`, `ci:`, `security:`.
+5. Run the checks before pushing:
+
+   ```bash
+   cargo fmt --all -- --check
+   cargo clippy --workspace --all-targets -- -D warnings
+   cargo test --workspace
+   python -m unittest discover -s sdk/python/tests
+   (cd sdk/typescript && npm ci && npm run lint && npm run typecheck && npm test)
+   (cd studio && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
+   ```
+
+   Run the database tests too if you touched storage, auth or routes; they need
+   PostgreSQL ≥15 with pgvector and the least-privilege roles (see AGENTS.md §4).
+6. Open a pull request. CI must be green; maintainers review; nothing is merged without
+   review and passing checks.
+
+</Steps>
+
+## Guidelines
+
+- Correctness and security before performance. Add a failing test first for bugs.
+- Security-relevant changes include a negative test (cross-tenant, role, injection, limits).
+- No new mandatory external services or paid APIs; everything must work offline.
+- New dependencies must pass `cargo deny check` (permissive licenses only).
+- Benchmarks must be reproducible and must report losses as well as wins.
+- Never claim tests passed, benchmarks, ACID, zero data loss or production readiness
+  without executed evidence; record evidence in `docs/DEVELOPMENT_STATUS.md`.
+- After changing routes or wire types, regenerate `docs/api/openapi.json`
+  (`cargo run -p cognivex-server -- openapi > docs/api/openapi.json`); CI diffs it. The
+  [API reference](../api/) on this site is generated from that file.
+
+## This website
+
+The site lives in [`website/`](https://github.com/vsakati6691/COGNIVEX/tree/main/website)
+(Astro + Starlight, static output). Preview it with `cd website && npm ci && npm run dev`.
+Every page has an "Edit page" link. Keep the rules of the rest of the project: every
+number must come from `docs/BENCHMARKS.md` or `docs/DEVELOPMENT_STATUS.md` with its
+caveat, and planned features carry the Planned badge.
+
+## Branch protection
+
+`main` is protected by two rulesets: required CI jobs and history protection (no force
+push or deletion, no bypass), and pull-request review with one approval and resolved
+conversations. Details: [CONTRIBUTING.md](https://github.com/vsakati6691/COGNIVEX/blob/main/CONTRIBUTING.md).
+
+<Aside type="caution" title="Security issues">
+Report vulnerabilities privately through
+[GitHub Security Advisories](https://github.com/vsakati6691/COGNIVEX/security/advisories/new),
+not public issues. See [Security](../security/).
+</Aside>

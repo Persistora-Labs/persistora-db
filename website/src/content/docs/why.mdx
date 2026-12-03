@@ -1,0 +1,78 @@
+---
+title: Why Cognivex
+description: Agents that run for weeks accumulate facts that change, conflict and expire. Cognivex is a governed memory layer for them, with explicit trade-offs.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+## The problem
+
+Agents that run for weeks accumulate facts that **change**, **conflict** and **expire**,
+and they share them with other agents that should not see everything. A vector store
+answers "what text is similar to this query?". It does not answer:
+
+- Which of two contradictory statements is current, and who decided?
+- What was true on a given date, and what did the agent *know* on that date?
+- Which agent wrote this, and which agents may read it?
+- What changed, when, and by whom, without copying the content into a log?
+
+## The approach
+
+Cognivex is an Apache-2.0 service on PostgreSQL + pgvector that gives every agent an
+authenticated identity, keeps every memory with full bitemporal history, detects
+conflicting facts with explicit rules, resolves them only with authorization, compiles
+token-bounded context, and audits every change.
+
+1. **Correctness over recall.** Conflicts are decided by structured facts
+   (entity, attribute, value) and explicit rules, never by similarity scores or model
+   output. Supersession is one transaction with a version row, a `supersedes` edge and an
+   audit event.
+2. **Bitemporal history.** "What was true at T" (valid time) and "what did we know at T"
+   (transaction time) are both answerable after any change. History is append-only.
+3. **Isolation you can test.** Unreadable resources return 404; graph traversal, context
+   compilation, statistics and listings never reveal what the caller cannot read. Negative
+   tests in the repository's `tests/` directory check this in CI.
+4. **Boring infrastructure.** PostgreSQL does durability, backups and replication;
+   Cognivex adds stateless API replicas, a Helm chart and documented drills.
+5. **Explainable retrieval.** Deterministic ranking with a per-result score breakdown
+   (keyword, vector, recency, importance, confidence).
+
+## Who it is for
+
+This is a **hypothesis** to be tested with design partners; no customers or users validate it yet.
+
+| Audience | Pain | What Cognivex gives them |
+|---|---|---|
+| Teams building multi-agent systems | Agents overwrite or contradict each other; nobody knows which statement is current | Facts with validity time, deterministic conflict detection, transactional supersession, history |
+| Platform and security engineers | Agent memory is an unaudited blob in a vector store | Per-agent keys, roles, tenant isolation enforced by PostgreSQL row-level security, audit events without content |
+| Operators | No way to inspect or correct what agents "know" | Studio: explorer, timelines, conflict resolution, context playground, graph, audit |
+| Teams that cannot send data to a model provider | Memory products that require an external AI API | Works fully offline (`hash` or no embeddings; local embedding servers optional) |
+
+## The trade-offs, stated plainly
+
+<Aside type="caution" title="What you give up">
+- **No extraction.** Cognivex does not turn conversations into facts. The conflict rules
+  only see facts the writer supplies; free-text contradictions, paraphrases and entity
+  aliases are missed. LLM-based memory systems can catch them.
+- **No QA benchmark results.** Other memory systems publish end-to-end QA scores; Cognivex
+  has none. Its retrieval-only runs are [not comparable](../benchmarks/).
+- **Scale is unmeasured** beyond CI smoke runs at 10,000 records. API replicas are stateless;
+  PostgreSQL is the limit.
+- **Maturity.** An untagged alpha with no external users, deployments or security audit
+  to point to. No managed service, and nothing published to a package registry yet.
+</Aside>
+
+## What Cognivex is, and is not
+
+| Cognivex **is** | Cognivex is **not** (yet) |
+|---|---|
+| A memory service for AI agents on PostgreSQL + pgvector | A new storage engine (a v0.5 research goal) |
+| One PostgreSQL primary + any number of stateless API replicas; durability and crash recovery are PostgreSQL's | Distributed, replicated or sharded itself (planned v0.7) |
+| Tenant- and agent-scoped, authenticated, audited | A general SQL database or a PostgreSQL wire endpoint |
+| Fully usable offline, with no external AI provider | A semantic embedding model (bring your own, or use a local one) |
+
+Cognivex makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL
+provides and what the test suite verifies; see the
+[transaction model](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/TRANSACTION_MODEL.md).
+
+Next: [features](../features/) · [comparisons](../comparisons/) · [quickstart](../quickstart/)

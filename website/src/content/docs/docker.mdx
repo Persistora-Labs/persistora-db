@@ -1,0 +1,95 @@
+---
+title: Docker installation
+description: Build and run the Cognivex container image (server, CLI and MCP binaries), run the Compose stack, and verify released images.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+The image contains three binaries: `cognivex-server` (entrypoint), `cognivex` (CLI) and
+`cognivex-mcp` (MCP stdio server), built with native TLS for HTTPS serving and TLS to
+PostgreSQL.
+
+## Build from source (works today)
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+docker buildx build --build-arg COGNIVEX_GIT_COMMIT=$(git rev-parse HEAD) -t cognivex:dev .
+```
+
+Or run the whole stack — PostgreSQL + pgvector, a one-shot migration as the owner role,
+the server with a read-only root filesystem and no capabilities, and Studio — with the
+[quickstart](../quickstart/) (`bash scripts/quickstart.sh` or `docker compose up -d --build`).
+`docker-compose.yml` has no default secrets; it requires the passwords and admin token
+in `.env`.
+
+## Run the image
+
+The examples use the locally built `cognivex:dev` tag.
+
+```bash
+# migrations, with the owner role (once per upgrade):
+docker run --rm -e COGNIVEX_DATABASE_URL='postgres://cognivex_owner:...@db/cognivex' \
+  cognivex:dev migrate
+
+# the server, with the DML-only runtime role:
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -p 8080:8080 \
+  -e COGNIVEX_DATABASE_URL='postgres://cognivex:...@db:5432/cognivex?sslmode=verify-full' \
+  -e COGNIVEX_AUTO_MIGRATE=false \
+  cognivex:dev
+
+# CLI / MCP from the same image:
+docker run --rm --entrypoint cognivex cognivex:dev --help
+```
+
+The image has a Docker `HEALTHCHECK` (`cognivex health` against `127.0.0.1:8080`);
+Kubernetes ignores it and uses the chart's probes.
+
+## Image properties
+
+| Property | Value |
+|---|---|
+| Platforms | `linux/amd64`, `linux/arm64` (one multi-arch index; each architecture built natively) |
+| Base | `gcr.io/distroless/cc-debian13:nonroot`, pinned by digest (no shell, no package manager) |
+| Builder | `cargo build --release --locked` on a digest-pinned Rust image |
+| User | `10001:10001` (numeric, so Kubernetes `runAsNonRoot` can verify it) |
+| Root filesystem | Never written; run with `--read-only` |
+| Capabilities | None needed (`--cap-drop ALL`) |
+| Ports | `8080` API; `9090` optional metrics listener (`COGNIVEX_METRICS_BIND`) |
+| Signals | The server is PID 1 and handles SIGTERM/SIGINT: readiness fails, an optional delay, then in-flight requests drain |
+| Version | `cognivex-server --version` prints the version and git commit |
+| Labels | OCI `org.opencontainers.image.*` (source, revision, version, created, licenses) |
+
+## Published images
+
+<Aside type="caution" title="Available after the first release is published">
+No image has been published yet. `ghcr.io/vsakati6691/cognivex` is pushed only by the
+tag-triggered release workflow when a maintainer tags a release, and the GHCR package must
+then be made public. Until then, build the image yourself as above.
+</Aside>
+
+Once a release exists, the tags will be:
+
+| Tag | Meaning |
+|---|---|
+| `X.Y.Z-alpha.N`, `-beta.N`, `-rc.N` | Pre-releases (immutable by policy) |
+| `X.Y.Z`, `X.Y` | Stable releases only |
+| `sha-<40 hex>` | Exact source commit |
+| `latest` | Latest **stable** release only (never a pre-release) |
+
+Pin by digest in production (`ghcr.io/vsakati6691/cognivex@sha256:...`). Each release is
+designed to carry BuildKit SLSA provenance, an SPDX SBOM and a keyless cosign signature,
+verifiable with:
+
+```bash
+# available after the first release is published
+cosign verify ghcr.io/vsakati6691/cognivex:<version> \
+  --certificate-identity-regexp '^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://ghcr.io/vsakati6691/cognivex:<version> --repo vsakati6691/COGNIVEX
+```
+
+The `tls` feature needs CMake, Perl and a C compiler in the builder (the Dockerfile
+installs them). Cross-building arm64 under QEMU works but is much slower than native runners.
+
+Source: [deployment/DOCKER.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/DOCKER.md).
