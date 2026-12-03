@@ -181,9 +181,30 @@ design.
   It is covered by 3 router tests and an HTTP leg in `tests/e2e/mcp_smoke.py`.
 - **Semantic evaluations.** LoCoMo and LongMemEval-S (30 questions, `turn:256:0`
   segments) run with no provider and with `nomic-embed-text:v1.5` served by a pinned
-  Ollama container, on the same runner. Workflow
-  [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318):
-  PENDING.
+  Ollama container (digest `0a109f422b47`, 768-d), on the same runner. Workflow
+  [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318) on
+  `7d929db` (the #27 branch), pass:
+
+| Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
+|---|---|---|
+| LoCoMo recall@10, default search (1,982 questions) | 0.588 | 0.655 |
+| LoCoMo recall@10, `bm25` (best configuration) | 0.649 | 0.675 |
+| LoCoMo MRR@10, default search | 0.430 | 0.492 |
+| LoCoMo context coverage, default / `utility_compact` | 0.603 / 0.639 | 0.693 / 0.693 |
+| LongMemEval-S recall@10, default / `segments` search (30 questions) | 1.000 / 0.967 | 1.000 / 0.967 |
+| LongMemEval-S context coverage, default context | 0.000 | 0.000 |
+| LongMemEval-S context coverage, `segments` context | 0.567 | 0.433 |
+| LongMemEval-S answer-turn coverage, `segments` context | 0.250 | 0.283 |
+
+  - The local model raises LoCoMo recall@10 by +0.067 (default search) and context
+    coverage by +0.09. The 0.75 target is **not met**: the best measured figures are
+    0.675 recall@10 and 0.693 context coverage.
+  - LongMemEval-S coverage is above 0 only with segments. Retrieval finds every
+    evidence session (recall 1.0), but those sessions do not fit the 1,000-token budget
+    whole and context never truncates a memory; segments let it pack excerpts.
+  - With the model, segment context coverage falls (0.567 → 0.433) while answer-turn
+    coverage rises (0.250 → 0.283). 30 questions is a small sample; neither change is
+    a basis for new defaults yet.
 - **Labelling correction.** The CI `evaluations` job sets no embedding provider. The
   Phase 5/6 LoCoMo figures (0.588 / 0.649) are keyword + filter retrieval, not "hash
   embedder" as first recorded. The labels are corrected throughout.
@@ -193,7 +214,8 @@ design.
 - Lifecycle features.
 - Studio views for segments and batches.
 - Concurrent-read QPS target: +4.2% / +8.9% measured, against +30–50%.
-- LoCoMo recall 0.75 (see the semantic evaluations above).
+- LoCoMo 0.75: best measured 0.675 recall@10 and 0.693 context coverage with the local
+  model (see the semantic evaluations above).
 
 The EKS example already existed (`charts/cognivex/examples/values-eks.yaml`,
 `docs/deployment/EKS.md`), so no AWS resources were provisioned. Analyses written this

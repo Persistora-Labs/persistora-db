@@ -62,7 +62,9 @@ All notable changes to this project are documented here. Format follows
   LoCoMo and LongMemEval-S with no provider and with a local open-weights model
   (`nomic-embed-text:v1.5` in a pinned Ollama container) on the same runner.
   `public_retrieval.py` gains `--segmentation`, segment configurations and LongMemEval
-  answer-turn coverage.
+  answer-turn coverage. First run: LoCoMo recall@10 0.588 → 0.655 and context coverage
+  0.603 → 0.693 with the model (target 0.75 not met); LongMemEval-S context coverage
+  0 → 0.43–0.57 with segments (30 questions). Retrieval only.
 
 ### Changed
 - Snapshot reads (search, context, conflicts, segments) set up isolation, tenant,

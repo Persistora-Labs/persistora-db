@@ -154,6 +154,36 @@ Phase 7.)
 - Absolute numbers differ by about 1.5× between runners. Only same-run ratios are
   comparable.
 
+### CI — 2026-12-03, LoCoMo + LongMemEval-S: no provider vs a local embedding model (PR #27, [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318), commit `7d929db`)
+
+Workflow `semantic-evals.yml`, one shared runner, both profiles on the same data:
+- no provider: keyword + filters, the CI profile;
+- `nomic-embed-text:v1.5` (Ollama 0.40.19 pinned by digest, model digest
+  `0a109f422b47`, 768-d) through the OpenAI-compatible provider; no hosted service.
+
+Retrieval only: there is no LLM reader or judge, so the numbers are **not comparable**
+with published QA scores. LoCoMo uses all 1,982 questions; LongMemEval-S uses its first
+30 questions, stored with `turn:256:0` segmentation. Context budget 1,000 approximate
+tokens.
+
+| Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
+|---|---|---|
+| LoCoMo recall@10, default search (1,982 questions) | 0.588 | 0.655 |
+| LoCoMo recall@10, `bm25` (best configuration) | 0.649 | 0.675 |
+| LoCoMo MRR@10, default search | 0.430 | 0.492 |
+| LoCoMo context coverage, default / `utility_compact` | 0.603 / 0.639 | 0.693 / 0.693 |
+| LongMemEval-S recall@10, default / `segments` search (30 questions) | 1.000 / 0.967 | 1.000 / 0.967 |
+| LongMemEval-S context coverage, default context | 0.000 | 0.000 |
+| LongMemEval-S context coverage, `segments` context | 0.567 | 0.433 |
+| LongMemEval-S answer-turn coverage, `segments` context | 0.250 | 0.283 |
+
+- LoCoMo moves toward the 0.75 goal but does not reach it.
+- LongMemEval-S default context covers no evidence although retrieval finds every
+  evidence session: those sessions do not fit the budget whole, and context never
+  truncates a memory. Segments make coverage non-zero.
+- The model lowers segment context coverage on LongMemEval-S while raising answer-turn
+  coverage. With 30 questions this is a small sample.
+
 ### CI smoke — 2026-12-03, ingestion: single-record API vs `POST /v1/memories/batch` (PR #24, [run 47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245), commit `e8db4dd`)
 
 Job "benchmark smoke (release build)", `benchmarks/batch_ingest.py`:
@@ -266,8 +296,8 @@ Setup:
 - data: `locomo10.json` from a pinned commit (sha256 `79fa87e9…`, CC BY-NC 4.0),
   downloaded at run time and never committed;
 - one fresh tenant per conversation;
-- embedder: the offline `hash` provider, which is lexical feature hashing and not a
-  semantic model, combined with keyword search;
+- no embedding provider: keyword + filter retrieval. (First recorded as the offline
+  `hash` provider; the job sets no provider, corrected in Phase 7.)
 - top 10 for recall and hit; a 1,000-token compiled context for evidence coverage.
 
 | Category (LoCoMo numbering) | Questions | Recall@10 | Hit@10 | Context evidence coverage |
@@ -280,14 +310,15 @@ Setup:
 | 5 | 446 | 0.595 | 0.601 | 0.611 |
 
 Reading:
-- About 4 in 10 questions do not get all their evidence turns into the top 10 with a
-  lexical embedder. Categories 1 and 3 are the weakest, at about 0.3 recall. The
+- About 4 in 10 questions do not get all their evidence turns into the top 10 with
+  lexical retrieval. Categories 1 and 3 are the weakest, at about 0.3 recall. The
   dataset numbers its categories; this table does not map them to question types.
 - The compiled context (mean 980 approximate tokens) covers slightly more evidence
   than the top 10, because it packs whole turns up to the budget.
-- A semantic embedding model is expected to change these numbers; this has not been
-  run (`--embedding-provider`).
-- LongMemEval has not been run in CI: its 277 MB download is too large for every PR.
+- A local semantic model was run in Phase 7 (entry above): recall@10 0.655, context
+  coverage 0.693.
+- LongMemEval is not run in the per-PR CI (its 277 MB download); it runs in
+  `semantic-evals.yml` (entry above).
 
 ### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
 

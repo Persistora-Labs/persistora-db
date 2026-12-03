@@ -111,7 +111,8 @@ Done:
   access and lifecycle; segment retrieval and excerpt context.
 - **MCP Streamable HTTP:** `cognivex-mcp --http`, with a per-request agent key.
 - **Semantic evaluation workflow:** a local open-weights model next to the no-provider
-  profile.
+  profile. LoCoMo recall@10 0.655 and context coverage 0.693 with the model (goal 0.75);
+  LongMemEval-S context coverage above 0 with segments.
 - **Snapshot reads:** set up in one round trip. Read-audit async commit is available
   as an opt-in.
 - **Analyses:** storage efficiency; native-engine feasibility (stay on PostgreSQL).

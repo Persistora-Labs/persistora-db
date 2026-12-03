@@ -222,7 +222,7 @@ were each run through CI.
 | #24 batch | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 | 5 DB tests in `tests/integration/batch.rs`: history and audit, idempotency, dedup, tenant isolation and roles, size and rate limits |
 | #25 segmentation | [47127794151](https://github.com/vsakati6691/COGNIVEX/actions/runs/47127794151) 18/18 | 97 DB tests passed, including 7 segment tests |
 | #26 reads | [47132666894](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132666894) pass | `async_read_audit_keeps_reads_audited_and_writes_synchronous` |
-| #27 evaluations | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass | — |
+| #27 evaluations | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass | Semantic workflow [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318) pass (results below) |
 | #28 MCP HTTP | [47134569889](https://github.com/vsakati6691/COGNIVEX/actions/runs/47134569889) pass | 3 router tests; HTTP leg in `tests/e2e/mcp_smoke.py` |
 
 On the combined branch, run locally on Windows:
@@ -246,4 +246,20 @@ The combined PR's CI is the run of record.
 | H4 | P3 | `context_keeps_the_original_copy_of_identical_content` failed when its two calls straddled a second boundary (CI 47143079959) | Fixed: the test pins `valid_at` |
 
 No threshold was lowered, and no test, label or fixture was removed.
+
+### Evaluations: no provider vs local embedding model ([47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318), `7d929db`)
+
+| Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
+|---|---|---|
+| LoCoMo recall@10, default search (1,982 questions) | 0.588 | 0.655 |
+| LoCoMo recall@10, `bm25` (best configuration) | 0.649 | 0.675 |
+| LoCoMo MRR@10, default search | 0.430 | 0.492 |
+| LoCoMo context coverage, default / `utility_compact` | 0.603 / 0.639 | 0.693 / 0.693 |
+| LongMemEval-S recall@10, default / `segments` search (30 questions) | 1.000 / 0.967 | 1.000 / 0.967 |
+| LongMemEval-S context coverage, default context | 0.000 | 0.000 |
+| LongMemEval-S context coverage, `segments` context | 0.567 | 0.433 |
+| LongMemEval-S answer-turn coverage, `segments` context | 0.250 | 0.283 |
+
+The LoCoMo target of 0.75 is not met (best 0.675 recall@10, 0.693 context coverage).
+LongMemEval-S coverage is above 0 with segments only. Details: BENCHMARKS.md §5.
 
