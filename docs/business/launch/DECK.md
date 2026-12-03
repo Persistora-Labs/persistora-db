@@ -28,6 +28,9 @@ style: |
   section.lead footer, section.lead::after { color: #c9d6ee; }
   .caveat { font-size: 18px; color: #8a4b08; }
   .small { font-size: 18px; }
+  section.dense { font-size: 21px; padding: 44px 64px; }
+  section.dense h1 { font-size: 36px; }
+  section.dense .caveat { font-size: 16px; }
 ---
 
 <!--
@@ -49,7 +52,7 @@ Render (optional): npx @marp-team/marp-cli docs/business/launch/DECK.md --html -
 
 **v0.3.0-alpha.1 · public alpha · Apache-2.0 · PostgreSQL + pgvector**
 
-Not production-ready. Everything on these slides links to evidence in the repository.
+Not production-ready. Every claim on these slides is backed by evidence in the repository (sources in the speaker notes).
 
 <!--
 Speaker notes (about 30 s):
@@ -103,9 +106,11 @@ Speaker notes (about 30 s):
 
 ---
 
+<!-- _class: dense -->
+
 # Live Studio demonstration
 
-![bg right:58% fit](../../images/studio/05-conflict-assessment.png)
+![bg right:55% fit](../../images/studio/05-conflict-assessment.png)
 
 1. Two agents store contradictory billing facts
 2. Context **flags the conflict** instead of guessing
@@ -126,9 +131,11 @@ Speaker notes (3 minutes if run live; otherwise 30 s on this slide):
 
 ---
 
+<!-- _class: dense -->
+
 # Temporal memory and conflict resolution
 
-![w:540](../../images/studio/07-fact-timeline.png) ![w:540](../../images/studio/08-read-as-of.png)
+![w:470](../../images/studio/07-fact-timeline.png) ![w:470](../../images/studio/08-read-as-of.png)
 
 - **Valid time:** monthly was true until the renewal; annual is true now
 - **Transaction time:** read the old memory **as of** version 1, after the change
@@ -147,9 +154,11 @@ Speaker notes (about 45 s):
 
 ---
 
+<!-- _class: dense -->
+
 # Agent governance and security
 
-![bg right:45% fit](../../images/studio/11b-reader-isolation.png)
+![bg right:40% fit](../../images/studio/11b-reader-isolation.png)
 
 - Identity comes **only** from the API key; request bodies cannot select tenant or agent
 - Tenant filter in every statement **plus** FORCEd PostgreSQL RLS; the app never runs as a superuser
