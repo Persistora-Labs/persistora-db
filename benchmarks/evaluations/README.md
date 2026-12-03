@@ -43,15 +43,11 @@ Metrics reported in `evals.json`:
 - required-fact coverage below the fixture's floor. The floor is all required facts,
   unless the fixture records a measured `known_limitation`.
 
-`context.json` recorded such a limitation until the stabilization PR: at 400 tokens,
-2 of the 3 required facts were packed (CI run 47014668602), because verbose filler
-outranked a short fact on raw keyword cover density, and deduplication kept a later
-re-import instead of the labelled original. Both were fixed in the product (keyword
-rank divided by memory length; the earliest copy of identical content is kept), the
-fixture is unchanged, and the limitation and its floor were removed: the gate is now
-all required facts. The per-line metadata and the untrusted-data header still make
-this context larger than plain concatenation, so this fixture shows **no** token
-savings. A floor may only be raised or removed, never lowered.
+`context.json` records one such limitation. At 400 tokens, 2 of the 3 required facts
+are packed: verbose filler outranks a short fact on keyword relevance. The per-line
+metadata and the untrusted-data header also make this context larger than plain
+concatenation (371 vs 237 approximate tokens), so this fixture shows **no** token
+savings. The floor may only be raised.
 
 ## Public datasets
 
