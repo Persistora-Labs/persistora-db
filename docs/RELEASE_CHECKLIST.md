@@ -19,6 +19,31 @@ Background and failure handling: [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 Nothing needs a repository secret: images and chart use `GITHUB_TOKEN` and keyless
 Sigstore signing; PyPI and npm use OIDC trusted publishing.
 
+## 0. Which commit to release (maintainer decision, Phase 7)
+
+The frozen release-candidate baseline is `main` at
+`6c22a22618d2dc42125c0fdfef18345f51bae526` (PR #22). CI
+[47117851672](https://github.com/vsakati6691/COGNIVEX/actions/runs/47117851672) passed.
+Release dry run [47114628982](https://github.com/vsakati6691/COGNIVEX/actions/runs/47114628982)
+passed on `8682697`, whose tree is identical to `6c22a22`.
+
+All Phase 7 work arrives as **one** PR from `phase7/combined`. It has a merge commit per
+piece, and no agent merges it. It adds the additive migration `20261206000001` and the
+filtered `auto` latency fix (G4, a P2 in a default search path).
+
+- [ ] Decide which commit to tag:
+  - `v0.3.0-alpha.1` on `6c22a22`, which ships with G4 open as a documented limitation;
+    or
+  - merge the Phase 7 PR first and tag the resulting `main` commit, which includes
+    batch ingestion, segmentation and MCP over HTTP.
+
+  Either way, every gate in §2 applies to the commit you tag, including the release dry
+  run on that exact commit.
+- [ ] If you merge the Phase 7 PR, close the superseded draft PRs #23–#28 without merging
+  them. Then check that nothing is stranded: `git log --oneline origin/main..origin/<branch>`
+  prints nothing for each of their branches.
+- [ ] Read DEVELOPMENT_STATUS.md, Phase 7, for what is measured and what is still pending.
+
 ## 1. One-time configuration (maintainer)
 
 `release.yml` and `publish-packages.yml` run `scripts/ci/release-preflight.sh` first and

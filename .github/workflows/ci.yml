@@ -312,7 +312,7 @@ jobs:
           COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       # Synthetic, labelled fixtures: --strict fails on any access leak or regression.
       # LoCoMo (CC BY-NC 4.0) is downloaded at run time from a pinned commit and
-      # checksum, never committed; retrieval-only metrics, no LLM, hash embeddings.
+      # checksum, never committed; retrieval-only metrics, no LLM, no embedding provider (keyword + filters).
       - name: Run evaluations
         run: |
           ./target/release/cognivex-server serve > server.log 2>&1 &

@@ -184,7 +184,7 @@ The PRs were tested separately. Their combination has not been run on one commit
 
 No P0 or P1 was found. No threshold was lowered, and no label, fixture case or test was removed.
 
-### Evaluations, before and after (CI run 47044268000, hash embedder)
+### Evaluations, before and after (CI run 47044268000, no embedding provider; first labelled "hash embedder", corrected in Phase 7)
 
 | Metric | Before (default) | After (best opt-in) |
 |---|---|---|
@@ -206,3 +206,42 @@ No P0 or P1 was found. No threshold was lowered, and no label, fixture case or t
 - merging the PRs, then the pre-flight and dry run on the exact `main` commit.
 
 No code blocker is known.
+
+## 11. Phase 7 addendum (2026-12-03, one combined PR)
+
+The baseline is `main` `6c22a22` (CI
+[47117851672](https://github.com/vsakati6691/COGNIVEX/actions/runs/47117851672): pass).
+Phase 7 is delivered as one PR from `phase7/combined`. The per-piece draft PRs #23–#28
+were each run through CI.
+
+### CI and tests
+
+| Piece | CI | Notes |
+|---|---|---|
+| #23 search fix | 18/18 | DB test `search_statements_never_use_generic_plans` |
+| #24 batch | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 | Batch tests cover atomic and partial modes, limits, idempotency, dedup, cross-tenant and audit rows |
+| #25 segmentation | [47127794151](https://github.com/vsakati6691/COGNIVEX/actions/runs/47127794151) 18/18 | 97 DB tests passed, including 7 segment tests |
+| #26 reads | [47132666894](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132666894) pass | `async_read_audit_keeps_reads_audited_and_writes_synchronous` |
+| #27 evaluations | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass | — |
+| #28 MCP HTTP | [47134569889](https://github.com/vsakati6691/COGNIVEX/actions/runs/47134569889) pass | 3 router tests; HTTP leg in `tests/e2e/mcp_smoke.py` |
+
+On the combined branch, run locally on Windows:
+
+- `cargo fmt --check`: clean.
+- `cargo clippy --workspace --all-targets -D warnings`: clean.
+- `cargo test --workspace`: 102 passed, 0 failed. The 99 DB tests are ignored without
+  PostgreSQL.
+- The OpenAPI document regenerates identically.
+
+The combined PR's CI is the run of record.
+
+### Findings
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| H1 | P2 | The scale workflow's baseline-vs-candidate mode measured the baseline binary twice: the candidate build was a no-op in a shared target dir. The gate's exit status was also lost in a pipe | Fixed in the combined PR. Earlier Phase 7 comparisons are A/A runs (DEVELOPMENT_STATUS.md, Phase 7) |
+| H2 | P3 | CI evaluation figures were labelled "hash embedder", but the job sets no embedding provider | Labels corrected |
+| G4 | P2 | Filtered `auto` latency (open since Phase 6) | Fixed. Cause measured with auto_explain. The cross-run excess fell from 53.5 ms to 1.0 ms. The same-binary gate runs in the combined PR |
+
+No threshold was lowered, and no test, label or fixture was removed.
+
