@@ -229,6 +229,37 @@ These are the main findings of this run.
 - **Cognivex vs pgvector, filtered approximate (clustered):** recall 1.0 against
   0.9918, but at 4.60 ms against 2.87 ms.
 
+## Second run on another runner (reproducibility check)
+
+The push that added this document triggered the workflow again:
+[run 47044379391](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044379391),
+merge commit `83283fd6`. Raw JSON is in
+[`benchmarks/results/2026-12-03-scale-100k-run2/`](../../benchmarks/results/2026-12-03-scale-100k-run2/).
+That runner had a different CPU, an AMD EPYC 7763 (4 vCPU, 15,983 MiB, image
+20261129.15.1); the harness and data were unchanged. Below are the clustered results,
+means of 3 repeats, set against run 1:
+
+| Metric | Cognivex run 1 / run 2 | Plain pgvector run 1 / run 2 | Qdrant run 1 / run 2 |
+|---|---|---|---|
+| Writes/s | 581.7 / 572.8 | 1296.8 / 1275.8 | 1328.4 / 1629.2 |
+| all approximate p50 ms | 4.27 / 5.49 | 1.37 / 1.56 | 1.15 / 1.31 |
+| all approximate p99 ms | 9.55 / 8.01 | 1.65 / 1.90 | 1.30 / 1.47 |
+| all approximate recall@10 mean | 0.9905 / 0.9908 | 0.9907 / 0.9923 | 0.9998 / 0.999 |
+| filtered approximate p50 ms | 4.60 / 6.68 | 2.87 / 3.28 | 0.80 / 0.98 |
+| filtered exact p50 ms | 4.32 / 6.26 | 1.55 / 2.03 | 0.72 / 0.94 |
+| filtered auto p50 ms (Cognivex) | **57.96 / 39.82** | – | – |
+| Concurrent queries/s | 518.2 / 483.8 | 1989.8 / 1689.9 | 1992.1 / 1632.2 |
+| Disk MiB (per repeat) | 726 / 725–726 | 394 / 394 | 330–933 / 330–599 |
+| History growth per update (versions / total) | 3,098 / 3,216 B; 5,317 / 5,174 B | 911 / 900 B (plain UPDATE) | – |
+
+Absolute numbers moved by up to about 45% between the two runners. Some examples:
+Cognivex filtered p50, and Qdrant insert throughput, which was higher on the second
+runner. The direction of every comparison above is unchanged:
+- Cognivex is slower on inserts, approximate and exact queries, and concurrent
+  throughput.
+- Cognivex is larger on disk.
+- Filtered `auto` is again about 6–13× slower than `exact` on the same path.
+
 ## Caveats
 
 - **Shared runner.** Shared GitHub runner (ubuntu-latest), not authoritative: one run
