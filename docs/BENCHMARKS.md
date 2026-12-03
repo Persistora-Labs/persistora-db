@@ -100,12 +100,27 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 | Run | Status |
 |---|---|
 | 100K and 1M records, dims 384/768/1536, documented dedicated hardware | Not run |
-| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | Not run |
-| Qdrant on the same hardware with equivalent recall targets | Not run |
+| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | SQL-side only: `scripts/explain-plans.sh` R1 reports ms/query and recall of the raw HNSW query on the benchmark data; no HTTP-equivalent raw client yet |
+| Qdrant on the same hardware with equivalent recall targets | Smoke harness ready (`benchmarks/compare_qdrant.py`, CI job `benchmark comparison smoke`): same seeded vectors, same runner, HNSW m=16/ef_construct=64, `hnsw_ef` 100 and `exact`; no dedicated-hardware run |
 | Filtered recall: one agent among many / tenant visibility filters | Smoke only (2% selectivity, §5); more selective filters and > 10K rows not run |
 | Concurrent read/write mix, soak, history growth for `as_of` | Not run |
 | v0.3 memory-intelligence evaluations (conflict P/R, temporal correctness, context tokens) | Not run — no labeled dataset yet; correctness is covered by DB tests only |
 | Clustered vs. uniform recall gap investigation | Not run in v0.3 (see §3b for the observation) |
+
+## 3d. Memory-system comparisons (Mem0, Zep / Graphiti)
+
+| System | Status | Why |
+|---|---|---|
+| Qdrant (vector DB) | Smoke harness (§3c) | Same vectors, run in CI; measures engine + API overhead, not memory semantics |
+| pgvector (raw SQL) | SQL-level only (R1) | Cognivex is built on it; the difference is the API, auth, RLS, audit and ranking layer |
+| Mem0 OSS | Not run | Requires an LLM for every add (README: "Mem0 requires an LLM to function"; `infer=False` stores raw text). An LLM-free comparison would measure only its vector store (Qdrant by default), and an LLM run is not reproducible offline |
+| Zep | Not run | Community Edition discontinued 2025-04-02; Zep Cloud is a hosted service (cannot be run on the same hardware) |
+| Graphiti | Not run | Needs Neo4j / FalkorDB / Neptune plus an LLM for extraction; a fair run needs the same LLM and a labelled task |
+
+The comparable axis across memory systems is task quality on public datasets. Those vendors publish
+end-to-end QA scores with an LLM reader and judge (LoCoMo, LongMemEval); Cognivex
+publishes none. `benchmarks/evaluations/public_retrieval.py` measures only evidence
+retrieval, which is a necessary input to QA and not comparable with those scores.
 
 ## 4. Known gaps in the harness
 

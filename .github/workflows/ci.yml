@@ -202,6 +202,69 @@ jobs:
   # ---------------------------------------------------------------------------------
   # Jobs below are not (yet) required status checks; the five above are (AGENTS.md §6).
 
+  benchmark-compare:
+    name: benchmark comparison smoke (Cognivex vs Qdrant, same runner)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      qdrant:
+        # v1.20.3 (2026-12-01), multi-arch index digest
+        image: qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649
+        ports: ["6333:6333"]
+    env:
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      COGNIVEX_AUDIT_READS: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Create least-privilege roles
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - run: cargo build --release -p cognivex-server
+      - name: Migrate as the owner role
+        run: ./target/release/cognivex-server migrate
+        env:
+          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      # Smoke test on one shared runner: same seeded vectors for both systems, run one
+      # after the other. Not an authoritative comparison (docs/BENCHMARKS.md rules 4-5).
+      - name: Run Cognivex and Qdrant on the same data
+        run: |
+          ./target/release/cognivex-server serve > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6333/readyz && break; sleep 0.5; done
+          A="--records 10000 --dim 384 --k 10 --seed 42"
+          python3 benchmarks/run_bench.py --distribution clustered --queries 200 --agents 50 $A --out cvx-clustered.json
+          python3 benchmarks/compare_qdrant.py --distribution clustered --queries 200 --agents 50 $A --out qdrant-clustered.json
+          python3 benchmarks/run_bench.py --distribution uniform --queries 100 $A --out cvx-uniform.json
+          python3 benchmarks/compare_qdrant.py --distribution uniform --queries 100 $A --out qdrant-uniform.json
+          python3 benchmarks/summarize.py cvx-clustered.json qdrant-clustered.json cvx-uniform.json qdrant-uniform.json | tee summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-compare-results
+          path: |
+            cvx-*.json
+            qdrant-*.json
+            summary.md
+            server.log
+
   evaluations:
     name: memory evaluations (synthetic fixtures + LoCoMo retrieval)
     runs-on: ubuntu-latest

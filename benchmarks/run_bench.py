@@ -77,6 +77,36 @@ def pct(values, p):
     return s[i]
 
 
+def dataset(args):
+    """The seeded corpus [(text, vector)] and query vectors; identical for every system
+    compared (benchmarks/compare_qdrant.py imports it). Returns the rng for later use."""
+    rng = random.Random(args.seed)
+    sample = make_sampler(rng, args)
+    corpus = []
+    for i in range(args.records):
+        text = " ".join(rng.choice(WORDS) for _ in range(12)) + f" record {i}"
+        corpus.append((text, sample()))
+    queries = [sample() for _ in range(args.queries)]
+    return rng, corpus, queries
+
+
+def add_dataset_args(ap):
+    ap.add_argument("--records", type=int, default=2000)
+    ap.add_argument("--dim", type=int, default=384)
+    ap.add_argument("--queries", type=int, default=100)
+    ap.add_argument("--k", type=int, default=10)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--distribution", choices=("clustered", "uniform"), default="clustered")
+    ap.add_argument("--latent-dim", type=int, default=24)
+    ap.add_argument("--clusters", type=int, default=50)
+    ap.add_argument("--spread", type=float, default=0.5, help="cluster std-dev in latent space")
+    ap.add_argument("--noise", type=float, default=0.5, help="isotropic noise per output dimension")
+    ap.add_argument("--agents", type=int, default=1,
+                    help="writer agents; record i belongs (privately) to agent i %% agents. With >1, "
+                         "also measures 'own' (agent 0 searching its private records among all) and "
+                         "'filtered' (an admin filtering agent_ids=[agent 0])")
+
+
 VECTOR_ONLY = {"keyword": 0, "vector": 1, "recency": 0, "importance": 0, "confidence": 0}
 
 
@@ -95,23 +125,10 @@ def summarize(lat, recalls, paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--records", type=int, default=2000)
-    ap.add_argument("--dim", type=int, default=384)
-    ap.add_argument("--queries", type=int, default=100)
-    ap.add_argument("--k", type=int, default=10)
+    add_dataset_args(ap)
     ap.add_argument("--concurrency", type=int, default=8)
-    ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--distribution", choices=("clustered", "uniform"), default="clustered")
-    ap.add_argument("--latent-dim", type=int, default=24)
-    ap.add_argument("--clusters", type=int, default=50)
-    ap.add_argument("--spread", type=float, default=0.5, help="cluster std-dev in latent space")
-    ap.add_argument("--noise", type=float, default=0.5, help="isotropic noise per output dimension")
     ap.add_argument("--strategies", default="auto,approximate,exact",
                     help="comma-separated vector_strategy values to measure (approximate = pre-0.3 behaviour)")
-    ap.add_argument("--agents", type=int, default=1,
-                    help="writer agents; record i belongs (privately) to agent i %% agents. With >1, "
-                         "also measures 'own' (agent 0 searching its private records among all) and "
-                         "'filtered' (an admin filtering agent_ids=[agent 0])")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
     strategies = [x for x in args.strategies.split(",") if x]
@@ -129,13 +146,8 @@ def main():
     writers = [agent(f"bench-{i}", "writer") for i in range(max(1, args.agents))]
     reader_admin = agent("bench-admin", "admin")[1] if args.agents > 1 else None
 
-    rng = random.Random(args.seed)
+    rng, corpus, queries = dataset(args)
     model = f"bench-{args.distribution}-{args.dim}"
-    sample = make_sampler(rng, args)
-    corpus = []
-    for i in range(args.records):
-        text = " ".join(rng.choice(WORDS) for _ in range(12)) + f" record {i}"
-        corpus.append((text, sample()))
 
     def write(i):
         text, vec = corpus[i]
@@ -151,7 +163,6 @@ def main():
     ids = [w[0] for w in written]
     write_lat = [w[1] for w in written]
 
-    queries = [sample() for _ in range(args.queries)]
     everything = range(len(corpus))
     mine = [j for j in everything if j % len(writers) == 0]
     # (name, client, subset the client should find, extra search kwargs)
