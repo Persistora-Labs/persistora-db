@@ -129,7 +129,7 @@ Not separately tested in this session:
 ## 7. Release dry run (no publishing)
 
 - **Run 47030305649 (`b894571`):** 7/7 pass.
-- **Run 47032073079 (`824bd42`):** RESULT_824. Its only differences from `b894571` are
+- **Run 47032073079 (`824bd42`):** **7/7 pass**. Its only differences from `b894571` are
   the context packing, the reverted search constant and the Kind rollback wait.
 
 Nothing was tagged, published or pushed to a registry.
@@ -145,7 +145,8 @@ Nothing was tagged, published or pushed to a registry.
 
 ## 9. Alpha readiness
 
-**GO for `v0.3.0-alpha.1` once PR #13 is merged**, provided its final run and the
-release dry run are green. The maintainer then follows RELEASE_CHECKLIST.md, including
+**GO for `v0.3.0-alpha.1` once PR #13 is merged.** Its code commit `824bd42` passed
+CI (18/18) and the release dry run (7/7). The maintainer then re-runs the release dry
+run on `main` and follows RELEASE_CHECKLIST.md, including
 the new stranded-branch check. Before #13 is merged, the answer is **NO-GO**: `main`
 lacks PRs #10 and #12.
