@@ -798,3 +798,98 @@ async fn bm25_uses_only_readable_memories_for_term_statistics() {
         assert!(line.starts_with(&format!("[{}] ", n + 1)), "{line}");
     }
 }
+
+/// `(statement, generic_plans, custom_plans)` of this connection's prepared statements
+/// that read `memories m` (every search channel, the estimate and the final load).
+async fn memory_statement_plans(
+    store: &cognivex_storage::Store,
+) -> std::collections::HashMap<String, (i64, i64)> {
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT statement, generic_plans, custom_plans FROM pg_prepared_statements \
+         WHERE statement LIKE '%FROM memories m%'",
+    )
+    .fetch_all(store.pool())
+    .await
+    .unwrap();
+    rows.into_iter().map(|(s, g, c)| (s, (g, c))).collect()
+}
+
+/// Regression for the filtered `auto` anomaly (docs/benchmarks/SCALE_RESULTS.md: 58 ms
+/// against 4.3 ms for `exact` at 100K rows). sqlx reuses prepared statements, and after
+/// five executions PostgreSQL may switch a statement to a generic plan. For the bounded
+/// candidate estimate (`LIMIT threshold + 1`) a generic plan can pick a sequential scan
+/// that expects the LIMIT to stop it early; when the filter matches at most `threshold`
+/// rows it never stops, and the whole table is read on every request.
+///
+/// One connection runs many filtered and unfiltered `auto`, `exact`, `approximate` and
+/// BM25 searches; afterwards no statement that reads `memories` gained a generic plan,
+/// and the filtered estimate was planned for its parameters on every request.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn search_statements_are_always_planned_for_their_parameters() {
+    // A single connection, so pg_prepared_statements sees the server's statements.
+    let store = tagged_store(&unique("cvx-plans"), 1).await;
+    let ts = start_with(Options {
+        store: Some(store.clone()),
+        ..Options::default()
+    })
+    .await;
+    let admin = new_tenant(&ts).await;
+    let w = new_agent(&ts, &admin, Role::Writer, Some(1_000_000)).await;
+    let wid = w.whoami().await.unwrap().id;
+    let mine = seed(&w, 0, 12, Visibility::Tenant).await;
+    seed(&admin, 100, 30, Visibility::Tenant).await;
+
+    let mut filtered = probe(None, 10);
+    filtered.filters = Some(SearchFilters {
+        agent_ids: Some(vec![wid]),
+        ..Default::default()
+    });
+    let bm25 = SearchRequest {
+        query: Some("postgres billing latency".into()),
+        keyword_ranking: Some(KeywordRanking::Bm25),
+        limit: Some(10),
+        ..Default::default()
+    };
+    let before = memory_statement_plans(&store).await;
+    const ROUNDS: i64 = 12;
+    for _ in 0..ROUNDS {
+        let r = admin.search(&filtered).await.unwrap();
+        assert_eq!(diag(&r).vector_path, VectorPath::Exact);
+        assert_eq!(diag(&r).reason, RetrievalReason::SmallCandidateSet);
+        assert_eq!(diag(&r).estimated_candidates, Some(12));
+        // Exact over the writer's 12 memories: 10 hits, all of them the writer's.
+        assert_eq!(r.results.len(), 10);
+        assert!(ids(&r).iter().all(|id| mine.contains(id)));
+        admin.search(&probe(None, 10)).await.unwrap();
+        admin
+            .search(&probe(Some(VectorStrategy::Exact), 10))
+            .await
+            .unwrap();
+        admin
+            .search(&probe(Some(VectorStrategy::Approximate), 10))
+            .await
+            .unwrap();
+        admin.search(&bm25).await.unwrap();
+    }
+    let after = memory_statement_plans(&store).await;
+
+    let mut estimate_custom = 0;
+    for (stmt, (generic, custom)) in &after {
+        let (g0, c0) = before.get(stmt).copied().unwrap_or((0, 0));
+        assert_eq!(
+            generic - g0,
+            0,
+            "a search statement used a generic plan: {stmt}"
+        );
+        if stmt.starts_with("SELECT count(*) FROM (SELECT 1 FROM memories m")
+            && stmt.contains("agent_id = ANY(")
+        {
+            estimate_custom += custom - c0;
+        }
+    }
+    assert!(
+        estimate_custom >= ROUNDS,
+        "filtered estimate custom plans: {estimate_custom} < {ROUNDS}"
+    );
+}
