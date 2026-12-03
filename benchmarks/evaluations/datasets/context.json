@@ -1,0 +1,17 @@
+{
+  "description": "Context compression at equal coverage. Memories about one customer: required facts (must be in the context), outdated statements superseded by newer ones (must not be packed as current), near-duplicates and unrelated filler. The baseline concatenates hybrid-search results in rank order until it covers every required memory. Synthetic data only.",
+  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "query": "What do we know about the customer Acme billing and support setup?",
+  "budget_tokens": 400,
+  "memories": [
+    {"key": "billing_now", "required": true, "content": "Acme pays annually by invoice since last quarter.", "fact": ["customer:acme", "billing_preference", "annual"], "from": -60, "source": "crm-sync"},
+    {"key": "billing_old", "outdated_by": "billing_now", "content": "Acme pays monthly by card.", "fact": ["customer:acme", "billing_preference", "monthly"], "from": -400, "source": "crm-sync"},
+    {"key": "support_now", "required": true, "content": "Acme support contact is the platform team lead, reachable on the shared support channel.", "fact": ["customer:acme", "support_contact", "platform lead"], "from": -20, "source": "support-desk"},
+    {"key": "support_old", "outdated_by": "support_now", "content": "Acme support contact is the former account manager.", "fact": ["customer:acme", "support_contact", "account manager"], "from": -300, "source": "support-desk"},
+    {"key": "sla", "required": true, "content": "Acme has a 4 hour response SLA for severity one billing and support incidents.", "fact": ["customer:acme", "sla_hours", "4"], "from": -100, "source": "contracts"},
+    {"key": "billing_dup", "duplicate_of": "billing_now", "content": "Acme pays annually by invoice since last quarter.", "fact": ["customer:acme", "billing_preference", "annual"], "from": -59, "source": "email-import"},
+    {"key": "filler1", "content": "Acme visited the office for a long workshop about billing dashboards, support tooling, onboarding flows, office snacks and the parking situation, with notes from every attendee repeated in full detail across several paragraphs to simulate a verbose meeting transcript that mentions billing and support many times without adding a decision."},
+    {"key": "filler2", "content": "General reminder for every customer including Acme: billing questions and support questions should be filed in the ticket tracker, which the whole company uses for anything related to customers, partners, vendors and internal requests of every size and urgency."},
+    {"key": "filler3", "content": "Unrelated: the quarterly team offsite will take place in the mountains and include hiking, a cooking class, and a long retrospective about internal tooling."}
+  ]
+}
