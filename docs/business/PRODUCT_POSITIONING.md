@@ -1,6 +1,12 @@
 # Product positioning
 
-**Cognivex: open-source memory infrastructure for autonomous AI agents.**
+**Cognivex: open-source, governed memory infrastructure for autonomous AI agents.**
+
+Launch documents: [competitive positioning](COMPETITIVE_POSITIONING.md) ·
+[business model](BUSINESS_MODEL.md) · [go-to-market](GO_TO_MARKET.md) ·
+[pricing hypotheses](PRICING_HYPOTHESES.md) · [design partners](DESIGN_PARTNER_PROGRAM.md) ·
+[pitch deck](PITCH_DECK.md) · [launch announcement (draft)](LAUNCH_ANNOUNCEMENT.md) ·
+[3-minute demo](DEMO_SCRIPT.md).
 
 ## One paragraph
 
@@ -49,7 +55,9 @@ General vector databases store and retrieve embeddings well but leave identity,
 temporal validity, conflicts and audit to the application. Framework-level memory
 modules are convenient inside one agent process but are not a shared, governed service.
 Cognivex sits between: a governed memory service that agent frameworks call. See
-`docs/COMPETITIVE_ANALYSIS.md` for a feature comparison with its assumptions.
+[COMPETITIVE_ANALYSIS.md §9](../COMPETITIVE_ANALYSIS.md#9-launch-refresh-for-v030-alpha1-2026-12-02)
+for a sourced comparison, including where competitors are stronger, and
+[COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) for how to talk about it.
 
 ## Messages to avoid
 
