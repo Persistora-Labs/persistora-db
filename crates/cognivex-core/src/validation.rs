@@ -280,6 +280,45 @@ pub fn validate_create(r: &CreateMemoryRequest, limits: &Limits) -> VResult {
     Ok(())
 }
 
+/// Hard upper bound for the `max_batch_items` setting: a batch is inserted with one
+/// multi-row statement of 26 bound parameters per row, and PostgreSQL accepts at most
+/// 65,535 parameters per statement.
+pub const MAX_BATCH_ITEMS_LIMIT: usize = 1000;
+
+/// Shape of a batch create: 1..=`max_items` items (`max_items` is clamped to
+/// [`MAX_BATCH_ITEMS_LIMIT`]).
+pub fn validate_batch_size(items: usize, max_items: usize) -> VResult {
+    let max = max_items.clamp(1, MAX_BATCH_ITEMS_LIMIT);
+    if items == 0 || items > max {
+        return Err(err("memories", format!("must contain 1..={max} items")));
+    }
+    Ok(())
+}
+
+/// Per-item validation of a batch create, in request order: [`validate_create`] for
+/// each item, and an `idempotency_key` may appear only once per batch (later
+/// occurrences fail; the first is validated normally).
+pub fn validate_batch_items(items: &[CreateMemoryRequest], limits: &Limits) -> Vec<VResult> {
+    let mut seen: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            validate_create(r, limits)?;
+            if let Some(k) = r.idempotency_key.as_deref() {
+                if let Some(first) = seen.get(k) {
+                    return Err(err(
+                        "idempotency_key",
+                        format!("repeats the key of item {first} in this batch"),
+                    ));
+                }
+                seen.insert(k, i);
+            }
+            Ok(())
+        })
+        .collect()
+}
+
 pub fn validate_update(r: &UpdateMemoryRequest, limits: &Limits) -> VResult {
     if r.is_noop() {
         return Err(err("body", "at least one field must be updated"));
@@ -668,6 +707,40 @@ mod tests {
             content: "fact".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn batch_size_bounds() {
+        assert!(validate_batch_size(0, 500).is_err());
+        assert!(validate_batch_size(1, 500).is_ok());
+        assert!(validate_batch_size(500, 500).is_ok());
+        assert!(validate_batch_size(501, 500).is_err());
+        // The setting is clamped to the hard limit.
+        assert!(validate_batch_size(MAX_BATCH_ITEMS_LIMIT, 100_000).is_ok());
+        assert!(validate_batch_size(MAX_BATCH_ITEMS_LIMIT + 1, 100_000).is_err());
+    }
+
+    #[test]
+    fn batch_items_validate_each_item_and_reject_repeated_keys() {
+        let keyed = |k: &str| CreateMemoryRequest {
+            idempotency_key: Some(k.into()),
+            ..base()
+        };
+        let empty = CreateMemoryRequest {
+            content: String::new(),
+            ..base()
+        };
+        let items = vec![keyed("a"), empty, keyed("b"), keyed("a"), base(), base()];
+        let r = validate_batch_items(&items, &Limits::default());
+        assert_eq!(r.len(), 6);
+        assert!(r[0].is_ok());
+        assert!(r[1].is_err(), "empty content");
+        assert!(r[2].is_ok());
+        let e = r[3].as_ref().unwrap_err();
+        assert_eq!(e.field, "idempotency_key");
+        assert!(e.reason.contains("item 0"));
+        // Items without a key may repeat (deduplication decides).
+        assert!(r[4].is_ok() && r[5].is_ok());
     }
 
     #[test]

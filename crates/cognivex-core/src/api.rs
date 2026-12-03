@@ -203,6 +203,61 @@ pub struct CreateMemoryResponse {
     pub memory: Memory,
 }
 
+/// `POST /v1/memories/batch`: several creates in one request and one transaction.
+/// Each item has exactly the semantics of `POST /v1/memories` (validation,
+/// `idempotency_key` in the item body, deduplication, history and audit rows).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchCreateMemoriesRequest {
+    /// 1..=`max_batch_items` (server setting, default 500).
+    pub memories: Vec<CreateMemoryRequest>,
+    /// `true` (default): all or nothing. Any invalid item or idempotency conflict
+    /// rejects the whole batch and nothing is written; the response lists every failed
+    /// item. `false`: valid items are written and failed items are reported per item.
+    /// In both modes a database error fails the whole batch and writes nothing.
+    #[serde(default)]
+    pub atomic: Option<bool>,
+}
+
+/// Outcome of one batch item, in request order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct BatchItemResult {
+    /// Position of the item in the request (0-based).
+    pub index: u32,
+    /// Set when the item was written (or replayed / deduplicated).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<WriteStatus>,
+    /// The memory created, replayed or deduplicated to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<Uuid>,
+    /// Set when the item failed: `validation_error`, `idempotency_conflict`, or
+    /// `not_written` (atomic batch rejected because of another item).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<BatchItemError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct BatchItemError {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BatchCreateMemoriesResponse {
+    pub atomic: bool,
+    /// False when an atomic batch was rejected (nothing was written).
+    pub committed: bool,
+    pub created: u32,
+    pub idempotent_replays: u32,
+    pub deduplicated: u32,
+    pub failed: u32,
+    pub results: Vec<BatchItemResult>,
+    /// Set (with HTTP 400 or 409) when an atomic batch was rejected, in the same shape
+    /// as every other API error, so generic error handling keeps working.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ErrorDetail>,
+}
+
 /// PATCH body. Absent fields are unchanged; `null` clears nullable fields.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

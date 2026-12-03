@@ -253,6 +253,8 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         (args.working_memory_ttl_secs > 0).then_some(args.working_memory_ttl_secs);
     settings.request_timeout = Duration::from_millis(args.request_timeout_ms);
     settings.max_body_bytes = args.max_body_bytes;
+    settings.max_batch_items = args.max_batch_items as usize;
+    settings.max_batch_body_bytes = args.max_batch_body_bytes;
     settings.auth_failures_per_minute = args.auth_failures_per_minute;
     settings.client_ip_header = args
         .client_ip_header

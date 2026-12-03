@@ -237,6 +237,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/memories/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create up to `max_batch_items` memories in one request and one transaction.
+         * @description Each item has the semantics of `POST /v1/memories` (put `idempotency_key` in the item;
+         *     the `Idempotency-Key` header is rejected here). The agent's rate limit is charged one
+         *     token per item. `atomic` (default true): any failed item rejects the batch (HTTP 400
+         *     for validation errors, 409 for idempotency conflicts) with per-item results and
+         *     nothing written. `atomic: false`: valid items are written, failed items are reported
+         *     per item (HTTP 200, or 201 when every item was created). A database error fails the
+         *     whole batch in both modes.
+         */
+        post: operations["create_memories_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/memories/conflicts": {
         parameters: {
             query?: never;
@@ -461,6 +487,56 @@ export interface components {
             /** Format: uuid */
             resource_id?: string | null;
             resource_type?: string | null;
+        };
+        /**
+         * @description `POST /v1/memories/batch`: several creates in one request and one transaction.
+         *     Each item has exactly the semantics of `POST /v1/memories` (validation,
+         *     `idempotency_key` in the item body, deduplication, history and audit rows).
+         */
+        BatchCreateMemoriesRequest: {
+            /**
+             * @description `true` (default): all or nothing. Any invalid item or idempotency conflict
+             *     rejects the whole batch and nothing is written; the response lists every failed
+             *     item. `false`: valid items are written and failed items are reported per item.
+             *     In both modes a database error fails the whole batch and writes nothing.
+             */
+            atomic?: boolean | null;
+            /** @description 1..=`max_batch_items` (server setting, default 500). */
+            memories: components["schemas"]["CreateMemoryRequest"][];
+        };
+        BatchCreateMemoriesResponse: {
+            atomic: boolean;
+            /** @description False when an atomic batch was rejected (nothing was written). */
+            committed: boolean;
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            deduplicated: number;
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            idempotent_replays: number;
+            results: components["schemas"]["BatchItemResult"][];
+        };
+        BatchItemError: {
+            code: string;
+            message: string;
+        };
+        /** @description Outcome of one batch item, in request order. */
+        BatchItemResult: {
+            error?: components["schemas"]["BatchItemError"] | null;
+            /**
+             * Format: uuid
+             * @description The memory created, replayed or deduplicated to.
+             */
+            id?: string | null;
+            /**
+             * Format: int32
+             * @description Position of the item in the request (0-based).
+             */
+            index: number;
+            status?: components["schemas"]["WriteStatus"] | null;
         };
         /**
          * @description The kind of change recorded in a memory's version history.
@@ -2262,6 +2338,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_memories_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreateMemoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Written, with replays, duplicates or (non-atomic) failed items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreateMemoriesResponse"];
+                };
+            };
+            /** @description Every item created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreateMemoriesResponse"];
+                };
+            };
+            /** @description Invalid batch, or atomic batch with invalid items (per-item results) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreateMemoriesResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Atomic batch with an idempotency conflict (per-item results) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCreateMemoriesResponse"];
                 };
             };
             413: {

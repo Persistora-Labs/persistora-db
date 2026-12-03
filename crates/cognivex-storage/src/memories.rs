@@ -26,7 +26,7 @@ pub struct NewMemory {
 /// A validated patch. Embedding staleness has already been resolved by the caller.
 pub type MemoryPatch = UpdateMemoryRequest;
 
-fn empty_object() -> Value {
+pub(crate) fn empty_object() -> Value {
     Value::Object(Default::default())
 }
 

@@ -16,6 +16,7 @@ macro_rules! sql {
 }
 
 mod audit;
+mod batch;
 mod identity;
 mod insights;
 mod intelligence;
@@ -24,6 +25,7 @@ mod rows;
 mod search;
 
 pub use audit::AuditEvent;
+pub use batch::{BatchOutcome, BatchWrite};
 pub use identity::NewAgent;
 pub use intelligence::{
     ConflictOutcome, ConflictSubject, ConsolidationOutcome, GraphOutcome, SupersedeOutcome,

@@ -60,6 +60,28 @@ pub(crate) async fn write(conn: &mut PgConnection, e: &AuditEvent) -> Result<()>
     Ok(())
 }
 
+/// Writes `events` with one multi-row statement (in order). No-op when empty.
+pub(crate) async fn write_many(conn: &mut PgConnection, events: &[AuditEvent]) -> Result<()> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+        "INSERT INTO audit_events (tenant_id, agent_id, action, resource_type, resource_id,          outcome, request_id, details) ",
+    );
+    qb.push_values(events, |mut b, e| {
+        b.push_bind(e.tenant_id)
+            .push_bind(e.agent_id)
+            .push_bind(e.action)
+            .push_bind(e.resource_type)
+            .push_bind(e.resource_id)
+            .push_bind(e.outcome)
+            .push_bind(e.request_id.clone())
+            .push_bind(e.details.clone());
+    });
+    qb.build().persistent(false).execute(conn).await?;
+    Ok(())
+}
+
 impl Store {
     /// Write a standalone audit event (e.g. authentication/authorization denials, reads).
     pub async fn audit(&self, e: &AuditEvent) -> Result<()> {

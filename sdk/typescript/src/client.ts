@@ -243,14 +243,16 @@ export class CognivexClient {
       }
       let code = `http_${res.status}`;
       let message = text.slice(0, 500) || res.statusText;
+      let body: unknown;
       try {
-        const err = (JSON.parse(text) as T.ErrorBody).error;
+        body = JSON.parse(text);
+        const err = (body as T.ErrorBody).error;
         if (err?.code) code = err.code;
         if (err?.message) message = err.message;
       } catch {
         // Not an ErrorBody (e.g. a proxy error page): keep the raw status.
       }
-      const error = new CognivexApiError(res.status, code, message, requestId);
+      const error = new CognivexApiError(res.status, code, message, requestId, body);
       if (RETRY_STATUSES.has(res.status)) throw new RetryableStatus(error, parseRetryAfter(res.headers.get("retry-after")));
       throw error;
     } catch (e) {
@@ -301,6 +303,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 const id = (v: string) => encodeURIComponent(v);
 
+function isBatchResponse(v: unknown): v is T.BatchCreateMemoriesResponse {
+  return typeof v === "object" && v !== null && Array.isArray((v as { results?: unknown }).results);
+}
+
 /** Memory CRUD, search, history and intelligence operations. */
 export class MemoriesApi {
   constructor(private readonly c: CognivexClient) {}
@@ -309,6 +315,23 @@ export class MemoriesApi {
    * (`status: "idempotent_replay"`), so only then is the request retried automatically. */
   create(req: T.CreateMemoryRequest, opts?: RequestOptions): Promise<T.CreateMemoryResponse> {
     return this.c.request({ ...opts, method: "POST", path: "/v1/memories", body: req, retry: Boolean(req.idempotency_key) });
+  }
+
+  /** Create up to the server's `max_batch_items` (default 500) memories in one request and
+   * one transaction. Each item has the semantics of `create` (put `idempotency_key` in the
+   * item). A rejected atomic batch (HTTP 400/409, nothing written) resolves with
+   * `committed: false` and per-item errors; other errors reject. Retried automatically
+   * only when every item has an `idempotency_key`. */
+  async createBatch(req: T.BatchCreateMemoriesRequest, opts?: RequestOptions): Promise<T.BatchCreateMemoriesResponse> {
+    const retry = req.memories.length > 0 && req.memories.every((m) => Boolean(m.idempotency_key));
+    try {
+      return await this.c.request({ ...opts, method: "POST", path: "/v1/memories/batch", body: req, retry });
+    } catch (e) {
+      if (e instanceof CognivexApiError && (e.status === 400 || e.status === 409) && isBatchResponse(e.body)) {
+        return e.body;
+      }
+      throw e;
+    }
   }
 
   /** Current state, or the state recorded at `asOf` (transaction time). 404 if missing OR unreadable. */

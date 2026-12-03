@@ -29,12 +29,15 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 class CognivexError(Exception):
     """An error returned by the Cognivex API (or a transport failure, status=None)."""
 
-    def __init__(self, status: Optional[int], code: str, message: str, request_id: Optional[str] = None):
+    def __init__(self, status: Optional[int], code: str, message: str, request_id: Optional[str] = None,
+                 body: Any = None):
         super().__init__(f"{status} {code}: {message}")
         self.status = status
         self.code = code
         self.message = message
         self.request_id = request_id
+        #: The parsed JSON error body (e.g. per-item results of a rejected batch).
+        self.body = body
 
 
 def _iso(v: Any) -> Any:
@@ -84,8 +87,10 @@ class _Http:
         except urllib.error.HTTPError as e:
             raw = e.read()
             try:
-                err = json.loads(raw)["error"]
-                raise CognivexError(e.code, err.get("code", "unknown"), err.get("message", ""), err.get("request_id")) from None
+                parsed = json.loads(raw)
+                err = parsed["error"]
+                raise CognivexError(e.code, err.get("code", "unknown"), err.get("message", ""), err.get("request_id"),
+                                    body=parsed) from None
             except (ValueError, KeyError, TypeError):
                 raise CognivexError(e.code, "unknown", raw.decode("utf-8", "replace")[:200]) from None
         except urllib.error.URLError as e:
@@ -123,6 +128,25 @@ class Memories:
         ))
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return self._h.request("POST", "/v1/memories", body, headers=headers)
+
+    def create_batch(self, memories: List[dict], *, atomic: bool = True) -> dict:
+        """Create up to the server's ``max_batch_items`` (default 500) memories in one request.
+
+        Each item is a dict with the fields of :meth:`create` as the API names them
+        (``memory_type``, ``content``, ``embedding``, ``embedding_model``, ``visibility``,
+        ``idempotency_key``, ``deduplicate``, ...). Returns
+        ``{"atomic", "committed", "created", "idempotent_replays", "deduplicated", "failed",
+        "results": [{"index", "status", "id", "error"}]}``. A rejected atomic batch
+        (HTTP 400/409, nothing written) is returned with ``committed: False`` and per-item
+        errors; other errors raise :class:`CognivexError`.
+        """
+        body = {"memories": [_clean(dict(m)) for m in memories], "atomic": atomic}
+        try:
+            return self._h.request("POST", "/v1/memories/batch", body)
+        except CognivexError as e:
+            if e.status in (400, 409) and isinstance(e.body, dict) and "results" in e.body:
+                return e.body
+            raise
 
     def get(self, memory_id: str, *, as_of: Optional[datetime] = None, include_embedding: bool = False) -> dict:
         return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}",
