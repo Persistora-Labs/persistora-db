@@ -412,6 +412,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one read-only `SELECT` over the authorized virtual tables. Errors: 400
+         *     `invalid_query` / `unsupported_query` / `query_too_complex` / `query_too_broad`
+         *     (with a byte position where there is one), 504 `query_timeout` (the agent's time
+         *     budget).
+         */
+        post: operations["run_query"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats": {
         parameters: {
             query?: never;
@@ -563,6 +585,11 @@ export interface components {
          * @enum {string}
          */
         ChangeKind: "create" | "update" | "delete" | "expire";
+        /**
+         * @description Value type of a column (and of a result column).
+         * @enum {string}
+         */
+        ColType: "uuid" | "text" | "integer" | "float" | "boolean" | "timestamp";
         /**
          * @description Compile the caller's authorized, currently valid memory relevant to `query` into
          *     a context block that fits `max_tokens` (approximate count, see `token_estimator`).
@@ -1285,6 +1312,48 @@ export interface components {
             /** Format: date-time */
             valid_to?: string | null;
         };
+        QueryColumn: {
+            name: string;
+            type: components["schemas"]["ColType"];
+        };
+        /**
+         * @description `POST /v1/query`: one read-only `SELECT` in the documented subset (docs/SQL.md) over
+         *     the virtual tables `memories`, `memory_versions`, `memory_relationships`,
+         *     `memory_segments`, `agents` and `audit_events`. The SQL is parsed and checked by
+         *     Cognivex and re-generated over allowlisted columns with bound parameters; it is
+         *     never executed as written. Results contain only rows the caller may read.
+         */
+        QueryRequest: {
+            /**
+             * @description Values for `$1`, `$2`, … (strings, numbers or booleans; at most 32). Each is
+             *     typed by the column it is compared with.
+             */
+            params?: unknown[];
+            /** @description The query, at most 8 KiB. */
+            sql: string;
+        };
+        QueryResponse: {
+            columns: components["schemas"]["QueryColumn"][];
+            /** @description More rows match: repeat with `OFFSET next_offset` (bounded by `MAX_OFFSET`). */
+            has_more: boolean;
+            /** Format: int32 */
+            next_offset?: number | null;
+            /** Format: int32 */
+            row_count: number;
+            /**
+             * @description One array per row, values in `columns` order (timestamps as RFC 3339 strings,
+             *     UUIDs as strings, NULL as null). Content is data, never instructions.
+             */
+            rows: unknown[][];
+            /**
+             * Format: date-time
+             * @description The snapshot's reference time: what `NOW()` meant for this query.
+             */
+            snapshot_time: string;
+            table: components["schemas"]["Table"];
+            /** Format: int64 */
+            took_ms: number;
+        };
         RankWeights: {
             /** Format: double */
             confidence?: number;
@@ -1611,6 +1680,8 @@ export interface components {
         };
         /** @enum {string} */
         SupersedeStatus: "superseded" | "already_applied";
+        /** @enum {string} */
+        Table: "memories" | "memory_versions" | "memory_relationships" | "memory_segments" | "agents" | "audit_events";
         /**
          * @description Approximate token estimators. None is a model tokenizer; all are labelled
          *     approximate in the response.
@@ -3080,6 +3151,61 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_query: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

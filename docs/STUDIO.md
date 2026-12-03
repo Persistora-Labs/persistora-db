@@ -36,6 +36,7 @@ operator token (`COGNIVEX_ADMIN_TOKEN`) is never used by Studio.
 | Context Playground | Compile context for a query under a token budget: included items with reasons, omitted items, unresolved conflicts, approximate token usage; `rank` or `utility` selection, whole memories or segment excerpts (with their offsets and merged segments), `bm25`, formats `text`/`json`/`messages`/`compact` | `POST /v1/context/compile` |
 | Consolidation | Read-only proposals (same fact, overlapping validity) with the canonical memory; a proposal the server marks `can_apply` is approved behind a confirmation by recording `duplicate_of` as the signed-in agent; nothing is merged or deleted | `POST /v1/memories/consolidation`, `POST /v1/memories/{id}/relationships` |
 | Memory Graph | React Flow view of typed relationships up to three hops, filtered by type; add a relationship (never `supersedes`, which only supersession creates) | `GET/POST /v1/memories/{id}/relationships` |
+| SQL Playground | Read-only SQL subset over the authorized virtual tables, typed result grid, examples, the server's error code with a caret at its position; history of the last 25 queries in memory only (cleared on lock or reload) | `POST /v1/query` |
 | Agent Management (admin) | Agents, roles, limits, enable/disable, API keys: create (key shown once), rotate, revoke — each behind a confirmation | `/v1/agents…` |
 | Security & Audit | Audit events (whole tenant for admins, own events otherwise) filtered by action, outcome, agent, resource; session security summary | `GET /v1/audit` |
 

@@ -51,6 +51,10 @@ name = "segments"
 path = "integration/segments.rs"
 
 [[test]]
+name = "query"
+path = "integration/query.rs"
+
+[[test]]
 name = "adversarial"
 path = "security/adversarial.rs"
 

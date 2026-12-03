@@ -17,6 +17,7 @@ const ContextPlayground = lazy(() => import("./screens/ContextPlayground").then(
 const Graph = lazy(() => import("./screens/Graph").then((m) => ({ default: m.Graph })));
 const Import = lazy(() => import("./screens/Import").then((m) => ({ default: m.Import })));
 const Memories = lazy(() => import("./screens/Memories").then((m) => ({ default: m.Memories })));
+const SqlPlayground = lazy(() => import("./screens/SqlPlayground").then((m) => ({ default: m.SqlPlayground })));
 const Temporal = lazy(() => import("./screens/Temporal").then((m) => ({ default: m.Temporal })));
 
 const NAV = [
@@ -28,6 +29,7 @@ const NAV = [
   { to: "/consolidation", label: "Consolidation" },
   { to: "/context", label: "Context Playground" },
   { to: "/graph", label: "Memory Graph" },
+  { to: "/sql", label: "SQL Playground" },
   { to: "/agents", label: "Agents" },
   { to: "/audit", label: "Security & Audit" },
 ];
@@ -106,6 +108,7 @@ function Shell() {
               <Route path="/context" element={<ContextPlayground />} />
               <Route path="/graph" element={<Graph />} />
               <Route path="/graph/:id" element={<Graph />} />
+              <Route path="/sql" element={<SqlPlayground />} />
               <Route path="/agents" element={<Agents />} />
               <Route path="/audit" element={<Audit />} />
               <Route path="*" element={<Navigate to="/" replace />} />

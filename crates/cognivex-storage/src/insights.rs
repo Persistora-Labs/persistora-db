@@ -36,7 +36,7 @@ const MEM_COLS_NO_EMBEDDING: &str = "m.id, m.tenant_id, m.agent_id, m.user_id, m
 
 /// Live (alias given) at bound `$now` and readable by the principal. Binds, in order:
 /// `now`, `is_admin`, `agent_id`.
-fn push_live_readable(
+pub(crate) fn push_live_readable(
     qb: &mut QueryBuilder<Postgres>,
     alias: &str,
     p: &Principal,

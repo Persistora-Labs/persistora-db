@@ -92,6 +92,12 @@ export type AuditOutcome = S["AuditOutcome"];
 export type AuditRecord = S["AuditRecord"];
 export type ListAuditResponse = S["ListAuditResponse"];
 
+export type QueryRequest = S["QueryRequest"];
+export type QueryResponse = S["QueryResponse"];
+export type QueryColumn = S["QueryColumn"];
+export type QueryColumnType = S["ColType"];
+export type QueryTable = S["Table"];
+
 export type ErrorBody = S["ErrorBody"];
 export type HealthResponse = S["HealthResponse"];
 

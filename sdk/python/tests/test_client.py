@@ -52,6 +52,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self._record()
+        if self.path == "/v1/query":
+            return self._reply(200, {"table": "memories",
+                                     "columns": [{"name": "content", "type": "text"},
+                                                 {"name": "version", "type": "integer"}],
+                                     "rows": [["annual", 2]], "row_count": 1, "has_more": False,
+                                     "snapshot_time": "2026-12-03T00:00:00Z", "took_ms": 1})
         if self.path == "/v1/memories/batch":
             if any(m.get("content") == "" for m in body["memories"]):
                 return self._reply(400, {
@@ -247,6 +253,17 @@ class MockTests(unittest.TestCase):
         self.db.audit(limit=5, before_id=10, action="memory.create", outcome="denied")
         self.assertEqual(_Handler.calls[-1][:2],
                          ("GET", "/v1/audit?limit=5&before_id=10&action=memory.create&outcome=denied"))
+
+    def test_query_sends_bound_params(self):
+        rows = self.db.query_objects("SELECT content, version FROM memories WHERE entity = $1", ["customer-1"])
+        self.assertEqual(rows, [{"content": "annual", "version": 2}])
+        self.assertEqual(_Handler.calls[-1][:2], ("POST", "/v1/query"))
+        self.assertEqual(_Handler.calls[-1][3],
+                         {"sql": "SELECT content, version FROM memories WHERE entity = $1", "params": ["customer-1"]})
+        with self.assertRaises(ValueError):
+            self.db.query("SELECT 1", [None])
+        with self.assertRaises(ValueError):
+            self.db.query("  ")
 
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).

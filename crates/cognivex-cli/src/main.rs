@@ -54,6 +54,19 @@ enum Cmd {
         #[command(subcommand)]
         cmd: MemoryCmd,
     },
+    /// Run one read-only SELECT of the SQL subset over the authorized virtual tables
+    /// (memories, memory_versions, memory_relationships, memory_segments, agents,
+    /// audit_events). See docs/SQL.md.
+    Query {
+        /// The query, e.g. "SELECT content FROM memories WHERE entity = $1 LIMIT 5".
+        sql: String,
+        /// Value for $1, $2, … in order (typed by the column it is compared with).
+        #[arg(long = "param", short = 'p')]
+        params: Vec<String>,
+        /// Print the full JSON response instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
     /// Compile authorized, currently valid memories into a token budget (approximate).
     Context {
         query: Option<String>,
@@ -281,6 +294,69 @@ fn parse_relation(s: &str) -> Result<RelationType, String> {
 fn json_arg(field: &str, s: Option<String>) -> Result<Option<serde_json::Value>> {
     s.map(|v| serde_json::from_str(&v).with_context(|| format!("--{field} must be valid JSON")))
         .transpose()
+}
+
+/// A plain-text table of a query result. Cells are single-line and cut at 60 characters
+/// (memory content is data: control characters are shown escaped, never interpreted).
+fn print_table(r: &QueryResponse) {
+    const MAX: usize = 60;
+    let cell = |v: &serde_json::Value| -> String {
+        let s = match v {
+            serde_json::Value::Null => "NULL".to_string(),
+            serde_json::Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let s: String = s.chars().flat_map(char::escape_default).collect();
+        if s.chars().count() > MAX {
+            format!("{}…", s.chars().take(MAX - 1).collect::<String>())
+        } else {
+            s
+        }
+    };
+    let rows: Vec<Vec<String>> = r
+        .rows
+        .iter()
+        .map(|row| row.iter().map(cell).collect())
+        .collect();
+    let mut widths: Vec<usize> = r.columns.iter().map(|c| c.name.chars().count()).collect();
+    for row in &rows {
+        for (w, c) in widths.iter_mut().zip(row) {
+            *w = (*w).max(c.chars().count());
+        }
+    }
+    let line = |cells: Vec<&str>| {
+        cells
+            .iter()
+            .zip(&widths)
+            .map(|(c, w)| format!("{c:<w$}"))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    println!(
+        "{}",
+        line(r.columns.iter().map(|c| c.name.as_str()).collect())
+    );
+    println!(
+        "{}",
+        widths
+            .iter()
+            .map(|w| "-".repeat(*w))
+            .collect::<Vec<_>>()
+            .join("-+-")
+    );
+    for row in &rows {
+        println!("{}", line(row.iter().map(String::as_str).collect()));
+    }
+    println!(
+        "({} row{}{}; snapshot {}; {} ms)",
+        r.row_count,
+        if r.row_count == 1 { "" } else { "s" },
+        r.next_offset
+            .map(|o| format!("; more: OFFSET {o}"))
+            .unwrap_or_default(),
+        r.snapshot_time.to_rfc3339(),
+        r.took_ms
+    );
 }
 
 fn print<T: Serialize>(v: &T) -> Result<()> {
@@ -578,6 +654,20 @@ async fn run() -> Result<()> {
                 after_version,
             } => print(&client.list_versions(id, limit, after_version).await?),
         },
+        Cmd::Query { sql, params, json } => {
+            let r = client
+                .query(
+                    &sql,
+                    params.into_iter().map(serde_json::Value::String).collect(),
+                )
+                .await?;
+            if json {
+                print(&r)
+            } else {
+                print_table(&r);
+                Ok(())
+            }
+        }
         Cmd::Context {
             query,
             max_tokens,

@@ -4,6 +4,7 @@ pub mod health;
 pub mod insights;
 pub mod intelligence;
 pub mod memories;
+pub mod query;
 
 use crate::AppState;
 use crate::middleware::{authenticate, observe};
@@ -64,6 +65,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/context/compile", post(intelligence::compile_context))
         .route("/v1/stats", get(insights::stats))
         .route("/v1/audit", get(insights::list_audit))
+        .route("/v1/query", post(query::run_query))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,

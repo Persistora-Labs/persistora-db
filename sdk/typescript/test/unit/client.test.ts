@@ -98,6 +98,26 @@ describe("requests", () => {
     expect(m.calls[2]!.url).toBe("http://cvx.test/v1/audit?limit=2&before_id=8&outcome=denied");
   });
 
+  it("posts SQL with bound params and maps rows to objects", async () => {
+    const body = {
+      table: "memories",
+      columns: [
+        { name: "content", type: "text" },
+        { name: "confidence", type: "float" },
+      ],
+      rows: [["annual", 0.9]],
+      row_count: 1,
+      has_more: false,
+      snapshot_time: "2026-12-03T00:00:00Z",
+      took_ms: 1,
+    };
+    const m = mockFetch(json(200, body));
+    const rows = await client(m.fn).query.objects("SELECT content, confidence FROM memories WHERE entity = $1", ["customer-1"]);
+    expect(rows).toEqual([{ content: "annual", confidence: 0.9 }]);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/query");
+    expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ sql: "SELECT content, confidence FROM memories WHERE entity = $1", params: ["customer-1"] });
+  });
+
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
     const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });
