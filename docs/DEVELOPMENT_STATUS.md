@@ -33,13 +33,13 @@ sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alph
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
 
-## Phase 6 — retrieval quality and public alpha launch (2026-12-03; draft PRs, none merged)
+## Phase 6 — retrieval quality and public alpha launch (2026-12-03; #14 and #15 merged, the rest in review)
 
 Baseline: `main` at `d2bd008` (PR #13). Every merged PR head (#1–#13) is an ancestor of
 `origin/main` (`git merge-base --is-ancestor`), so no PR is stranded again. `main` CI
 [47034643128](https://github.com/vsakati6691/COGNIVEX/actions/runs/47034643128): pass.
-Each Phase 6 PR branches from `d2bd008` and is a **draft**. Nothing in this section is on
-`main` until the maintainer merges it.
+Each Phase 6 PR branches from `d2bd008`. The maintainer merged #14 (`35c09b8`) and #15
+(`1b16d99`). The others are drafts, and their content is not on `main` until merged.
 
 | PR | Branch | Content | Head | CI of record |
 |---|---|---|---|---|
@@ -429,11 +429,11 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 
 The full prioritized launch backlog is [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
-1. Maintainer: review and merge the Phase 6 draft PRs. Suggested order:
+1. Maintainer: review and merge the remaining Phase 6 draft PRs (#14 and #15 are merged). Suggested order:
    - #20 (tests and two P3 fixes), #16 (retrieval) and #19 (benchmarks);
-   - #15 (demos) and #17 (launch kit);
+   - #17 (launch kit);
    - #18 (website);
-   - #14 (release) last, then this status PR.
+   - then this status PR.
 
    Expected small conflicts:
    - `.gitleaks.toml` (#15, #20): keep both allowlist entries;

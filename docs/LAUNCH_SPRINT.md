@@ -39,7 +39,7 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 | 0.3 | Ineffective negated CI guards (`! cmd` under `set -e`) | done | PR #3; `main` CI [46970575183](https://github.com/vsakati6691/COGNIVEX/actions/runs/46970575183) green with explicit guards |
 | 0.4 | v0.3 review: P1 mixed-version fact-history loss, P1 backup role, P2 superseded validity, P3 graph truncation; version sync | done | PR #5 merged as `cf1aec4`; `main` CI [47001159494](https://github.com/vsakati6691/COGNIVEX/actions/runs/47001159494) |
 | 0.4a | Studio in the release (image + chart component) and in the Kind e2e; SDK publish workflow (dry run); single maintainer release checklist | done | PR #8 merged as `398f89c` |
-| 0.4b | Fail-closed release pre-flight, chart provenance, npm guards, checklist for PyPI `0.3.0a1` / npm `0.3.0-alpha.1` | in review | PR #14: CI 18/18, release dry run [47036788177](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788177) 7/7 |
+| 0.4b | Fail-closed release pre-flight, chart provenance, npm guards, checklist for PyPI `0.3.0a1` / npm `0.3.0-alpha.1` | done | PR #14 merged as `35c09b8`: CI 18/18, release dry run [47036788177](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788177) 7/7 |
 | 0.5 | Tag `v0.3.0-alpha.1` and run `release.yml` (push, attest, sign, chart OCI, anonymous pull) | blocked (maintainer) | After 0.4 is green and merged. Then make the GHCR packages public and re-run `verify` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)) |
 | 0.6 | Fresh install of the published chart from `oci://ghcr.io/vsakati6691/charts/cognivex` with the published image | open | After 0.5: `CHART=oci://… bash scripts/k8s-e2e.sh` with the registry image |
 
@@ -91,14 +91,14 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 | 5.1 | 100K benchmarks on documented hardware; plain pgvector baseline; unfavorable results included | in review (PR #19: 100K vs plain pgvector and Qdrant on one shared runner; Cognivex slower; dedicated hardware still open). Earlier CI smoke: strategy comparison (run 47007386550) and Cognivex vs Qdrant on one runner (runs 47010965927, 47013000215; Qdrant faster; recorded with caveats in BENCHMARKS.md §5) |
 | 5.2 | Competitive analysis refresh, sourced and dated | done (PR #4; launch refresh §9 in PR #11) |
 | 5.3 | Static site (deploying it needs maintainer approval) | in review (PR #18: 21 pages, build green; not deployed) |
-| 5.6 | Three use-case demos (synthetic, offline, tested) | in review (PR #15) |
+| 5.6 | Three use-case demos (synthetic, offline, tested) | done (PR #15 merged as `1b16d99`) |
 | 5.7 | Launch kit and distribution drafts (nothing posted) | in review (PR #17) |
 | 5.4 | `docs/business/*` drafts with no invented figures | done (PR #11): COMPETITIVE_POSITIONING, BUSINESS_MODEL, GO_TO_MARKET, PRICING_HYPOTHESES, DESIGN_PARTNER_PROGRAM, PITCH_DECK, LAUNCH_ANNOUNCEMENT (draft), 3-minute demo tracks A/B; earlier: PRODUCT_POSITIONING.md, DEMO_SCRIPT.md (PR #7) |
 | 5.5 | README refresh for launch with real screenshots | done in PR #7 (positioning, Studio screenshot from the CI demo run) |
 
 ## Progress log
 
-- **2026-12-03 (Phase 6, draft PRs #14–#20, none merged):**
+- **2026-12-03 (Phase 6, PRs #14–#20; #14 and #15 merged, the rest in review):**
   - Baseline `main` `d2bd008` is green, and no merged PR is stranded.
   - #16: opt-in BM25, utility selection and compact context.
     - LoCoMo recall@10 0.588 → 0.649.
