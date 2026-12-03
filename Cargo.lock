@@ -460,9 +460,11 @@ name = "cognivex-mcp"
 version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
+ "axum",
  "chrono",
  "cognivex-client",
  "cognivex-core",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",
