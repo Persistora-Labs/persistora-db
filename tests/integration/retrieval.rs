@@ -806,7 +806,8 @@ async fn memory_statement_plans(
 ) -> std::collections::HashMap<String, (i64, i64)> {
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT statement, generic_plans, custom_plans FROM pg_prepared_statements \
-         WHERE statement LIKE '%FROM memories m%'",
+         WHERE statement LIKE '%FROM memories m%' \
+           AND statement NOT LIKE '%pg_prepared_statements%'",
     )
     .fetch_all(store.pool())
     .await
