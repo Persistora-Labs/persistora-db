@@ -1181,6 +1181,109 @@
         ]
       }
     },
+    "/v1/memories/batch": {
+      "post": {
+        "tags": [
+          "memories"
+        ],
+        "summary": "Create up to `max_batch_items` memories in one request and one transaction.",
+        "description": "Each item has the semantics of `POST /v1/memories` (put `idempotency_key` in the item;\nthe `Idempotency-Key` header is rejected here). The agent's rate limit is charged one\ntoken per item. `atomic` (default true): any failed item rejects the batch (HTTP 400\nfor validation errors, 409 for idempotency conflicts) with per-item results and\nnothing written. `atomic: false`: valid items are written, failed items are reported\nper item (HTTP 200, or 201 when every item was created). A database error fails the\nwhole batch in both modes.",
+        "operationId": "create_memories_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchCreateMemoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Written, with replays, duplicates or (non-atomic) failed items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCreateMemoriesResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Every item created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCreateMemoriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid batch, or atomic batch with invalid items (per-item results)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCreateMemoriesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Atomic batch with an idempotency conflict (per-item results)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCreateMemoriesResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories/conflicts": {
       "post": {
         "tags": [
@@ -2159,6 +2262,148 @@
             "type": [
               "string",
               "null"
+            ]
+          }
+        }
+      },
+      "BatchCreateMemoriesRequest": {
+        "type": "object",
+        "description": "`POST /v1/memories/batch`: several creates in one request and one transaction.\nEach item has exactly the semantics of `POST /v1/memories` (validation,\n`idempotency_key` in the item body, deduplication, history and audit rows).",
+        "required": [
+          "memories"
+        ],
+        "properties": {
+          "atomic": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` (default): all or nothing. Any invalid item or idempotency conflict\nrejects the whole batch and nothing is written; the response lists every failed\nitem. `false`: valid items are written and failed items are reported per item.\nIn both modes a database error fails the whole batch and writes nothing."
+          },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateMemoryRequest"
+            },
+            "description": "1..=`max_batch_items` (server setting, default 500)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchCreateMemoriesResponse": {
+        "type": "object",
+        "required": [
+          "atomic",
+          "committed",
+          "created",
+          "idempotent_replays",
+          "deduplicated",
+          "failed",
+          "results"
+        ],
+        "properties": {
+          "atomic": {
+            "type": "boolean"
+          },
+          "committed": {
+            "type": "boolean",
+            "description": "False when an atomic batch was rejected (nothing was written)."
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "deduplicated": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail",
+                "description": "Set (with HTTP 400 or 409) when an atomic batch was rejected, in the same shape\nas every other API error, so generic error handling keeps working."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "idempotent_replays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchItemResult"
+            }
+          }
+        }
+      },
+      "BatchItemError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "BatchItemResult": {
+        "type": "object",
+        "description": "Outcome of one batch item, in request order.",
+        "required": [
+          "index"
+        ],
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BatchItemError",
+                "description": "Set when the item failed: `validation_error`, `idempotency_conflict`, or\n`not_written` (atomic batch rejected because of another item)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The memory created, replayed or deduplicated to."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position of the item in the request (0-based).",
+            "minimum": 0
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WriteStatus",
+                "description": "Set when the item was written (or replayed / deduplicated)."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }

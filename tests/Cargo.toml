@@ -43,6 +43,10 @@ name = "retrieval"
 path = "integration/retrieval.rs"
 
 [[test]]
+name = "batch"
+path = "integration/batch.rs"
+
+[[test]]
 name = "adversarial"
 path = "security/adversarial.rs"
 

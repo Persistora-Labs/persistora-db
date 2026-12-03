@@ -6,17 +6,20 @@ use crate::routes::agents::denied;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
+use cognivex_auth::RateDecision;
 use cognivex_core::Memory;
 use cognivex_core::api::{
+    BatchCreateMemoriesRequest, BatchCreateMemoriesResponse, BatchItemError, BatchItemResult,
     CreateMemoryRequest, CreateMemoryResponse, DeleteMemoryParams, DeleteMemoryResponse, ErrorBody,
-    GetMemoryParams, ListVersionsParams, ListVersionsResponse, SearchRequest, SearchResponse,
-    UpdateMemoryRequest, WriteStatus,
+    ErrorDetail, GetMemoryParams, ListVersionsParams, ListVersionsResponse, SearchRequest,
+    SearchResponse, UpdateMemoryRequest, WriteStatus,
 };
 use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
 use cognivex_core::validation::{
-    request_hash, validate_create, validate_idempotency_key, validate_search, validate_update,
+    request_hash, validate_batch_items, validate_batch_size, validate_create,
+    validate_idempotency_key, validate_search, validate_update,
 };
-use cognivex_storage::{Ctx, NewMemory, SearchSpec};
+use cognivex_storage::{BatchOutcome, Ctx, NewMemory, SearchSpec, StoreError};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -120,6 +123,208 @@ pub async fn create_memory(
         StatusCode::OK
     };
     Ok((code, Json(CreateMemoryResponse { status, memory })))
+}
+
+/// Create up to `max_batch_items` memories in one request and one transaction.
+///
+/// Each item has the semantics of `POST /v1/memories` (put `idempotency_key` in the item;
+/// the `Idempotency-Key` header is rejected here). The agent's rate limit is charged one
+/// token per item. `atomic` (default true): any failed item rejects the batch (HTTP 400
+/// for validation errors, 409 for idempotency conflicts) with per-item results and
+/// nothing written. `atomic: false`: valid items are written, failed items are reported
+/// per item (HTTP 200, or 201 when every item was created). A database error fails the
+/// whole batch in both modes.
+#[utoipa::path(post, path = "/v1/memories/batch", tag = "memories",
+    request_body = BatchCreateMemoriesRequest,
+    responses(
+        (status = 201, description = "Every item created", body = BatchCreateMemoriesResponse),
+        (status = 200, description = "Written, with replays, duplicates or (non-atomic) failed items", body = BatchCreateMemoriesResponse),
+        (status = 400, description = "Invalid batch, or atomic batch with invalid items (per-item results)", body = BatchCreateMemoriesResponse),
+        (status = 409, description = "Atomic batch with an idempotency conflict (per-item results)", body = BatchCreateMemoriesResponse),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 413, body = ErrorBody), (status = 429, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn create_memories_batch(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    headers: HeaderMap,
+    ApiJson(mut req): ApiJson<BatchCreateMemoriesRequest>,
+) -> ApiResult<(StatusCode, Json<BatchCreateMemoriesResponse>)> {
+    if headers.contains_key(IDEMPOTENCY_HEADER) {
+        return Err(ApiError::bad_request(
+            "Idempotency-Key header is not supported on batches; set idempotency_key per item",
+        ));
+    }
+    validate_batch_size(req.memories.len(), st.settings.max_batch_items)?;
+    if !ctx.principal.role.can_write() {
+        return Err(denied(
+            &st,
+            &ctx,
+            "memory.create",
+            StoreError::Forbidden("the reader role cannot create memories".into()),
+        ));
+    }
+    // The authentication middleware took one token; take the rest (one per item).
+    let n = req.memories.len() as u32;
+    if let RateDecision::Deny(wait) = st.limiter.take(
+        ctx.principal.agent_id,
+        ctx.principal.rate_limit_per_minute,
+        n - 1,
+    ) {
+        st.metrics.rate_limited.inc();
+        return Err(ApiError::rate_limited(wait));
+    }
+    let atomic = req.atomic.unwrap_or(true);
+    let checks = validate_batch_items(&req.memories, &st.settings.limits);
+    let invalid = checks.iter().filter(|c| c.is_err()).count();
+
+    // Server-side embeddings for valid items without one (sequential, bounded by the
+    // batch size and the request timeout).
+    let mut valid: Vec<(usize, NewMemory)> = Vec::with_capacity(req.memories.len());
+    if !(atomic && invalid > 0) {
+        for (i, (item, check)) in req.memories.drain(..).zip(&checks).enumerate() {
+            if check.is_err() {
+                continue;
+            }
+            let mut item = item;
+            let hash = request_hash(&item);
+            if item.embedding.is_none()
+                && let Some(e) = &st.embedder
+                && let Some(v) = embed_optional(&st, e.as_ref(), &item.content).await?
+            {
+                item.embedding = Some(v);
+                item.embedding_model = Some(e.model().to_string());
+                item.embedding_model_version = e.model_version().map(str::to_string);
+            }
+            valid.push((
+                i,
+                NewMemory {
+                    req: item,
+                    request_hash: hash,
+                    default_working_ttl_seconds: st.settings.working_memory_ttl_secs,
+                },
+            ));
+        }
+    }
+
+    let mut results: Vec<BatchItemResult> = checks
+        .iter()
+        .enumerate()
+        .map(|(i, c)| BatchItemResult {
+            index: i as u32,
+            status: None,
+            id: None,
+            error: c.as_ref().err().map(|e| BatchItemError {
+                code: "validation_error".into(),
+                message: e.to_string(),
+            }),
+        })
+        .collect();
+    let not_written = || {
+        Some(BatchItemError {
+            code: "not_written".into(),
+            message: "the atomic batch was rejected because of another item".into(),
+        })
+    };
+
+    let mut committed = false;
+    if atomic && invalid > 0 {
+        for r in results.iter_mut().filter(|r| r.error.is_none()) {
+            r.error = not_written();
+        }
+    } else {
+        let items: Vec<NewMemory> = valid.iter().map(|(_, n)| n.clone()).collect();
+        let write = st
+            .store
+            .create_memories_batch(&ctx, &items, atomic)
+            .await
+            .map_err(|e| denied(&st, &ctx, "memory.create", e))?;
+        committed = write.committed;
+        for ((i, _), outcome) in valid.iter().zip(write.outcomes) {
+            let r = &mut results[*i];
+            match outcome {
+                BatchOutcome::Written { status, id } => {
+                    r.status = Some(status);
+                    r.id = Some(id);
+                }
+                BatchOutcome::Failed { code, message } => {
+                    r.error = Some(BatchItemError {
+                        code: code.into(),
+                        message,
+                    });
+                }
+                BatchOutcome::NotWritten => r.error = not_written(),
+            }
+        }
+    }
+
+    let count = |s: WriteStatus| results.iter().filter(|r| r.status == Some(s)).count() as u32;
+    let created = if committed {
+        count(WriteStatus::Created)
+    } else {
+        0
+    };
+    let replays = if committed {
+        count(WriteStatus::IdempotentReplay)
+    } else {
+        0
+    };
+    let deduplicated = if committed {
+        count(WriteStatus::Deduplicated)
+    } else {
+        0
+    };
+    let failed = results.iter().filter(|r| r.error.is_some()).count() as u32;
+    if committed {
+        for (label, k) in [
+            ("created", created),
+            ("idempotent_replay", replays),
+            ("deduplicated", deduplicated),
+        ] {
+            st.metrics
+                .memory_writes
+                .with_label_values(&["batch_create", label])
+                .inc_by(u64::from(k));
+        }
+    }
+    let (code, error) = if !committed {
+        let (code, kind, msg) = if invalid > 0 {
+            (
+                StatusCode::BAD_REQUEST,
+                "batch_rejected",
+                "atomic batch rejected: invalid items (see results)",
+            )
+        } else {
+            (
+                StatusCode::CONFLICT,
+                "idempotency_conflict",
+                "atomic batch rejected: idempotency conflict (see results)",
+            )
+        };
+        let error = ErrorDetail {
+            code: kind.into(),
+            message: msg.into(),
+            request_id: crate::error::current_request_id(),
+        };
+        (code, Some(error))
+    } else if created == n {
+        (StatusCode::CREATED, None)
+    } else {
+        (StatusCode::OK, None)
+    };
+    Ok((
+        code,
+        Json(BatchCreateMemoriesResponse {
+            atomic,
+            committed,
+            created,
+            idempotent_replays: replays,
+            deduplicated,
+            failed,
+            results,
+            error,
+        }),
+    ))
 }
 
 /// Get a memory's current state, or its state as recorded at `as_of`.

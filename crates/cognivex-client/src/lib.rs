@@ -211,6 +211,41 @@ impl Client {
         self.json(Method::POST, "/v1/memories", req).await
     }
 
+    /// `POST /v1/memories/batch`. A rejected atomic batch (HTTP 400/409 with per-item
+    /// results) is returned as `Ok` with `committed: false`; other errors are `Err`.
+    pub async fn create_memories_batch(
+        &self,
+        req: &BatchCreateMemoriesRequest,
+    ) -> Result<BatchCreateMemoriesResponse> {
+        let resp = self
+            .req(Method::POST, "/v1/memories/batch")?
+            .json(req)
+            .send()
+            .await?;
+        let status = resp.status();
+        let bytes = resp.bytes().await?;
+        if (status.is_success() || status.as_u16() == 400 || status.as_u16() == 409)
+            && let Ok(b) = serde_json::from_slice::<BatchCreateMemoriesResponse>(&bytes)
+        {
+            return Ok(b);
+        }
+        let body = serde_json::from_slice::<ErrorBody>(&bytes).ok();
+        Err(match body {
+            Some(b) => ClientError::Api {
+                status: status.as_u16(),
+                code: b.error.code,
+                message: b.error.message,
+                request_id: b.error.request_id,
+            },
+            None => ClientError::Api {
+                status: status.as_u16(),
+                code: "unknown".into(),
+                message: status.canonical_reason().unwrap_or("error").into(),
+                request_id: None,
+            },
+        })
+    }
+
     pub async fn get_memory(
         &self,
         id: Uuid,

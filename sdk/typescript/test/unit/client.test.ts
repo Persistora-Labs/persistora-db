@@ -117,6 +117,69 @@ describe("requests", () => {
   });
 });
 
+describe("batch create", () => {
+  const ok = {
+    atomic: true,
+    committed: true,
+    created: 2,
+    idempotent_replays: 0,
+    deduplicated: 0,
+    failed: 0,
+    results: [
+      { index: 0, status: "created", id: "m0" },
+      { index: 1, status: "created", id: "m1" },
+    ],
+  };
+
+  it("posts the items and returns per-item results", async () => {
+    const m = mockFetch(json(201, ok));
+    const r = await client(m.fn).memories.createBatch({
+      memories: [
+        { memory_type: "semantic", content: "a" },
+        { memory_type: "semantic", content: "b" },
+      ],
+    });
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/memories/batch");
+    expect(r.created).toBe(2);
+    expect(r.results.map((x) => x.id)).toEqual(["m0", "m1"]);
+  });
+
+  it("resolves a rejected atomic batch with its per-item errors", async () => {
+    const rejected = {
+      ...ok,
+      committed: false,
+      created: 0,
+      failed: 1,
+      results: [{ index: 0, error: { code: "idempotency_conflict", message: "x" } }],
+      error: { code: "idempotency_conflict", message: "rejected", request_id: "req-1" },
+    };
+    const m = mockFetch(json(409, rejected));
+    const r = await client(m.fn).memories.createBatch({
+      memories: [{ memory_type: "semantic", content: "a", idempotency_key: "k" }],
+    });
+    expect(r.committed).toBe(false);
+    expect(r.results[0]!.error?.code).toBe("idempotency_conflict");
+  });
+
+  it("rejects other errors and retries only fully keyed batches", async () => {
+    const m = mockFetch(apiError(400, "bad_request"));
+    await expect(
+      client(m.fn).memories.createBatch({ memories: [{ memory_type: "semantic", content: "a" }] }),
+    ).rejects.toMatchObject({ code: "bad_request", status: 400 });
+    const unkeyed = mockFetch(apiError(503, "unavailable"), json(201, ok));
+    await expect(
+      client(unkeyed.fn).memories.createBatch({ memories: [{ memory_type: "semantic", content: "a" }] }),
+    ).rejects.toBeInstanceOf(CognivexApiError);
+    expect(unkeyed.calls).toHaveLength(1);
+    const keyed = mockFetch(apiError(503, "unavailable"), json(201, ok));
+    const r = await client(keyed.fn).memories.createBatch({
+      memories: [{ memory_type: "semantic", content: "a", idempotency_key: "k" }],
+    });
+    expect(r.committed).toBe(true);
+    expect(keyed.calls).toHaveLength(2);
+  });
+});
+
 describe("errors", () => {
   it("maps ErrorBody to CognivexApiError with code, status and request id", async () => {
     const m = mockFetch(apiError(409, "version_conflict", "expected version 1 but current version is 2"));

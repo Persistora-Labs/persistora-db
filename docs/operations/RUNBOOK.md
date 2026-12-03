@@ -35,6 +35,8 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 | `COGNIVEX_REAPER_INTERVAL_SECS` | 30 | Expiry reaper period (batches of 500) |
 | `COGNIVEX_REQUEST_TIMEOUT_MS` | 30000 | Whole-request deadline → 503 |
 | `COGNIVEX_MAX_BODY_BYTES` | 1048576 | → 413 |
+| `COGNIVEX_MAX_BATCH_ITEMS` | 500 | Items per `POST /v1/memories/batch` (1..1000) |
+| `COGNIVEX_MAX_BATCH_BODY_BYTES` | 16777216 | Body limit of the batch route only → 413 |
 | `COGNIVEX_AUTO_MIGRATE` | true | Apply migrations at startup |
 | `COGNIVEX_AUDIT_READS` | true | Audit get/search/versions |
 | `COGNIVEX_LOG_FORMAT` | `text` | `json` for log shippers |
