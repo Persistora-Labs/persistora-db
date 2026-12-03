@@ -58,6 +58,15 @@ describe("requests", () => {
     expect(m.calls[0]!.url).toBe("http://cvx.test/v1/memories/r/relationships?depth=2&types=supersedes%2Csupports");
   });
 
+  it("posts consolidation requests (read-only proposals)", async () => {
+    const m = mockFetch(json(200, { groups: [], rule: "same_fact_overlapping_validity", applied: false, truncated: false, reference_time: "2026-12-02T00:00:00Z" }));
+    const r = await client(m.fn).memories.consolidation({ entity: "customer:acme", limit: 10 });
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/memories/consolidation");
+    expect(m.calls[0]!.init.method).toBe("POST");
+    expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ entity: "customer:acme", limit: 10 });
+    expect(r.applied).toBe(false);
+  });
+
   it("lists memories with snake_case filters and follows cursors", async () => {
     const m = mockFetch(
       json(200, { memories: [{ id: "m2" }, { id: "m1" }], next_cursor: "c1" }),

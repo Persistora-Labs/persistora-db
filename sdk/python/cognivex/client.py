@@ -187,6 +187,14 @@ class Memories:
         body = _clean(dict(proposed=proposed, memory_id=memory_id, limit=limit))
         return self._h.request("POST", "/v1/memories/conflicts", body)
 
+    def consolidation(self, *, entity: Optional[str] = None, attribute: Optional[str] = None,
+                      limit: Optional[int] = None) -> dict:
+        """Read-only consolidation proposals: readable memories that state the same fact with
+        overlapping validity, grouped around a canonical memory. Never writes. Apply a proposal
+        yourself with ``relate(source_id, target_id, "duplicate_of")``."""
+        body = _clean(dict(entity=entity, attribute=attribute, limit=limit))
+        return self._h.request("POST", "/v1/memories/consolidation", body)
+
     def supersede(self, memory_id: str, superseded_by: str, *, expected_version: Optional[int] = None,
                   reason: Optional[str] = None) -> dict:
         """End ``memory_id``'s validity in favour of ``superseded_by`` (transactional)."""

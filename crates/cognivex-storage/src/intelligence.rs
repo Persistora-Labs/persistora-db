@@ -15,7 +15,7 @@ use crate::memories::{db_now, lock_key, snapshot};
 use crate::rows::{MEM_COLS, REL_COLS, memory_from_row, relation_from_row, strip_embedding};
 use crate::{Ctx, Isolation, Result, Store, StoreError, with_retry};
 use chrono::{DateTime, Utc};
-use cognivex_core::api::{ConflictAssessment, GraphNode, SupersedeStatus};
+use cognivex_core::api::{ConflictAssessment, ConsolidationGroup, GraphNode, SupersedeStatus};
 use cognivex_core::intelligence::{Proposal, assess_all};
 use cognivex_core::{ChangeKind, Fact, Memory, MemoryRelation, Principal, RelationType};
 use serde_json::json;
@@ -31,6 +31,10 @@ pub const MAX_CONFLICT_DUPLICATES: i64 = 50;
 /// Non-overlapping, different-value memories (temporal changes) compared on each side
 /// of the proposal's validity period: the nearest ones in valid time.
 pub const MAX_CONFLICT_NEIGHBOURS: i64 = 25;
+/// Fact keys (entity, attribute, value) examined by one consolidation request.
+pub const MAX_CONSOLIDATION_KEYS: i64 = 500;
+/// Memories examined per fact key by consolidation (earliest valid first).
+pub const MAX_CONSOLIDATION_MEMBERS: i64 = 100;
 /// Upper bound on supersession/derivation chain length followed by the cycle check.
 pub const MAX_CHAIN_DEPTH: i32 = 256;
 /// Upper bound on traversal rows examined (before grouping by node).
@@ -60,6 +64,14 @@ pub struct ConflictOutcome {
     /// More than [`MAX_CONFLICT_OVERLAP`] memories overlap the proposal; the oldest
     /// (by `valid_from`) were not compared.
     pub candidates_truncated: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConsolidationOutcome {
+    pub groups: Vec<ConsolidationGroup>,
+    /// Keys, members per key or groups beyond the bounds were not returned.
+    pub truncated: bool,
+    pub reference_time: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone)]
@@ -285,6 +297,131 @@ impl Store {
             compared: candidates.len() as u32,
             proposed_fact: proposal.fact,
             candidates_truncated,
+        })
+    }
+
+    /// Read-only consolidation proposals over the caller's readable, live memories that
+    /// state the same fact. One snapshot; writes nothing but the optional read audit.
+    pub async fn consolidation_proposals(
+        &self,
+        ctx: &Ctx,
+        entity: Option<&str>,
+        attribute: Option<&str>,
+        limit: u32,
+    ) -> Result<ConsolidationOutcome> {
+        with_retry(|| self.consolidation_once(ctx, entity, attribute, limit)).await
+    }
+
+    async fn consolidation_once(
+        &self,
+        ctx: &Ctx,
+        entity: Option<&str>,
+        attribute: Option<&str>,
+        limit: u32,
+    ) -> Result<ConsolidationOutcome> {
+        let p = &ctx.principal;
+        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
+        let now: DateTime<Utc> = sqlx::query_scalar("SELECT now()")
+            .fetch_one(&mut *tx)
+            .await?;
+        let base = |qb: &mut QueryBuilder<Postgres>| {
+            qb.push(" WHERE m.tenant_id = ")
+                .push_bind(p.tenant_id)
+                .push(" AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ")
+                .push_bind(now)
+                .push(") AND m.fact_entity IS NOT NULL");
+            if let Some(e) = entity {
+                qb.push(" AND lower(m.fact_entity) = lower(")
+                    .push_bind(e.to_owned())
+                    .push(")");
+            }
+            if let Some(a) = attribute {
+                qb.push(" AND lower(m.fact_attribute) = lower(")
+                    .push_bind(a.to_owned())
+                    .push(")");
+            }
+            push_readable(qb, p);
+        };
+        // 1. Fact keys stated more than once (by readable memories), in key order.
+        let mut qb = QueryBuilder::<Postgres>::new(
+            "SELECT lower(m.fact_entity) AS e, lower(m.fact_attribute) AS a, \
+             lower(m.fact_value) AS v, count(*) AS n FROM memories m",
+        );
+        base(&mut qb);
+        qb.push(" GROUP BY 1, 2, 3 HAVING count(*) > 1 ORDER BY 1, 2, 3 LIMIT ")
+            .push_bind(MAX_CONSOLIDATION_KEYS + 1);
+        let keys = qb.build().fetch_all(&mut *tx).await?;
+        let mut truncated = keys.len() as i64 > MAX_CONSOLIDATION_KEYS;
+        let (mut es, mut as_, mut vs) = (Vec::new(), Vec::new(), Vec::new());
+        for k in keys.iter().take(MAX_CONSOLIDATION_KEYS as usize) {
+            es.push(k.try_get::<String, _>("e")?);
+            as_.push(k.try_get::<String, _>("a")?);
+            vs.push(k.try_get::<String, _>("v")?);
+            truncated |= k.try_get::<i64, _>("n")? > MAX_CONSOLIDATION_MEMBERS;
+        }
+        let mut members = Vec::new();
+        if !es.is_empty() {
+            // 2. Their members, at most MAX_CONSOLIDATION_MEMBERS per key, earliest first.
+            let mut qb = QueryBuilder::<Postgres>::new(format!(
+                "SELECT {MEM_COLS} FROM (SELECT m.*, row_number() OVER (PARTITION BY \
+                 k.e, k.a, k.v ORDER BY m.valid_from, m.created_at, m.id) AS rn \
+                 FROM memories m JOIN unnest("
+            ));
+            qb.push_bind(es)
+                .push("::text[], ")
+                .push_bind(as_)
+                .push("::text[], ")
+                .push_bind(vs)
+                .push(
+                    "::text[]) AS k(e, a, v) ON lower(m.fact_entity) = k.e \
+                     AND lower(m.fact_attribute) = k.a AND lower(m.fact_value) = k.v",
+                );
+            base(&mut qb);
+            qb.push(") m WHERE m.rn <= ")
+                .push_bind(MAX_CONSOLIDATION_MEMBERS)
+                .push(" ORDER BY m.id");
+            for row in qb.build().fetch_all(&mut *tx).await? {
+                members.push(strip_embedding(memory_from_row(&row)?, false));
+            }
+        }
+        // 3. Existing `duplicate_of` edges between these (readable) members only.
+        let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
+        let edges: Vec<(Uuid, Uuid)> = if ids.is_empty() {
+            Vec::new()
+        } else {
+            sqlx::query_as(
+                "SELECT source_id, target_id FROM memory_relations WHERE tenant_id = $1 \
+                 AND relation_type = 'duplicate_of' AND source_id = ANY($2) \
+                 AND target_id = ANY($2)",
+            )
+            .bind(p.tenant_id)
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?
+        };
+        let mut groups = cognivex_core::intelligence::consolidation_groups(&members, &edges, p);
+        if groups.len() > limit as usize {
+            groups.truncate(limit as usize);
+            truncated = true;
+        }
+        if self.audit_reads() {
+            let proposals: usize = groups.iter().map(|g| g.proposals.len()).sum();
+            audit::write(
+                &mut tx,
+                &AuditEvent::success(ctx, "memory.consolidation", None).with_details(json!({
+                    "examined": members.len(),
+                    "groups": groups.len(),
+                    "proposals": proposals,
+                    "truncated": truncated,
+                })),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(ConsolidationOutcome {
+            groups,
+            truncated,
+            reference_time: now,
         })
     }
 

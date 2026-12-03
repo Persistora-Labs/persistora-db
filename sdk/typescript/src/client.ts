@@ -397,6 +397,13 @@ export class MemoriesApi {
     return this.c.request({ ...opts, method: "POST", path: "/v1/memories/conflicts", body: req, retry: true });
   }
 
+  /** Read-only consolidation proposals: readable memories stating the same fact with
+   *  overlapping validity. Never writes; apply a proposal with `relate(source_id,
+   *  { target_id, relation_type: "duplicate_of" })`. */
+  consolidation(req: T.ConsolidationRequest = {}, opts?: RequestOptions): Promise<T.ConsolidationResponse> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/memories/consolidation", body: req, retry: true });
+  }
+
   /** Mark `memoryId` as superseded by `req.superseded_by` (transactional; history kept;
    * repeating it returns `status: "already_applied"`). Requires modify rights on `memoryId`. */
   supersede(memoryId: string, req: T.SupersedeRequest, opts?: RequestOptions): Promise<T.SupersedeResponse> {

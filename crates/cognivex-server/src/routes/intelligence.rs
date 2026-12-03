@@ -12,15 +12,16 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::Utc;
 use cognivex_core::api::{
-    CompileContextRequest, CompileContextResponse, CreateRelationRequest, CreateRelationResponse,
-    DetectConflictsRequest, DetectConflictsResponse, ErrorBody, RelationshipsParams,
-    RelationshipsResponse, SearchFilters, SupersedeRequest, SupersedeResponse,
+    CompileContextRequest, CompileContextResponse, ConsolidationRequest, ConsolidationResponse,
+    CreateRelationRequest, CreateRelationResponse, DetectConflictsRequest, DetectConflictsResponse,
+    ErrorBody, RelationshipsParams, RelationshipsResponse, SearchFilters, SupersedeRequest,
+    SupersedeResponse,
 };
-use cognivex_core::intelligence::{PackCandidate, PackOptions, pack};
+use cognivex_core::intelligence::{CONSOLIDATION_RULE, PackCandidate, PackOptions, pack};
 use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
 use cognivex_core::validation::{
-    parse_relationships_params, validate_compile_context, validate_create_relation,
-    validate_detect_conflicts, validate_supersede,
+    parse_relationships_params, validate_compile_context, validate_consolidation,
+    validate_create_relation, validate_detect_conflicts, validate_supersede,
 };
 use cognivex_storage::{ConflictSubject, Ctx, SearchSpec};
 use std::time::Instant;
@@ -65,6 +66,42 @@ pub async fn detect_conflicts(
         compared: out.compared,
         proposed_fact: out.proposed_fact,
         candidates_truncated: out.candidates_truncated,
+    }))
+}
+
+/// Read-only consolidation proposals: readable memories stating the same fact with
+/// overlapping validity, grouped around a canonical memory. Never writes; apply a
+/// proposal by creating the `duplicate_of` relationship it names.
+#[utoipa::path(post, path = "/v1/memories/consolidation", tag = "intelligence",
+    request_body = ConsolidationRequest,
+    responses((status = 200, body = ConsolidationResponse), (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn consolidation(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiJson(req): ApiJson<ConsolidationRequest>,
+) -> ApiResult<Json<ConsolidationResponse>> {
+    validate_consolidation(&req)?;
+    let out = st
+        .store
+        .consolidation_proposals(
+            &ctx,
+            req.entity.as_deref(),
+            req.attribute.as_deref(),
+            req.limit.unwrap_or(50),
+        )
+        .await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&["consolidation"])
+        .inc();
+    Ok(Json(ConsolidationResponse {
+        groups: out.groups,
+        rule: CONSOLIDATION_RULE.to_owned(),
+        applied: false,
+        truncated: out.truncated,
+        reference_time: out.reference_time,
     }))
 }
 

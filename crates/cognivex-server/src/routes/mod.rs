@@ -46,6 +46,10 @@ pub fn router(state: AppState) -> Router {
             "/v1/memories/conflicts",
             post(intelligence::detect_conflicts),
         )
+        .route(
+            "/v1/memories/consolidation",
+            post(intelligence::consolidation),
+        )
         .route("/v1/memories/{id}/supersede", post(intelligence::supersede))
         .route(
             "/v1/memories/{id}/relationships",

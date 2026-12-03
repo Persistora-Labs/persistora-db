@@ -157,6 +157,11 @@ class MockTests(unittest.TestCase):
             self.db.memories.detect_conflicts()
         with self.assertRaises(ValueError):
             self.db.memories.detect_conflicts(fact=fact, memory_id="m1")
+        self.db.memories.consolidation(entity="customer:acme", limit=10)
+        self.assertEqual(_Handler.calls[-1][:2], ("POST", "/v1/memories/consolidation"))
+        self.assertEqual(_Handler.calls[-1][3], {"entity": "customer:acme", "limit": 10})
+        self.db.memories.consolidation()
+        self.assertEqual(_Handler.calls[-1][3], {})
         self.db.memories.supersede("m1", "m2", reason="changed")
         method, path, _, body = _Handler.calls[-1]
         self.assertEqual((method, path), ("POST", "/v1/memories/m1/supersede"))

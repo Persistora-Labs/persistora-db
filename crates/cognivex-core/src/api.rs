@@ -840,6 +840,64 @@ pub struct DetectConflictsResponse {
     pub candidates_truncated: bool,
 }
 
+/// Read-only consolidation proposals: groups of readable, live memories that state the
+/// same fact (entity, attribute and value, case-insensitive) with overlapping validity.
+/// Nothing is changed; each proposal is applied only when an authorized agent creates
+/// the `duplicate_of` relationship itself (`POST /v1/memories/{source_id}/relationships`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConsolidationRequest {
+    /// Only facts about this entity (case-insensitive).
+    #[serde(default)]
+    pub entity: Option<String>,
+    /// Only facts with this attribute (case-insensitive).
+    #[serde(default)]
+    pub attribute: Option<String>,
+    /// Maximum groups returned, 1..=200 (default 50).
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// One proposed `duplicate_of` relationship: `source_id` duplicate_of `target_id`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct ConsolidationProposal {
+    pub source_id: Uuid,
+    pub target_id: Uuid,
+    pub relation_type: RelationType,
+    /// Whether the caller may apply it: admin, or a writer that owns `source_id`.
+    /// Otherwise the owner of `source_id` (or an admin) has to approve it.
+    pub can_apply: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ConsolidationGroup {
+    /// The shared statement, as recorded by the canonical memory.
+    pub fact: Fact,
+    /// The statement the others would be linked to: the one valid earliest (then
+    /// created earliest, then lowest id) among those not already a duplicate of another
+    /// member.
+    pub canonical_id: Uuid,
+    /// Every member, ordered by `valid_from`, `created_at`, `id`. Their validity
+    /// periods all overlap the canonical memory's.
+    pub memories: Vec<Memory>,
+    pub proposals: Vec<ConsolidationProposal>,
+    /// Members already linked `duplicate_of` another member (no proposal needed).
+    pub already_linked: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ConsolidationResponse {
+    pub groups: Vec<ConsolidationGroup>,
+    /// The deterministic rule used: `same_fact_overlapping_validity`.
+    pub rule: String,
+    /// Always false: this endpoint never writes.
+    pub applied: bool,
+    /// More groups (or more than 100 memories in one fact) exist than were returned.
+    pub truncated: bool,
+    /// Expiry was evaluated at this database time.
+    pub reference_time: DateTime<Utc>,
+}
+
 /// Mark the path memory as superseded by `superseded_by`. Transactional: the path
 /// memory's `valid_to` is set to the superseding memory's `valid_from` (a new version
 /// is recorded), and a `supersedes` relationship is stored. History is preserved.
