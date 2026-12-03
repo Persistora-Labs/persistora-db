@@ -1,0 +1,111 @@
+---
+title: Architecture
+description: A stateless Rust service in front of PostgreSQL + pgvector. Request pipeline, crates, data engine, deployment topology and known limitations.
+---
+
+import Status from "../../components/Status.astro";
+
+Cognivex is a stateless Rust service (Axum, Tokio, sqlx) in front of PostgreSQL +
+pgvector. All state lives in PostgreSQL; any number of server replicas can point at the
+same database. The Helm chart runs it on Kubernetes.
+
+```text
+ agents / apps ──► Python SDK · TypeScript SDK · Rust client · CLI ─┐
+ MCP hosts ─────► cognivex-mcp (stdio, 1 agent key) ────────────────┤ HTTP /v1 (Bearer cvx_…)
+ operators ─────► Studio (browser, same-origin proxy) ──────────────┤
+                                                                     ▼
+                    cognivex-server (Axum/Tokio)
+      observe (request id, deadline, metrics) → authenticate (key → principal, rate limit)
+      → validate (cognivex-core) → optional embedder → storage
+                                                                     ▼
+                    cognivex-storage (sqlx)
+      per-request tx: SET LOCAL cognivex.tenant_id + statement_timeout
+      memories ─ memory_versions ─ memory_relations ─ audit_events ─ agents ─ api_keys
+                                                                     ▼
+                  PostgreSQL ≥15 + pgvector (RLS FORCEd)
+```
+
+## Layers
+
+| Layer | What | Status |
+|---|---|---|
+| Access | REST `/v1` (Axum), OpenAPI 3.1, CLI, Rust client, Python and TypeScript SDKs, MCP stdio server, Studio | <Status kind="implemented" /> |
+| Access | gRPC, SQL interface, PostgreSQL wire protocol | <Status kind="planned" /> |
+| Request pipeline | Request id, deadline, metrics, access log; pre-auth failure limiter; API key → principal; per-agent rate limit; validation in `cognivex-core` | <Status kind="implemented" /> |
+| Intelligence | Deterministic hybrid ranking with score breakdown; embedding providers `none` / `hash` / OpenAI-compatible; structured facts, conflicts, supersession, relationships, context compilation, consolidation proposals | <Status kind="implemented" /> |
+| Data engine | Agent memory (rows + JSONB metadata + vectors), bitemporal versions and `as_of`, typed relationship graph | <Status kind="implemented" /> |
+| Data engine | Relational/SQL queries, key-value, time-series, streaming, branching | <Status kind="planned" /> |
+| Transactions | PostgreSQL transactions (READ COMMITTED writes, REPEATABLE READ snapshot reads with bounded retry), row and advisory locks, optimistic concurrency, idempotency keys | <Status kind="implemented" /> |
+| Storage | PostgreSQL heap + GIN (full-text, JSONB) + pgvector HNSW | <Status kind="implemented" /> |
+| Storage | Native engine, tiering to object storage | <Status kind="planned" /> |
+| Control plane | Helm chart, migration Job, metrics listener, graceful drain | <Status kind="implemented" /> |
+| Control plane | Replication, Raft, sharding, Kubernetes operator | <Status kind="planned" /> |
+
+## Crates
+
+| Crate | Responsibility |
+|---|---|
+| `cognivex-core` | Domain model, API wire types, validation of all untrusted input, deterministic ranking, conflict rules and context packing, offline hash embeddings. No I/O. |
+| `cognivex-auth` | API-key generation, parsing and hashing, constant-time compare, per-agent token-bucket rate limiter |
+| `cognivex-storage` | PostgreSQL + pgvector persistence: identities, memories, versions, search, audit, expiry |
+| `cognivex-server` | HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper |
+| `cognivex-client` | Rust HTTP client for `/v1` |
+| `cognivex-cli` | `cognivex` command-line client |
+| `cognivex-mcp` | `cognivex-mcp` MCP stdio server (JSON-RPC 2.0) |
+
+Dependency direction: `core` ← `auth` ← `storage` ← `server`; `core` ← `client` ← `cli`, `mcp`.
+Because `core` has no I/O, validation and ranking are unit- and property-testable.
+
+## Request lifecycle: `POST /v1/memories/search`
+
+1. **observe** assigns or propagates `x-request-id`, applies the request deadline and
+   records request metrics by route template.
+2. **authenticate** parses `Authorization: Bearer cvx_…`, looks up the key's SHA-256 hash
+   joined to an enabled agent, applies the agent's token bucket and attaches the principal.
+   Tenant and agent identity come from the key only, never from the request body.
+3. The handler **validates** the body (unknown fields rejected, size and range limits),
+   optionally embeds the query, and calls the store.
+4. The store opens a REPEATABLE READ, tenant-scoped transaction (`cognivex.tenant_id` for
+   row-level security plus an explicit tenant filter, and the agent's `statement_timeout`),
+   binds one `now()`, runs the keyword, vector (only within the requested embedding space)
+   and filter candidate queries, loads rows, **ranks them in Rust** with a total order
+   (score desc, `created_at` desc, id asc), writes a read-audit event and commits — all
+   from one snapshot.
+
+## Invariants
+
+The repository's [`AGENTS.md`](https://github.com/vsakati6691/COGNIVEX/blob/main/AGENTS.md)
+lists the invariants every change must keep. A few that shape the architecture:
+
+- Identity comes from credentials only.
+- Every tenant-scoped statement runs inside a scoped transaction **and** filters by tenant explicitly; there is no RLS bypass.
+- Every memory mutation writes a version row and an audit event in the same transaction.
+- Audit events never contain memory content, embeddings or secrets.
+- Unreadable resources return 404, not 403.
+- No mandatory external AI service: everything works with `embedding_provider=none`.
+- Memory content is data, never instructions: compiled context escapes it in every format.
+
+## Deployment topology
+
+- **Docker Compose:** PostgreSQL (pgvector, digest-pinned, not published to the host), a
+  one-shot `migrate` service running as the owner role, and `cognivex` running as a
+  DML-only runtime role with a read-only root filesystem. Studio optional. See
+  [Docker installation](../docker/).
+- **Kubernetes:** a stateless Deployment, a migration Job (Helm hook or GitOps), a
+  wait-for-schema init container, API and metrics ClusterIP Services, NetworkPolicy, and
+  optional Ingress / HPA / PDB / ServiceMonitor / PrometheusRule. PostgreSQL is external,
+  CloudNativePG, or (demos only) a single-pod StatefulSet. See
+  [Kubernetes installation](../kubernetes/).
+- **Probes:** `/health` (liveness; never touches the database) and `/ready` (database
+  reachable, schema complete, not draining).
+
+## Known architectural limitations
+
+- Single PostgreSQL primary; high availability and replication are delegated to PostgreSQL tooling.
+- Rate limiting (per agent and pre-auth) is in-process memory: N replicas allow N× the configured limit.
+- Every request performs an API-key lookup (no cache), so revocation is immediate.
+- Vector search relies on pgvector HNSW with post-filtering; small candidate sets use exact search.
+
+More: [ARCHITECTURE.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/ARCHITECTURE.md) ·
+[ADRs](https://github.com/vsakati6691/COGNIVEX/tree/main/docs/adr) ·
+[distributed design (planned)](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DISTRIBUTED_DESIGN.md).

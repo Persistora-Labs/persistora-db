@@ -1,0 +1,295 @@
+---
+// API reference, generated at build time from docs/api/openapi.json.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { Aside } from "@astrojs/starlight/components";
+import TypeExpr from "../components/TypeExpr.astro";
+import { anchorFor, inlineMarkdown, loadSpec, schemaAnchor } from "../lib/openapi";
+
+const spec = loadSpec();
+const tagTitle = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+const headings = [
+  { depth: 2, slug: "conventions", text: "Conventions" },
+  ...spec.tags.map((t) => ({ depth: 2, slug: `tag-${t.name}`, text: tagTitle(t.name) })),
+  { depth: 2, slug: "schemas", text: "Schemas" },
+];
+const repo = "https://github.com/vsakati6691/COGNIVEX";
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "API reference",
+    description: `Every endpoint of the Cognivex REST API (${spec.title} ${spec.version}), generated at build time from the repository's OpenAPI ${spec.openapi} document.`,
+    editUrl: false,
+  }}
+  headings={headings}
+>
+  <p>
+    {"Generated at build time from "}<a href={`${repo}/blob/main/docs/api/openapi.json`}><code>docs/api/openapi.json</code></a>
+    {` (OpenAPI ${spec.openapi}, `}<strong>{`${spec.title} ${spec.version}`}</strong>{`, ${spec.operationCount} operations, ${spec.schemas.length} schemas). `}
+    {"That file is itself generated from the server code ("}<code>cognivex-server openapi</code>{"), and CI fails if it is out of date; a running server also serves it at "}<code>GET /openapi.json</code>{". Nothing on this page is written by hand."}
+  </p>
+
+  <Aside type="caution" title="Pre-1.0 API">
+    <code>/v1</code>{" is the v0.x API and may change in minor releases until 1.0; changes are listed in the "}<a
+      href={`${repo}/blob/main/CHANGELOG.md`}>changelog</a
+    >.
+  </Aside>
+
+  <h2 id="conventions">Conventions</h2>
+  <ul>
+    <li>JSON only (<code>Content-Type: application/json</code>); unknown fields are rejected.</li>
+    <li>
+      Authentication: <code>Authorization: Bearer cvx_…</code> (an agent API key) on <code>/v1/*</code>; the operator
+      token on <code>/v1/admin/*</code>. Tenant and agent identity always come from the key, never from the request body.
+    </li>
+    <li>Times are RFC 3339 / UTC; ids are UUIDv7. Every response carries <code>x-request-id</code>.</li>
+    <li>
+      Errors have the shape <code>{"{"} "error": {"{"} "code", "message", "request_id" {"}"} {"}"}</code>. Memories you
+      may not read return <strong>404</strong>, never 403.
+    </li>
+    <li>PATCH: an absent field is unchanged; <code>null</code> clears a nullable field.</li>
+  </ul>
+  <p>
+    More detail on error codes and limits: <a href={`${repo}/blob/main/docs/api/README.md`}>docs/api/README.md</a>.
+  </p>
+
+  {
+    spec.tags.map((tag) => (
+      <section aria-labelledby={`tag-${tag.name}`}>
+        <h2 id={`tag-${tag.name}`}>{tagTitle(tag.name)}</h2>
+        {tag.description && <p set:html={inlineMarkdown(tag.description)} />}
+        <ul class="cvx-op-index">
+          {tag.operations.map((op) => (
+            <li>
+              <a href={`#${anchorFor(op)}`}>
+                <span class={`cvx-method cvx-method--${op.method.toLowerCase()}`}>{op.method}</span>
+                <code>{op.path}</code>
+              </a>
+            </li>
+          ))}
+        </ul>
+        {tag.operations.map((op) => (
+          <article class="cvx-op" aria-labelledby={anchorFor(op)}>
+            <h3 id={anchorFor(op)}>
+              <span class={`cvx-method cvx-method--${op.method.toLowerCase()}`}>{op.method}</span>
+              <code>{op.path}</code>
+            </h3>
+            <p set:html={inlineMarkdown(op.summary)} />
+            <dl class="cvx-meta">
+              <dt>Operation id</dt>
+              <dd>
+                <code>{op.id}</code>
+              </dd>
+              <dt>Authentication</dt>
+              <dd>{op.auth.length > 0 ? op.auth.join(" or ") : "None"}</dd>
+              {op.body && (
+                <>
+                  <dt>Request body</dt>
+                  <dd>
+                    <TypeExpr type={op.body.type} /> {op.body.required ? "(required)" : "(optional)"}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {op.params.length > 0 && (
+              <table>
+                <caption class="sr-only">Parameters of {op.method} {op.path}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Parameter</th>
+                    <th scope="col">In</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {op.params.map((p) => (
+                    <tr>
+                      <td>
+                        <code>{p.name}</code>
+                        {p.required && <span class="cvx-req"> required</span>}
+                      </td>
+                      <td>{p.in}</td>
+                      <td>
+                        <TypeExpr type={p.type} />
+                      </td>
+                      <td set:html={inlineMarkdown(p.description) || "—"} />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <table>
+              <caption class="sr-only">Responses of {op.method} {op.path}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Status</th>
+                  <th scope="col">Body</th>
+                </tr>
+              </thead>
+              <tbody>
+                {op.responses.map((r) => (
+                  <tr>
+                    <td>
+                      <code>{r.status}</code>
+                      {r.description && <span set:html={` ${inlineMarkdown(r.description)}`} />}
+                    </td>
+                    <td>
+                      <TypeExpr type={r.type} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </article>
+        ))}
+      </section>
+    ))
+  }
+
+  <section aria-labelledby="schemas">
+    <h2 id="schemas">Schemas</h2>
+    <p>Request and response bodies referenced above, in alphabetical order.</p>
+    {
+      spec.schemas.map((s) => (
+        <article class="cvx-schema" aria-labelledby={schemaAnchor(s.name)}>
+          <h3 id={schemaAnchor(s.name)}>
+            <code>{s.name}</code> <span class="cvx-kind">{s.kind}</span>
+          </h3>
+          {s.description && <p set:html={inlineMarkdown(s.description)} />}
+          {s.enumValues && (
+            <p>
+              Values: {s.enumValues.map((v, i) => (
+                <>
+                  {i > 0 && ", "}
+                  <code>{v}</code>
+                </>
+              ))}
+            </p>
+          )}
+          {s.variants && (
+            <ul>
+              {s.variants.map((v) => (
+                <li>
+                  <TypeExpr type={v} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.properties.length > 0 && (
+            <table>
+              <caption class="sr-only">Properties of {s.name}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Property</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.properties.map((p) => (
+                  <tr>
+                    <td>
+                      <code>{p.name}</code>
+                      {p.required && <span class="cvx-req"> required</span>}
+                    </td>
+                    <td>
+                      <TypeExpr type={p.type} />
+                    </td>
+                    <td set:html={inlineMarkdown(p.description) || "—"} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </article>
+      ))
+    }
+  </section>
+</StarlightPage>
+
+<style>
+  .cvx-op,
+  .cvx-schema {
+    border-top: 1px solid var(--sl-color-hairline);
+    padding-top: 0.75rem;
+    margin-top: 1.5rem;
+  }
+  .cvx-op h3,
+  .cvx-schema h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--sl-text-h4);
+    overflow-wrap: anywhere;
+  }
+  .cvx-method {
+    display: inline-block;
+    min-width: 4.2rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 0.25rem;
+    font-family: var(--__sl-font-mono, monospace);
+    font-size: var(--sl-text-xs);
+    font-weight: 700;
+    text-align: center;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+    border: 1px solid var(--sl-color-gray-4);
+  }
+  .cvx-method--get {
+    background: var(--cvx-status-implemented-bg);
+    color: var(--cvx-status-implemented-fg);
+  }
+  .cvx-method--post {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-text-accent);
+  }
+  .cvx-method--patch {
+    background: var(--cvx-status-partial-bg);
+    color: var(--cvx-status-partial-fg);
+  }
+  .cvx-method--delete {
+    background: var(--sl-color-red-low);
+    color: var(--sl-color-red-high);
+  }
+  .cvx-op-index {
+    list-style: none;
+    padding-inline-start: 0;
+    columns: 2 18rem;
+  }
+  .cvx-op-index a {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .cvx-meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    font-size: var(--sl-text-sm);
+  }
+  .cvx-meta dt {
+    font-weight: 600;
+    color: var(--sl-color-gray-2);
+  }
+  .cvx-meta dt,
+  .cvx-meta dd {
+    margin: 0;
+  }
+  .cvx-req {
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+    color: var(--sl-color-orange-high);
+  }
+  .cvx-kind {
+    font-size: var(--sl-text-xs);
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+  }
+  .cvx-type a {
+    text-decoration: underline;
+  }
+</style>

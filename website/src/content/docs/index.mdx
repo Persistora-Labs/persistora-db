@@ -1,0 +1,143 @@
+---
+title: Memory infrastructure for autonomous AI.
+description: Give AI agents persistent, governed and temporally aware memory with explainable retrieval and self-hosted infrastructure. Open source (Apache-2.0), on PostgreSQL + pgvector.
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: Memory infrastructure for autonomous AI.
+  tagline: Give AI agents persistent, governed and temporally aware memory with explainable retrieval and self-hosted infrastructure.
+  actions:
+    - text: Get started
+      link: quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: View GitHub repository
+      link: https://github.com/vsakati6691/COGNIVEX
+      icon: github
+      variant: secondary
+    - text: Explore documentation
+      link: docs/
+      icon: open-book
+      variant: secondary
+    - text: See product demo
+      link: demo/
+      icon: seti:video
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard, Aside } from "@astrojs/starlight/components";
+import Status from "../../components/Status.astro";
+import Shot from "../../components/Shot.astro";
+
+<Shot
+  file="05-conflict-assessment.png"
+  eager
+  alt="Cognivex Studio, Conflict Resolution screen: two current values (annual and monthly) for the fact customer:acme · billing_plan, assessed as a contradiction with the recommendation to supersede the existing statement, and buttons to supersede or mark as contradiction."
+  caption="Cognivex Studio flags two agents' contradictory facts with a deterministic assessment. Real screenshot from the automated demo in CI; synthetic data."
+/>
+
+## What Cognivex is
+
+Cognivex is an open-source (Apache-2.0) **memory service for AI agents**, written in Rust on
+top of PostgreSQL + pgvector: stateless API replicas in front of one PostgreSQL database.
+Every agent gets an authenticated identity; every memory keeps full bitemporal version
+history; retrieval is deterministic and explains its scores. You reach it over a REST
+API, Python and TypeScript SDKs, a CLI, an MCP server and **Studio**, a browser console
+for operators.
+
+<Aside type="caution" title="Release status">
+Version **0.3.0-alpha.1** is an **unreleased alpha** (no tag, no published image, chart or
+package). It is **not production-ready**. Everything below marked
+<Status kind="implemented" /> exists on `main` and is tested in CI;
+<Status kind="planned" /> means designed or intended, not built.
+See [what has been verified](roadmap/).
+</Aside>
+
+## Why teams look at it
+
+<CardGrid>
+  <Card title="Correct" icon="approve-check">
+    When two agents disagree about a fact, Cognivex reports the conflict with an explicit,
+    deterministic rule instead of guessing. Resolution is an authorized supersession in
+    one transaction, with history kept.
+  </Card>
+  <Card title="Accountable" icon="list-format">
+    Every fact has a validity period, a version history and an audit trail that never
+    contains memory content. Ask "what was true at T?" and "what did we know at T?".
+  </Card>
+  <Card title="Contained" icon="seti:lock">
+    Each agent sees only what it may read: per-agent keys and roles, enforced by the
+    server and by PostgreSQL row-level security, in the edition you run yourself.
+  </Card>
+  <Card title="Boring underneath" icon="seti:db">
+    PostgreSQL provides durability, backups and replication. Cognivex adds stateless API
+    replicas, a Helm chart and documented operational drills. It works fully offline.
+  </Card>
+</CardGrid>
+
+## Capabilities at a glance
+
+| Capability | Status |
+|---|---|
+| Four memory types (episodic, semantic, procedural, working); CRUD with optimistic concurrency | <Status kind="implemented" /> |
+| Bitemporal history (valid time + transaction time), `as_of` reads and searches | <Status kind="implemented" /> |
+| Hybrid retrieval (full-text + pgvector + filters) with a per-result score breakdown | <Status kind="implemented" /> |
+| Structured facts, deterministic conflict detection, transactional supersession | <Status kind="implemented" /> |
+| Typed relationships with per-hop authorized traversal; token-budgeted context compilation | <Status kind="implemented" /> |
+| Per-agent API keys, roles, tenant isolation with row-level security, audit log | <Status kind="implemented" /> |
+| Studio console, Python and TypeScript SDKs, CLI, MCP stdio server | <Status kind="partial" label="Implemented, not published" /> |
+| Container image and Helm chart | <Status kind="partial" label="Implemented, not published" /> |
+| Kubernetes operator, SQL interface, change feed, branching | <Status kind="planned" /> |
+| Distributed (sharded, replicated) deployment | <Status kind="planned" /> |
+
+[All features and their status →](features/)
+
+## See it work
+
+The product demo is an automated Playwright test that runs in CI against the real Studio
+container and a real server. Two agents record contradictory facts; Cognivex flags the
+conflict, an operator supersedes it, and timelines, as-of reads, context, graph and audit
+all reflect the resolution.
+
+<CardGrid>
+  <Shot
+    file="07-fact-timeline.png"
+    alt="Temporal Intelligence: the valid-time bars for customer:acme billing_plan show monthly, then annual; the server answer for now is annual."
+    caption="Fact timeline: monthly, then annual."
+  />
+  <Shot
+    file="10-memory-graph.png"
+    alt="Memory Graph: the annual-plan memory and the monthly-plan memory connected by a supersedes edge."
+    caption="The supersedes edge in the memory graph."
+  />
+</CardGrid>
+
+[Walk through the 11-step demo →](demo/)
+
+## Try it in about five minutes
+
+Requirements: Docker with Compose v2, `python3`, `curl`. This builds everything from source.
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+bash scripts/quickstart.sh   # PostgreSQL + Cognivex + Studio, seeds a demo tenant
+```
+
+Open Studio at `http://127.0.0.1:3000` and sign in with the printed admin key.
+CI runs this script from a clean checkout on every change. [Full quickstart →](quickstart/)
+
+## What Cognivex does not claim
+
+- It is not a new storage engine, a distributed database or a general-purpose database.
+- It has no published benchmark results: only CI smoke runs, which are
+  [not comparable](benchmarks/).
+- It extracts nothing from free text: conflict rules only see structured facts the writer supplies.
+- It has had no external security audit, and it has no users, customers or design partners to cite yet.
+
+<CardGrid>
+  <LinkCard title="Why Cognivex" description="The problem, the approach and the trade-offs." href="why/" />
+  <LinkCard title="Comparisons" description="Sourced, dated, including where others are stronger." href="comparisons/" />
+  <LinkCard title="Security model" description="Identity, isolation, audit and residual risks." href="security/" />
+  <LinkCard title="Design partner program" description="A proposal: no partners today." href="design-partners/" />
+</CardGrid>

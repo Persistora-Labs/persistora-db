@@ -1,0 +1,136 @@
+---
+title: Benchmarks
+description: No Cognivex benchmark results have been published. This page explains the methodology and shows CI smoke runs and evaluations exactly as recorded, with their caveats.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+<Aside type="danger" title="No benchmark results have been published">
+Only **CI smoke runs** exist. They run on **shared GitHub-hosted runners**, with client
+and server on the same host, and are **explicitly not comparable** with anything —
+including each other across runs. The LoCoMo numbers below are **retrieval-only**: there
+is no answer model or judge, so they are **not QA scores** and cannot be compared with the
+LoCoMo or LongMemEval scores other memory systems publish. Every figure on this page is
+copied from the repository's
+[BENCHMARKS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/BENCHMARKS.md) or
+[DEVELOPMENT_STATUS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md),
+which link each CI run.
+</Aside>
+
+## Methodology
+
+The harness (`benchmarks/run_bench.py`, Python standard library + the in-repo SDK) runs
+against a live server. It creates a fresh tenant and a `writer` agent with a very high
+rate limit, then measures:
+
+| Metric | Definition |
+|---|---|
+| Write throughput | `records / wall-clock seconds` for creates with client-supplied embeddings |
+| Write latency | p50/p95/p99 per create, client-side |
+| Vector search latency | p50/p95/p99, embedding only, per `vector_strategy` (`auto`, `approximate`, `exact`) |
+| Recall@k | size of (returned top-k ∩ exact top-k) / k, against a brute-force cosine baseline over the vectors the caller may read |
+| Hybrid search latency | p50/p95/p99 for 3 random words + the query embedding, default weights |
+
+Two synthetic distributions: **`clustered`** (the defined representative workload: a
+Gaussian mixture in a low-dimensional latent space, projected and normalized, so cosine
+similarities resemble sentence embeddings) and **`uniform`** (isotropic random unit
+vectors — a stress test that bounds the worst case and says nothing about semantic
+quality). Neither is a labelled retrieval-quality dataset; recall here is ANN-vs-exact agreement.
+
+Rules for publishing results: record hardware, OS, PostgreSQL / pgvector versions and
+settings and the commit; state whether client and server share a host; report the warm-up
+policy and at least 3 runs; **never compare against other systems unless they ran on the
+same hardware with equivalent recall targets and published configuration**; commit the raw JSON.
+
+## CI smoke: Cognivex and Qdrant on the same runner, with warm-up and ANALYZE
+
+Commit `b62357d`, [run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215),
+job "benchmark comparison smoke". 10,000 records, 384-d, k = 10, seed 42, one shared
+runner, Cognivex `exact_threshold` 2000, Qdrant HNSW m 16, ef_construct 64, `hnsw_ef` 100;
+20 untimed warm-up queries per workload and strategy for both systems; `ANALYZE memories`
+after each Cognivex load. **Smoke numbers, not a benchmark.**
+
+| Dataset / workload (rows) | System, strategy (path) | p50 ms | p95 ms | Recall@10 mean / min |
+|---|---|---|---|---|
+| clustered / all (10000) | Cognivex auto (approximate, large set) | 2.90 | 3.30 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex approximate | 2.78 | 3.44 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex exact | 12.78 | 14.82 | 1.0 / 1.0 |
+| clustered / all (10000) | Qdrant approximate / exact | 0.86 / 1.33 | 0.94 / 1.43 | 1.0 / 1.0 |
+| clustered / own 200 among 10000 (writer) | Cognivex auto (exact, small set) / approximate / exact | 4.10 / 4.69 / 3.95 | 7.17 / 6.75 / 7.00 | 1.0 / 1.0 |
+| clustered / one agent's 200 (admin filter) | Cognivex auto (exact, small set) / approximate / exact | 2.60 / 2.81 / 2.66 | 3.19 / 3.14 / 2.90 | 1.0 / 1.0 |
+| clustered / one agent's 200 (filter) | Qdrant approximate / exact | 0.76 / 0.73 | 0.82 / 0.79 | 1.0 / 1.0 |
+| uniform / all (10000) | Cognivex auto (approximate, large set) | 5.61 | 6.80 | **0.388 / 0.1** |
+| uniform / all (10000) | Cognivex approximate / exact | 5.60 / 14.41 | 6.91 / 17.65 | 0.388 / 0.1 and 1.0 / 1.0 |
+| uniform / all (10000) | Qdrant approximate / exact | 0.94 / 1.00 | 1.02 / 1.08 | 0.568 / 0.2 and 1.0 / 1.0 |
+
+Client-observed writes per second: Cognivex 884.7 (clustered) and 657.3 (uniform), one
+memory per request, 8 concurrent. Qdrant 4878.4 and 4651.5, batched upserts of 256.
+**These do not measure the same operation.**
+
+**Unfavorable for Cognivex**, as recorded:
+
+- Qdrant was faster at p50 on every workload here: 3.2–6.0× for approximate search and
+  3.6–14× for exact search.
+- On uniform random data, `auto` returns HNSW results with recall@10 0.388 (Qdrant: 0.568
+  at `hnsw_ef` 100). Cognivex used its default `ef_search`, so the two systems are not at
+  equal effort. Pass `vector_strategy: "exact"` or a higher `ef_search` when recall
+  matters more than latency.
+- Uniform 384-d data is a worst case for HNSW; the clustered data is closer to real embeddings.
+
+Cognivex does authentication, row-level security, readability predicates, ranking, audit
+and JSON memory objects on every query; the smoke does not separate those costs from
+PostgreSQL's. **These are smoke figures from one shared runner, not a ranking of the engines.**
+
+## LoCoMo, retrieval only
+
+Commit `fbd5331`, [run 47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750).
+This run measures retrieval only. **There is no LLM reader or judge, so the numbers are
+not comparable with published LoCoMo QA scores.** Data: `locomo10.json` from a pinned
+commit (CC BY-NC 4.0), downloaded at run time and never committed; one fresh tenant per
+conversation; the offline `hash` embedder (lexical feature hashing, not a semantic model)
+combined with keyword search; top 10 for recall and hit; a 1,000-token compiled context
+for evidence coverage.
+
+| Category (LoCoMo numbering) | Questions | Recall@10 | Hit@10 | Context evidence coverage |
+|---|---|---|---|---|
+| all | 1982 | 0.588 | 0.644 | 0.603 |
+| 1 | 282 | 0.327 | 0.592 | 0.342 |
+| 2 | 321 | 0.671 | 0.704 | 0.689 |
+| 3 | 92 | 0.305 | 0.413 | 0.310 |
+| 4 | 841 | 0.671 | 0.687 | 0.685 |
+| 5 | 446 | 0.595 | 0.601 | 0.611 |
+
+Reading, as recorded: about 4 in 10 questions do not get all their evidence turns into the
+top 10 with a lexical embedder; categories 1 and 3 are the weakest, at about 0.3 recall. A
+semantic embedding model is expected to change these numbers; this has not been run.
+LongMemEval has not been run in CI.
+
+A change that divided the keyword rank by memory length lowered LoCoMo recall@10 from
+0.588 to 0.386 and was **reverted**.
+
+## Synthetic evaluations
+
+Hand-labelled fixtures, deterministic, no LLM; one fresh tenant per evaluation; CI
+[run 47014668602](https://github.com/vsakati6691/COGNIVEX/actions/runs/47014668602).
+**These measure the rules on curated cases, not real-world memory quality.**
+
+| Evaluation | Result |
+|---|---|
+| Conflicts, 16 well-formed cases | accuracy 1.0; precision/recall 1.0 for contradiction (7), duplicate (3), temporal change (4), none (2) |
+| Conflicts, 4 cases labelled as known limitations (synonyms, aliases, multi-valued attributes, free text) | accuracy 0.0, as expected. All 20 cases: accuracy 0.8 |
+| Temporal point-in-time answers | 16/16 correct |
+| Access control (5 callers, 77 checks over every read surface and vector strategy, plus another tenant) | 0 leaks |
+| Context at 400 tokens | **2 of 3 required facts packed**; nothing outdated or duplicated packed. **No token savings** against plain concatenation of search results (371 vs 237 approximate tokens): per-line metadata and the untrusted-data header cost more than they save here. Recorded as a known limitation |
+
+## Not run yet
+
+- 100K and 1M records on documented, dedicated hardware.
+- A plain pgvector baseline with an HTTP-equivalent client (only an SQL-level comparison exists); Qdrant on dedicated hardware.
+- Concurrent read/write mixes, soak tests, history growth for `as_of`.
+- Mem0, Zep and Graphiti: Mem0 OSS needs an LLM for every add, Zep Community Edition was
+  discontinued, and Graphiti needs a graph database and an LLM; a fair run needs the same
+  LLM and a labelled task.
+- Any QA-level evaluation with an answer model.
+
+Older smoke runs, EXPLAIN plans and the recall-tuning history are in
+[BENCHMARKS.md §5](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/BENCHMARKS.md#5-recorded-runs).

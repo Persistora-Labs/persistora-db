@@ -1,0 +1,72 @@
+---
+title: Design partner program
+description: A proposed program for teams that want to evaluate Cognivex on their own infrastructure and shape its roadmap. There are no design partners today and the program is not open yet.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+<Aside type="caution" title="Proposal — not open yet">
+- There are **no design partners today.**
+- The program is **not open**. Opening it, and any agreement with a partner, needs the
+  maintainer's approval.
+- No company is listed as a partner, user or customer without its written consent.
+</Aside>
+
+## Goals
+
+1. **Validate who Cognivex is for** and which of its three reasons (deterministic
+   conflicts, bitemporal facts, self-hosted access control) — if any — decides adoption.
+2. **Find adoption blockers** before building anything commercial.
+3. **Get realistic workload shapes** for evaluations and benchmarks — counts and
+   distributions only, reproduced synthetically; never partner data.
+4. **Turn partner integrations into CI-tested examples** in the open-source repository.
+
+## Who would fit
+
+| Fit | Signals |
+|---|---|
+| Strong | Several agents share changing facts about the same entities; self-hosting by policy; already running PostgreSQL; someone owns agent-data governance |
+| Weak | A single agent with chat-history recall only; needs managed hosting; needs a production SLA now; main need is large-scale ANN |
+
+Not a fit: anyone who wants to send production data to the maintainers, or who needs
+contractual guarantees that an alpha cannot honestly give.
+
+## What partners would get, and what would be asked
+
+| Partners get | We ask |
+|---|---|
+| Direct access to the maintainers during the program | Run Cognivex on your own infrastructure against synthetic or anonymized data |
+| Influence on the roadmap (issues prioritized by blocker severity) | Three structured conversations and honest written feedback |
+| Help integrating with your agent framework; fixes contributed upstream | Permission to turn generic findings into public issues, with no identifying details |
+| Security fixes on the same terms as everyone else (no private early access) | Report security issues privately per the security policy |
+
+No payments in either direction during the initial program.
+
+## Proposed engagement (8 weeks)
+
+| Week | Step |
+|---|---|
+| 0 | Intro call: your agents, data and governance needs; fit assessment |
+| 1 | [Quickstart](../quickstart/) on your machine and the [product demo](../demo/) |
+| 2–3 | Integration with one of your agents (SDK or MCP) |
+| 4 | Interview: which of the three reasons matters, if any |
+| 5–6 | Workload-shape description; a synthetic reproduction if generic |
+| 7 | Interview: blockers and support scope |
+| 8 | Wrap-up: continue, pause or stop |
+
+## Data handling
+
+- Partners run Cognivex **on their own infrastructure**. The maintainers never receive
+  memories, keys or database dumps.
+- Bug reports use synthetic reproductions; issues never contain keys, tokens or real content.
+- Workload shapes are recorded as counts and distributions only.
+- Studio and the SDKs never send data to the maintainers; **the product has no telemetry.**
+
+## Interested?
+
+The program is not open yet. To register interest or ask questions, open a
+[GitHub issue](https://github.com/vsakati6691/COGNIVEX/issues) without any confidential
+details. Meanwhile, everything needed to evaluate Cognivex is public:
+start with the [quickstart](../quickstart/).
+
+Source: [DESIGN_PARTNER_PROGRAM.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/business/DESIGN_PARTNER_PROGRAM.md).

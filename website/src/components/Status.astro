@@ -1,0 +1,14 @@
+---
+// Status badge. The labels are fixed so every page uses the same vocabulary:
+//   implemented  code exists on `main` and is tested in CI
+//   partial      implemented, with an aspect that is not tested or not published
+//   planned      on the roadmap, not built
+interface Props {
+  kind: "implemented" | "partial" | "planned";
+  label?: string;
+}
+const { kind, label } = Astro.props;
+const text = label ?? { implemented: "Implemented", partial: "Partly verified", planned: "Planned" }[kind];
+---
+
+<span class={`cvx-status cvx-status--${kind}`}>{text}</span>

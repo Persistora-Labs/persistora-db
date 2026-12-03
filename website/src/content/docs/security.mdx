@@ -1,0 +1,124 @@
+---
+title: Security
+description: Cognivex's security model — principals and API keys, authorization rules, row-level security, abuse controls, audit, supply chain, residual risks and how to report a vulnerability.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+<Aside type="tip" title="Report a vulnerability privately">
+Please **do not** open public issues for security problems. Report through
+[GitHub Security Advisories](https://github.com/vsakati6691/COGNIVEX/security/advisories/new)
+with the affected version or commit, a description, reproduction steps and impact. The
+project aims to acknowledge reports within 5 business days. Cognivex is pre-release
+(0.3.0-alpha.1, unreleased): only the latest `main` receives fixes.
+[Security policy](https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md).
+</Aside>
+
+Cognivex has had **no external security audit**. Everything below is the design as
+implemented and the tests that check it; the residual risks are listed at the end.
+
+## Principals
+
+| Principal | Credential | Can do |
+|---|---|---|
+| Operator | `COGNIVEX_ADMIN_TOKEN` (≥32 chars; the admin API is disabled if unset) | `POST /v1/admin/tenants` only |
+| Agent, role `admin` | API key | Everything in its tenant: create agents, read and modify any memory, purge |
+| Agent, role `writer` | API key | Create memories; read its own and `tenant` memories; modify or delete its own |
+| Agent, role `reader` | API key | Read its own and `tenant` memories; search; no writes |
+| Metrics scraper | `COGNIVEX_METRICS_TOKEN` (optional) | `GET /metrics` |
+
+Disabled agents and revoked keys are rejected on the next request on every replica (no caching).
+
+## API keys
+
+- Format `cvx_` + 64 hex characters (256 bits from the OS CSPRNG), stored as SHA-256 only.
+  The plaintext is returned once at creation and never logged.
+- Lifecycle API for tenant admins, audited: list key metadata (never the key or hash),
+  rotate with optional overlap for zero-downtime rollover, revoke immediately.
+- A tenant can never lose its last usable admin: self-lockout and concurrent
+  "two admins disable each other" races are refused (`409`), with DB tests for both.
+
+## Authorization rules
+
+1. **Tenant isolation**: every memory query runs with the tenant set for PostgreSQL
+   row-level security (FORCEd) **and** an explicit tenant filter. RLS is defense in depth,
+   not a substitute, and there is no RLS bypass of any kind.
+2. **Readability**: own memories, `tenant`-visible memories, or role admin. Historical
+   versions are readable by others only if they were tenant-visible **when recorded and
+   now**, so content written while private is never disclosed retroactively.
+3. **Modifiability**: own memories or role admin, and the role is not reader.
+4. **Unreadable resources return 404** (no existence oracle); readable but not modifiable
+   resources return 403.
+5. **Memory intelligence** reuses these rules: conflict detection, context compilation,
+   statistics and listings only see readable memories; supersession needs modify access
+   to the old memory; graph traversal checks readability at every hop.
+
+The application database role must **not** be a superuser or have `BYPASSRLS`; the server
+checks this at startup and refuses to run. Migrations run as a separate owner role; the
+runtime role has DML only and cannot alter tables, policies or the audit trigger.
+
+## Input handling and abuse controls
+
+- Strict JSON (unknown fields rejected), size, depth and range limits validated before
+  any I/O, NUL bytes rejected, all SQL parameterized.
+- Per-agent token-bucket rate limits (`429` with `Retry-After`), per-agent statement
+  timeouts, request deadlines and body limits.
+- A **pre-authentication limiter** counts failed authentications per client IP and
+  rejects further attempts before any key lookup or body parsing.
+- Forwarded client addresses are trusted only from configured proxies
+  (`COGNIVEX_TRUSTED_PROXIES`).
+- **All limits are per replica.** With N replicas an agent can use up to N × its rate
+  limit; put a gateway with global limits in front of internet-facing deployments.
+
+## Audit
+
+Creates, updates, deletes, purges, expiry, searches, governance changes and denials (and
+reads, if enabled) write audit events with the request id. **Events never contain memory
+content, embeddings or secrets** — identifiers, counts, flags and outcome codes only. A
+trigger blocks UPDATE and DELETE on the audit table.
+
+## Transport, deployment and supply chain
+
+- TLS serving with the `tls` feature (enabled in the image), or TLS at the ingress;
+  PostgreSQL with `sslmode=verify-full`. Both verified in the release drills.
+- `/metrics` on a separate listener, never routed through the API Service or Ingress.
+- Kubernetes: restricted Pod Security, read-only root filesystem, no capabilities, no
+  service-account token, NetworkPolicy; secrets only by reference, never in chart values.
+- Compose binds the API to 127.0.0.1, does not publish PostgreSQL, and has no default credentials.
+- CI runs `cargo deny` (advisories, licenses, bans, sources), gitleaks, container builds
+  with SBOMs and a vulnerability gate. The release workflow is designed to add provenance,
+  GitHub attestations and keyless cosign signatures; it has not run yet because no release
+  has been tagged.
+
+## Tested in CI
+
+Negative tests run against a real PostgreSQL with separate owner and runtime roles:
+cross-tenant access, role privileges, 404-not-403, historical-visibility round trips,
+pooled tenant-context leakage, per-hop graph authorization, forged forwarded headers,
+concurrent pre-auth budget, concurrent admin changes, and that the runtime role cannot
+bypass or alter row-level security. The synthetic, hand-labelled access-control
+evaluation (5 callers, 77 checks over every read surface and vector strategy, plus
+another tenant) found 0 leaks; like every evaluation here it measures the rules on curated
+cases, not real-world deployments.
+Evidence: [development status](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md).
+
+## Residual risks
+
+<Aside type="caution">
+- **Session-variable trust**: RLS trusts the tenant session setting, which the runtime role
+  can set for its own session. RLS protects against application bugs that forget a tenant
+  filter, not against an attacker who can run arbitrary SQL as the runtime role.
+- **Identity tables** (tenants, agents, keys) are not under RLS, because authentication
+  must find a key before the tenant is known; the runtime role cannot delete or truncate them.
+- **Audit tamper evidence**: the owner role and superusers can still alter the audit
+  table. Ship events externally if you need tamper evidence.
+- **Per-replica limits**, as above.
+</Aside>
+
+**Not provided:** SSO/OIDC, mTLS, encryption at rest managed by Cognivex (use disk- or
+PostgreSQL-level encryption), field-level encryption, fine-grained ACLs beyond
+private/tenant, external audit sinks, globally shared rate limiting.
+
+Sources: [SECURITY_MODEL.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/SECURITY_MODEL.md) ·
+[THREAT_MODEL.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/THREAT_MODEL.md) ·
+[Studio threat model](../studio/#threat-model-in-short).

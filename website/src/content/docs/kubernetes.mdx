@@ -1,0 +1,153 @@
+---
+title: Kubernetes installation
+description: Deploy the stateless Cognivex API tier with the Helm chart — database modes, secrets, migrations, security defaults, probes and what CI verifies.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+The Helm chart in [`charts/cognivex`](https://github.com/vsakati6691/COGNIVEX/tree/main/charts/cognivex)
+deploys the **stateless Cognivex API tier** (REST API, `/metrics` on a separate port, a
+migration Job) on Kubernetes ≥ 1.27. PostgreSQL ≥ 15 with pgvector is provided
+separately. The chart never creates database credentials, never installs CRDs and never
+exposes anything outside the cluster unless you enable an Ingress.
+
+<Aside type="caution" title="Chart and images: available after the first release is published">
+The OCI chart `oci://ghcr.io/vsakati6691/charts/cognivex` and the images it references
+are published only when a maintainer tags a release; nothing is published yet. Until
+then, build the images yourself, push them to a registry your cluster can pull from, and
+install the chart **from the repository** (`charts/cognivex`), as below.
+</Aside>
+
+## Architecture
+
+```text
+            Ingress (optional, /v1 /health /openapi.json only)
+                 │
+          Service cognivex (ClusterIP :8080)          Service cognivex-metrics (ClusterIP :9090)
+                 │                                            │  ServiceMonitor (optional)
+     ┌───────────┴───────────┐                                │
+  Pod cognivex (stateless)  Pod cognivex ... ◄────────────────┘
+   init: wait-for-schema (runtime role, read-only)
+   main: cognivex-server serve (runtime role: DML only, RLS)
+                 │  TLS (verify-full recommended)
+           PostgreSQL ≥ 15 + pgvector  ◄── Job migrate (owner role, Helm hook or GitOps Job)
+```
+
+## Install from the repository
+
+<Steps>
+
+1. **Database and roles.** Provide PostgreSQL ≥ 15 with pgvector and create the two roles
+   once, as a superuser (on RDS: the master user):
+   [`deploy/sql/roles.sql`](https://github.com/vsakati6691/COGNIVEX/blob/main/deploy/sql/roles.sql).
+   The server refuses to start as a superuser or a `BYPASSRLS` role.
+
+2. **Secrets.** Values never go into Helm values; the chart only references Secrets.
+
+   ```bash
+   kubectl -n cognivex create secret generic cognivex-db-runtime --from-literal=database-url='postgres://cognivex:...@db:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt'
+   kubectl -n cognivex create secret generic cognivex-db-owner   --from-literal=database-url='postgres://cognivex_owner:...@db:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt'
+   kubectl -n cognivex create secret generic cognivex-db-ca      --from-file=ca.crt=./db-ca.pem
+   kubectl -n cognivex create secret generic cognivex-admin      --from-literal=admin-token="$(openssl rand -hex 32)"
+   ```
+
+   In production, use External Secrets Operator, Sealed Secrets or the CSI secrets store.
+
+3. **Chart.** Point `image.registry`, `image.repository` and `image.tag` (or `image.digest`)
+   at the image you built and pushed:
+
+   ```bash
+   helm install cognivex charts/cognivex -n cognivex --create-namespace \
+     -f charts/cognivex/examples/values-external-postgres.yaml \
+     --set image.registry=<your-registry> --set image.repository=<your-repo>/cognivex \
+     --set image.tag=<your-tag>
+   ```
+
+4. **Check and create a tenant.** The migration Job runs as a hook; pods start after
+   `wait-for-schema` succeeds and become ready when `/ready` passes. Run
+   `helm test cognivex`, then create a tenant with `POST /v1/admin/tenants` and the admin
+   token. Store the returned API key: it is shown once.
+
+</Steps>
+
+After the first release, the same install will work from the OCI registry
+(**available after the first release is published**):
+
+```bash
+helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1 \
+  -n cognivex --create-namespace -f charts/cognivex/examples/values-external-postgres.yaml
+```
+
+## Example values
+
+| File | Use |
+|---|---|
+| `examples/values-local.yaml` | Kind / k3d / minikube with the demo PostgreSQL; used by the CI Kind e2e |
+| `examples/values-external-postgres.yaml` | Managed or external PostgreSQL with `verify-full` TLS |
+| `examples/values-ha.yaml` | 3+ replicas, HPA, PDB, zone spread, ServiceMonitor / PrometheusRule |
+| `examples/values-eks.yaml` | AWS EKS + RDS/Aurora + ALB (the EKS guide has not been executed on AWS) |
+
+## Database modes
+
+| Mode | Use | Notes |
+|---|---|---|
+| CloudNativePG | Self-managed production in the cluster | Example manifest with 3 instances, sync replica, WAL archiving. Schema-validated only; failover and backup/restore not exercised in CI |
+| Demo StatefulSet | Local, CI, demos | One pod, no backups, no TLS |
+| External / managed | RDS, Aurora, Cloud SQL, Azure, existing clusters | `verify-full` + CA bundle; pgvector must be available |
+
+## Migrations
+
+- `migration.mode: hook` (default): a `pre-install,pre-upgrade` hook Job runs
+  `cognivex-server migrate` with the owner role before any server pod changes.
+- `migration.mode: job`: a plain Job for Argo CD or Flux.
+- **Server pods never migrate** (`COGNIVEX_AUTO_MIGRATE=false`). An init container blocks
+  start-up until every migration the image expects is applied, and `/ready` keeps checking
+  the schema, so an old schema never serves a new version. Migrations are additive
+  (expand/contract).
+
+## Security defaults
+
+| Control | Default |
+|---|---|
+| Pod Security Standard | Compliant with `restricted` (CI installs into a namespace enforcing it) |
+| Root FS / user / capabilities | read-only / 10001 / none; no service-account token |
+| NetworkPolicy | Enabled: ingress to API and metrics ports; egress DNS + PostgreSQL. `networkPolicy.strict: true` (used by the production examples) requires explicit peers |
+| Service type | ClusterIP; metrics on a separate ClusterIP Service, never routed by the Ingress |
+| Ingress | Disabled; when enabled routes only `/v1`, `/health`, `/openapi.json` |
+| Secrets | Only `secretKeyRef` / `existingSecret`; the ConfigMap has no credentials (CI checks) |
+| Admin API | Off unless `config.adminToken.existingSecret` is set |
+| Pre-auth abuse limit | 120 failed authentications per client IP per minute, per replica |
+| Studio | Off by default; `--set studio.enabled=true` (see [Studio](../studio/)) |
+
+## Probes
+
+| Probe | Endpoint | Touches the database | Effect of a database outage |
+|---|---|---|---|
+| startup | `/health` | no | — |
+| liveness | `/health` | no | none (no restart storm) |
+| readiness | `/ready` | yes (+ schema) | pod removed from endpoints until recovery |
+
+## What CI verifies
+
+`helm lint --strict`, `helm unittest`, `kubeconform -strict` (Kubernetes 1.30 and 1.33),
+a credential-in-ConfigMap guard, and a Kind end-to-end run: install under restricted Pod
+Security, migration hook, tenant / agent / memory, hybrid search, app restart, database
+restart, upgrade, scale to 3, database outage (pods unready, no restarts), NetworkPolicy
+enforcement, rollback, `helm test`, uninstall keeping data and re-install against existing
+data, plus Studio with its browser tests.
+
+**Not covered:** multi-region or multi-cluster, database failover (CNPG manifest is
+schema-checked only), HPA behaviour under load (off by default until measured), service
+mesh, and EKS on real AWS.
+
+<Aside type="note" title="Scaling">
+The API tier is stateless; PostgreSQL is the limit. Per-agent and pre-auth rate limits
+are **per replica**, and `replicas × database.maxConnections` must fit the server's
+`max_connections`. Read the
+[scaling runbook](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/operations/SCALING.md)
+before enabling the HPA.
+</Aside>
+
+Sources: [chart README](https://github.com/vsakati6691/COGNIVEX/blob/main/charts/cognivex/README.md) ·
+[deployment/KUBERNETES.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/KUBERNETES.md) ·
+[deployment/EKS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/EKS.md).

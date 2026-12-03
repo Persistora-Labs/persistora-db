@@ -1,0 +1,21 @@
+{
+  "name": "@cognivex/website",
+  "version": "0.3.0-alpha.1",
+  "private": true,
+  "description": "Cognivex website and developer documentation (static, Astro + Starlight)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "node scripts/astro.mjs dev",
+    "build": "node scripts/astro.mjs build && node scripts/check-site.mjs",
+    "preview": "node scripts/astro.mjs preview",
+    "check:site": "node scripts/check-site.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.14"
+  }
+}

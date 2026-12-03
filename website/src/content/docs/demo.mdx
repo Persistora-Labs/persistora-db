@@ -1,0 +1,154 @@
+---
+title: "Product demo: AI agents that remember correctly"
+description: Two agents learn contradictory facts about a customer. Cognivex flags the conflict, an operator resolves it in Studio, and history, context, graph and audit reflect it. Real screenshots from CI.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import Shot from "../../components/Shot.astro";
+
+Two agents learn contradictory facts about a customer. Cognivex does not guess: it flags
+the conflict, an operator resolves it in Studio, history is kept, and every later answer,
+timeline, context and graph reflects the resolution. Private memories stay private
+throughout.
+
+<Aside type="note" title="Everything here is real">
+The steps are the automated Playwright test `studio/e2e/demo.spec.ts`, run in CI against
+the real Studio container and a real server (`live clients` job), which saves a
+screenshot of every step. The screenshots below come from that CI run. **All data is
+synthetic.**
+</Aside>
+
+## Run it yourself
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+bash scripts/quickstart.sh      # PostgreSQL + Cognivex + Studio, then seeds this scenario
+```
+
+Open `http://127.0.0.1:3000` and sign in with the **admin** key the seed printed. The seed
+creates steps 2–3 for you (the conflicting statements); continue from step 4.
+
+## The 11 steps
+
+### 1. Sign in; the dashboard shows live counts
+
+The operator signs in with an admin agent key.
+
+<Shot
+  file="01-dashboard.png"
+  alt="Studio dashboard at the start of the demo: live counts from GET /v1/stats (no memories yet; four agents: one admin, two writers, one reader), audit outcomes in the last 24 hours, and the server version with liveness and readiness."
+/>
+
+### 2–3. Two agents record contradictory facts
+
+The **support agent** records "Acme is on the monthly billing plan" (fact
+`customer:acme` · `billing_plan` = `monthly`, tenant-visible) and a **private** note.
+Later the **billing agent** records "Acme switched to the annual plan"
+(`billing_plan` = `annual`). Both are written through the API, as an agent framework would.
+
+<Shot
+  file="02-support-agent-memory.png"
+  alt="Memory Explorer with two memories: a private episodic note about Acme's CFO, and the tenant-visible semantic fact customer:acme billing_plan = monthly."
+  caption="Step 2: the support agent's memory in the Memory Explorer."
+/>
+
+<Shot
+  file="03-conflicting-memory.png"
+  alt="Memory Explorer now also lists the billing agent's memory: Acme Corp switched to the annual billing plan, fact customer:acme billing_plan = annual."
+  caption="Step 3: the billing agent's conflicting memory."
+/>
+
+### 4. Context flags the conflict instead of picking one
+
+Before anyone resolves anything, compiled context for "Which billing plan is Acme on?"
+reports an **unresolved conflict**.
+
+<Shot
+  file="04-context-flags-conflict.png"
+  alt="Context Playground for the question 'Which billing plan is Acme on?': the compiled context contains both the monthly and the annual statement, and an 'Unresolved conflicts in this context' panel names the conflict on customer:acme billing_plan."
+/>
+
+### 5. A deterministic assessment
+
+Conflict Resolution groups the two statements and shows the assessment: `contradiction`,
+recommendation "Supersede the existing statement", with the rule that fired.
+
+<Shot
+  file="05-conflict-assessment.png"
+  alt="Conflict Resolution: customer:acme billing_plan has two current values; the assessment is contradiction with the recommendation to supersede the existing statement."
+/>
+
+### 6. The operator confirms the supersession
+
+One transaction: the old memory's validity ends where the new one's begins, a new version
+is written, and a `supersedes` edge and an audit event are recorded. Nothing is deleted.
+
+<Shot
+  file="06-confirm-supersede.png"
+  alt="Confirmation dialog 'Supersede this statement?': the old memory stops being valid when the new one becomes valid; in one transaction the server sets valid_to, writes a new version, adds a supersedes relationship and an audit event; nothing is deleted."
+/>
+
+### 7. The fact timeline; "what is true now?" answers annual
+
+<Shot
+  file="07-fact-timeline.png"
+  alt="Temporal Intelligence: the valid-time bars for customer:acme billing_plan show monthly, then annual; the server answer for now is annual."
+/>
+
+### 8. History is append-only
+
+Reading the old memory **as of** its first version still shows "monthly", version 1.
+
+<Shot
+  file="08-read-as-of.png"
+  alt="Temporal Intelligence: the superseded memory has two readable versions; read as of version 1, it still says Acme Corp is on the monthly billing plan."
+/>
+
+### 9. Context now contains only the current plan
+
+Within the token budget, with no conflict warning.
+
+<Shot
+  file="09-context-current-only.png"
+  alt="Context Playground for the same question: one memory included, the annual plan, and no unresolved-conflicts panel."
+/>
+
+### 10. The graph shows the `supersedes` relationship
+
+<Shot
+  file="10-memory-graph.png"
+  alt="Memory Graph: the annual-plan memory and the monthly-plan memory connected by a supersedes edge."
+/>
+
+### 11. Audit, and isolation for a reader
+
+Audit lists `memory.supersede`. A **reader** agent opening the private note's URL gets
+"Not found, or not readable" (404, not 403), and the note never appears in its list.
+
+<Shot
+  file="11a-audit.png"
+  alt="Security and Audit screen filtered by action memory.supersede: one successful event whose details contain only identifiers and flags."
+  caption="Step 11a: the audit log (identifiers and outcome codes only, never content)."
+/>
+
+<Shot
+  file="11b-reader-isolation.png"
+  alt="Memory Explorer signed in as a reader agent: only the two tenant-visible billing-plan memories are listed, the monthly one marked no longer valid; the private note does not appear."
+  caption="Step 11b: the reader's list never contains the private note (and opening its URL returns 404)."
+/>
+
+## What this demonstrates, and what it does not
+
+- Conflicts are decided by structured facts and explicit rules, not by vector similarity
+  or a model's opinion; resolution needs an authorized operator (or an agent with modify
+  rights) and is never automatic.
+- Bitemporal history: valid time ("when was it true") and transaction time ("what did we
+  know when") are both queryable after the change.
+- Isolation is enforced by the server for every request; Studio cannot show more than the
+  signed-in key may read.
+- It does **not** demonstrate scale, high availability or semantic (model-based)
+  embeddings: the demo uses the offline `hash` embedding provider. See
+  [benchmarks](../benchmarks/) for measured numbers and their limits.
+
+Source: [DEMO.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEMO.md) ·
+[demo.spec.ts](https://github.com/vsakati6691/COGNIVEX/blob/main/studio/e2e/demo.spec.ts).
