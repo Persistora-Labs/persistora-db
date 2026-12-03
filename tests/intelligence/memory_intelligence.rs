@@ -1306,3 +1306,76 @@ async fn consolidation_proposes_duplicates_without_writing_or_widening_access() 
             .is_empty()
     );
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn context_keeps_short_facts_and_the_original_copy_within_budget() {
+    // Regression for the context evaluation defect: verbose memories that repeat query
+    // terms crowded out short facts, and deduplication kept a later re-import instead
+    // of the original statement. Independent data, not the evaluation fixture.
+    let ts = start().await;
+    let a = new_tenant(&ts).await;
+    let create = |content: &str, from_days: i64| CreateMemoryRequest {
+        memory_type: MemoryType::Semantic,
+        content: content.into(),
+        valid_from: Some(Utc::now() - Duration::days(from_days)),
+        deduplicate: Some(false),
+        ..Default::default()
+    };
+    let mut ids = Vec::new();
+    for (content, days) in [
+        ("Globex renews its contract every March.", 30),
+        ("Globex escalations go to the regional support lead.", 10),
+    ] {
+        ids.push(
+            a.create_memory(&create(content, days))
+                .await
+                .unwrap()
+                .memory
+                .id,
+        );
+    }
+    let original = ids[0];
+    // A later re-import of the same statement (newer: it would win the rank tie).
+    let reimport = a
+        .create_memory(&create("Globex renews its contract every March.", 29))
+        .await
+        .unwrap()
+        .memory
+        .id;
+    for i in 0..3 {
+        let verbose = format!(
+            "Globex meeting notes {i}: contract, support, renewal, support again, contract \
+             details, catering, parking, travel, agenda, slides, attendees, follow-ups, \
+             recordings, action items, contract and support repeated across a long transcript"
+        );
+        a.create_memory(&create(&verbose, 1)).await.unwrap();
+    }
+    let req = CompileContextRequest {
+        query: Some("Globex contract renewal and support".into()),
+        max_tokens: 200,
+        ..Default::default()
+    };
+    let r = a.compile_context(&req).await.unwrap();
+    let packed: Vec<Uuid> = r.items.iter().map(|i| i.memory_id).collect();
+    for id in &ids {
+        assert!(
+            packed.contains(id),
+            "short fact {id} not packed: {packed:?}"
+        );
+    }
+    assert!(
+        !packed.contains(&reimport),
+        "re-import packed instead of the original"
+    );
+    let dup = r
+        .omitted
+        .iter()
+        .find(|o| o.memory_id == reimport)
+        .expect("re-import reported");
+    assert_eq!(dup.reason, OmissionReason::Duplicate);
+    assert_eq!(dup.duplicate_of, Some(original));
+    assert!(r.estimated_tokens <= 200);
+    // Deterministic: the same request compiles the same context.
+    assert_eq!(a.compile_context(&req).await.unwrap().context, r.context);
+}

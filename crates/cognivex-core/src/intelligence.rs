@@ -345,10 +345,44 @@ fn explain(rank: usize, c: &PackCandidate) -> String {
     parts.join("; ")
 }
 
+/// Order in which `pack` visits candidates. Without deduplication: rank order. With
+/// it, copies of the same normalized content are visited together, at the position of
+/// the best-ranked copy, canonical copy first: earliest `(valid_from, created_at, id)`,
+/// the same rule as consolidation's canonical memory. So the context keeps the
+/// original statement rather than a later re-import of it, at the relevance of the
+/// best copy, and a copy that does not fit still leaves room for the next one.
+fn visit_order(candidates: &[PackCandidate], deduplicate: bool) -> Vec<usize> {
+    if !deduplicate {
+        return (0..candidates.len()).collect();
+    }
+    let key = |c: &PackCandidate| normalize_content(&c.memory.content).to_lowercase();
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut firsts = Vec::new();
+    for (i, c) in candidates.iter().enumerate() {
+        let g = groups.entry(key(c)).or_default();
+        if g.is_empty() {
+            firsts.push(i);
+        }
+        g.push(i);
+    }
+    let mut order = Vec::with_capacity(candidates.len());
+    for first in firsts {
+        let mut g = groups.remove(&key(&candidates[first])).unwrap_or_default();
+        g.sort_by_key(|&i| {
+            let m = &candidates[i].memory;
+            (m.valid_from, m.created_at, m.id)
+        });
+        order.extend(g);
+    }
+    order
+}
+
 /// Greedy, deterministic packing in rank order. A memory that does not fit is
 /// omitted (reason `token_budget`) and packing continues with lower-ranked ones, so
 /// the budget is used; every omission is reported. Contradictory currently valid
-/// facts among ALL candidates are reported in `conflicts`.
+/// facts among ALL candidates are reported in `conflicts`. Each item and omission
+/// keeps its own retrieval `rank`; copies of one content are visited canonical copy
+/// first (`visit_order`).
 pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOptions) -> Packed {
     let est = |s: &str| opts.estimator.estimate(s);
     let (open, close) = frame(&opts, valid_at);
@@ -364,7 +398,8 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
     let mut omitted = Vec::new();
     let mut seen: HashMap<String, Uuid> = HashMap::new();
 
-    for (i, c) in candidates.iter().enumerate() {
+    for i in visit_order(candidates, opts.deduplicate) {
+        let c = &candidates[i];
         let rank = i + 1;
         let m = &c.memory;
         let mut line = render_item(m, opts.format);
@@ -790,6 +825,54 @@ mod tests {
         assert_eq!(p.items[0].memory_id, a.id);
         assert_eq!(p.omitted[0].reason, OmissionReason::Duplicate);
         assert_eq!(p.omitted[0].duplicate_of, Some(a.id));
+    }
+
+    #[test]
+    fn the_earliest_copy_is_kept_at_the_best_copys_position() {
+        // A later re-import of the same statement outranks the original (newer
+        // created_at breaks the tie). The context keeps the original, in the slot of
+        // the best-ranked copy, ahead of a lower-ranked memory.
+        let original = mem("Acme pays annually by invoice.", None, t(1), 1.0);
+        let other = mem("Acme SLA is 4 hours.", None, t(1), 1.0);
+        let reimport = mem("Acme pays annually  by invoice.", None, t(2), 1.0);
+        let p = pack(
+            &[
+                cand(reimport.clone(), 0.9),
+                cand(other.clone(), 0.8),
+                cand(original.clone(), 0.7),
+            ],
+            t(10),
+            opts(1000),
+        );
+        let ids: Vec<_> = p.items.iter().map(|i| i.memory_id).collect();
+        assert_eq!(ids, [original.id, other.id]);
+        assert_eq!(p.items[0].rank, 3, "each item keeps its own retrieval rank");
+        assert_eq!(p.omitted.len(), 1);
+        assert_eq!(p.omitted[0].memory_id, reimport.id);
+        assert_eq!(p.omitted[0].reason, OmissionReason::Duplicate);
+        assert_eq!(p.omitted[0].duplicate_of, Some(original.id));
+        // Same valid_from: created_at, then id, decides; never input order.
+        let a = mem("same", None, t(1), 1.0);
+        let b = mem("same", None, t(1), 1.0);
+        let x = pack(
+            &[cand(a.clone(), 0.9), cand(b.clone(), 0.8)],
+            t(10),
+            opts(1000),
+        );
+        let y = pack(
+            &[cand(b.clone(), 0.9), cand(a.clone(), 0.8)],
+            t(10),
+            opts(1000),
+        );
+        assert_eq!(x.items[0].memory_id, y.items[0].memory_id);
+        // Without deduplication nothing is reordered.
+        let n = pack(
+            &[cand(reimport.clone(), 0.9), cand(original.clone(), 0.7)],
+            t(10),
+            PackOptions::new(1000, false, false),
+        );
+        let ids: Vec<_> = n.items.iter().map(|i| i.memory_id).collect();
+        assert_eq!(ids, [reimport.id, original.id]);
     }
 
     #[test]
