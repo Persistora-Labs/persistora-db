@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # pre-flight: workflow runs on this commit, environment protection
     outputs:
       version: ${{ steps.v.outputs.version }}
       npm_tag: ${{ steps.v.outputs.npm_tag }}
@@ -34,6 +35,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Pre-flight (fail-closed when publishing; report only otherwise)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -eu
+          if [ "$PUBLISH" = "true" ]; then
+            bash scripts/ci/release-preflight.sh "$GITHUB_SHA" pypi npm
+          else
+            bash scripts/ci/release-preflight.sh --report "$GITHUB_SHA" pypi npm
+          fi
       - id: v
         name: Versions agree (and equal the tag when run from one)
         run: |
@@ -112,5 +124,22 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: npm CLI supports trusted publishing (>= 11.5.1)
+        run: |
+          set -eu
+          v=$(npm --version)
+          echo "npm $v"
+          ok=$(node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); console.log(a>11||(a===11&&(b>5||(b===5&&c>=1))))' "$v")
+          [ "$ok" = true ] || { echo "npm $v is too old for OIDC trusted publishing (needs >= 11.5.1)"; exit 1; }
+      - name: Skip if this version is already on npm (first version published by hand, see RELEASE_CHECKLIST.md)
+        id: exists
+        env:
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          if npm view "@cognivex/sdk@${V}" version 2>/dev/null | grep -qx "$V"; then
+            echo "::notice::@cognivex/sdk@${V} is already published; nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: npm publish (provenance, pre-releases under the `next` tag)
+        if: steps.exists.outputs.skip != 'true'
         run: npm publish dist/npm/*.tgz --provenance --access public --tag "${{ needs.build.outputs.npm_tag }}"

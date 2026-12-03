@@ -5,14 +5,15 @@ name: Release
 # with BOTH image digests pinned. Runs ONLY when a maintainer pushes a version tag
 # (vX.Y.Z or vX.Y.Z-alpha.N / -beta.N / -rc.N); never from pull requests or branches.
 # Creating the tag is the release approval (docs/RELEASE_PROCESS.md), and the publishing
-# jobs run in the `release` environment, which can require a reviewer.
+# jobs run in the `release` environment, which must require a reviewer (pre-flight).
 #
-# Gates, in order: version consistency -> native per-arch builds of each image (pushed by
-# digest, untagged) -> smoke test and vulnerability scan of each digest (critical,
-# fixable = fail) -> multi-arch index + tags per image -> provenance/SBOM attestations +
-# cosign signature per image -> chart with both digests pinned -> anonymous pull and
-# signature verification of both images and the chart -> DRAFT GitHub release for a human
-# to publish.
+# Gates, in order: pre-flight (tagged commit on main, CI and the release dry run green on
+# exactly that commit, `release` environment protected) -> version consistency -> native
+# per-arch builds of each image (pushed by digest, untagged) -> smoke test and
+# vulnerability scan of each digest (critical, fixable = fail) -> multi-arch index + tags
+# per image -> provenance/SBOM attestations + cosign signature per image -> chart with both
+# digests pinned, pushed, signed and attested -> anonymous pull, signature and provenance
+# verification of both images and the chart -> DRAFT GitHub release for a human to publish.
 on:
   push:
     tags:
@@ -39,11 +40,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # pre-flight: workflow runs on this commit, environment protection
     outputs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pre-flight (commit on main, CI + release dry run green on it, protected environment)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/release-preflight.sh "$GITHUB_SHA" release
       - id: v
         name: Tag, crate, chart and SDK versions agree
         run: |
@@ -255,7 +263,8 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
+      id-token: write       # keyless signing / attestation (Sigstore)
+      attestations: write
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
@@ -276,6 +285,10 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the chart (keyless)
         run: cosign sign --yes "ghcr.io/vsakati6691/charts/cognivex@${{ steps.push.outputs.digest }}"
+      # Provenance for the exact .tgz that was pushed (`helm pull` returns the same bytes).
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/cognivex-${{ needs.meta.outputs.version }}.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chart
@@ -285,7 +298,8 @@ jobs:
     name: anonymous pull + signature verification
     needs: [meta, digests, publish-chart]
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      attestations: read # `gh attestation verify` (registry access stays anonymous)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -329,6 +343,19 @@ jobs:
             cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" "$ref" > /dev/null
           done
           echo "signatures verified"
+      - name: Verify build provenance attestations (both images, chart)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_DIGEST: ${{ needs.digests.outputs.server }}
+          STUDIO_DIGEST: ${{ needs.digests.outputs.studio }}
+        run: |
+          set -eux
+          v="${{ needs.meta.outputs.version }}"
+          wf=vsakati6691/COGNIVEX/.github/workflows/release.yml
+          gh attestation verify "oci://${IMAGE}@${SERVER_DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
+          gh attestation verify "oci://${STUDIO_IMAGE}@${STUDIO_DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
+          gh attestation verify "pulled/cognivex-${v}.tgz" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
+          echo "attestations verified"
 
   github-release:
     name: draft GitHub release
@@ -369,8 +396,10 @@ jobs:
           id='^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v'
           cosign verify ${IMAGE}@${DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           cosign verify ${STUDIO_IMAGE}@${STUDIO_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          cosign verify ghcr.io/vsakati6691/charts/cognivex@${CHART_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           gh attestation verify oci://${IMAGE}@${DIGEST} --repo vsakati6691/COGNIVEX
           gh attestation verify oci://${STUDIO_IMAGE}@${STUDIO_DIGEST} --repo vsakati6691/COGNIVEX
+          helm pull ${CHART_REPO}/cognivex --version ${V} && gh attestation verify cognivex-${V}.tgz --repo vsakati6691/COGNIVEX
           \`\`\`
           See CHANGELOG.md for changes and docs/DEVELOPMENT_STATUS.md for verified evidence and limitations.
           EOF
