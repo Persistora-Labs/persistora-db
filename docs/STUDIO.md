@@ -93,7 +93,32 @@ pods. The API's own policy admits the Studio pods. `studio.apiUpstream` override
 default upstream (this release's API Service). The image is
 `ghcr.io/vsakati6691/cognivex-studio` (tag defaults to the chart appVersion; pin
 `studio.image.digest` in production). Images are published only by the maintainer's
-release workflow.
+release workflow (both architectures, scanned, signed, with provenance; the released
+chart pins both image digests).
+
+### Rate limits behind Studio
+
+Studio's nginx proxies browser requests to the API and appends the client address to
+`X-Forwarded-For`. Unless the API trusts that header, it sees every Studio user as the
+Studio pod's address, and the pre-authentication limiter (`config.authFailuresPerMinute`,
+failed key checks per client per minute) becomes **one shared budget**: anyone who can
+reach Studio and sends invalid keys gets every Studio user rejected with 429 until the
+budget refills. Set:
+
+```yaml
+config:
+  clientIpHeader: x-forwarded-for
+  trustedProxies: ["10.244.0.0/16"]   # your cluster's pod network CIDR(s)
+```
+
+The API walks the header from the right, skipping trusted hops, so a browser behind an
+Ingress and Studio is identified correctly and an address forged by the browser further
+left is ignored. Trusting the whole pod network also trusts the header from any pod in
+it; the API's NetworkPolicy (`networkPolicy.ingress.from`) limits which pods can connect
+at all. The chart prints a warning when Studio is enabled without these settings. The
+Kind e2e (step 15) proves the separation: one client exhausting its budget through Studio
+gets 429 while another client behind the same Studio gets 401. The Compose quickstart
+binds Studio to 127.0.0.1 only, so there the shared budget is the local user's.
 
 ## Tests
 
@@ -104,6 +129,8 @@ release workflow.
 | Playwright against the real container and a real server: credential handling, lock, disabled-agent lock, reader isolation, explorer CRUD with history, dashboard = `/v1/stats`, axe WCAG 2 A/AA on every screen in light and dark, keyboard skip link, the 11-step demo | `studio/e2e/` | `live clients` job (screenshots in the `studio-e2e` artifact) |
 | Helm: defaults off, restricted pod, image/digest, Ingress TLS, NetworkPolicy, strict mode | `charts/cognivex/unittests/studio_test.yaml` | `helm` job |
 | Compose quickstart incl. Studio | `scripts/quickstart.sh` | `quickstart` job |
+| Kubernetes: Studio from the chart in Kind (pod security context, uid 101, read-only root, CSP, same-origin proxy, NetworkPolicy both ways, pre-auth limiter per client behind Studio) and the Playwright suite against the Kind deployment | `scripts/k8s-e2e.sh` step 15 | `kubernetes e2e (kind)`; with the **packaged** chart and the scanned image in the release dry run |
+| Release: amd64 + arm64 images pushed by digest, smoke test, critical-CVE gate, SBOM, provenance, cosign signature, chart pins the Studio digest, anonymous pull + signature verification | `.github/workflows/release.yml` | on a maintainer's tag only |
 
 Local Playwright run (needs a running server and the operator token in the environment):
 

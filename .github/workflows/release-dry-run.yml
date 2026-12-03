@@ -1,11 +1,13 @@
 name: Release dry run
 
 # Exercises everything in release.yml that can run WITHOUT publishing, so the first real
-# tag does not discover packaging bugs: version agreement, native amd64 + arm64 builds
-# with the release build args, image smoke tests (non-root, no shell, read-only,
-# no capabilities), SBOM, vulnerability gate, the chart digest-pin step, `helm package`,
-# and a full Kind e2e that installs the PACKAGED chart (.tgz) with the amd64 image built
-# here. Nothing is pushed, signed, attested or released: permissions are read-only.
+# tag does not discover packaging bugs: version agreement, native amd64 + arm64 builds of
+# BOTH images (server and Studio) with the release build args, image smoke tests
+# (non-root, read-only, no capabilities; server: no shell; Studio: headers, proxy, no
+# key-shaped strings or source maps), SBOM, vulnerability gate, the two-digest chart pin
+# step, `helm package`, and a full Kind e2e that installs the PACKAGED chart (.tgz) with
+# the amd64 images built here, including Studio and the browser suite against it.
+# Nothing is pushed, signed, attested or released: permissions are read-only.
 #
 # Not covered here (needs a tag and the `release` environment, see RELEASE_PROCESS.md):
 # registry push, multi-arch index, provenance attestation, cosign signing, OCI chart push,
@@ -21,7 +23,9 @@ on:
       - scripts/check-versions.sh
       - charts/**
       - scripts/k8s-e2e.sh
-      - scripts/ci/install-k8s-tools.sh
+      - scripts/ci/**
+      - studio/**
+      - sdk/typescript/src/**
       - .github/workflows/release.yml
       - .github/workflows/release-dry-run.yml
 
@@ -51,19 +55,25 @@ jobs:
           echo "version=$crate" >> "$GITHUB_OUTPUT"
 
   build:
-    name: dry run - build ${{ matrix.arch }}
+    name: dry run - build ${{ matrix.component }} ${{ matrix.arch }}
     needs: meta
     strategy:
       fail-fast: false
       matrix:
+        component: [server, studio]
+        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-latest
           - arch: arm64
             runner: ubuntu-24.04-arm
+          - component: server
+            dockerfile: Dockerfile
+          - component: studio
+            dockerfile: studio/Dockerfile
     runs-on: ${{ matrix.runner }}
     env:
-      REF: cognivex:dryrun-${{ matrix.arch }}
+      REF: cognivex-${{ matrix.component }}:dryrun-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +85,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           platforms: linux/${{ matrix.arch }}
           # Same build args as release.yml; loaded locally instead of pushed by digest.
           build-args: |
@@ -84,9 +95,10 @@ jobs:
           push: false
           load: true
           tags: ${{ env.REF }}
-          cache-from: type=gha,scope=release-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
-      - name: Smoke-test (native arch, non-root, no shell, read-only, no capabilities)
+          cache-from: type=gha,scope=release-${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.component }}-${{ matrix.arch }}
+      - name: Smoke-test server (native arch, non-root, no shell, read-only, no capabilities)
+        if: matrix.component == 'server'
         env:
           ARCH: ${{ matrix.arch }}
           SHA: ${{ github.sha }}
@@ -107,12 +119,18 @@ jobs:
           # (`! cmd` never trips `set -e`, so negative checks use an explicit exit.)
           if docker run --rm --entrypoint /bin/sh "$REF" -c true; then echo 'FAIL: image has a shell'; exit 1; fi
           docker image inspect "$REF" --format 'size={{.Size}}'
+      - name: Smoke-test Studio (native arch, uid 101, read-only, headers, proxy, no secrets)
+        if: matrix.component == 'studio'
+        run: |
+          set -eu
+          test "$(docker inspect -f '{{.Architecture}}' "$REF")" = "${{ matrix.arch }}"
+          bash scripts/ci/studio-image-smoke.sh "$REF" "${{ github.sha }}" "${{ needs.meta.outputs.version }}"
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ env.REF }}
           format: spdx-json
-          output-file: sbom-${{ matrix.arch }}.spdx.json
-          artifact-name: dryrun-sbom-${{ matrix.arch }}.spdx.json
+          output-file: sbom-${{ matrix.component }}-${{ matrix.arch }}.spdx.json
+          artifact-name: dryrun-sbom-${{ matrix.component }}-${{ matrix.arch }}.spdx.json
       - name: Vulnerability gate (critical, fix available) - same policy as release.yml
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -122,12 +140,12 @@ jobs:
           fail-build: true
       - name: Export the amd64 image for the packaged-chart Kind install
         if: matrix.arch == 'amd64'
-        run: docker save "$REF" | gzip -1 > image-amd64.tar.gz && ls -l image-amd64.tar.gz
+        run: docker save "$REF" | gzip -1 > image-${{ matrix.component }}-amd64.tar.gz && ls -l image-*.tar.gz
       - if: matrix.arch == 'amd64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dryrun-image-amd64
-          path: image-amd64.tar.gz
+          name: dryrun-image-${{ matrix.component }}-amd64
+          path: image-${{ matrix.component }}-amd64.tar.gz
           if-no-files-found: error
           retention-days: 1
 
@@ -141,18 +159,20 @@ jobs:
           persist-credentials: false
       - name: Install pinned helm
         run: bash scripts/ci/install-k8s-tools.sh
-      - name: The release digest-pin step edits exactly one line and renders image@digest
+      - name: The release digest-pin step edits exactly two lines and renders both image@digest refs
+        env:
+          V: ${{ needs.meta.outputs.version }}
         run: |
           set -eu
           tmp=$(mktemp -d)
           cp -r charts/cognivex "$tmp/"
           d="sha256:$(printf 'dry-run' | sha256sum | cut -d' ' -f1)"
-          # Identical to release.yml "Pin the released image digest in the chart defaults".
-          sed -i "s|^  digest: \"\"|  digest: \"$d\"|" "$tmp/cognivex/values.yaml"
-          grep -q "digest: \"$d\"" "$tmp/cognivex/values.yaml"
-          test "$(diff charts/cognivex/values.yaml "$tmp/cognivex/values.yaml" | grep -c '^>')" = 1
-          helm template t "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml > pinned.yaml
-          grep -q "image: \".*@$d\"" pinned.yaml || grep -q "image: .*@$d" pinned.yaml
+          sd="sha256:$(printf 'dry-run-studio' | sha256sum | cut -d' ' -f1)"
+          # The same script release.yml runs ("Pin both released image digests").
+          bash scripts/ci/pin-chart-digests.sh "$tmp/cognivex/values.yaml" "$d" "$sd"
+          helm template t "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml --set studio.enabled=true > pinned.yaml
+          grep -q "image: \"ghcr.io/vsakati6691/cognivex:${V}@$d\"" pinned.yaml
+          grep -q "image: \"ghcr.io/vsakati6691/cognivex-studio:${V}@$sd\"" pinned.yaml
           helm lint --strict "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml
       - name: Lint and package (as release.yml does)
         env:
@@ -187,18 +207,42 @@ jobs:
         run: bash scripts/ci/install-k8s-tools.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dryrun-image-amd64
+          pattern: dryrun-image-*-amd64
           path: artifacts
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dryrun-chart
           path: artifacts
-      - name: Load the scanned image
-        run: gunzip -c artifacts/image-amd64.tar.gz | docker load
-      - name: Kind end-to-end against the packaged chart (all steps)
+      - name: Load the scanned images
+        run: |
+          gunzip -c artifacts/image-server-amd64.tar.gz | docker load
+          gunzip -c artifacts/image-studio-amd64.tar.gz | docker load
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - name: Install Studio browser-test dependencies
+        working-directory: studio
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Kind end-to-end against the packaged chart (all steps, Studio and browser tests)
         env:
           SKIP_BUILD: "1"
-          IMAGE_REPO: cognivex
+          IMAGE_REPO: cognivex-server
           IMAGE_TAG: dryrun-amd64
+          STUDIO_IMAGE: cognivex-studio:dryrun-amd64
+          STUDIO_PLAYWRIGHT: "1"
           CHART: artifacts/cognivex-${{ needs.meta.outputs.version }}.tgz
         run: bash scripts/k8s-e2e.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dryrun-studio-k8s-e2e
+          path: |
+            studio/playwright-report/
+            studio/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,116 @@
+name: Publish SDK packages
+
+# Publishes the Python SDK (PyPI: cognivex) and the TypeScript SDK (npm: @cognivex/sdk).
+#
+# Never runs on its own: a maintainer dispatches it from a release TAG (vX.Y.Z[-pre.N])
+# after the Release workflow succeeded. By default it is a DRY RUN that builds, checks
+# and packs both packages and publishes nothing; publishing needs `publish: true`, a tag
+# ref, and approval in the `pypi` / `npm` environments. No long-lived tokens: both
+# registries use OIDC trusted publishing (configure it once, docs/RELEASE_CHECKLIST.md).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to PyPI and npm (false = build and check only)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: publish-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build and check both packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      npm_tag: ${{ steps.v.outputs.npm_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        name: Versions agree (and equal the tag when run from one)
+        run: |
+          set -eu
+          v=$(bash scripts/check-versions.sh)
+          case "$GITHUB_REF" in
+            refs/tags/v*) [ "${GITHUB_REF_NAME#v}" = "$v" ] || { echo "tag $GITHUB_REF_NAME != $v"; exit 1; } ;;
+          esac
+          # Pre-releases never become npm's `latest`.
+          case "$v" in *-*) tag=next ;; *) tag=latest ;; esac
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "npm_tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Python sdist + wheel, metadata check, install and import
+        run: |
+          set -eux
+          python3 -m venv /tmp/pkg && . /tmp/pkg/bin/activate
+          pip install --quiet build==1.6.1 twine==7.0.0
+          python -m build sdk/python --outdir dist/python
+          twine check --strict dist/python/*
+          python -m venv /tmp/use && /tmp/use/bin/pip install --quiet dist/python/*.whl
+          cd /tmp && /tmp/use/bin/python -c "import cognivex; assert cognivex.Cognivex"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - name: npm package (build, publint, install the tarball and import it)
+        working-directory: sdk/typescript
+        run: |
+          set -eux
+          npm ci --no-audit --no-fund
+          npm run check:generated
+          npm test
+          npm run pack:check
+          mkdir -p ../../dist/npm && npm pack --pack-destination ../../dist/npm
+          test "$(node -p "require('./package.json').version")" = "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-packages
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  pypi:
+    name: publish to PyPI
+    needs: build
+    if: inputs.publish && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # PyPI trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-packages
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/python/
+
+  npm:
+    name: publish to npm
+    needs: build
+    if: inputs.publish && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing + provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-packages
+          path: dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm publish (provenance, pre-releases under the `next` tag)
+        run: npm publish dist/npm/*.tgz --provenance --access public --tag "${{ needs.build.outputs.npm_tag }}"

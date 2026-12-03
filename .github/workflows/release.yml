@@ -1,15 +1,18 @@
 name: Release
 
-# Publishes ghcr.io/vsakati6691/cognivex (linux/amd64 + linux/arm64) and the Helm chart
-# oci://ghcr.io/vsakati6691/charts/cognivex. Runs ONLY when a maintainer pushes a
-# version tag (vX.Y.Z or vX.Y.Z-alpha.N / -beta.N / -rc.N); never from pull requests or
-# branches. Creating the tag is the release approval (docs/RELEASE_PROCESS.md), and the
-# publishing jobs run in the `release` environment, which can require a reviewer.
+# Publishes two images, ghcr.io/vsakati6691/cognivex and ghcr.io/vsakati6691/cognivex-studio
+# (each linux/amd64 + linux/arm64), and the Helm chart oci://ghcr.io/vsakati6691/charts/cognivex
+# with BOTH image digests pinned. Runs ONLY when a maintainer pushes a version tag
+# (vX.Y.Z or vX.Y.Z-alpha.N / -beta.N / -rc.N); never from pull requests or branches.
+# Creating the tag is the release approval (docs/RELEASE_PROCESS.md), and the publishing
+# jobs run in the `release` environment, which can require a reviewer.
 #
-# Gates, in order: version consistency -> native per-arch builds (pushed by digest,
-# untagged) -> vulnerability scan of each digest (critical, fixable = fail) -> multi-arch
-# index + tags -> provenance/SBOM attestations + cosign signature -> chart -> anonymous
-# pull and signature verification -> DRAFT GitHub release for a human to publish.
+# Gates, in order: version consistency -> native per-arch builds of each image (pushed by
+# digest, untagged) -> smoke test and vulnerability scan of each digest (critical,
+# fixable = fail) -> multi-arch index + tags per image -> provenance/SBOM attestations +
+# cosign signature per image -> chart with both digests pinned -> anonymous pull and
+# signature verification of both images and the chart -> DRAFT GitHub release for a human
+# to publish.
 on:
   push:
     tags:
@@ -26,6 +29,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/vsakati6691/cognivex
+  STUDIO_IMAGE: ghcr.io/vsakati6691/cognivex-studio
   CHART_REPO: oci://ghcr.io/vsakati6691/charts
 
 jobs:
@@ -53,16 +57,24 @@ jobs:
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
 
   build:
-    name: build ${{ matrix.arch }}
+    name: build ${{ matrix.component }} ${{ matrix.arch }}
     needs: meta
     strategy:
       fail-fast: true
       matrix:
+        component: [server, studio]
+        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-latest
           - arch: arm64
             runner: ubuntu-24.04-arm
+          - component: server
+            image: ghcr.io/vsakati6691/cognivex
+            dockerfile: Dockerfile
+          - component: studio
+            image: ghcr.io/vsakati6691/cognivex-studio
+            dockerfile: studio/Dockerfile
     runs-on: ${{ matrix.runner }}
     environment: release
     permissions:
@@ -83,27 +95,34 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           platforms: linux/${{ matrix.arch }}
           build-args: |
             COGNIVEX_GIT_COMMIT=${{ github.sha }}
             VERSION=${{ needs.meta.outputs.version }}
             BUILD_DATE=${{ steps.date.outputs.created }}
           # Untagged, by digest; tags are added only after every arch passes the scan.
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
-          cache-from: type=gha,scope=release-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
-      - name: Smoke-test the pushed digest
+          cache-from: type=gha,scope=release-${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.component }}-${{ matrix.arch }}
+      - name: Smoke-test the pushed server digest
+        if: matrix.component == 'server'
         run: |
           set -eux
-          ref="${IMAGE}@${{ steps.build.outputs.digest }}"
+          ref="${{ matrix.image }}@${{ steps.build.outputs.digest }}"
           docker pull "$ref"
           docker run --rm --read-only --cap-drop ALL --entrypoint cognivex-server "$ref" --version | grep -q "${{ github.sha }}"
+      - name: Smoke-test the pushed Studio digest (uid 101, read-only, no credentials, no source maps)
+        if: matrix.component == 'studio'
+        env:
+          REF: ${{ matrix.image }}@${{ steps.build.outputs.digest }}
+        run: bash scripts/ci/studio-image-smoke.sh "$REF" "${{ github.sha }}" "${{ needs.meta.outputs.version }}"
       - name: Vulnerability gate (critical, fix available)
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          image: ${{ matrix.image }}@${{ steps.build.outputs.digest }}
           severity-cutoff: critical
           only-fixed: true
           fail-build: true
@@ -114,14 +133,24 @@ jobs:
           touch "digests/${d#sha256:}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.component }}-${{ matrix.arch }}
           path: digests/*
           if-no-files-found: error
           retention-days: 1
 
   publish-image:
-    name: multi-arch image, attestations, signature
+    name: multi-arch ${{ matrix.component }} image, attestations, signature
     needs: [meta, build]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - component: server
+            image: ghcr.io/vsakati6691/cognivex
+            sbom: cognivex
+          - component: studio
+            image: ghcr.io/vsakati6691/cognivex-studio
+            sbom: cognivex-studio
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -129,12 +158,10 @@ jobs:
       packages: write
       id-token: write       # keyless signing / attestations (Sigstore)
       attestations: write
-    outputs:
-      digest: ${{ steps.index.outputs.digest }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.component }}-*
           path: digests
           merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -146,7 +173,7 @@ jobs:
       - id: tags
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.IMAGE }}
+          images: ${{ matrix.image }}
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
@@ -156,38 +183,73 @@ jobs:
       - name: Create multi-arch index and tags
         id: index
         working-directory: digests
+        env:
+          REPO: ${{ matrix.image }}
         run: |
           set -eu
+          test "$(ls | wc -l)" = 2   # exactly one digest per architecture
           tags=$(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON")
           # shellcheck disable=SC2046
-          docker buildx imagetools create $tags $(printf "${IMAGE}@sha256:%s " *)
+          docker buildx imagetools create $tags $(printf "${REPO}@sha256:%s " *)
           v="${{ needs.meta.outputs.version }}"
-          digest=$(docker buildx imagetools inspect "${IMAGE}:${v}" --format '{{json .Manifest}}' | jq -r .digest)
+          digest=$(docker buildx imagetools inspect "${REPO}:${v}" --format '{{json .Manifest}}' | jq -r .digest)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          docker buildx imagetools inspect "${IMAGE}@${digest}"
+          docker buildx imagetools inspect "${REPO}@${digest}"
+          mkdir -p ../index && echo "$digest" > "../index/${{ matrix.component }}"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ${{ env.IMAGE }}
+          subject-name: ${{ matrix.image }}
           subject-digest: ${{ steps.index.outputs.digest }}
           push-to-registry: true
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ env.IMAGE }}@${{ steps.index.outputs.digest }}
+          image: ${{ matrix.image }}@${{ steps.index.outputs.digest }}
           format: spdx-json
-          output-file: cognivex-${{ needs.meta.outputs.version }}.spdx.json
+          output-file: ${{ matrix.sbom }}-${{ needs.meta.outputs.version }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sbom
-          path: cognivex-${{ needs.meta.outputs.version }}.spdx.json
+          name: sbom-${{ matrix.component }}
+          path: ${{ matrix.sbom }}-${{ needs.meta.outputs.version }}.spdx.json
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the index (keyless, GitHub OIDC)
-        run: cosign sign --yes "${IMAGE}@${{ steps.index.outputs.digest }}"
+        run: cosign sign --yes "${{ matrix.image }}@${{ steps.index.outputs.digest }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: index-${{ matrix.component }}
+          path: index/${{ matrix.component }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Matrix jobs cannot publish one output per leg, so the two index digests travel as
+  # artifacts and are re-exported here.
+  digests:
+    name: published digests
+    needs: publish-image
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      server: ${{ steps.d.outputs.server }}
+      studio: ${{ steps.d.outputs.studio }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: index-*
+          path: index
+          merge-multiple: true
+      - id: d
+        run: |
+          set -eu
+          for c in server studio; do
+            d=$(cat "index/$c")
+            case "$d" in sha256:[0-9a-f]*) ;; *) echo "bad $c digest: $d"; exit 1 ;; esac
+            echo "$c=$d" >> "$GITHUB_OUTPUT"
+          done
 
   publish-chart:
     name: Helm chart (OCI)
-    needs: [meta, publish-image]
+    needs: [meta, digests]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -200,12 +262,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned helm
         run: bash scripts/ci/install-k8s-tools.sh
-      - name: Pin the released image digest in the chart defaults
-        run: |
-          set -eu
-          d="${{ needs.publish-image.outputs.digest }}"
-          sed -i "s|^  digest: \"\"|  digest: \"$d\"|" charts/cognivex/values.yaml
-          grep -q "digest: \"$d\"" charts/cognivex/values.yaml
+      - name: Pin both released image digests in the chart defaults
+        run: bash scripts/ci/pin-chart-digests.sh charts/cognivex/values.yaml "${{ needs.digests.outputs.server }}" "${{ needs.digests.outputs.studio }}"
       - name: Lint, package, push
         id: push
         run: |
@@ -225,7 +283,7 @@ jobs:
 
   verify:
     name: anonymous pull + signature verification
-    needs: [meta, publish-image, publish-chart]
+    needs: [meta, digests, publish-chart]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -235,40 +293,56 @@ jobs:
       - name: Install pinned helm
         run: bash scripts/ci/install-k8s-tools.sh
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Pull image and chart without credentials
+      - name: Pull both images and the chart without credentials
+        env:
+          SERVER_DIGEST: ${{ needs.digests.outputs.server }}
+          STUDIO_DIGEST: ${{ needs.digests.outputs.studio }}
         run: |
           set -eux
           docker logout ghcr.io || true
           v="${{ needs.meta.outputs.version }}"
-          for arch in amd64 arm64; do
-            docker pull --platform "linux/$arch" "${IMAGE}:${v}"
+          for pair in "${IMAGE}=${SERVER_DIGEST}" "${STUDIO_IMAGE}=${STUDIO_DIGEST}"; do
+            repo="${pair%%=*}" digest="${pair#*=}"
+            for arch in amd64 arm64; do
+              docker pull --platform "linux/$arch" "${repo}:${v}"
+            done
+            test "$(docker buildx imagetools inspect "${repo}:${v}" --format '{{json .Manifest}}' | jq -r .digest)" = "$digest"
           done
-          test "$(docker buildx imagetools inspect "${IMAGE}:${v}" --format '{{json .Manifest}}' | jq -r .digest)" = "${{ needs.publish-image.outputs.digest }}"
           helm pull "${CHART_REPO}/cognivex" --version "$v" -d pulled
-          ls -l pulled
+          # The published chart defaults to exactly these two digests.
+          helm show values "pulled/cognivex-${v}.tgz" > values.yaml
+          grep -q "digest: \"${SERVER_DIGEST}\"" values.yaml
+          grep -q "digest: \"${STUDIO_DIGEST}\"" values.yaml
+          helm template t "pulled/cognivex-${v}.tgz" -f charts/cognivex/examples/values-local.yaml --set studio.enabled=true > rendered.yaml
+          grep -q "${IMAGE}:${v}@${SERVER_DIGEST}" rendered.yaml
+          grep -q "${STUDIO_IMAGE}:${v}@${STUDIO_DIGEST}" rendered.yaml
       - name: Verify signatures
+        env:
+          SERVER_DIGEST: ${{ needs.digests.outputs.server }}
+          STUDIO_DIGEST: ${{ needs.digests.outputs.studio }}
         run: |
           set -eux
           id='^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v'
           iss=https://token.actions.githubusercontent.com
-          cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" \
-            "${IMAGE}@${{ needs.publish-image.outputs.digest }}" > /dev/null
-          cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" \
-            "ghcr.io/vsakati6691/charts/cognivex@${{ needs.publish-chart.outputs.digest }}" > /dev/null
+          for ref in "${IMAGE}@${SERVER_DIGEST}" "${STUDIO_IMAGE}@${STUDIO_DIGEST}" \
+                     "ghcr.io/vsakati6691/charts/cognivex@${{ needs.publish-chart.outputs.digest }}"; do
+            cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" "$ref" > /dev/null
+          done
           echo "signatures verified"
 
   github-release:
     name: draft GitHub release
-    needs: [meta, publish-image, publish-chart, verify]
+    needs: [meta, digests, publish-chart, verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      # Only the SBOM and the chart are release assets (not the per-arch digest markers).
+      # Only the SBOMs and the chart are release assets (not the per-arch digest markers).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sbom
+          pattern: sbom-*
           path: assets
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: chart
@@ -278,20 +352,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           V: ${{ needs.meta.outputs.version }}
           PRE: ${{ needs.meta.outputs.prerelease }}
-          DIGEST: ${{ needs.publish-image.outputs.digest }}
+          DIGEST: ${{ needs.digests.outputs.server }}
+          STUDIO_DIGEST: ${{ needs.digests.outputs.studio }}
           CHART_DIGEST: ${{ needs.publish-chart.outputs.digest }}
         run: |
           set -eu
           cat > notes.md <<EOF
-          Image: \`${IMAGE}:${V}\` (\`${IMAGE}@${DIGEST}\`), linux/amd64 + linux/arm64
-          Chart: \`helm install cognivex ${CHART_REPO}/cognivex --version ${V}\` (digest \`${CHART_DIGEST}\`)
+          Images (linux/amd64 + linux/arm64):
+          - \`${IMAGE}:${V}\` (\`${IMAGE}@${DIGEST}\`)
+          - \`${STUDIO_IMAGE}:${V}\` (\`${STUDIO_IMAGE}@${STUDIO_DIGEST}\`)
+
+          Chart (both digests pinned): \`helm install cognivex ${CHART_REPO}/cognivex --version ${V}\` (digest \`${CHART_DIGEST}\`); Studio with \`--set studio.enabled=true\`.
 
           Verify:
           \`\`\`
-          cosign verify ${IMAGE}@${DIGEST} \\
-            --certificate-identity-regexp '^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v' \\
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          id='^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v'
+          cosign verify ${IMAGE}@${DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          cosign verify ${STUDIO_IMAGE}@${STUDIO_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           gh attestation verify oci://${IMAGE}@${DIGEST} --repo vsakati6691/COGNIVEX
+          gh attestation verify oci://${STUDIO_IMAGE}@${STUDIO_DIGEST} --repo vsakati6691/COGNIVEX
           \`\`\`
           See CHANGELOG.md for changes and docs/DEVELOPMENT_STATUS.md for verified evidence and limitations.
           EOF

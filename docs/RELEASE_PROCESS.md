@@ -2,32 +2,42 @@
 
 Releases are cut **only by a maintainer**. Automation never creates release tags,
 never publishes a stable release on its own and never merges pull requests.
+The step-by-step list for the first public alpha is
+[RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 ## Artifacts
 
 | Artifact | Location |
 |---|---|
-| Container image (linux/amd64 + linux/arm64) | `ghcr.io/vsakati6691/cognivex:<version>` and `@sha256:<index digest>` |
-| Helm chart | `oci://ghcr.io/vsakati6691/charts/cognivex --version <version>` |
-| SBOM (SPDX) | GitHub release asset; BuildKit SBOM attestation in the registry |
-| Provenance | BuildKit SLSA provenance (`mode=max`) + GitHub artifact attestation |
-| Signatures | Keyless cosign (GitHub OIDC) on the image index and the chart |
+| Server image (linux/amd64 + linux/arm64) | `ghcr.io/vsakati6691/cognivex:<version>` and `@sha256:<index digest>` |
+| Studio image (linux/amd64 + linux/arm64) | `ghcr.io/vsakati6691/cognivex-studio:<version>` and `@sha256:<index digest>` |
+| Helm chart (both image digests pinned in its defaults) | `oci://ghcr.io/vsakati6691/charts/cognivex --version <version>` |
+| SBOM (SPDX), one per image | GitHub release assets; BuildKit SBOM attestations in the registry |
+| Provenance | BuildKit SLSA provenance (`mode=max`) + GitHub artifact attestation, per image |
+| Signatures | Keyless cosign (GitHub OIDC) on both image indexes and the chart |
+| Python / TypeScript SDKs | PyPI `cognivex`, npm `@cognivex/sdk`: `publish-packages.yml`, manual dispatch from a tag, dry run by default, OIDC trusted publishing |
 
 ## Dry run (no publication)
 
-`.github/workflows/release-dry-run.yml` runs on pull requests that touch the Dockerfile,
-`Cargo.lock`, the chart, the Kind e2e or the release workflows, and on demand
+`.github/workflows/release-dry-run.yml` runs on pull requests that touch the Dockerfiles,
+`Cargo.lock`, the chart, Studio, the TypeScript SDK sources, the Kind e2e, `scripts/ci/`
+or the release workflows, and on demand
 (`gh workflow run "Release dry run" --ref <branch>`; manual dispatch needs the file on the
 default branch). It has read-only permissions and pushes nothing. It checks:
 
 - crate, chart `version` and `appVersion` agree and match the tag patterns;
-- native amd64 and arm64 builds with the release build args, smoke-tested (architecture,
-  UID 10001, OCI `revision`/`version` labels, `--version`/`--help` of all three binaries
-  read-only with no capabilities, no shell), SBOM, and the same critical/fixable CVE gate;
-- the release digest-pin `sed` changes exactly one line and renders `image@digest`;
+- native amd64 and arm64 builds of **both images** with the release build args,
+  smoke-tested (server: architecture, UID 10001, OCI `revision`/`version` labels,
+  `--version`/`--help` of all three binaries read-only with no capabilities, no shell;
+  Studio: `scripts/ci/studio-image-smoke.sh`, UID 101, read-only, headers, proxy, no
+  key-shaped strings or source maps), SBOM, and the same critical/fixable CVE gate;
+- the release digest-pin script (`scripts/ci/pin-chart-digests.sh`) changes exactly two
+  lines and renders both `image@digest` references;
 - `helm lint --strict`, `helm package`, no test files in the package;
 - the full Kind e2e (`scripts/k8s-e2e.sh`, all steps) installing the **packaged** `.tgz`
-  with the scanned amd64 image.
+  with the scanned amd64 images, including Studio (step 15: pod security, same-origin
+  proxy, NetworkPolicy, pre-auth limiter behind Studio) and the Playwright suite against
+  the Kind deployment.
 
 Not covered by the dry run: registry push, multi-arch index, attestations, cosign
 signatures, OCI chart push, anonymous pull and the draft release. Those run only from a
@@ -43,16 +53,17 @@ tag.
    (CI run links) and known limitations.
 4. A maintainer tags the merge commit and pushes the tag:
    ```bash
-   git tag -s v0.2.0-alpha.1 -m "Cognivex v0.2.0-alpha.1" <sha>
-   git push origin v0.2.0-alpha.1
+   git tag -s v0.3.0-alpha.1 -m "Cognivex v0.3.0-alpha.1" <sha>
+   git push origin v0.3.0-alpha.1
    ```
 5. `.github/workflows/release.yml` runs in the `release` environment (configure required
    reviewers under Settings → Environments → release to add a second approval gate):
-   version check → native per-arch builds pushed by digest → per-digest critical-CVE gate
-   → multi-arch index and tags → attestations + signatures → chart push → anonymous pull
-   and signature verification → **draft** GitHub release.
+   version check → native per-arch builds of both images pushed by digest → per-digest
+   smoke test and critical-CVE gate → multi-arch index and tags per image → attestations
+   + signatures per image → chart with both digests pinned → chart push + signature →
+   anonymous pull and signature verification → **draft** GitHub release.
 6. First release only: GHCR packages are created **private**. In the package settings
-   (`cognivex` and `charts/cognivex`) set visibility to public and link them to the
+   (`cognivex`, `cognivex-studio` and `charts/cognivex`) set visibility to public and link them to the
    repository, then re-run the `verify` job.
 7. Review the draft release (notes, assets, digests) and publish it.
 
