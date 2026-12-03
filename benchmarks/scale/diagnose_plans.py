@@ -106,17 +106,24 @@ def stat_statements(conn, reset, top):
         conn.execute("SELECT pg_stat_statements_reset()")
         print("pg_stat_statements reset")
         return
+    # PostgreSQL 18 counts, per statement, the executions that used the cached generic
+    # plan and those that used a custom plan; older versions lack the columns.
+    has_plan_calls = conn.execute(
+        "SELECT count(*) = 2 FROM information_schema.columns WHERE table_name = 'pg_stat_statements' "
+        "AND column_name IN ('generic_plan_calls', 'custom_plan_calls')").fetchone()[0]
+    plan_cols = "generic_plan_calls, custom_plan_calls" if has_plan_calls else "NULL::bigint, NULL::bigint"
     rows = conn.execute(
         "SELECT calls, round(total_exec_time::numeric, 1), round(mean_exec_time::numeric, 3), "
-        "round(mean_plan_time::numeric, 3), rows, "
-        "regexp_replace(left(query, 160), '\\s+', ' ', 'g') "
+        f"round(mean_plan_time::numeric, 3), rows, {plan_cols}, "
+        "regexp_replace(left(query, 240), '\\s+', ' ', 'g') "
         "FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) "
         "ORDER BY total_exec_time DESC LIMIT %s", (top,)).fetchall()
-    print("| calls | total ms | mean exec ms | mean plan ms | rows | query (first 160 chars) |")
-    print("|---|---|---|---|---|---|")
-    for calls, total, mean, plan, nrows, q in rows:
+    print("| calls | total ms | mean exec ms | mean plan ms | rows | generic plans | custom plans "
+          "| query (first 240 chars) |")
+    print("|---|---|---|---|---|---|---|---|")
+    for calls, total, mean, plan, nrows, generic, custom, q in rows:
         q = q.replace("|", "\\|")
-        print(f"| {calls} | {total} | {mean} | {plan} | {nrows} | `{q}` |")
+        print(f"| {calls} | {total} | {mean} | {plan} | {nrows} | {generic} | {custom} | `{q}` |")
 
 
 def main():

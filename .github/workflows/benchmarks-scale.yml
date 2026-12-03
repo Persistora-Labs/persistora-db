@@ -127,7 +127,7 @@ jobs:
               -c "ALTER SYSTEM SET shared_buffers = '2GB'" \
               -c "ALTER SYSTEM SET effective_cache_size = '6GB'" \
               -c "ALTER SYSTEM SET maintenance_work_mem = '512MB'" \
-              -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+              -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements,auto_explain'"               -c "ALTER SYSTEM SET auto_explain.log_min_duration = -1"
           done
           docker restart "$PG_CVX_ID" "$PG_PLAIN_ID"
           for port in 5432 5433; do
@@ -192,10 +192,17 @@ jobs:
             stats > results/baseline/pg_stat_statements.md
             stop_server
           fi
+          # auto_explain logs the plan (no ANALYZE, so no per-node timing) of every
+          # candidate statement slower than 30 ms: the plans the server's own sessions
+          # ran, next to diagnose_plans.py's reconstruction. Off for every other pass.
+          maint() { psql "$COGNIVEX_MAINT_DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"; }
+          maint -c "ALTER SYSTEM SET auto_explain.log_min_duration = '30ms'" -c "SELECT pg_reload_conf()"
           start_server ./target/release/cognivex-server candidate
           stats --reset
           cognivex clustered "$REPEATS" "$RECORDS" results/scale-cognivex-clustered.json
           stats > results/pg_stat_statements.md
+          maint -c "ALTER SYSTEM SET auto_explain.log_min_duration = -1" -c "SELECT pg_reload_conf()"
+          docker logs "$PG_CVX_ID" > results/postgres.log 2>&1 || true
           # Plans of the filtered auto path on the loaded clustered data (generic vs custom).
           $PY benchmarks/scale/diagnose_plans.py > results/plans-filtered-auto.txt
           others clustered "$REPEATS" "$RECORDS" results
