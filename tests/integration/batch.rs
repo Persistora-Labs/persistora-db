@@ -92,22 +92,32 @@ async fn batch_creates_memories_with_history_and_audit() {
         assert_eq!(v.versions[0].version, 1);
     }
     // One audit row per created memory, without content.
-    let audit = admin
-        .list_audit(&ListAuditParams {
-            limit: Some(200),
-            action: Some("memory.create".into()),
-            ..Default::default()
-        })
-        .await
-        .unwrap();
-    let audited: HashSet<Uuid> = audit
-        .events
+    let mut events = Vec::new();
+    let mut before_id = None;
+    loop {
+        let page = admin
+            .list_audit(&ListAuditParams {
+                limit: Some(100),
+                before_id,
+                action: Some("memory.create".into()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        events.extend(page.events);
+        match page.next_before_id {
+            Some(b) => before_id = Some(b),
+            None => break,
+        }
+    }
+    let batch_events: Vec<_> = events
         .iter()
         .filter(|e| e.details.get("batch") == Some(&serde_json::json!(true)))
-        .filter_map(|e| e.resource_id)
         .collect();
+    assert_eq!(batch_events.len(), 50, "exactly one audit row per memory");
+    let audited: HashSet<Uuid> = batch_events.iter().filter_map(|e| e.resource_id).collect();
     assert_eq!(audited, created.iter().copied().collect());
-    for e in &audit.events {
+    for e in &events {
         assert!(!e.details.to_string().contains(&secret));
     }
     // Searchable like any other memory.
