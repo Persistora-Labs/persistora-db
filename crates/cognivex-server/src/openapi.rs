@@ -1,4 +1,4 @@
-use crate::routes::{admin, agents, health, insights, intelligence, memories};
+use crate::routes::{admin, agents, health, insights, intelligence, memories, query};
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
 use cognivex_core::segmentation::{SegmentationConfig, SegmentationStrategy};
@@ -57,6 +57,7 @@ impl Modify for SecurityAddon {
         intelligence::detect_conflicts, intelligence::consolidation, intelligence::supersede, intelligence::create_relation,
         intelligence::relationships, intelligence::compile_context,
         insights::list_memories, insights::stats, insights::list_audit,
+        query::run_query,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -78,7 +79,8 @@ impl Modify for SecurityAddon {
         VectorStrategy, VectorPath, RetrievalReason, RetrievalDiagnostics,
         ContextFormat, TokenEstimator, ContextMessage, Granularity, SegmentMatch,
         MemorySegment, ListSegmentsResponse, ContextExcerpt, SegmentationConfig,
-        SegmentationStrategy,
+        SegmentationStrategy, QueryRequest, QueryResponse, QueryColumn,
+        cognivex_core::query::ColType, cognivex_core::query::Table,
     )),
     modifiers(&SecurityAddon),
     tags(
@@ -87,6 +89,7 @@ impl Modify for SecurityAddon {
         (name = "agents", description = "Agent identities, permissions, budgets and API keys"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),
+        (name = "query", description = "Read-only SQL subset over authorized virtual tables"),
     )
 )]
 pub struct ApiDoc;

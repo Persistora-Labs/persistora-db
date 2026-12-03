@@ -404,6 +404,26 @@ class Cognivex:
         ))
         return self._http.request("POST", "/v1/context/compile", body)
 
+    def query(self, sql: str, params: Optional[List[Any]] = None) -> dict:
+        """Run one read-only SELECT of the SQL subset (``POST /v1/query``, docs/SQL.md).
+
+        Pass values as ``params`` for ``$1``, ``$2``, ... (str, int, float or bool); never
+        format untrusted values into ``sql``. Returns ``columns``, ``rows`` (lists in column
+        order), ``has_more`` and ``next_offset``. Only rows the caller may read are returned.
+        """
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("sql must be a non-empty string")
+        for p in params or []:
+            if p is None or not isinstance(p, (str, int, float, bool)):
+                raise ValueError("params must be str, int, float or bool (use IS NULL for nulls)")
+        return self._http.request("POST", "/v1/query", {"sql": sql, "params": list(params or [])})
+
+    def query_objects(self, sql: str, params: Optional[List[Any]] = None) -> List[dict]:
+        """Like :meth:`query`, with each row as a dict keyed by column name."""
+        r = self.query(sql, params)
+        names = [c["name"] for c in r["columns"]]
+        return [dict(zip(names, row)) for row in r["rows"]]
+
     def stats(self) -> dict:
         """Counts over what the caller can read (one snapshot); agents for admins only."""
         return self._http.request("GET", "/v1/stats")

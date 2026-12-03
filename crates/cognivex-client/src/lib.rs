@@ -368,6 +368,20 @@ impl Client {
         Self::send(self.req(Method::GET, "/v1/audit")?.query(params)).await
     }
 
+    /// Run one read-only `SELECT` of the SQL subset (`POST /v1/query`, docs/SQL.md).
+    /// Pass values as `params` (`$1`, `$2`, …), never spliced into `sql`.
+    pub async fn query(&self, sql: &str, params: Vec<serde_json::Value>) -> Result<QueryResponse> {
+        self.json(
+            Method::POST,
+            "/v1/query",
+            &QueryRequest {
+                sql: sql.to_string(),
+                params,
+            },
+        )
+        .await
+    }
+
     /// The current segments of a memory stored with `segmentation`.
     pub async fn list_segments(&self, id: Uuid) -> Result<ListSegmentsResponse> {
         Self::send(self.req(Method::GET, &format!("/v1/memories/{id}/segments"))?).await

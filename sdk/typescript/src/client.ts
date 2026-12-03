@@ -73,6 +73,7 @@ export class CognivexClient {
   readonly context: ContextApi;
   readonly admin: AdminApi;
   readonly insights: InsightsApi;
+  readonly query: QueryApi;
 
   constructor(options: ClientOptions) {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
@@ -96,6 +97,7 @@ export class CognivexClient {
     this.context = new ContextApi(this);
     this.admin = new AdminApi(this);
     this.insights = new InsightsApi(this);
+    this.query = new QueryApi(this);
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
@@ -582,6 +584,27 @@ export class InsightsApi {
       if (page.next_before_id == null) return;
       beforeId = page.next_before_id;
     }
+  }
+}
+
+/** The read-only SQL interface (`POST /v1/query`, docs/SQL.md). */
+export class QueryApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /**
+   * Run one `SELECT` from the documented subset over the virtual tables (`memories`,
+   * `memory_versions`, `memory_relationships`, `memory_segments`, `agents`,
+   * `audit_events`). Values for `$1`, `$2`, … go in `params`; never splice untrusted
+   * values into `sql`. Read-only, so it is retried when safe.
+   */
+  run(sql: string, params: Array<string | number | boolean> = [], opts?: RequestOptions): Promise<T.QueryResponse> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/query", body: { sql, params }, retry: true });
+  }
+
+  /** Like {@link run}, with each row as an object keyed by column name. */
+  async objects(sql: string, params: Array<string | number | boolean> = [], opts?: RequestOptions): Promise<Array<Record<string, unknown>>> {
+    const r = await this.run(sql, params, opts);
+    return r.rows.map((row) => Object.fromEntries(r.columns.map((c, i) => [c.name, row[i]])));
   }
 }
 
