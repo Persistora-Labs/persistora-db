@@ -114,7 +114,11 @@ clustered, 384-d, admin reader, `agent_ids` filter, p50 ms.
 That is a **98% reduction** against the ≥80% target. Recall@k was 1.0 for both strategies
 in every run. These are cross-run figures: each binary ran on a different runner. The
 combined PR's scale run applies the gate within one binary (auto p50 ≤ 1.5 × exact p50 +
-2 ms): PENDING.
+2 ms). On that run (PR #29, run
+[47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245), merge
+commit `d985829`), filtered `auto` was 11.26 ms against `exact` 10.34 ms p50, an excess
+of 0.9 ms. Recall was 1.0, and the gate **passes**. That runner was slower overall
+(`all/exact` 171 ms).
 
 ### Batch ingestion (#24)
 
@@ -131,7 +135,7 @@ Measured as a CI smoke on a shared runner (BENCHMARKS.md §5): 20,000 records pe
 The ≥2× target is met. Batches of 500 with keys are slower than batches of 100. This was
 not investigated, so 50–100 is the recommended size.
 
-### Concurrent reads (#26): not measured yet
+### Concurrent reads (#26): +4% by default, +9% with the opt-in; target not met
 
 **Default change.** A read transaction now sets up REPEATABLE READ, tenant, timeout, plan
 mode and `now()` in one statement. Before, this took two or three round trips.
@@ -143,10 +147,24 @@ read-audit-only transactions with `synchronous_commit = off`:
 - Writes are unaffected.
 - A DB test asserts both properties.
 
-**Measurement.** No valid measurement exists, because of the harness defect above.
-Same-runner runs are PENDING: the combined branch against `27447ec` (#23–#25 with the
-same migrations), once with defaults and once with the opt-in. The +30–50% QPS target is
-**not shown**.
+**Measurement.** Each run compares `fd8b06c` (the combined branch) with `27447ec`
+(#23–#25, same migrations) on one runner: 100K clustered records, 8 concurrent clients,
+read audit on. The two binaries were verified to differ.
+
+| Run | Candidate settings | Concurrent QPS | writes/s | filtered `auto` p50 | `all/auto` p50 |
+|---|---|---|---|---|---|
+| [47143894806](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143894806) | defaults | 453.0 → 471.9 (**+4.2%**) | −1.1% | 12.51 → 11.90 ms | 5.98 → 5.71 ms |
+| [47143910042](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143910042) | `COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (**+8.9%**) | −0.4% | 8.36 → 7.89 ms | 4.33 → 3.88 ms |
+
+The A/A runs above show the same binary varying about 2% in QPS. The +4.2% with defaults
+is therefore only just above noise, and the +8.9% with the opt-in is a real but modest
+gain. The **+30–50% target is not met**.
+
+The remaining cost per read is fixed per request: an API-key lookup and an audit insert
+(each about 0.08 ms of execution in `pg_stat_statements`, one call per request), JSON encoding of full
+memories, and HTTP. Neither change touches those. Profiling them is the next step,
+before any further change; caching key lookups across requests needs a revocation
+design.
 
 ### Segmentation (#25), MCP over HTTP (#28), semantic evaluations (#27)
 
@@ -174,7 +192,7 @@ same migrations), once with defaults and once with the opt-in. The +30–50% QPS
 
 - Lifecycle features.
 - Studio views for segments and batches.
-- Concurrent-read QPS target (not shown; see above).
+- Concurrent-read QPS target: +4.2% / +8.9% measured, against +30–50%.
 - LoCoMo recall 0.75 (see the semantic evaluations above).
 
 The EKS example already existed (`charts/cognivex/examples/values-eks.yaml`,

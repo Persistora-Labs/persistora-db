@@ -55,8 +55,9 @@ All notable changes to this project are documented here. Format follows
   - 202 for notifications; 405 for GET/DELETE.
 - **`COGNIVEX_READ_AUDIT_ASYNC_COMMIT`** (default `false`, chart
   `config.readAuditAsyncCommit`). Read-audit-only transactions commit with
-  `synchronous_commit = off`: reads stay audited, and writes are unaffected. The
-  throughput effect is not measured yet.
+  `synchronous_commit = off`: reads stay audited, and writes are unaffected. Concurrent
+  read QPS rose +8.9% on one runner, against +4.2% for the default one-round-trip
+  setup.
 - **Semantic evaluation workflow** (`.github/workflows/semantic-evals.yml`). It runs
   LoCoMo and LongMemEval-S with no provider and with a local open-weights model
   (`nomic-embed-text:v1.5` in a pinned Ollama container) on the same runner.

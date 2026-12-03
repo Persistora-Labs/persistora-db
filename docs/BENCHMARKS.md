@@ -136,6 +136,24 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### CI — 2026-12-03, 100K scale, same runner: Phase 7 reads (PR #29)
+
+Workflow `benchmarks-scale.yml` used the same data and harness as the PR #19 entry below:
+100K clustered records, 384-d, 8 concurrent clients, read audit on. The baseline and
+candidate run on one runner in their own target dirs, and the binaries were verified to
+differ. (Earlier Phase 7 comparisons measured one binary twice; see DEVELOPMENT_STATUS,
+Phase 7.)
+
+| Run | Baseline → candidate | Concurrent QPS | filtered `exact` p50 | filtered `auto` p50 |
+|---|---|---|---|---|
+| [47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245) | candidate only, `d985829` (PR merge) | 482.9 | 10.34 | 11.26 |
+| [47143894806](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143894806) | `27447ec` → `fd8b06c` | 453.0 → 471.9 (+4.2%) | 11.33 → 10.74 | 12.51 → 11.90 |
+| [47143910042](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143910042) | `27447ec` → `fd8b06c` with `COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (+8.9%) | 7.10 → 6.62 | 8.36 → 7.89 |
+
+- Recall@k for every filtered strategy is 1.0 in all three runs.
+- Absolute numbers differ by about 1.5× between runners. Only same-run ratios are
+  comparable.
+
 ### CI smoke — 2026-12-03, ingestion: single-record API vs `POST /v1/memories/batch` (PR #24, [run 47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245), commit `e8db4dd`)
 
 Job "benchmark smoke (release build)", `benchmarks/batch_ingest.py`:

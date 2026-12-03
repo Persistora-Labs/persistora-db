@@ -241,7 +241,9 @@ The combined PR's CI is the run of record.
 |---|---|---|---|
 | H1 | P2 | The scale workflow's baseline-vs-candidate mode measured the baseline binary twice: the candidate build was a no-op in a shared target dir. The gate's exit status was also lost in a pipe | Fixed in the combined PR. Earlier Phase 7 comparisons are A/A runs (DEVELOPMENT_STATUS.md, Phase 7) |
 | H2 | P3 | CI evaluation figures were labelled "hash embedder", but the job sets no embedding provider | Labels corrected |
-| G4 | P2 | Filtered `auto` latency (open since Phase 6) | Fixed. Cause measured with auto_explain. The cross-run excess fell from 53.5 ms to 1.0 ms. The same-binary gate runs in the combined PR |
+| G4 | P2 | Filtered `auto` latency (open since Phase 6) | Fixed. Cause measured with auto_explain. The cross-run excess fell from 53.5 ms to 1.0 ms. On PR #29's own scale run ([47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245)), the same-binary gate passed: 11.26 vs 10.34 ms |
+| H3 | P3 | The scale reset failed once `memory_segments` existed (FK to `memories`); found on PR #29 | Fixed: the reset truncates the table when present |
+| H4 | P3 | `context_keeps_the_original_copy_of_identical_content` failed when its two calls straddled a second boundary (CI 47143079959) | Fixed: the test pins `valid_at` |
 
 No threshold was lowered, and no test, label or fixture was removed.
 
