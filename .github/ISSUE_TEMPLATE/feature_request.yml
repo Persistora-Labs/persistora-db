@@ -1,0 +1,76 @@
+name: Feature request
+description: Propose a capability or an improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Proposals are weighed against the engineering contract in
+        [AGENTS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/AGENTS.md) (invariants in §2)
+        and the [roadmap](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/ROADMAP.md).
+        Larger design changes need an ADR in `docs/adr/`. Security issues go through
+        [SECURITY.md](https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem does this solve, and for whom? How do you work around it today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The behaviour you would like, including API, CLI, SDK or Studio changes.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How would we know it works? Prefer checks that a test can verify.
+      placeholder: |
+        - [ ] ...
+        - [ ] A negative test shows that ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Memory model / temporal history
+        - Conflicts, supersession, relationships
+        - Retrieval / search
+        - Context compilation
+        - Security, identity, governance
+        - API / OpenAPI
+        - CLI
+        - MCP server
+        - SDKs (Python, TypeScript, Rust)
+        - Studio
+        - Kubernetes / Helm / operations
+        - Benchmarks / evaluations
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and invariants
+      description: Could this widen what an agent can read or change, add an identity input, put content into audit events, or require an external AI service? Say so if unsure.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I read the invariants in AGENTS.md §2.
+          required: true
+        - label: I searched existing issues and the roadmap.
+          required: false

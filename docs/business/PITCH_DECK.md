@@ -15,6 +15,11 @@ Rules for this deck:
 The deck deliberately has **no traction slide**. Add one only when there is something
 real to show, with its source.
 
+The presentable slides (Marp, with speaker notes) are [launch/DECK.md](launch/DECK.md).
+They follow the rules above; where this outline says "in review" for PRs #9, #10 and
+#12, those PRs have since reached `main` (PR #13), and the deck uses their recorded
+results.
+
 Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIPT.md](DEMO_SCRIPT.md) ·
 [BUSINESS_MODEL.md](BUSINESS_MODEL.md) · [GO_TO_MARKET.md](GO_TO_MARKET.md).
 
