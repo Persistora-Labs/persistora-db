@@ -7,7 +7,8 @@ private to agent i % agents) and one admin reader, all with rate limit 1,000,000
 and a 60 s query timeout, so the limiter does not distort results.
 
 Per repeat the memory tables are emptied (TRUNCATE memories, memory_versions,
-memory_relations, audit_events through a maintenance connection, then CHECKPOINT), so
+memory_relations, audit_events and, when the schema has it, memory_segments through a
+maintenance connection, then CHECKPOINT), so
 every repeat loads into an empty HNSW index, as the plain-pgvector and Qdrant runs do.
 Loads are POST /v1/memories, one memory per request, client-supplied embedding,
 deduplicate=false. Queries are POST /v1/memories/search by the admin reader with
@@ -37,6 +38,9 @@ from cognivex import Cognivex  # noqa: E402
 
 VECTOR_ONLY = {"keyword": 0, "vector": 1, "recency": 0, "importance": 0, "confidence": 0}
 TABLES = ("memories", "memory_versions", "audit_events", "memory_relations")
+# Tables of newer schemas that reference memories: emptied with them when present
+# (memory_segments: migration 20261206000001). Older schemas (a baseline) lack them.
+OPTIONAL_TABLES = ("memory_segments",)
 
 
 class CognivexAdapter(harness.Adapter):
@@ -103,7 +107,10 @@ class CognivexAdapter(harness.Adapter):
 
     def reset(self):
         with self.db.cursor() as cur:
-            cur.execute("TRUNCATE " + ", ".join(TABLES))
+            cur.execute("SELECT t FROM unnest(%s::text[]) t WHERE to_regclass(t) IS NOT NULL",
+                        (list(OPTIONAL_TABLES),))
+            present = [r[0] for r in cur.fetchall()]
+            cur.execute("TRUNCATE " + ", ".join(TABLES + tuple(present)))
             cur.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
             if cur.fetchone()[0]:
                 cur.execute("CHECKPOINT")
