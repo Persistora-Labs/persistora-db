@@ -103,6 +103,69 @@ enum Cmd {
         #[arg(long, default_value_t = 1000)]
         poll_ms: u64,
     },
+    /// Memory lifecycle: policies (admin), read-only preview, and apply (a dry run
+    /// unless `--execute`).
+    Lifecycle {
+        #[command(subcommand)]
+        cmd: LifecycleCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum LifecycleCmd {
+    /// List the tenant's lifecycle policies.
+    Policies,
+    /// Create a policy (admin) from a JSON file (`-` for stdin), e.g.
+    /// `{"name":"stale-working","action":"expire","expire_after_hours":24,
+    ///   "match":{"unchanged_for_hours":72,"memory_types":["working"]}}`.
+    CreatePolicy { file: String },
+    /// Enable a policy (admin).
+    Enable { id: Uuid },
+    /// Disable a policy (admin).
+    Disable { id: Uuid },
+    /// Delete a policy (admin).
+    DeletePolicy { id: Uuid },
+    /// Recommendations with reasons; never changes anything.
+    Preview {
+        /// Only this policy (repeatable). Default: every enabled policy.
+        #[arg(long = "policy")]
+        policies: Vec<Uuid>,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Re-check and apply recommendations. Without `--execute` this is a dry run.
+    Apply {
+        /// `POLICY_ID:MEMORY_ID:EXPECTED_VERSION` (repeatable).
+        #[arg(long = "item")]
+        items: Vec<String>,
+        /// A saved `lifecycle preview` output: every recommendation the caller may
+        /// apply (`can_apply`).
+        #[arg(long)]
+        from_preview: Option<String>,
+        /// Really apply. Without it nothing changes.
+        #[arg(long)]
+        execute: bool,
+    },
+}
+
+fn read_file_or_stdin(file: &str) -> Result<String> {
+    if file == "-" {
+        Ok(std::io::read_to_string(std::io::stdin())?)
+    } else {
+        std::fs::read_to_string(file).with_context(|| format!("read {file}"))
+    }
+}
+
+fn parse_apply_item(s: &str) -> Result<LifecycleApplyItem> {
+    let parts: Vec<&str> = s.split(':').collect();
+    let [p, m, v] = parts.as_slice() else {
+        anyhow::bail!("--item must be POLICY_ID:MEMORY_ID:EXPECTED_VERSION");
+    };
+    Ok(LifecycleApplyItem {
+        policy_id: p.parse().context("policy id")?,
+        memory_id: m.parse().context("memory id")?,
+        expected_version: v.parse().context("expected version")?,
+    })
 }
 
 /// A structured fact given as `--entity E --attribute A --value V`.
@@ -742,5 +805,75 @@ async fn run() -> Result<()> {
                 }
             }
         }
+        Cmd::Lifecycle { cmd } => match cmd {
+            LifecycleCmd::Policies => print(&client.lifecycle_policies().await?),
+            LifecycleCmd::CreatePolicy { file } => {
+                let req: CreateLifecyclePolicyRequest =
+                    serde_json::from_str(&read_file_or_stdin(&file)?).context("policy JSON")?;
+                print(&client.create_lifecycle_policy(&req).await?)
+            }
+            LifecycleCmd::Enable { id } => {
+                print(&client.set_lifecycle_policy_enabled(id, true).await?)
+            }
+            LifecycleCmd::Disable { id } => {
+                print(&client.set_lifecycle_policy_enabled(id, false).await?)
+            }
+            LifecycleCmd::DeletePolicy { id } => {
+                client.delete_lifecycle_policy(id).await?;
+                eprintln!("deleted lifecycle policy {id}");
+                Ok(())
+            }
+            LifecycleCmd::Preview { policies, limit } => print(
+                &client
+                    .lifecycle_preview(&LifecyclePreviewRequest {
+                        policy_ids: (!policies.is_empty()).then_some(policies),
+                        limit,
+                    })
+                    .await?,
+            ),
+            LifecycleCmd::Apply {
+                items,
+                from_preview,
+                execute,
+            } => {
+                let mut all: Vec<LifecycleApplyItem> = items
+                    .iter()
+                    .map(|i| parse_apply_item(i))
+                    .collect::<Result<_>>()?;
+                if let Some(f) = from_preview {
+                    let prev: LifecyclePreviewResponse =
+                        serde_json::from_str(&read_file_or_stdin(&f)?).context("preview JSON")?;
+                    all.extend(
+                        prev.recommendations
+                            .into_iter()
+                            .filter(|r| r.can_apply)
+                            .map(|r| LifecycleApplyItem {
+                                policy_id: r.policy_id,
+                                memory_id: r.memory_id,
+                                expected_version: r.memory_version,
+                            }),
+                    );
+                }
+                if all.is_empty() {
+                    anyhow::bail!("nothing to apply: give --item or --from-preview");
+                }
+                if !execute {
+                    eprintln!("dry run: nothing will change (add --execute to apply)");
+                }
+                // The server takes at most MAX_APPLY_ITEMS per call; each item is
+                // independent, so chunking changes nothing but the number of calls.
+                for chunk in all.chunks(cognivex_core::lifecycle::MAX_APPLY_ITEMS) {
+                    print(
+                        &client
+                            .lifecycle_apply(&LifecycleApplyRequest {
+                                items: chunk.to_vec(),
+                                dry_run: Some(!execute),
+                            })
+                            .await?,
+                    )?;
+                }
+                Ok(())
+            }
+        },
     }
 }

@@ -21,6 +21,7 @@ mod events;
 mod identity;
 mod insights;
 mod intelligence;
+mod lifecycle;
 mod memories;
 mod query;
 mod rows;
@@ -34,6 +35,7 @@ pub use identity::NewAgent;
 pub use intelligence::{
     ConflictOutcome, ConflictSubject, ConsolidationOutcome, GraphOutcome, SupersedeOutcome,
 };
+pub use lifecycle::LifecyclePreview;
 pub use memories::{MemoryPatch, NewMemory};
 pub use query::QueryOutcome;
 pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};

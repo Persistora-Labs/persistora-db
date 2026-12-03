@@ -100,6 +100,21 @@ export type QueryColumn = S["QueryColumn"];
 export type QueryColumnType = S["ColType"];
 export type QueryTable = S["Table"];
 
+export type LifecycleAction = S["LifecycleAction"];
+export type LifecycleMatch = S["LifecycleMatch"];
+export type CreateLifecyclePolicyRequest = S["CreateLifecyclePolicyRequest"];
+export type UpdateLifecyclePolicyRequest = S["UpdateLifecyclePolicyRequest"];
+export type LifecyclePolicy = S["LifecyclePolicy"];
+export type ListLifecyclePoliciesResponse = S["ListLifecyclePoliciesResponse"];
+export type LifecyclePreviewRequest = S["LifecyclePreviewRequest"];
+export type LifecycleChange = S["LifecycleChange"];
+export type LifecycleRecommendation = S["LifecycleRecommendation"];
+export type LifecyclePreviewResponse = S["LifecyclePreviewResponse"];
+export type LifecycleApplyItem = S["LifecycleApplyItem"];
+export type LifecycleApplyRequest = S["LifecycleApplyRequest"];
+export type LifecycleApplyResult = S["LifecycleApplyResult"];
+export type LifecycleApplyResponse = S["LifecycleApplyResponse"];
+
 export type ErrorBody = S["ErrorBody"];
 export type HealthResponse = S["HealthResponse"];
 

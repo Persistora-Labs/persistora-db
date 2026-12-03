@@ -72,6 +72,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self._record()
+        if self.path == "/v1/lifecycle/apply":
+            return self._reply(200, {"dry_run": body["dry_run"], "results": [], "applied": 0,
+                                     "would_apply": 0, "skipped": 0})
         if self.path == "/v1/query":
             return self._reply(200, {"table": "memories",
                                      "columns": [{"name": "content", "type": "text"},
@@ -307,6 +310,20 @@ class MockTests(unittest.TestCase):
         # The checkpoint moved the resume position past the first event.
         self.assertEqual(streams[1][1].get("last-event-id"), "e1.20.0")
         self.assertEqual(streams[2][1].get("last-event-id"), "e1.9.2")
+
+    def test_lifecycle_apply_is_a_dry_run_by_default(self):
+        preview = {"recommendations": [
+            {"policy_id": "p", "memory_id": "m1", "memory_version": 3, "can_apply": True},
+            {"policy_id": "p", "memory_id": "m2", "memory_version": 1, "can_apply": False}]}
+        items = self.db.lifecycle.items_from(preview)
+        self.assertEqual(items, [{"policy_id": "p", "memory_id": "m1", "expected_version": 3}])
+        self.assertTrue(self.db.lifecycle.apply(items)["dry_run"])
+        self.assertEqual(_Handler.calls[-1][1], "/v1/lifecycle/apply")
+        self.assertEqual(_Handler.calls[-1][3], {"items": items, "dry_run": True})
+        self.assertFalse(self.db.lifecycle.apply(items, dry_run=False)["dry_run"])
+        self.db.lifecycle.set_enabled("p/1", False)
+        self.assertEqual(_Handler.calls[-1][:2], ("PATCH", "/v1/lifecycle/policies/p%2F1"))
+        self.assertEqual(_Handler.calls[-1][3], {"enabled": False})
 
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).

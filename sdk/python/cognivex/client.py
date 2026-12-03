@@ -222,6 +222,60 @@ class Events:
                 return
 
 
+class Lifecycle:
+    """Memory lifecycle (docs/LIFECYCLE.md): admin-managed policies, a read-only and
+    deterministic ``preview`` with reasons, and ``apply`` -- a **dry run unless
+    ``dry_run=False``** that re-checks every item under the caller's own rights."""
+
+    def __init__(self, http: _Http):
+        self._http = http
+
+    def policies(self) -> List[dict]:
+        return self._http.request("GET", "/v1/lifecycle/policies")["policies"]
+
+    def create_policy(self, name: str, action: str, match: Dict[str, Any], *,
+                      expire_after_hours: Optional[int] = None,
+                      importance_factor: Optional[float] = None,
+                      enabled: Optional[bool] = None) -> dict:
+        """Create a policy (admin role). ``action``: ``expire`` (needs
+        ``expire_after_hours``), ``delete`` or ``lower_importance`` (needs
+        ``importance_factor``). ``match`` needs ``unchanged_for_hours``."""
+        body: Dict[str, Any] = {"name": name, "action": action, "match": match}
+        for k, v in (("expire_after_hours", expire_after_hours),
+                     ("importance_factor", importance_factor), ("enabled", enabled)):
+            if v is not None:
+                body[k] = v
+        return self._http.request("POST", "/v1/lifecycle/policies", body)
+
+    def set_enabled(self, policy_id: str, enabled: bool) -> dict:
+        return self._http.request("PATCH", f"/v1/lifecycle/policies/{urllib.parse.quote(policy_id, safe='')}",
+                                  {"enabled": enabled})
+
+    def delete_policy(self, policy_id: str) -> None:
+        self._http.request("DELETE", f"/v1/lifecycle/policies/{urllib.parse.quote(policy_id, safe='')}")
+
+    def preview(self, policy_ids: Optional[List[str]] = None, limit: Optional[int] = None) -> dict:
+        """Recommendations with reasons; never changes anything."""
+        body: Dict[str, Any] = {}
+        if policy_ids is not None:
+            body["policy_ids"] = policy_ids
+        if limit is not None:
+            body["limit"] = limit
+        return self._http.request("POST", "/v1/lifecycle/preview", body)
+
+    def apply(self, items: List[Dict[str, Any]], *, dry_run: bool = True) -> dict:
+        """``items``: ``{"policy_id", "memory_id", "expected_version"}`` (max 100).
+        Nothing changes unless ``dry_run=False``."""
+        return self._http.request("POST", "/v1/lifecycle/apply", {"items": items, "dry_run": dry_run})
+
+    @staticmethod
+    def items_from(preview: dict) -> List[Dict[str, Any]]:
+        """The apply items for every recommendation the caller may apply."""
+        return [{"policy_id": r["policy_id"], "memory_id": r["memory_id"],
+                 "expected_version": r["memory_version"]}
+                for r in preview["recommendations"] if r["can_apply"]]
+
+
 class Memories:
     def __init__(self, http: _Http):
         self._h = http
@@ -496,6 +550,7 @@ class Cognivex:
         self.memories = Memories(self._http)
         self.agents = Agents(self._http)
         self.events = Events(self._http)
+        self.lifecycle = Lifecycle(self._http)
 
     def compile_context(self, max_tokens: int, query: Optional[str] = None, *,
                         embedding: Optional[List[float]] = None, embedding_model: Optional[str] = None,

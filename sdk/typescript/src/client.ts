@@ -75,6 +75,7 @@ export class CognivexClient {
   readonly insights: InsightsApi;
   readonly query: QueryApi;
   readonly events: EventsApi;
+  readonly lifecycle: LifecycleApi;
 
   constructor(options: ClientOptions) {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
@@ -100,6 +101,7 @@ export class CognivexClient {
     this.insights = new InsightsApi(this);
     this.query = new QueryApi(this);
     this.events = new EventsApi(this);
+    this.lifecycle = new LifecycleApi(this);
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
@@ -648,6 +650,53 @@ export class QueryApi {
   async objects(sql: string, params: Array<string | number | boolean> = [], opts?: RequestOptions): Promise<Array<Record<string, unknown>>> {
     const r = await this.run(sql, params, opts);
     return r.rows.map((row) => Object.fromEntries(r.columns.map((c, i) => [c.name, row[i]])));
+  }
+}
+
+/**
+ * Memory lifecycle (docs/LIFECYCLE.md): admin-managed policies, a read-only and
+ * deterministic preview with reasons, and `apply`, which is a **dry run unless
+ * `dryRun: false`** and re-checks every item under the caller's own rights.
+ */
+export class LifecycleApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /** The tenant's policies (any agent may read them). */
+  listPolicies(opts?: RequestOptions): Promise<T.ListLifecyclePoliciesResponse> {
+    return this.c.request({ ...opts, method: "GET", path: "/v1/lifecycle/policies", retry: true });
+  }
+
+  /** Create a policy (admin role). */
+  createPolicy(body: T.CreateLifecyclePolicyRequest, opts?: RequestOptions): Promise<T.LifecyclePolicy> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/lifecycle/policies", body });
+  }
+
+  /** Enable or disable a policy (admin role). */
+  setEnabled(policyId: string, enabled: boolean, opts?: RequestOptions): Promise<T.LifecyclePolicy> {
+    return this.c.request({ ...opts, method: "PATCH", path: `/v1/lifecycle/policies/${id(policyId)}`, body: { enabled } });
+  }
+
+  /** Delete a policy (admin role). */
+  async deletePolicy(policyId: string, opts?: RequestOptions): Promise<void> {
+    await this.c.request<undefined>({ ...opts, method: "DELETE", path: `/v1/lifecycle/policies/${id(policyId)}` });
+  }
+
+  /** Recommendations with reasons. Read-only, so it is retried when safe. */
+  preview(body: T.LifecyclePreviewRequest = {}, opts?: RequestOptions): Promise<T.LifecyclePreviewResponse> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/lifecycle/preview", body, retry: true });
+  }
+
+  /**
+   * Re-check and apply items (at most 100 per call). **Dry run unless
+   * `dryRun: false`.** Never retried automatically: check the per-item outcomes.
+   */
+  apply(items: T.LifecycleApplyItem[], options: { dryRun?: boolean } = {}, opts?: RequestOptions): Promise<T.LifecycleApplyResponse> {
+    return this.c.request({
+      ...opts,
+      method: "POST",
+      path: "/v1/lifecycle/apply",
+      body: { items, dry_run: options.dryRun ?? true },
+    });
   }
 }
 
