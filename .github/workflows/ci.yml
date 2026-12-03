@@ -310,7 +310,14 @@ jobs:
           ./target/release/cognivex-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
           python3 benchmarks/evaluations/run_evals.py --strict --out evals.json
-          python3 benchmarks/evaluations/public_retrieval.py locomo --data-dir "$RUNNER_TEMP/evals" --out locomo-retrieval.json
+          # Every retrieval/context strategy on the same data; the default configuration
+          # must keep the recorded LoCoMo recall@10 (0.588, BENCHMARKS.md section 5).
+          python3 benchmarks/evaluations/public_retrieval.py locomo --data-dir "$RUNNER_TEMP/evals"             --min-recall 0.585 --out locomo-retrieval.json
+      # LongMemEval-S (MIT, 277 MB, pinned revision) as a second, independent dataset:
+      # first 50 non-abstention questions, retrieval only.
+      - name: Run LongMemEval retrieval (50 questions)
+        run: |
+          python3 benchmarks/evaluations/public_retrieval.py longmemeval --limit 50             --data-dir "$RUNNER_TEMP/evals" --out longmemeval-retrieval.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -318,6 +325,7 @@ jobs:
           path: |
             evals.json
             locomo-retrieval.json
+            longmemeval-retrieval.json
             server.log
 
   tls:
