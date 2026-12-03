@@ -118,6 +118,16 @@ WHERE m.tenant_id = :'tenant'
   AND m.valid_to IS NOT NULL AND m.valid_to <= now()
 ORDER BY m.valid_to DESC, m.valid_from DESC, m.id LIMIT 25;
 
+\echo '=== N1 consolidation: fact keys stated more than once (cap 500 + 1) ==='
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT lower(m.fact_entity), lower(m.fact_attribute), lower(m.fact_value), count(*)
+FROM memories m
+WHERE m.tenant_id = :'tenant'
+  AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+  AND m.fact_entity IS NOT NULL
+  AND (m.agent_id = :'agent' OR m.visibility = 'tenant')
+GROUP BY 1, 2, 3 HAVING count(*) > 1 ORDER BY 1, 2, 3 LIMIT 501;
+
 \echo '=== K1 keyword channel (any-term full text) ==='
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT m.id, ts_rank_cd(m.search_tsv, q.q)::float8 AS score
