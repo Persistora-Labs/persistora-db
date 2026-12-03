@@ -383,6 +383,35 @@ impl Store {
             });
         }
 
+        // A superseded memory must stay ended no later than its successor became valid;
+        // otherwise a PATCH could silently make two contradictory facts current again.
+        // (Supersession is undone only by a new, explicit statement, not by an edit.)
+        if patch.valid_to.is_some() || patch.valid_from.is_some() {
+            let successor_from: Option<DateTime<Utc>> = sqlx::query_scalar(
+                "SELECT s.valid_from FROM memory_relations r JOIN memories s \
+                 ON s.tenant_id = r.tenant_id AND s.id = r.source_id \
+                 WHERE r.tenant_id = $1 AND r.target_id = $2 AND r.relation_type = 'supersedes'",
+            )
+            .bind(p.tenant_id)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(succ) = successor_from {
+                let new_to = patch.valid_to.unwrap_or(cur.valid_to);
+                let new_from = patch.valid_from.unwrap_or(cur.valid_from);
+                if new_to.is_none_or(|t| t > succ) || new_from >= succ {
+                    return Err(StoreError::Conflict {
+                        code: "superseded_validity",
+                        message: format!(
+                            "this memory is superseded; its validity must end no later than \
+                             {} (when its successor became valid)",
+                            succ.to_rfc3339()
+                        ),
+                    });
+                }
+            }
+        }
+
         let content = patch.content.clone().unwrap_or_else(|| cur.content.clone());
         let content_changed = content != cur.content;
         let (embedding, embedding_model, embedding_model_version) = match &patch.embedding {

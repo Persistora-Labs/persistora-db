@@ -41,15 +41,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: v
-        name: Tag, crate and chart versions agree
+        name: Tag, crate, chart and SDK versions agree
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
-          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          chart=$(sed -n 's/^version: *//p' charts/cognivex/Chart.yaml)
-          app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' charts/cognivex/Chart.yaml)
-          echo "tag=$version crate=$crate chart=$chart app=$app"
-          [ "$version" = "$crate" ] && [ "$version" = "$chart" ] && [ "$version" = "$app" ]
+          crate=$(bash scripts/check-versions.sh)
+          echo "tag=$version crate/chart/sdk=$crate"
+          [ "$version" = "$crate" ]
           case "$version" in *-*) pre=true ;; *) pre=false ;; esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"

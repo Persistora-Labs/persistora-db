@@ -29,6 +29,8 @@ pub const MAX_CONFLICT_CANDIDATES: i64 = 500;
 pub const MAX_CHAIN_DEPTH: i32 = 256;
 /// Upper bound on traversal rows examined (before grouping by node).
 const MAX_WALK_ROWS: i64 = 5000;
+/// Upper bound on edges returned by one traversal (`truncated` is set beyond it).
+pub const MAX_GRAPH_EDGES: i64 = 1000;
 
 /// What to check for conflicts.
 #[derive(Debug, Clone)]
@@ -595,14 +597,18 @@ impl Store {
                 .push_bind(t.clone())
                 .push(")");
         }
-        qb.push(" ORDER BY r.created_at, r.id LIMIT 1000");
-        let edges = qb
+        qb.push(" ORDER BY r.created_at, r.id LIMIT ")
+            .push_bind(MAX_GRAPH_EDGES + 1);
+        let mut edges = qb
             .build()
             .fetch_all(&mut *tx)
             .await?
             .iter()
             .map(relation_from_row)
             .collect::<Result<Vec<_>>>()?;
+        // Report a cut edge list instead of silently returning a partial graph.
+        let truncated = truncated || edges.len() > MAX_GRAPH_EDGES as usize;
+        edges.truncate(MAX_GRAPH_EDGES as usize);
 
         if self.audit_reads() {
             audit::write(
