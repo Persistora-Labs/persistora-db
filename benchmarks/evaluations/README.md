@@ -49,6 +49,13 @@ metadata and the untrusted-data header also make this context larger than plain
 concatenation (371 vs 237 approximate tokens), so this fixture shows **no** token
 savings. The floor may only be raised.
 
+Dividing the keyword rank by memory length (`ts_rank_cd` flag 2) packs all three facts
+here, but lowered LoCoMo retrieval recall@10 from 0.588 to 0.386 (CI runs 47016302750
+and 47028718557, same data and embedder): very short dialogue turns that share one
+word with the question then outrank the evidence. It was reverted; the floor stays 2.
+Separately, deduplication now keeps the earliest copy of identical content, so a later
+re-import no longer displaces the labelled original.
+
 ## Public datasets
 
 | Dataset | Source (pinned) | License | Handling |
