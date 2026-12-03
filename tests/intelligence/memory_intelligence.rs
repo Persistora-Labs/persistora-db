@@ -975,7 +975,9 @@ async fn conflict_candidates_are_not_limited_to_the_newest_500() {
         .await
         .unwrap();
 
-    let r = admin.detect_conflicts(&proposed("annual")).await.unwrap();
+    // A third agent cannot read `other`'s private statement.
+    let third = new_agent(&ts, &admin, Role::Writer, None).await;
+    let r = third.detect_conflicts(&proposed("annual")).await.unwrap();
     assert!(!r.candidates_truncated);
     // 1 overlapping + the 25 nearest earlier temporal changes.
     assert_eq!(r.compared, 26);
@@ -990,22 +992,25 @@ async fn conflict_candidates_are_not_limited_to_the_newest_500() {
         1
     );
     // A duplicate deep in history is still found (same value, any time).
-    let r = admin.detect_conflicts(&proposed("plan-3")).await.unwrap();
+    let r = third.detect_conflicts(&proposed("plan-3")).await.unwrap();
     assert!(
         r.conflicts
             .iter()
             .any(|a| a.conflict_type == ConflictType::Duplicate),
         "old same-value statement not compared"
     );
-    // The other agent sees its own private statement and the tenant-visible ones.
-    let r = other.detect_conflicts(&proposed("annual")).await.unwrap();
-    assert_eq!(
-        r.conflicts
-            .iter()
-            .filter(|a| a.conflict_type == ConflictType::Contradiction)
-            .count(),
-        2
-    );
+    // The owner of the private statement and the admin see both contradictions.
+    for c in [&other, &admin] {
+        let r = c.detect_conflicts(&proposed("annual")).await.unwrap();
+        assert_eq!(r.compared, 27);
+        assert_eq!(
+            r.conflicts
+                .iter()
+                .filter(|a| a.conflict_type == ConflictType::Contradiction)
+                .count(),
+            2
+        );
+    }
 }
 
 /// Conflicts are decided on valid time, also for statements entirely in the past.
