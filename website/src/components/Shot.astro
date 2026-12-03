@@ -1,0 +1,26 @@
+---
+// A real Cognivex Studio screenshot from docs/images/studio/ (captured by the CI
+// Playwright demo test, `studio/e2e/demo.spec.ts`). All screenshots are 1440 x 900.
+import { withBase } from "../lib/url";
+
+interface Props {
+  file: string;
+  alt: string;
+  caption?: string;
+  eager?: boolean;
+}
+const { file, alt, caption, eager = false } = Astro.props;
+---
+
+<figure class="cvx-figure">
+  <img
+    class="cvx-shot"
+    src={withBase(`images/studio/${file}`)}
+    alt={alt}
+    width="1440"
+    height="900"
+    loading={eager ? "eager" : "lazy"}
+    decoding="async"
+  />
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
