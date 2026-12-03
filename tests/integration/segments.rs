@@ -39,8 +39,10 @@ fn seg_search(q: &str) -> SearchRequest {
     }
 }
 
-/// Segment hits of `q` as (parent id, segment content).
-async fn hits(c: &Client, q: &str) -> Vec<(Uuid, String)> {
+/// Every segment hit of `q` as (parent id, segment content). The test server embeds
+/// queries, so this is hybrid retrieval: the vector channel also returns the nearest
+/// readable segments that do not contain `q`. Empty means nothing readable at all.
+async fn all_hits(c: &Client, q: &str) -> Vec<(Uuid, String)> {
     c.search(&seg_search(q))
         .await
         .unwrap()
@@ -50,6 +52,15 @@ async fn hits(c: &Client, q: &str) -> Vec<(Uuid, String)> {
             let s = h.segment.expect("segment hits carry their segment");
             (h.memory.id, s.content)
         })
+        .collect()
+}
+
+/// The returned segments whose text contains `q`.
+async fn hits(c: &Client, q: &str) -> Vec<(Uuid, String)> {
+    all_hits(c, q)
+        .await
+        .into_iter()
+        .filter(|(_, text)| text.contains(q))
         .collect()
 }
 
@@ -159,7 +170,7 @@ async fn segments_inherit_parent_visibility_and_tenant() {
     assert_eq!(hits(&owner, &secret).await.len(), 1);
     // A peer in the tenant and another tenant see nothing and get 404 (not 403).
     for c in [&peer, &other_tenant] {
-        assert!(hits(c, &secret).await.is_empty());
+        assert!(all_hits(c, &secret).await.is_empty());
         let e = c.list_segments(m.id).await.unwrap_err();
         assert_eq!(e.status(), Some(404), "{e}");
     }
@@ -179,7 +190,7 @@ async fn segments_inherit_parent_visibility_and_tenant() {
         .unwrap();
     assert_eq!(hits(&peer, &secret).await.len(), 1);
     assert!(peer.list_segments(m.id).await.unwrap().current);
-    assert!(hits(&other_tenant, &secret).await.is_empty());
+    assert!(all_hits(&other_tenant, &secret).await.is_empty());
     owner
         .update_memory(
             m.id,
@@ -190,7 +201,7 @@ async fn segments_inherit_parent_visibility_and_tenant() {
         )
         .await
         .unwrap();
-    assert!(hits(&peer, &secret).await.is_empty());
+    assert!(all_hits(&peer, &secret).await.is_empty());
 
     // Request filters apply to the parent (another agent's id filters the hit out).
     let me = owner.whoami().await.unwrap();
@@ -202,10 +213,14 @@ async fn segments_inherit_parent_visibility_and_tenant() {
         }),
         ..seg_search(&secret)
     };
+    let mine = owner.search(&filtered(me.id)).await.unwrap().results;
     assert_eq!(
-        owner.search(&filtered(me.id)).await.unwrap().results.len(),
+        mine.iter()
+            .filter(|h| h.segment.as_ref().unwrap().content.contains(&secret))
+            .count(),
         1
     );
+    assert!(mine.iter().all(|h| h.memory.agent_id == me.id));
     assert!(
         owner
             .search(&filtered(not_me.id))
@@ -347,7 +362,8 @@ async fn older_binary_content_updates_hide_stale_segments() {
         .await
         .unwrap()
         .results
-        .is_empty()
+        .iter()
+        .all(|h| !h.memory.content.contains(&secret))
     );
 
     // The next content update by this binary re-cuts with the stored segmentation.
@@ -381,7 +397,7 @@ async fn delete_expiry_supersede_and_purge_reach_segments() {
         .unwrap()
         .memory;
     c.delete_memory(m.id, false).await.unwrap();
-    assert!(hits(&c, &deleted).await.is_empty());
+    assert!(all_hits(&c, &deleted).await.is_empty());
     assert_eq!(c.list_segments(m.id).await.unwrap_err().status(), Some(404));
 
     // Expiry (no reaper needed: reads compare expires_at with the search time).
@@ -395,7 +411,7 @@ async fn delete_expiry_supersede_and_purge_reach_segments() {
         .unwrap()
         .memory;
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    assert!(hits(&c, &expiring).await.is_empty());
+    assert!(all_hits(&c, &expiring).await.is_empty());
     assert_eq!(c.list_segments(e.id).await.unwrap_err().status(), Some(404));
 
     // Supersession ends validity: valid-time searches and segment context exclude it.
@@ -506,7 +522,8 @@ async fn segment_context_merges_overlapping_segments_without_duplicate_text() {
     let content = sentences.join(" ");
     let m = c
         .create_memory(&CreateMemoryRequest {
-            segmentation: seg(SegmentationStrategy::Sentence, 32, 12),
+            // ~19-token sentences: three per segment, one repeated as overlap.
+            segmentation: seg(SegmentationStrategy::Sentence, 64, 24),
             ..segmented(&content, Visibility::Private)
         })
         .await
