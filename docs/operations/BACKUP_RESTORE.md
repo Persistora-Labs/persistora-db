@@ -58,7 +58,13 @@ for roles subject to RLS, and the dump recreates ownership and grants.
 createdb cognivex
 psql -v ON_ERROR_STOP=1 -v owner_pw="$OWNER_PW" -v app_pw="$APP_PW" -d cognivex -f deploy/sql/roles.sql
 pg_restore -U postgres -d cognivex --exit-on-error cognivex-....dump
+# Change feed (v0.4+): positions are transaction ids of the SOURCE cluster. Empty the
+# feed so consumers resynchronise (old cursors then get 410 cursor_expired; docs/EVENTS.md).
+psql -U postgres -d cognivex -c "TRUNCATE memory_events, memory_event_horizons"
 ```
+
+Physical backups, PITR, replicas and `pg_upgrade` keep transaction ids, so the change
+feed needs no step there.
 
 **Verified** by `scripts/release-drills.sh` (CI job `release-drills`, drill 5): populated
 database (upgraded from v0.2), dump with `cognivex_backup`, restore into a fresh

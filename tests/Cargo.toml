@@ -55,6 +55,10 @@ name = "query"
 path = "integration/query.rs"
 
 [[test]]
+name = "events"
+path = "integration/events.rs"
+
+[[test]]
 name = "adversarial"
 path = "security/adversarial.rs"
 

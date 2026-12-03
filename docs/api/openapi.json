@@ -925,6 +925,259 @@
         ]
       }
     },
+    "/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "One page of committed events this agent may read, oldest first.",
+        "operationId": "list_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "path",
+            "description": "Resume after this cursor (`next_cursor` of the previous page, or an event's\n`cursor`). `now` starts at the current end of the feed; omitted = the oldest\nretained event. On the stream, the `Last-Event-ID` header takes precedence.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Page size, 1..=500 (default 100).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "memory_id",
+            "in": "path",
+            "description": "Only events about this memory (as source or target of a relationship).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "types",
+            "in": "path",
+            "description": "Comma-separated event types, e.g. `memory.created,memory.updated`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEventsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`cursor_expired`: events after the cursor were removed by retention",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/events/stream": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Server-Sent Events: each event's `id` is its cursor, `event` its type and `data`\nthe JSON `MemoryEvent`. Reconnect with `Last-Event-ID` (or `after`) to resume. The\nstream ends after `COGNIVEX_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is\nrevoked; an `error` event with a JSON `{code}` precedes an end caused by an error.",
+        "operationId": "stream_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "path",
+            "description": "Resume after this cursor (`next_cursor` of the previous page, or an event's\n`cursor`). `now` starts at the current end of the feed; omitted = the oldest\nretained event. On the stream, the `Last-Event-ID` header takes precedence.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Page size, 1..=500 (default 100).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "memory_id",
+            "in": "path",
+            "description": "Only events about this memory (as source or target of a relationship).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "types",
+            "in": "path",
+            "description": "Comma-separated event types, e.g. `memory.created,memory.updated`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Resume after this cursor (overrides `after`)",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`text/event-stream` of `MemoryEvent`s",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`cursor_expired`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`too_many_streams` on this replica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories": {
       "get": {
         "tags": [
@@ -3811,6 +4064,30 @@
           }
         }
       },
+      "ListEventsResponse": {
+        "type": "object",
+        "required": [
+          "events",
+          "next_cursor",
+          "has_more"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "More events are already available after `next_cursor`."
+          },
+          "next_cursor": {
+            "type": "string",
+            "description": "Where to resume. Always present: it advances past events this agent may not\nread, so polling with it never rescans them."
+          }
+        }
+      },
       "ListMemoriesResponse": {
         "type": "object",
         "required": [
@@ -4048,6 +4325,100 @@
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"
+          }
+        }
+      },
+      "MemoryEvent": {
+        "type": "object",
+        "description": "One change, committed. Content-free: identifiers, version, owner, visibility and\nrelation type only. Delivered at least once, in commit-safe order; `id` is stable,\nso consumers deduplicate on it.",
+        "required": [
+          "id",
+          "cursor",
+          "event_type",
+          "memory_id",
+          "occurred_at"
+        ],
+        "properties": {
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The agent that made the change; absent for expiry and purge."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Opaque position of this event; pass it as `after` to resume after it."
+          },
+          "event_type": {
+            "type": "string",
+            "description": "`memory.created`, `memory.updated`, `memory.deleted`, `memory.expired`,\n`memory.purged` or `relation.created`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stable, unique per event (not commit-ordered: order by the feed, not by id)."
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The memory's owning agent (memory events)."
+          },
+          "related_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`relation.created`: the target memory (`memory_id` is the source)."
+          },
+          "relation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "relation_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RelationType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The memory version this change produced (memory events)."
+          },
+          "visibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Visibility",
+                "description": "The memory's visibility as recorded with this change (memory events)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -5577,6 +5948,10 @@
     {
       "name": "agents",
       "description": "Agent identities, permissions, budgets and API keys"
+    },
+    {
+      "name": "events",
+      "description": "Change feed: committed, content-free memory and relationship events (pages and Server-Sent Events)"
     },
     {
       "name": "admin",

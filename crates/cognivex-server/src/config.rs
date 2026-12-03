@@ -109,6 +109,20 @@ pub struct ServeArgs {
     pub working_memory_ttl_secs: i64,
     #[arg(long, env = "COGNIVEX_REAPER_INTERVAL_SECS", default_value_t = 30)]
     pub reaper_interval_secs: u64,
+    /// Delete change-feed events older than this many hours (0 = keep forever).
+    #[arg(long, env = "COGNIVEX_EVENT_RETENTION_HOURS", default_value_t = 168)]
+    pub event_retention_hours: u64,
+    /// Idle poll interval of an open event stream (milliseconds, 100..=60000).
+    #[arg(long, env = "COGNIVEX_EVENTS_POLL_MS", default_value_t = 1_000,
+          value_parser = clap::value_parser!(u64).range(100..=60_000))]
+    pub events_poll_ms: u64,
+    /// Longest life of one event stream in seconds (10..=86400); clients reconnect.
+    #[arg(long, env = "COGNIVEX_EVENTS_MAX_STREAM_SECS", default_value_t = 300,
+          value_parser = clap::value_parser!(u64).range(10..=86_400))]
+    pub events_max_stream_secs: u64,
+    /// Event streams open at once on this replica (0 disables streaming).
+    #[arg(long, env = "COGNIVEX_EVENTS_MAX_STREAMS", default_value_t = 100)]
+    pub events_max_streams: u32,
     /// On SIGTERM, fail readiness and keep serving for this many seconds before
     /// draining (lets Kubernetes remove the pod from Service endpoints first).
     #[arg(long, env = "COGNIVEX_SHUTDOWN_DELAY_SECS", default_value_t = 0)]

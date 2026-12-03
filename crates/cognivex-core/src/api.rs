@@ -1436,6 +1436,73 @@ pub struct QueryResponse {
     pub took_ms: u64,
 }
 
+// ---------- change feed (`GET /v1/events`, `GET /v1/events/stream`) ----------
+
+/// Query parameters of `GET /v1/events` and `GET /v1/events/stream`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct ListEventsParams {
+    /// Resume after this cursor (`next_cursor` of the previous page, or an event's
+    /// `cursor`). `now` starts at the current end of the feed; omitted = the oldest
+    /// retained event. On the stream, the `Last-Event-ID` header takes precedence.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// Page size, 1..=500 (default 100).
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Only events about this memory (as source or target of a relationship).
+    #[serde(default)]
+    pub memory_id: Option<Uuid>,
+    /// Comma-separated event types, e.g. `memory.created,memory.updated`.
+    #[serde(default)]
+    pub types: Option<String>,
+}
+
+/// One change, committed. Content-free: identifiers, version, owner, visibility and
+/// relation type only. Delivered at least once, in commit-safe order; `id` is stable,
+/// so consumers deduplicate on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct MemoryEvent {
+    /// Stable, unique per event (not commit-ordered: order by the feed, not by id).
+    pub id: i64,
+    /// Opaque position of this event; pass it as `after` to resume after it.
+    pub cursor: String,
+    /// `memory.created`, `memory.updated`, `memory.deleted`, `memory.expired`,
+    /// `memory.purged` or `relation.created`.
+    pub event_type: String,
+    pub memory_id: Uuid,
+    /// The memory version this change produced (memory events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
+    /// The memory's owning agent (memory events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<Uuid>,
+    /// The memory's visibility as recorded with this change (memory events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Visibility>,
+    /// The agent that made the change; absent for expiry and purge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_id: Option<Uuid>,
+    /// `relation.created`: the target memory (`memory_id` is the source).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub related_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation_type: Option<RelationType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation_id: Option<Uuid>,
+    pub occurred_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListEventsResponse {
+    pub events: Vec<MemoryEvent>,
+    /// Where to resume. Always present: it advances past events this agent may not
+    /// read, so polling with it never rescans them.
+    pub next_cursor: String,
+    /// More events are already available after `next_cursor`.
+    pub has_more: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

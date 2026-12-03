@@ -84,6 +84,25 @@ enum Cmd {
         #[arg(long)]
         text: bool,
     },
+    /// The change feed: committed, content-free events this agent may read, one JSON
+    /// object per line. Resume with `--after <cursor>`; `--follow` keeps polling.
+    Events {
+        /// Start after this cursor, or `now` (default: the oldest retained event).
+        #[arg(long)]
+        after: Option<String>,
+        /// Only these types (comma-separated), e.g. `memory.created,memory.updated`.
+        #[arg(long)]
+        types: Option<String>,
+        /// Only events about this memory.
+        #[arg(long)]
+        memory_id: Option<Uuid>,
+        /// Keep polling for new events (Ctrl+C to stop).
+        #[arg(long)]
+        follow: bool,
+        /// Poll interval with --follow, in milliseconds.
+        #[arg(long, default_value_t = 1000)]
+        poll_ms: u64,
+    },
 }
 
 /// A structured fact given as `--entity E --attribute A --value V`.
@@ -691,6 +710,36 @@ async fn run() -> Result<()> {
                 Ok(())
             } else {
                 print(&r)
+            }
+        }
+        Cmd::Events {
+            after,
+            types,
+            memory_id,
+            follow,
+            poll_ms,
+        } => {
+            let mut cursor = after;
+            loop {
+                let page = client
+                    .list_events(&ListEventsParams {
+                        after: cursor.clone(),
+                        limit: Some(500),
+                        memory_id,
+                        types: types.clone(),
+                    })
+                    .await?;
+                for e in &page.events {
+                    println!("{}", serde_json::to_string(e)?);
+                }
+                cursor = Some(page.next_cursor);
+                if !page.has_more {
+                    if !follow {
+                        eprintln!("next cursor: {}", cursor.as_deref().unwrap_or_default());
+                        return Ok(());
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(poll_ms.max(100))).await;
+                }
             }
         }
     }

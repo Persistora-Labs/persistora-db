@@ -355,3 +355,60 @@ describe("credential hygiene", () => {
     expect(c.withApiKey("cvx_other").hasApiKey).toBe(true);
   });
 });
+
+describe("change feed", () => {
+  const sse = (text: string) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          // Split mid-message to exercise buffering across chunks.
+          const enc = new TextEncoder();
+          const mid = Math.floor(text.length / 2);
+          c.enqueue(enc.encode(text.slice(0, mid)));
+          c.enqueue(enc.encode(text.slice(mid)));
+          c.close();
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  const ev = (id: number, memory: string) =>
+    `id: e1.9.${id}\nevent: memory.created\ndata: ${JSON.stringify({ id, cursor: `e1.9.${id}`, event_type: "memory.created", memory_id: memory, occurred_at: "2026-12-03T00:00:00Z" })}\n\n`;
+
+  it("lists a page with mapped query parameters", async () => {
+    const m = mockFetch(json(200, { events: [], next_cursor: "e1.5.0", has_more: false }));
+    const r = await client(m.fn).events.list({ after: "now", limit: 10, types: ["memory.created", "relation.created"], memoryId: "m1" });
+    expect(r.next_cursor).toBe("e1.5.0");
+    expect(m.calls[0]!.url).toBe(
+      "http://cvx.test/v1/events?after=now&limit=10&memory_id=m1&types=memory.created%2Crelation.created",
+    );
+  });
+
+  it("streams events, skips comments and checkpoints, and resumes with Last-Event-ID", async () => {
+    const m = mockFetch(
+      sse(`: keep-alive\n\n${ev(1, "a")}id: e1.12.0\n\n`),
+      sse(ev(2, "b")),
+    );
+    const got: string[] = [];
+    for await (const e of client(m.fn).events.stream({ after: "now" })) {
+      got.push(e.memory_id);
+      if (got.length === 2) break;
+    }
+    expect(got).toEqual(["a", "b"]);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/events/stream?after=now");
+    const h0 = m.calls[0]!.init.headers as Record<string, string>;
+    expect(h0.accept).toBe("text/event-stream");
+    expect(h0["last-event-id"]).toBeUndefined();
+    // The checkpoint (id only) moved the resume position past the first event.
+    const h1 = m.calls[1]!.init.headers as Record<string, string>;
+    expect(h1["last-event-id"]).toBe("e1.12.0");
+    expect(m.calls[1]!.url).toContain("after=e1.12.0");
+  });
+
+  it("throws on a terminal in-stream error and on HTTP errors", async () => {
+    const m = mockFetch(sse(`event: error\ndata: {"code":"cursor_expired"}\n\n`));
+    const it1 = client(m.fn).events.stream();
+    await expect(it1.next()).rejects.toMatchObject({ code: "cursor_expired", status: 410 });
+    const m2 = mockFetch(apiError(400, "validation_error"));
+    await expect(client(m2.fn).events.stream({ after: "bogus" }).next()).rejects.toBeInstanceOf(CognivexApiError);
+  });
+});

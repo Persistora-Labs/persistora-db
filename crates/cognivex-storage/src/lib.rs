@@ -17,6 +17,7 @@ macro_rules! sql {
 
 mod audit;
 mod batch;
+mod events;
 mod identity;
 mod insights;
 mod intelligence;
@@ -28,6 +29,7 @@ mod segments;
 
 pub use audit::AuditEvent;
 pub use batch::{BatchOutcome, BatchWrite};
+pub use events::EventPage;
 pub use identity::NewAgent;
 pub use intelligence::{
     ConflictOutcome, ConflictSubject, ConsolidationOutcome, GraphOutcome, SupersedeOutcome,
@@ -60,6 +62,9 @@ pub enum StoreError {
     /// A well-formed request the server refuses to run (400 with this code).
     #[error("{message}")]
     BadRequest { code: &'static str, message: String },
+    /// The requested position no longer exists (e.g. removed by retention).
+    #[error("{message}")]
+    Gone { code: &'static str, message: String },
     #[error("query exceeded its time budget")]
     Timeout,
     #[error("database unavailable")]

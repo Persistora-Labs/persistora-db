@@ -51,6 +51,12 @@ async fn run_once(state: &AppState, shutdown: &mut watch::Receiver<bool>) {
             }
         }
     }
+    if !failed
+        && !*shutdown.borrow()
+        && let Some(retention) = state.settings.event_retention
+    {
+        failed = !prune_events(state, retention).await;
+    }
     m.reaper_duration.observe(started.elapsed().as_secs_f64());
     if failed {
         m.reaper_runs.with_label_values(&["error"]).inc();
@@ -62,5 +68,35 @@ async fn run_once(state: &AppState, shutdown: &mut watch::Receiver<bool>) {
             .map(|d| d.as_secs() as i64)
             .unwrap_or_default();
         m.reaper_last_success.set(now);
+    }
+}
+
+/// Change-feed retention: deletes events older than `retention`, bounded per pass like
+/// expiry. Returns false on failure. Safe on several replicas (deletes are idempotent,
+/// the retention horizon only moves forward).
+async fn prune_events(state: &AppState, retention: Duration) -> bool {
+    let Ok(age) = chrono::Duration::from_std(retention) else {
+        return true;
+    };
+    let before = chrono::Utc::now() - age;
+    match state
+        .store
+        .prune_events(before, BATCH * MAX_BATCHES_PER_PASS as i64)
+        .await
+    {
+        Ok(n) => {
+            state.metrics.events_pruned.inc_by(n);
+            if n > 0 {
+                tracing::info!(
+                    pruned = n,
+                    "reaper removed change-feed events past retention"
+                );
+            }
+            true
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "change-feed retention failed");
+            false
+        }
     }
 }
