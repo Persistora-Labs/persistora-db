@@ -580,6 +580,12 @@ pub fn validate_list_audit(q: &ListAuditParams) -> Result<u32, ValidationError> 
 }
 
 pub fn validate_compile_context(r: &CompileContextRequest, limits: &Limits) -> VResult {
+    if r.format == Some(crate::api::ContextFormat::Messages) && r.max_tokens < 128 {
+        return Err(err(
+            "max_tokens",
+            "must be at least 128 for format=messages (the notice and message overhead are counted)",
+        ));
+    }
     if !(16..=limits.max_context_tokens).contains(&r.max_tokens) {
         return Err(err(
             "max_tokens",

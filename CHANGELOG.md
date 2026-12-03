@@ -20,6 +20,19 @@ All notable changes to this project are documented here. Format follows
 - `scripts/explain-plans.sh`: exact vector (E1), candidate estimate (E2) and conflict
   candidate (C1, C2) plans.
 
+- **Context formats**: `POST /v1/context/compile` takes `format` (`text` default,
+  `json`, `messages`) and `token_estimator` (`approx_chars_div_4` default,
+  `approx_utf8_bytes_div_3`). `messages` returns a system notice plus one user message
+  with the memories as JSON inside `<memories>` (needs `max_tokens` >= 128). Studio's
+  Context Playground, the Python SDK and TS types expose both.
+
+### Security
+- **Compiled context: memory content can no longer forge lines.** In the text format,
+  line breaks inside content, facts and sources are escaped (`\n`), so a stored memory
+  cannot start a line that reads as another memory or as an instruction header. The
+  header labels memories as untrusted data when the budget allows. JSON and messages
+  formats escape `</` so content cannot close the `</memories>` delimiter.
+
 ### Changed
 - **Conflict detection no longer reads only the newest 500 statements.** Candidates are
   generated per validity class on the fact-key index: every overlapping statement (up

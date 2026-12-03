@@ -464,6 +464,7 @@ export interface components {
             embedding_model_version?: string | null;
             /** @description Only memories whose fact has this entity (case-insensitive). */
             entity?: string | null;
+            format?: components["schemas"]["ContextFormat"] | null;
             /** @description Include each memory's provenance object (default false). */
             include_provenance?: boolean | null;
             /**
@@ -485,6 +486,7 @@ export interface components {
              * @description Recency half-life in hours for ranking (default 168).
              */
             recency_half_life_hours?: number | null;
+            token_estimator?: components["schemas"]["TokenEstimator"] | null;
             /**
              * Format: date-time
              * @description Valid-time point (default: now). Superseded and not-yet-valid memories are
@@ -496,18 +498,22 @@ export interface components {
             /** Format: int32 */
             candidates_considered: number;
             conflicts: components["schemas"]["ContextConflict"][];
-            /** @description Rendered context, one line per included memory. */
+            /** @description Rendered context in `format` (for `messages`: the user message's content). */
             context: string;
             /**
              * Format: int32
              * @description Approximate token count of `context`.
              */
             estimated_tokens: number;
+            /** @description The format of `context` (absent from servers before context formats). */
+            format?: components["schemas"]["ContextFormat"];
             items: components["schemas"]["ContextItem"][];
             /** Format: int32 */
             max_tokens: number;
+            /** @description Present for `format = messages`. */
+            messages?: components["schemas"]["ContextMessage"][] | null;
             omitted: components["schemas"]["OmittedItem"][];
-            /** @description Estimator used, e.g. `approx_chars_div_4`. */
+            /** @description Estimator used: `approx_chars_div_4` or `approx_utf8_bytes_div_3`. */
             token_estimator: string;
             /** @description Always true until an exact model tokenizer is configured. */
             tokens_are_approximate: boolean;
@@ -560,6 +566,12 @@ export interface components {
             entity: string;
             memory_ids: string[];
         };
+        /**
+         * @description How the compiled context is rendered. Memory content is untrusted data in every
+         *     format: it is escaped so that it cannot add lines, items or messages of its own.
+         * @enum {string}
+         */
+        ContextFormat: "text" | "json" | "messages";
         ContextItem: {
             /** Format: uuid */
             agent_id: string;
@@ -599,6 +611,12 @@ export interface components {
             valid_from: string;
             /** Format: date-time */
             valid_to?: string | null;
+        };
+        /** @description One chat message of a `messages`-format context. */
+        ContextMessage: {
+            content: string;
+            /** @description `system` or `user`. */
+            role: string;
         };
         CreateAgentRequest: {
             name: string;
@@ -1296,6 +1314,12 @@ export interface components {
         };
         /** @enum {string} */
         SupersedeStatus: "superseded" | "already_applied";
+        /**
+         * @description Approximate token estimators. None is a model tokenizer; all are labelled
+         *     approximate in the response.
+         * @enum {string}
+         */
+        TokenEstimator: "approx_chars_div4" | "approx_utf8_bytes_div3";
         /** @description Admin: change an agent's role, limits or enabled state. Absent fields are unchanged. */
         UpdateAgentRequest: {
             /**

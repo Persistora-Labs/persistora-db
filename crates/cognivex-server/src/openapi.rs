@@ -72,6 +72,7 @@ impl Modify for SecurityAddon {
         ListMemoriesResponse, StatsResponse, ReadScope, MemoryStats, MemoryTypeCounts,
         RelationCounts, AgentCounts, AuditCounts, AuditOutcome, AuditRecord, ListAuditResponse,
         VectorStrategy, VectorPath, RetrievalReason, RetrievalDiagnostics,
+        ContextFormat, TokenEstimator, ContextMessage,
     )),
     modifiers(&SecurityAddon),
     tags(

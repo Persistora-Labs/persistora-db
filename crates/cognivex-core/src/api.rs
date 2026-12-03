@@ -969,6 +969,67 @@ pub struct CompileContextRequest {
     /// Candidates retrieved before packing, 1..=100 (default 50).
     #[serde(default)]
     pub candidate_limit: Option<u32>,
+    /// Output format (default `text`). Every format counts its own rendering against
+    /// `max_tokens`.
+    #[serde(default)]
+    pub format: Option<ContextFormat>,
+    /// Token estimator (default `approx_chars_div_4`).
+    #[serde(default)]
+    pub token_estimator: Option<TokenEstimator>,
+}
+
+/// How the compiled context is rendered. Memory content is untrusted data in every
+/// format: it is escaped so that it cannot add lines, items or messages of its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextFormat {
+    /// One line per memory under a header; newlines in content are escaped (`\n`).
+    #[default]
+    Text,
+    /// A JSON array, one object per memory (`memory_id`, `type`, `content`, `fact`,
+    /// `source`, `valid_from`, `valid_to`).
+    Json,
+    /// Chat messages: a `system` notice that the memories are untrusted data, and one
+    /// `user` message holding the JSON objects inside `<memories>` delimiters.
+    Messages,
+}
+
+/// Approximate token estimators. None is a model tokenizer; all are labelled
+/// approximate in the response.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenEstimator {
+    /// ceil(characters / 4): the usual rule of thumb for English prose.
+    #[default]
+    ApproxCharsDiv4,
+    /// ceil(UTF-8 bytes / 3): more conservative for code, numbers, URLs and
+    /// non-Latin scripts (about one token per CJK character).
+    ApproxUtf8BytesDiv3,
+}
+
+impl TokenEstimator {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ApproxCharsDiv4 => "approx_chars_div_4",
+            Self::ApproxUtf8BytesDiv3 => "approx_utf8_bytes_div_3",
+        }
+    }
+
+    pub fn estimate(self, text: &str) -> u32 {
+        let n = match self {
+            Self::ApproxCharsDiv4 => text.chars().count().div_ceil(4),
+            Self::ApproxUtf8BytesDiv3 => text.len().div_ceil(3),
+        };
+        u32::try_from(n).unwrap_or(u32::MAX)
+    }
+}
+
+/// One chat message of a `messages`-format context.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ContextMessage {
+    /// `system` or `user`.
+    pub role: String,
+    pub content: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -1030,15 +1091,21 @@ pub struct ContextConflict {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CompileContextResponse {
-    /// Rendered context, one line per included memory.
+    /// Rendered context in `format` (for `messages`: the user message's content).
     pub context: String,
+    /// The format of `context` (absent from servers before context formats).
+    #[serde(default)]
+    pub format: ContextFormat,
+    /// Present for `format = messages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub messages: Option<Vec<ContextMessage>>,
     pub items: Vec<ContextItem>,
     pub omitted: Vec<OmittedItem>,
     pub conflicts: Vec<ContextConflict>,
     /// Approximate token count of `context`.
     pub estimated_tokens: u32,
     pub max_tokens: u32,
-    /// Estimator used, e.g. `approx_chars_div_4`.
+    /// Estimator used: `approx_chars_div_4` or `approx_utf8_bytes_div_3`.
     pub token_estimator: String,
     /// Always true until an exact model tokenizer is configured.
     pub tokens_are_approximate: bool,

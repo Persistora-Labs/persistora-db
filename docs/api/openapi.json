@@ -2172,6 +2172,17 @@
             ],
             "description": "Only memories whose fact has this entity (case-insensitive)."
           },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContextFormat",
+                "description": "Output format (default `text`). Every format counts its own rendering against\n`max_tokens`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "include_provenance": {
             "type": [
               "boolean",
@@ -2223,6 +2234,17 @@
             "format": "double",
             "description": "Recency half-life in hours for ranking (default 168)."
           },
+          "token_estimator": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenEstimator",
+                "description": "Token estimator (default `approx_chars_div_4`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "valid_at": {
             "type": [
               "string",
@@ -2263,13 +2285,17 @@
           },
           "context": {
             "type": "string",
-            "description": "Rendered context, one line per included memory."
+            "description": "Rendered context in `format` (for `messages`: the user message's content)."
           },
           "estimated_tokens": {
             "type": "integer",
             "format": "int32",
             "description": "Approximate token count of `context`.",
             "minimum": 0
+          },
+          "format": {
+            "$ref": "#/components/schemas/ContextFormat",
+            "description": "The format of `context` (absent from servers before context formats)."
           },
           "items": {
             "type": "array",
@@ -2282,6 +2308,16 @@
             "format": "int32",
             "minimum": 0
           },
+          "messages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContextMessage"
+            },
+            "description": "Present for `format = messages`."
+          },
           "omitted": {
             "type": "array",
             "items": {
@@ -2290,7 +2326,7 @@
           },
           "token_estimator": {
             "type": "string",
-            "description": "Estimator used, e.g. `approx_chars_div_4`."
+            "description": "Estimator used: `approx_chars_div_4` or `approx_utf8_bytes_div_3`."
           },
           "tokens_are_approximate": {
             "type": "boolean",
@@ -2417,6 +2453,15 @@
           }
         }
       },
+      "ContextFormat": {
+        "type": "string",
+        "description": "How the compiled context is rendered. Memory content is untrusted data in every\nformat: it is escaped so that it cannot add lines, items or messages of its own.",
+        "enum": [
+          "text",
+          "json",
+          "messages"
+        ]
+      },
       "ContextItem": {
         "type": "object",
         "required": [
@@ -2513,6 +2558,23 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ContextMessage": {
+        "type": "object",
+        "description": "One chat message of a `messages`-format context.",
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "`system` or `user`."
           }
         }
       },
@@ -4263,6 +4325,14 @@
         "enum": [
           "superseded",
           "already_applied"
+        ]
+      },
+      "TokenEstimator": {
+        "type": "string",
+        "description": "Approximate token estimators. None is a model tokenizer; all are labelled\napproximate in the response.",
+        "enum": [
+          "approx_chars_div4",
+          "approx_utf8_bytes_div3"
         ]
       },
       "UpdateAgentRequest": {

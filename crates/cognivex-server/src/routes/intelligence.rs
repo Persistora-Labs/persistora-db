@@ -16,7 +16,7 @@ use cognivex_core::api::{
     DetectConflictsRequest, DetectConflictsResponse, ErrorBody, RelationshipsParams,
     RelationshipsResponse, SearchFilters, SupersedeRequest, SupersedeResponse,
 };
-use cognivex_core::intelligence::{PackCandidate, PackOptions, TOKEN_ESTIMATOR, pack};
+use cognivex_core::intelligence::{PackCandidate, PackOptions, pack};
 use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
 use cognivex_core::validation::{
     parse_relationships_params, validate_compile_context, validate_create_relation,
@@ -243,6 +243,8 @@ pub async fn compile_context(
             max_tokens: req.max_tokens,
             deduplicate: req.deduplicate.unwrap_or(true),
             include_provenance: req.include_provenance.unwrap_or(false),
+            format: req.format.unwrap_or_default(),
+            estimator: req.token_estimator.unwrap_or_default(),
         },
     );
     st.metrics
@@ -251,12 +253,14 @@ pub async fn compile_context(
         .inc();
     Ok(Json(CompileContextResponse {
         context: packed.context,
+        format: req.format.unwrap_or_default(),
+        messages: packed.messages,
         items: packed.items,
         omitted: packed.omitted,
         conflicts: packed.conflicts,
         estimated_tokens: packed.estimated_tokens,
         max_tokens: req.max_tokens,
-        token_estimator: TOKEN_ESTIMATOR.to_string(),
+        token_estimator: req.token_estimator.unwrap_or_default().name().to_string(),
         tokens_are_approximate: true,
         valid_at,
         candidates_considered: candidates.len() as u32,
