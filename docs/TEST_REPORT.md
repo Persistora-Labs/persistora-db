@@ -184,7 +184,7 @@ The PRs were tested separately. Their combination has not been run on one commit
 
 No P0 or P1 was found. No threshold was lowered, and no label, fixture case or test was removed.
 
-### Evaluations, before and after (CI run 47044268000, hash embedder)
+### Evaluations, before and after (CI run 47044268000, no embedding provider; first labelled "hash embedder", corrected in Phase 7)
 
 | Metric | Before (default) | After (best opt-in) |
 |---|---|---|
@@ -206,3 +206,62 @@ No P0 or P1 was found. No threshold was lowered, and no label, fixture case or t
 - merging the PRs, then the pre-flight and dry run on the exact `main` commit.
 
 No code blocker is known.
+
+## 11. Phase 7 addendum (2026-12-03, one combined PR)
+
+The baseline is `main` `6c22a22` (CI
+[47117851672](https://github.com/vsakati6691/COGNIVEX/actions/runs/47117851672): pass).
+Phase 7 is delivered as one PR from `phase7/combined`. The per-piece draft PRs #23–#28
+were each run through CI.
+
+### CI and tests
+
+| Piece | CI | Notes |
+|---|---|---|
+| #23 search fix | 18/18 | DB test `search_statements_are_always_planned_for_their_parameters` |
+| #24 batch | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 | 5 DB tests in `tests/integration/batch.rs`: history and audit, idempotency, dedup, tenant isolation and roles, size and rate limits |
+| #25 segmentation | [47127794151](https://github.com/vsakati6691/COGNIVEX/actions/runs/47127794151) 18/18 | 97 DB tests passed, including 7 segment tests |
+| #26 reads | [47132666894](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132666894) pass | `async_read_audit_keeps_reads_audited_and_writes_synchronous` |
+| #27 evaluations | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass | Semantic workflow [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318) pass (results below) |
+| #28 MCP HTTP | [47134569889](https://github.com/vsakati6691/COGNIVEX/actions/runs/47134569889) pass | 3 router tests; HTTP leg in `tests/e2e/mcp_smoke.py` |
+
+On the combined branch, run locally on Windows:
+
+- `cargo fmt --check`: clean.
+- `cargo clippy --workspace --all-targets -D warnings`: clean.
+- `cargo test --workspace`: 102 passed, 0 failed. The 99 DB tests are ignored without
+  PostgreSQL.
+- The OpenAPI document regenerates identically.
+
+The combined PR's CI is the run of record.
+
+### Findings
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| H1 | P2 | The scale workflow's baseline-vs-candidate mode measured the baseline binary twice: the candidate build was a no-op in a shared target dir. The gate's exit status was also lost in a pipe | Fixed in the combined PR. Earlier Phase 7 comparisons are A/A runs (DEVELOPMENT_STATUS.md, Phase 7) |
+| H2 | P3 | CI evaluation figures were labelled "hash embedder", but the job sets no embedding provider | Labels corrected |
+| G4 | P2 | Filtered `auto` latency (open since Phase 6) | Fixed. Cause measured with auto_explain. The cross-run excess fell from 53.5 ms to 1.0 ms. On PR #29's own scale run ([47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245)), the same-binary gate passed: 11.26 vs 10.34 ms |
+| H3 | P3 | The scale reset failed once `memory_segments` existed (FK to `memories`); found on PR #29 | Fixed: the reset truncates the table when present |
+| H4 | P3 | `context_keeps_the_original_copy_of_identical_content` failed when its two calls straddled a second boundary (CI 47143079959) | Fixed: the test pins `valid_at` |
+
+No threshold was lowered, and no test, label or fixture was removed.
+
+### Evaluations: no provider vs local embedding model ([47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318), `7d929db`)
+
+| Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
+|---|---|---|
+| LoCoMo recall@10, default search (1,982 questions) | 0.588 | 0.655 |
+| LoCoMo recall@10, `bm25` (best configuration) | 0.649 | 0.675 |
+| LoCoMo MRR@10, default search | 0.430 | 0.492 |
+| LoCoMo context coverage, default / `utility_compact` | 0.603 / 0.639 | 0.693 / 0.693 |
+| LongMemEval-S recall@10, default / `segments` search (30 questions) | 1.000 / 0.967 | 1.000 / 0.967 |
+| LongMemEval-S context coverage, default context | 0.000 | 0.000 |
+| LongMemEval-S context coverage, `segments` context | 0.567 | 0.433 |
+| LongMemEval-S answer-turn coverage, `segments` context | 0.250 | 0.283 |
+
+The LoCoMo target of 0.75 is not met (best 0.675 recall@10, 0.693 context coverage).
+LongMemEval-S coverage is above 0 with segments only. Details: BENCHMARKS.md §5.
+Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+identical; MRR@10 and mean context tokens differ in the fourth decimal.
+

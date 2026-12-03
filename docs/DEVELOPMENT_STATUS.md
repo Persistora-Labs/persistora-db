@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-03 (Phase 6) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
+Last updated: 2026-12-03 (Phase 7) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
 or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -33,6 +33,196 @@ sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alph
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
 
+## Phase 7 — performance, ingestion, segmentation, MCP over HTTP (2026-12-03; one combined PR)
+
+Baseline: `main` at `6c22a22` (PR #22). CI there passed:
+[47117851672](https://github.com/vsakati6691/COGNIVEX/actions/runs/47117851672). Release
+dry run [47114628982](https://github.com/vsakati6691/COGNIVEX/actions/runs/47114628982)
+passed on `8682697` (same tree).
+
+All Phase 7 work is delivered as one PR from `phase7/combined`, with a merge commit per
+piece. The per-piece draft PRs #23–#28 were used for CI only and are superseded by it.
+
+| Piece | Branch (draft PR) | CI at the piece's head |
+|---|---|---|
+| Filtered `auto` latency fix | `perf/adaptive-search-optimization` (#23) | 18/18 |
+| `POST /v1/memories/batch` | `feat/batch-ingestion` (#24) | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 |
+| Memory segmentation (ADR 0010) | `feat/memory-segmentation` (#25) | [47127794151](https://github.com/vsakati6691/COGNIVEX/actions/runs/47127794151) 18/18, 97 DB tests (7 segment tests) |
+| One-round-trip snapshot reads; opt-in async commit of read-audit transactions | `perf/concurrent-reads` (#26) | [47132666894](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132666894) pass |
+| Semantic evaluation profile (local open-weights model) | `eval/semantic-profile` (#27) | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass |
+| MCP Streamable HTTP (ADR 0011) | `feat/mcp-streamable-http` (#28) | [47134569889](https://github.com/vsakati6691/COGNIVEX/actions/runs/47134569889) pass |
+
+### Defect found in the benchmark harness (P2, fixed in the combined PR)
+
+The scale workflow's baseline-vs-candidate mode was added this phase. It built the
+baseline server in the workspace target dir from a second checkout. Cargo then judged the
+candidate build fresh: it finished in 0.09–0.14 s in every run, and the "candidate"
+binary *was* the baseline binary. As a result:
+
+- Every Phase 7 baseline-vs-candidate scale run measured one build twice: runs
+  [47120857344](https://github.com/vsakati6691/COGNIVEX/actions/runs/47120857344),
+  [47132588666](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132588666),
+  [47132653324](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132653324) and
+  [47132667361](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132667361).
+- The "FAIL" verdicts on #23 measured `main`'s code.
+- The "no gain" verdict on #26's opt-in async commit measured #23's code.
+- The gate's failure was also lost in `| tee`, because the step had no `pipefail`.
+
+The fix:
+
+- The baseline now builds in its own target dir.
+- The job fails if the two binaries are identical while their sources differ.
+- The gate step sets `pipefail`.
+
+These runs are still useful as **A/A runs**: the same binary, measured twice on one
+runner. Between the two passes:
+
+| Measure | Spread between passes of the same binary |
+|---|---|
+| writes/s | up to 11% |
+| Concurrent QPS | up to 2% |
+| Single latency cell p50 | −29% to +99% |
+
+Across runners, the same binary's concurrent QPS ranged from 464 to 674. A single-cell
+or cross-run difference of that size is noise.
+
+### Filtered `auto` latency (G4): what is measured
+
+**Cause (measured).** auto_explain logged 585 candidate-estimate statements over 30 ms in
+run 47132588666. Every one used a sequential scan whose filter still held `$1…$6`, which
+is a cached generic plan. With `diagnose_plans.py` on the loaded data, the estimate took
+49–51 ms with a forced generic plan and 0.7–1.0 ms with a forced custom plan.
+
+**Fix (#23).** Every search transaction sets `plan_cache_mode = force_custom_plan`. A DB
+test checks `pg_prepared_statements` for generic plans.
+
+The tables below take the binary that each A/A run really measured. Data: 100K
+clustered, 384-d, admin reader, `agent_ids` filter, p50 ms.
+
+| Binary | Run | filtered `exact` | filtered `auto` | auto − exact |
+|---|---|---|---|---|
+| `main` 6c22a22 | 47120857344 | 7.12 / 7.57 | 64.30 / 65.09 | 57.2 / 57.5 |
+| `main` 6c22a22 | 47132588666 | 4.69 / 4.33 | 53.06 / 55.32 | 48.4 / 51.0 |
+| #23 52f60b0 | 47132653324 | 4.41 / 4.58 | 5.51 / 5.25 | 1.10 / 0.67 |
+| #23 52f60b0 | 47132667361 | 4.59 / 4.60 | 5.66 / 5.79 | 1.07 / 1.19 |
+
+| Binary | Mean excess of `auto` over `exact` |
+|---|---|
+| `main` | 53.5 ms |
+| #23 | 1.0 ms |
+
+That is a **98% reduction** against the ≥80% target. Recall@k was 1.0 for both strategies
+in every run. These are cross-run figures: each binary ran on a different runner. The
+combined PR's scale run applies the gate within one binary (auto p50 ≤ 1.5 × exact p50 +
+2 ms). On that run (PR #29, run
+[47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245), merge
+commit `d985829`), filtered `auto` was 11.26 ms against `exact` 10.34 ms p50, an excess
+of 0.9 ms. Recall was 1.0, and the gate **passes**. That runner was slower overall
+(`all/exact` 171 ms).
+
+### Batch ingestion (#24)
+
+Measured as a CI smoke on a shared runner (BENCHMARKS.md §5): 20,000 records per mode,
+8 client threads, every row verified in all three tables.
+
+| Batch size | Speedup without keys | Speedup with idempotency keys and dedup |
+|---|---|---|
+| 10 | 2.88× | 4.15× |
+| 50 | 3.32× | 6.33× |
+| 100 | 3.28× | 7.30× |
+| 500 | 3.60× | 5.62× |
+
+The ≥2× target is met. Batches of 500 with keys are slower than batches of 100. This was
+not investigated, so 50–100 is the recommended size.
+
+### Concurrent reads (#26): +4% by default, +9% with the opt-in; target not met
+
+**Default change.** A read transaction now sets up REPEATABLE READ, tenant, timeout, plan
+mode and `now()` in one statement. Before, this took two or three round trips.
+
+**Opt-in setting.** `COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true` (default false) commits
+read-audit-only transactions with `synchronous_commit = off`:
+
+- Reads stay audited. A crash can lose the last few hundred ms of *read* audit rows.
+- Writes are unaffected.
+- A DB test asserts both properties.
+
+**Measurement.** Each run compares `fd8b06c` (the combined branch) with `27447ec`
+(#23–#25, same migrations) on one runner: 100K clustered records, 8 concurrent clients,
+read audit on. The two binaries were verified to differ.
+
+| Run | Candidate settings | Concurrent QPS | writes/s | filtered `auto` p50 | `all/auto` p50 |
+|---|---|---|---|---|---|
+| [47143894806](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143894806) | defaults | 453.0 → 471.9 (**+4.2%**) | −1.1% | 12.51 → 11.90 ms | 5.98 → 5.71 ms |
+| [47143910042](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143910042) | `COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (**+8.9%**) | −0.4% | 8.36 → 7.89 ms | 4.33 → 3.88 ms |
+
+The A/A runs above show the same binary varying about 2% in QPS. The +4.2% with defaults
+is therefore only just above noise, and the +8.9% with the opt-in is a real but modest
+gain. The **+30–50% target is not met**.
+
+The remaining cost per read is fixed per request: an API-key lookup and an audit insert
+(each about 0.08 ms of execution in `pg_stat_statements`, one call per request), JSON encoding of full
+memories, and HTTP. Neither change touches those. Profiling them is the next step,
+before any further change; caching key lookups across requests needs a revocation
+design.
+
+### Segmentation (#25), MCP over HTTP (#28), semantic evaluations (#27)
+
+- **Segmentation.** Opt-in `sentence`, `paragraph` or `turn` segments are derived rows.
+  They are readable only through their parent, so they inherit its access and lifecycle.
+  Segment retrieval and excerpt context are covered by 7 DB tests. The additive migration
+  is `20261206000001`.
+- **MCP over HTTP.** `cognivex-mcp --http ADDR` serves stateless Streamable HTTP
+  (`POST /mcp`) with these protections:
+  - each request's own bearer key;
+  - an Origin allow-list;
+  - loopback only unless `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`;
+  - 4 MiB body limit.
+  It is covered by 3 router tests and an HTTP leg in `tests/e2e/mcp_smoke.py`.
+- **Semantic evaluations.** LoCoMo and LongMemEval-S (30 questions, `turn:256:0`
+  segments) run with no provider and with `nomic-embed-text:v1.5` served by a pinned
+  Ollama container (digest `0a109f422b47`, 768-d), on the same runner. Workflow
+  [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318) on
+  `7d929db` (the #27 branch), pass:
+
+| Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
+|---|---|---|
+| LoCoMo recall@10, default search (1,982 questions) | 0.588 | 0.655 |
+| LoCoMo recall@10, `bm25` (best configuration) | 0.649 | 0.675 |
+| LoCoMo MRR@10, default search | 0.430 | 0.492 |
+| LoCoMo context coverage, default / `utility_compact` | 0.603 / 0.639 | 0.693 / 0.693 |
+| LongMemEval-S recall@10, default / `segments` search (30 questions) | 1.000 / 0.967 | 1.000 / 0.967 |
+| LongMemEval-S context coverage, default context | 0.000 | 0.000 |
+| LongMemEval-S context coverage, `segments` context | 0.567 | 0.433 |
+| LongMemEval-S answer-turn coverage, `segments` context | 0.250 | 0.283 |
+
+  - The local model raises LoCoMo recall@10 by +0.067 (default search) and context
+    coverage by +0.09. The 0.75 target is **not met**: the best measured figures are
+    0.675 recall@10 and 0.693 context coverage.
+  - LongMemEval-S coverage is above 0 only with segments. Retrieval finds every
+    evidence session (recall 1.0), but those sessions do not fit the 1,000-token budget
+    whole and context never truncates a memory; segments let it pack excerpts.
+  - With the model, segment context coverage falls (0.567 → 0.433) while answer-turn
+    coverage rises (0.250 → 0.283). 30 questions is a small sample; neither change is
+    a basis for new defaults yet.
+  - Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+    identical; MRR@10 and mean context tokens differ in the fourth decimal.
+- **Labelling correction.** The CI `evaluations` job sets no embedding provider. The
+  Phase 5/6 LoCoMo figures (0.588 / 0.649) are keyword + filter retrieval, not "hash
+  embedder" as first recorded. The labels are corrected throughout.
+
+### Not done in Phase 7
+
+- Lifecycle features.
+- Studio views for segments and batches.
+- Concurrent-read QPS target: +4.2% / +8.9% measured, against +30–50%.
+- LoCoMo 0.75: best measured 0.675 recall@10 and 0.693 context coverage with the local
+  model (see the semantic evaluations above).
+
+The EKS example already existed (`charts/cognivex/examples/values-eks.yaml`,
+`docs/deployment/EKS.md`), so no AWS resources were provisioned. Analyses written this
+phase: STORAGE_EFFICIENCY.md and NATIVE_ENGINE_FEASIBILITY.md (stay on PostgreSQL).
+
 ## Phase 6 — retrieval quality and public alpha launch (2026-12-03; #14–#16 merged, #17–#21 combined in one PR)
 
 Baseline: `main` at `d2bd008` (PR #13). Every merged PR head (#1–#13) is an ancestor of
@@ -53,7 +243,7 @@ Each Phase 6 PR branches from `d2bd008`. The maintainer merged #14 (`35c09b8`), 
 | [#20](https://github.com/vsakati6691/COGNIVEX/pull/20) | `test/security-gaps` | Adversarial tests: Studio stored XSS, DB interruption, concurrent visibility changes, revocation during operations, consolidation authorization, context framing in every format, selective vector search across tenants | `56daf68` | [47042496119](https://github.com/vsakati6691/COGNIVEX/actions/runs/47042496119) 18/18 (81 DB tests, 12/12 Playwright) |
 | this PR | `docs/phase6-status` | Status documents for Phase 6 | — | docs only |
 
-**Retrieval and context (PR #16, run 47044268000; hash embedder, shared runner, smoke).**
+**Retrieval and context (PR #16, run 47044268000; no embedding provider — keyword + filters, not the hash embedder as first recorded; shared runner, smoke).**
 LoCoMo has 1,982 questions. The dev split is the first half of the conversations; held-out is the second half.
 
 | Config | Recall@10 (dev / held-out) | MRR@10 | nDCG@10 | Search p50 ms | Context coverage @1000 tokens |
@@ -421,7 +611,7 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 - Keyword channel matches ANY query term (OR), no query operator syntax.
 - Content with no embeddable tokens is stored without an embedding when a server
   embedder is configured (vector search cannot find it; keyword/filter search can).
-- Retrieval quality was measured with the offline hash embedder only. LoCoMo recall@10 is 0.588 by default and 0.649 with opt-in BM25 (PR #16). The 0.75 target is not reached.
+- Retrieval quality in CI is measured with no embedding provider (keyword + filters; first recorded as "hash embedder", corrected in Phase 7). LoCoMo recall@10 is 0.588 by default and 0.649 with opt-in BM25 (PR #16). The 0.75 target is not reached.
 - Context compilation never truncates a memory. Memories longer than the budget, such as whole LongMemEval sessions, are omitted, and coverage is then 0.
 - At 100K rows (PR #19, shared runner), Cognivex has 2.2–3.8× lower write and query throughput than plain pgvector, plus the filtered `auto` latency anomaly described in Phase 6.
 - Credentials are checked once per request. An in-flight request finishes after its key is revoked.

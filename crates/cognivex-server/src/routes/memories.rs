@@ -6,17 +6,21 @@ use crate::routes::agents::denied;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
+use cognivex_auth::RateDecision;
 use cognivex_core::Memory;
 use cognivex_core::api::{
+    BatchCreateMemoriesRequest, BatchCreateMemoriesResponse, BatchItemError, BatchItemResult,
     CreateMemoryRequest, CreateMemoryResponse, DeleteMemoryParams, DeleteMemoryResponse, ErrorBody,
-    GetMemoryParams, ListVersionsParams, ListVersionsResponse, SearchRequest, SearchResponse,
-    UpdateMemoryRequest, WriteStatus,
+    ErrorDetail, GetMemoryParams, Granularity, ListSegmentsResponse, ListVersionsParams,
+    ListVersionsResponse, SearchRequest, SearchResponse, UpdateMemoryRequest, WriteStatus,
 };
 use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
+use cognivex_core::segmentation::{SegmentationConfig, segment};
 use cognivex_core::validation::{
-    request_hash, validate_create, validate_idempotency_key, validate_search, validate_update,
+    request_hash, validate_batch_items, validate_batch_size, validate_create,
+    validate_idempotency_key, validate_search, validate_update,
 };
-use cognivex_storage::{Ctx, NewMemory, SearchSpec};
+use cognivex_storage::{BatchOutcome, Ctx, NewMemory, SearchSpec, SegmentEmbeddings, StoreError};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -48,6 +52,31 @@ async fn embed_optional(
             ))
         }
     }
+}
+
+/// Upper bound on segments created by one batch request (sum over its items), so one
+/// request cannot ask for an unbounded number of segment embeddings.
+pub const MAX_BATCH_SEGMENTS: usize = 20_000;
+
+/// Server-side embeddings of the segments of `content` cut with `cfg` (none without a
+/// provider). Sequential: bounded by the per-memory segment limit and the request timeout.
+async fn embed_segments(
+    st: &AppState,
+    content: &str,
+    cfg: Option<&SegmentationConfig>,
+) -> ApiResult<Option<SegmentEmbeddings>> {
+    let (Some(cfg), Some(e)) = (cfg, &st.embedder) else {
+        return Ok(None);
+    };
+    let mut vectors = Vec::new();
+    for s in segment(content, cfg) {
+        vectors.push(embed_optional(st, e.as_ref(), &s.text).await?);
+    }
+    Ok(Some(SegmentEmbeddings {
+        model: e.model().to_string(),
+        model_version: e.model_version().map(str::to_string),
+        vectors,
+    }))
 }
 
 /// Create a memory. Idempotent with `Idempotency-Key`; deduplicates identical live content.
@@ -83,6 +112,7 @@ pub async fn create_memory(
     }
     validate_create(&req, &st.settings.limits)?;
     let hash = request_hash(&req);
+    let segment_embeddings = embed_segments(&st, &req.content, req.segmentation.as_ref()).await?;
 
     if req.embedding.is_none()
         && let Some(e) = &st.embedder
@@ -101,6 +131,7 @@ pub async fn create_memory(
                 req,
                 request_hash: hash,
                 default_working_ttl_seconds: st.settings.working_memory_ttl_secs,
+                segment_embeddings,
             },
         )
         .await
@@ -120,6 +151,228 @@ pub async fn create_memory(
         StatusCode::OK
     };
     Ok((code, Json(CreateMemoryResponse { status, memory })))
+}
+
+/// Create up to `max_batch_items` memories in one request and one transaction.
+///
+/// Each item has the semantics of `POST /v1/memories` (put `idempotency_key` in the item;
+/// the `Idempotency-Key` header is rejected here). The agent's rate limit is charged one
+/// token per item. `atomic` (default true): any failed item rejects the batch (HTTP 400
+/// for validation errors, 409 for idempotency conflicts) with per-item results and
+/// nothing written. `atomic: false`: valid items are written, failed items are reported
+/// per item (HTTP 200, or 201 when every item was created). A database error fails the
+/// whole batch in both modes.
+#[utoipa::path(post, path = "/v1/memories/batch", tag = "memories",
+    request_body = BatchCreateMemoriesRequest,
+    responses(
+        (status = 201, description = "Every item created", body = BatchCreateMemoriesResponse),
+        (status = 200, description = "Written, with replays, duplicates or (non-atomic) failed items", body = BatchCreateMemoriesResponse),
+        (status = 400, description = "Invalid batch, or atomic batch with invalid items (per-item results)", body = BatchCreateMemoriesResponse),
+        (status = 409, description = "Atomic batch with an idempotency conflict (per-item results)", body = BatchCreateMemoriesResponse),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 413, body = ErrorBody), (status = 429, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn create_memories_batch(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    headers: HeaderMap,
+    ApiJson(mut req): ApiJson<BatchCreateMemoriesRequest>,
+) -> ApiResult<(StatusCode, Json<BatchCreateMemoriesResponse>)> {
+    if headers.contains_key(IDEMPOTENCY_HEADER) {
+        return Err(ApiError::bad_request(
+            "Idempotency-Key header is not supported on batches; set idempotency_key per item",
+        ));
+    }
+    validate_batch_size(req.memories.len(), st.settings.max_batch_items)?;
+    if !ctx.principal.role.can_write() {
+        return Err(denied(
+            &st,
+            &ctx,
+            "memory.create",
+            StoreError::Forbidden("the reader role cannot create memories".into()),
+        ));
+    }
+    // The authentication middleware took one token; take the rest (one per item).
+    let n = req.memories.len() as u32;
+    if let RateDecision::Deny(wait) = st.limiter.take(
+        ctx.principal.agent_id,
+        ctx.principal.rate_limit_per_minute,
+        n - 1,
+    ) {
+        st.metrics.rate_limited.inc();
+        return Err(ApiError::rate_limited(wait));
+    }
+    let atomic = req.atomic.unwrap_or(true);
+    let checks = validate_batch_items(&req.memories, &st.settings.limits);
+    let segment_total: usize = req
+        .memories
+        .iter()
+        .zip(&checks)
+        .filter(|(_, c)| c.is_ok())
+        .filter_map(|(m, _)| {
+            m.segmentation
+                .as_ref()
+                .map(|cfg| segment(&m.content, cfg).len())
+        })
+        .sum();
+    if segment_total > MAX_BATCH_SEGMENTS {
+        return Err(ApiError::bad_request(format!(
+            "the batch would create {segment_total} segments (at most {MAX_BATCH_SEGMENTS}); \
+             split it into smaller batches"
+        )));
+    }
+    let invalid = checks.iter().filter(|c| c.is_err()).count();
+
+    // Server-side embeddings for valid items without one (sequential, bounded by the
+    // batch size and the request timeout).
+    let mut valid: Vec<(usize, NewMemory)> = Vec::with_capacity(req.memories.len());
+    if !(atomic && invalid > 0) {
+        for (i, (item, check)) in req.memories.drain(..).zip(&checks).enumerate() {
+            if check.is_err() {
+                continue;
+            }
+            let mut item = item;
+            let hash = request_hash(&item);
+            let segment_embeddings =
+                embed_segments(&st, &item.content, item.segmentation.as_ref()).await?;
+            if item.embedding.is_none()
+                && let Some(e) = &st.embedder
+                && let Some(v) = embed_optional(&st, e.as_ref(), &item.content).await?
+            {
+                item.embedding = Some(v);
+                item.embedding_model = Some(e.model().to_string());
+                item.embedding_model_version = e.model_version().map(str::to_string);
+            }
+            valid.push((
+                i,
+                NewMemory {
+                    req: item,
+                    request_hash: hash,
+                    default_working_ttl_seconds: st.settings.working_memory_ttl_secs,
+                    segment_embeddings,
+                },
+            ));
+        }
+    }
+
+    let mut results: Vec<BatchItemResult> = checks
+        .iter()
+        .enumerate()
+        .map(|(i, c)| BatchItemResult {
+            index: i as u32,
+            status: None,
+            id: None,
+            error: c.as_ref().err().map(|e| BatchItemError {
+                code: "validation_error".into(),
+                message: e.to_string(),
+            }),
+        })
+        .collect();
+    let not_written = || {
+        Some(BatchItemError {
+            code: "not_written".into(),
+            message: "the atomic batch was rejected because of another item".into(),
+        })
+    };
+
+    let mut committed = false;
+    if atomic && invalid > 0 {
+        for r in results.iter_mut().filter(|r| r.error.is_none()) {
+            r.error = not_written();
+        }
+    } else {
+        let items: Vec<NewMemory> = valid.iter().map(|(_, n)| n.clone()).collect();
+        let write = st
+            .store
+            .create_memories_batch(&ctx, &items, atomic)
+            .await
+            .map_err(|e| denied(&st, &ctx, "memory.create", e))?;
+        committed = write.committed;
+        for ((i, _), outcome) in valid.iter().zip(write.outcomes) {
+            let r = &mut results[*i];
+            match outcome {
+                BatchOutcome::Written { status, id } => {
+                    r.status = Some(status);
+                    r.id = Some(id);
+                }
+                BatchOutcome::Failed { code, message } => {
+                    r.error = Some(BatchItemError {
+                        code: code.into(),
+                        message,
+                    });
+                }
+                BatchOutcome::NotWritten => r.error = not_written(),
+            }
+        }
+    }
+
+    let count = |s: WriteStatus| results.iter().filter(|r| r.status == Some(s)).count() as u32;
+    let created = if committed {
+        count(WriteStatus::Created)
+    } else {
+        0
+    };
+    let replays = if committed {
+        count(WriteStatus::IdempotentReplay)
+    } else {
+        0
+    };
+    let deduplicated = if committed {
+        count(WriteStatus::Deduplicated)
+    } else {
+        0
+    };
+    let failed = results.iter().filter(|r| r.error.is_some()).count() as u32;
+    if committed {
+        for (label, k) in [
+            ("created", created),
+            ("idempotent_replay", replays),
+            ("deduplicated", deduplicated),
+        ] {
+            st.metrics
+                .memory_writes
+                .with_label_values(&["batch_create", label])
+                .inc_by(u64::from(k));
+        }
+    }
+    let (code, error) = if !committed {
+        let (code, kind, msg) = if invalid > 0 {
+            (
+                StatusCode::BAD_REQUEST,
+                "batch_rejected",
+                "atomic batch rejected: invalid items (see results)",
+            )
+        } else {
+            (
+                StatusCode::CONFLICT,
+                "idempotency_conflict",
+                "atomic batch rejected: idempotency conflict (see results)",
+            )
+        };
+        let error = ErrorDetail {
+            code: kind.into(),
+            message: msg.into(),
+            request_id: crate::error::current_request_id(),
+        };
+        (code, Some(error))
+    } else if created == n {
+        (StatusCode::CREATED, None)
+    } else {
+        (StatusCode::OK, None)
+    };
+    Ok((
+        code,
+        Json(BatchCreateMemoriesResponse {
+            atomic,
+            committed,
+            created,
+            idempotent_replays: replays,
+            deduplicated,
+            failed,
+            results,
+            error,
+        }),
+    ))
 }
 
 /// Get a memory's current state, or its state as recorded at `as_of`.
@@ -173,9 +426,18 @@ pub async fn update_memory(
         patch.embedding_model = Some(e.model().to_string());
         patch.embedding_model_version = e.model_version().map(str::to_string);
     }
+    // A segmented memory's segments are re-cut from the new content in the update's
+    // transaction; embed them first (storage drops embeddings that do not match).
+    let segment_embeddings = match (&patch.content, &st.embedder) {
+        (Some(content), Some(_)) => {
+            let cfg = st.store.segmentation_config(&ctx, id).await?;
+            embed_segments(&st, content, cfg.as_ref()).await?
+        }
+        _ => None,
+    };
     let m = st
         .store
-        .update_memory(&ctx, id, &patch)
+        .update_memory_with_segments(&ctx, id, &patch, segment_embeddings.as_ref())
         .await
         .map_err(|e| denied(&st, &ctx, "memory.update", e))?;
     st.metrics
@@ -258,7 +520,10 @@ pub async fn search_memories(
         ef_search: req.ef_search,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
     };
-    let out = st.store.search(&ctx, &spec).await?;
+    let out = match req.granularity.unwrap_or_default() {
+        Granularity::Memory => st.store.search(&ctx, &spec).await?,
+        Granularity::Segment => st.store.search_segments(&ctx, &spec).await?,
+    };
     let mode = match (spec.query.is_some(), spec.embedding.is_some()) {
         (true, true) => "hybrid",
         (true, false) => "keyword",
@@ -340,6 +605,26 @@ pub(crate) async fn resolve_query_embedding(
         }
     }
     (embedding, embedding_model, embedding_model_version)
+}
+
+/// The current segments of a memory stored with `segmentation`, in order. Segments are
+/// read under the memory's own access rules (404 if the memory is not readable).
+#[utoipa::path(get, path = "/v1/memories/{id}/segments", tag = "memories",
+    params(("id" = Uuid, Path, description = "Memory id")),
+    responses((status = 200, body = ListSegmentsResponse), (status = 404, body = ErrorBody),
+        (status = 401, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn list_segments(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> ApiResult<Json<ListSegmentsResponse>> {
+    let out = st.store.list_segments(&ctx, id).await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&["segments"])
+        .inc();
+    Ok(Json(out))
 }
 
 /// Version history (bitemporal), ascending, cursor-paginated.

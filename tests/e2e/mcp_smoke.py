@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""MCP end-to-end smoke test: drives the real `cognivex-mcp` binary over stdio
-against a running server. Usage: mcp_smoke.py <path-to-cognivex-mcp> (env:
-COGNIVEX_URL, COGNIVEX_API_KEY)."""
+"""MCP end-to-end smoke test: drives the real `cognivex-mcp` binary over stdio, then
+over Streamable HTTP (`--http`), against a running server. Usage:
+mcp_smoke.py <path-to-cognivex-mcp> (env: COGNIVEX_URL, COGNIVEX_API_KEY)."""
 
 import json
+import os
+import socket
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 
 
 def main():
@@ -70,7 +75,63 @@ def main():
     assert bad["result"]["isError"] is True, bad
     proc.stdin.close()
     proc.wait(timeout=10)
-    print("mcp smoke: ok")
+    print("mcp smoke (stdio): ok")
+    http_smoke(sys.argv[1], os.environ["COGNIVEX_API_KEY"])
+
+
+def http_smoke(binary, key):
+    """Streamable HTTP: the process holds no key; each request brings the caller's."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {k: v for k, v in os.environ.items() if k != "COGNIVEX_API_KEY"}
+    proc = subprocess.Popen([binary, "--http", f"127.0.0.1:{port}"], env=env)
+    url = f"http://127.0.0.1:{port}/mcp"
+
+    def post(msg, bearer=key, origin=None, method="POST"):
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                   "MCP-Protocol-Version": "2025-06-18"}
+        if bearer:
+            headers["Authorization"] = f"Bearer {bearer}"
+        if origin:
+            headers["Origin"] = origin
+        data = None if msg is None else json.dumps(msg).encode()
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = r.read()
+                return r.status, json.loads(body) if body else None
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    try:
+        for _ in range(100):
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        status, init = post({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                             "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                        "clientInfo": {"name": "smoke", "version": "0"}}})
+        assert status == 200 and init["result"]["protocolVersion"] == "2025-06-18", (status, init)
+        assert post({"jsonrpc": "2.0", "method": "notifications/initialized"})[0] == 202
+        status, found = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                              "params": {"name": "memory_search", "arguments": {"query": "build server name"}}})
+        data = found["result"]["structuredContent"]
+        assert status == 200 and any("atlas" in r["content"] for r in data["data"]["results"]), found
+        # No key, a forged key, a foreign browser origin, and GET (no SSE stream).
+        assert post({"jsonrpc": "2.0", "id": 3, "method": "ping"}, bearer=None)[0] == 401
+        status, forged = post({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                               "params": {"name": "memory_search", "arguments": {"query": "atlas"}}},
+                              bearer="cvx_forged")
+        assert status == 200 and forged["result"]["isError"] is True, forged
+        assert post({"jsonrpc": "2.0", "id": 5, "method": "ping"}, origin="http://evil.example")[0] == 403
+        assert post(None, method="GET")[0] == 405
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    print("mcp smoke (Streamable HTTP): ok")
 
 
 if __name__ == "__main__":

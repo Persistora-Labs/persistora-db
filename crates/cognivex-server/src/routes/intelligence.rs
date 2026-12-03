@@ -13,11 +13,13 @@ use axum::{Extension, Json};
 use chrono::Utc;
 use cognivex_core::api::{
     CompileContextRequest, CompileContextResponse, ConsolidationRequest, ConsolidationResponse,
-    CreateRelationRequest, CreateRelationResponse, DetectConflictsRequest, DetectConflictsResponse,
-    ErrorBody, RelationshipsParams, RelationshipsResponse, SearchFilters, SupersedeRequest,
-    SupersedeResponse,
+    ContextExcerpt, CreateRelationRequest, CreateRelationResponse, DetectConflictsRequest,
+    DetectConflictsResponse, ErrorBody, Granularity, RelationshipsParams, RelationshipsResponse,
+    SearchFilters, SupersedeRequest, SupersedeResponse,
 };
-use cognivex_core::intelligence::{CONSOLIDATION_RULE, PackCandidate, PackOptions, pack};
+use cognivex_core::intelligence::{
+    CONSOLIDATION_RULE, PackCandidate, PackOptions, pack, segment_excerpts,
+};
 use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
 use cognivex_core::validation::{
     parse_relationships_params, validate_compile_context, validate_consolidation,
@@ -264,17 +266,34 @@ pub async fn compile_context(
         ef_search: None,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
     };
-    let out = st.store.search(&ctx, &spec).await?;
-    let candidates: Vec<PackCandidate> = out
-        .hits
-        .into_iter()
-        .map(|h| PackCandidate {
-            memory: h.memory,
-            relevance: h.score,
-            breakdown: h.breakdown,
-        })
-        .collect();
-    let packed = pack(
+    let (candidates, excerpts): (Vec<PackCandidate>, Vec<Option<ContextExcerpt>>) =
+        match req.granularity.unwrap_or_default() {
+            Granularity::Memory => st
+                .store
+                .search(&ctx, &spec)
+                .await?
+                .hits
+                .into_iter()
+                .map(|h| {
+                    (
+                        PackCandidate {
+                            memory: h.memory,
+                            relevance: h.score,
+                            breakdown: h.breakdown,
+                        },
+                        None,
+                    )
+                })
+                .unzip(),
+            Granularity::Segment => {
+                let out = st.store.search_segments(&ctx, &spec).await?;
+                segment_excerpts(&out.hits)
+                    .into_iter()
+                    .map(|(c, e)| (c, Some(e)))
+                    .unzip()
+            }
+        };
+    let mut packed = pack(
         &candidates,
         valid_at,
         PackOptions {
@@ -286,6 +305,14 @@ pub async fn compile_context(
             selection: req.selection.unwrap_or_default(),
         },
     );
+    // Items keep their candidate rank: attach each excerpt's span by rank.
+    let excerpt = |rank: u32| excerpts.get(rank as usize - 1).cloned().flatten();
+    for item in &mut packed.items {
+        item.excerpt = excerpt(item.rank);
+    }
+    for item in &mut packed.omitted {
+        item.excerpt = excerpt(item.rank);
+    }
     st.metrics
         .memory_reads
         .with_label_values(&["context_compile"])

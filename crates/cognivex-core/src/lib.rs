@@ -15,6 +15,7 @@ pub mod error;
 pub mod intelligence;
 pub mod model;
 pub mod ranking;
+pub mod segmentation;
 pub mod validation;
 
 pub use error::ValidationError;

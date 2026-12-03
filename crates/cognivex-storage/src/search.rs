@@ -9,7 +9,7 @@
 
 use crate::audit::{self, AuditEvent};
 use crate::rows::{MEM_COLS, VER_COLS, memory_from_row, strip_embedding};
-use crate::{Ctx, Isolation, Result, Store, with_retry};
+use crate::{Ctx, Result, Store, with_retry};
 use chrono::{DateTime, Utc};
 use cognivex_core::api::{
     KeywordRanking, RetrievalDiagnostics, RetrievalReason, SearchFilters, SearchHit, VectorPath,
@@ -147,7 +147,7 @@ pub struct SearchOutcome {
 }
 
 impl SearchSpec {
-    fn candidate_k(&self) -> i64 {
+    pub(crate) fn candidate_k(&self) -> i64 {
         i64::from(self.limit.saturating_mul(4)).clamp(50, 400)
     }
 }
@@ -155,7 +155,7 @@ impl SearchSpec {
 /// Appends `WHERE ...` with tenant, liveness, visibility and user filters. The table alias
 /// is `m`; `s.as_of` selects `memory_versions` semantics. `now` is the single reference
 /// time of the search, so every channel and the final load agree on what has expired.
-fn push_filters(
+pub(crate) fn push_filters(
     qb: &mut QueryBuilder<Postgres>,
     p: &Principal,
     s: &SearchSpec,
@@ -326,11 +326,7 @@ async fn keyword_channel_bm25(
     if terms.is_empty() {
         return Ok(Vec::new()); // only stop words: nothing can match
     }
-    // Custom plans (see `vector_query`): a generic plan knows neither the query nor the
-    // tenant. Transaction-local.
-    sqlx::query("SELECT set_config('plan_cache_mode', 'force_custom_plan', true)")
-        .execute(&mut *conn)
-        .await?;
+    // Custom plans: set for the whole search transaction (`Store::search_once`).
     let (tbl, id) = table(s);
     let tsv = if s.as_of.is_some() {
         "to_tsvector('english', m.content)"
@@ -422,11 +418,10 @@ async fn vector_query(
     // forces exact distance computation.
     let expr = match mode {
         VectorMode::Index(ef) => {
-            // sqlx reuses prepared statements; after five executions PostgreSQL may
-            // switch to a generic plan that knows neither the query vector nor the LIMIT
-            // and can fall back to a sequential scan. Custom plans keep the HNSW plan
-            // shown by scripts/explain-plans.sh. Transaction-local settings.
-            sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true), set_config('plan_cache_mode', 'force_custom_plan', true)")
+            // Custom plans (which keep the HNSW plan shown by scripts/explain-plans.sh)
+            // are set for the whole search transaction in `Store::search_once`.
+            // Transaction-local settings.
+            sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true)")
                 .bind(ef.to_string())
                 .execute(&mut *conn)
                 .await?;
@@ -636,16 +631,19 @@ impl Store {
 
     async fn search_once(&self, ctx: &Ctx, s: &SearchSpec) -> Result<SearchOutcome> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
         // `now()` is the transaction start time: fixed for the whole search.
-        let now: DateTime<Utc> = match s.as_of {
-            Some(t) => t,
-            None => {
-                sqlx::query_scalar("SELECT now()")
-                    .fetch_one(&mut *tx)
-                    .await?
-            }
-        };
+        //
+        // Every statement of the search is planned for its actual parameters. sqlx reuses
+        // prepared statements, and after five executions PostgreSQL may switch to a
+        // generic plan that knows neither the filter values nor the LIMIT. For the
+        // bounded candidate estimate (`LIMIT threshold + 1`) a generic plan assumes the
+        // LIMIT stops a sequential scan early; when the filter matches at most
+        // `threshold` rows it never does, and the whole table is read (the cause of the
+        // filtered `auto` anomaly in docs/benchmarks/SCALE_RESULTS.md; plans captured
+        // by benchmarks/scale/diagnose_plans.py). Transaction-local; set in the same
+        // round trip as the tenant and `now()`.
+        let (mut tx, db_now) = self.begin_read(p, true).await?;
+        let now = s.as_of.unwrap_or(db_now);
 
         let kw = match &s.query {
             Some(q) => keyword_channel(&mut tx, p, s, now, q).await?,
@@ -720,6 +718,7 @@ impl Store {
                     memory: strip_embedding(m, s.include_embedding),
                     score: r.score,
                     breakdown: r.breakdown,
+                    segment: None,
                 })
             })
             .collect();

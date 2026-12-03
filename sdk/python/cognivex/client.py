@@ -29,12 +29,15 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 class CognivexError(Exception):
     """An error returned by the Cognivex API (or a transport failure, status=None)."""
 
-    def __init__(self, status: Optional[int], code: str, message: str, request_id: Optional[str] = None):
+    def __init__(self, status: Optional[int], code: str, message: str, request_id: Optional[str] = None,
+                 body: Any = None):
         super().__init__(f"{status} {code}: {message}")
         self.status = status
         self.code = code
         self.message = message
         self.request_id = request_id
+        #: The parsed JSON error body (e.g. per-item results of a rejected batch).
+        self.body = body
 
 
 def _iso(v: Any) -> Any:
@@ -84,8 +87,10 @@ class _Http:
         except urllib.error.HTTPError as e:
             raw = e.read()
             try:
-                err = json.loads(raw)["error"]
-                raise CognivexError(e.code, err.get("code", "unknown"), err.get("message", ""), err.get("request_id")) from None
+                parsed = json.loads(raw)
+                err = parsed["error"]
+                raise CognivexError(e.code, err.get("code", "unknown"), err.get("message", ""), err.get("request_id"),
+                                    body=parsed) from None
             except (ValueError, KeyError, TypeError):
                 raise CognivexError(e.code, "unknown", raw.decode("utf-8", "replace")[:200]) from None
         except urllib.error.URLError as e:
@@ -105,11 +110,14 @@ class Memories:
                valid_from: Optional[datetime] = None, valid_to: Optional[datetime] = None,
                expires_at: Optional[datetime] = None, ttl_seconds: Optional[int] = None,
                idempotency_key: Optional[str] = None, deduplicate: Optional[bool] = None,
-               fact: Optional[dict] = None) -> dict:
+               fact: Optional[dict] = None, segmentation: Optional[dict] = None) -> dict:
         """Create a memory. Returns ``{"status": ..., "memory": {...}}``.
 
         ``fact`` is an optional structured statement
         ``{"entity": ..., "attribute": ..., "value": ...}`` used for conflict detection.
+        ``segmentation`` (``{"strategy": "sentence"|"paragraph"|"turn", "max_tokens": 16..2048,
+        "overlap_tokens": 0..max/2}``) also stores the content as retrievable segments that
+        inherit the memory's access and lifecycle (see :meth:`segments`).
         """
         if memory_type not in MEMORY_TYPES:
             raise ValueError(f"memory_type must be one of {MEMORY_TYPES}")
@@ -119,10 +127,29 @@ class Memories:
             user_id=user_id, source=source, provenance=provenance, confidence=confidence,
             importance=importance, visibility="tenant" if shared else None, occurred_at=occurred_at,
             valid_from=valid_from, valid_to=valid_to, expires_at=expires_at, ttl_seconds=ttl_seconds,
-            deduplicate=deduplicate, fact=fact,
+            deduplicate=deduplicate, fact=fact, segmentation=segmentation,
         ))
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return self._h.request("POST", "/v1/memories", body, headers=headers)
+
+    def create_batch(self, memories: List[dict], *, atomic: bool = True) -> dict:
+        """Create up to the server's ``max_batch_items`` (default 500) memories in one request.
+
+        Each item is a dict with the fields of :meth:`create` as the API names them
+        (``memory_type``, ``content``, ``embedding``, ``embedding_model``, ``visibility``,
+        ``idempotency_key``, ``deduplicate``, ...). Returns
+        ``{"atomic", "committed", "created", "idempotent_replays", "deduplicated", "failed",
+        "results": [{"index", "status", "id", "error"}]}``. A rejected atomic batch
+        (HTTP 400/409, nothing written) is returned with ``committed: False`` and per-item
+        errors; other errors raise :class:`CognivexError`.
+        """
+        body = {"memories": [_clean(dict(m)) for m in memories], "atomic": atomic}
+        try:
+            return self._h.request("POST", "/v1/memories/batch", body)
+        except CognivexError as e:
+            if e.status in (400, 409) and isinstance(e.body, dict) and "results" in e.body:
+                return e.body
+            raise
 
     def get(self, memory_id: str, *, as_of: Optional[datetime] = None, include_embedding: bool = False) -> dict:
         return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}",
@@ -163,10 +190,12 @@ class Memories:
                weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None,
                entity: Optional[str] = None, attribute: Optional[str] = None,
                vector_strategy: Optional[str] = None, ef_search: Optional[int] = None,
-               keyword_ranking: Optional[str] = None) -> dict:
+               keyword_ranking: Optional[str] = None, granularity: Optional[str] = None) -> dict:
         """Hybrid search. ``vector_strategy`` is ``auto`` (default), ``exact`` or
         ``approximate``; the response's ``retrieval`` object reports the path taken.
-        ``keyword_ranking`` is ``cover_density`` (default) or ``bm25``."""
+        ``keyword_ranking`` is ``cover_density`` (default) or ``bm25``. ``granularity``:
+        ``memory`` (default) or ``segment`` (hits carry ``segment``; needs a query or an
+        embedding; no ``as_of`` or ``bm25``)."""
         filters = _clean(dict(
             memory_types=list(memory_types) if memory_types else None,
             agent_ids=list(agent_ids) if agent_ids else None, user_id=user_id, source=source,
@@ -180,8 +209,15 @@ class Memories:
             filters=filters or None, as_of=as_of, fusion=fusion, weights=weights,
             recency_half_life_hours=recency_half_life_hours,
             vector_strategy=vector_strategy, ef_search=ef_search, keyword_ranking=keyword_ranking,
+            granularity=granularity,
         ))
         return self._h.request("POST", "/v1/memories/search", body)
+
+    def segments(self, memory_id: str) -> dict:
+        """The current segments of a memory stored with ``segmentation``:
+        ``{"memory_id", "segmentation", "current", "segments": [{"id", "seq", "start_char",
+        "end_char", "content", "approx_tokens", ...}]}``."""
+        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/segments")
 
     def versions(self, memory_id: str, *, limit: Optional[int] = None, after_version: Optional[int] = None) -> dict:
         return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/versions",
@@ -344,7 +380,8 @@ class Cognivex:
                         candidate_limit: Optional[int] = None,
                         recency_half_life_hours: Optional[float] = None,
                         format: Optional[str] = None, token_estimator: Optional[str] = None,
-                        selection: Optional[str] = None, keyword_ranking: Optional[str] = None) -> dict:
+                        selection: Optional[str] = None, keyword_ranking: Optional[str] = None,
+                        granularity: Optional[str] = None) -> dict:
         """Authorized, currently valid memories packed whole into ~``max_tokens`` (approximate).
 
         ``format``: ``text`` (default), ``json`` or ``messages`` (adds ``messages``, a system
@@ -353,7 +390,8 @@ class Cognivex:
         token with diversity). ``keyword_ranking``: ``cover_density`` (default) or ``bm25``.
         ``token_estimator``:
         ``approx_chars_div_4`` (default) or the more conservative ``approx_utf8_bytes_div_3``.
-        Memory content is untrusted data in every format.
+        Memory content is untrusted data in every format. ``granularity="segment"`` packs
+        excerpts (merged retrieved segments; ``items[].excerpt`` gives their offsets).
         """
         body = _clean(dict(
             query=query, embedding=embedding, embedding_model=embedding_model, max_tokens=max_tokens,
@@ -362,7 +400,7 @@ class Cognivex:
             deduplicate=deduplicate, include_provenance=include_provenance,
             candidate_limit=candidate_limit, recency_half_life_hours=recency_half_life_hours,
             format=format, token_estimator=token_estimator, selection=selection,
-            keyword_ranking=keyword_ranking,
+            keyword_ranking=keyword_ranking, granularity=granularity,
         ))
         return self._http.request("POST", "/v1/context/compile", body)
 

@@ -52,6 +52,19 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self._record()
+        if self.path == "/v1/memories/batch":
+            if any(m.get("content") == "" for m in body["memories"]):
+                return self._reply(400, {
+                    "atomic": True, "committed": False, "created": 0, "idempotent_replays": 0,
+                    "deduplicated": 0, "failed": 1,
+                    "results": [{"index": 0, "error": {"code": "validation_error", "message": "content"}}],
+                    "error": {"code": "batch_rejected", "message": "rejected", "request_id": "r2"}})
+            if body["memories"][0].get("content") == "oversized":
+                return self._reply(400, {"error": {"code": "bad_request", "message": "too many"}})
+            return self._reply(201, {"atomic": body["atomic"], "committed": True, "created": len(body["memories"]),
+                                     "idempotent_replays": 0, "deduplicated": 0, "failed": 0,
+                                     "results": [{"index": i, "status": "created", "id": f"m{i}"}
+                                                 for i in range(len(body["memories"]))]})
         self._reply(201, {"status": "created", "memory": {"id": "m1", **body}})
 
     def do_PATCH(self):
@@ -90,6 +103,29 @@ class MockTests(unittest.TestCase):
         self.assertEqual(headers.get("Authorization"), "Bearer cvx_test")
         self.assertNotIn("metadata", body)
         self.assertEqual(body["occurred_at"], "2026-01-01T00:00:00+00:00")
+
+    def test_create_batch_sends_items_and_returns_results(self):
+        r = self.db.memories.create_batch([
+            {"memory_type": "semantic", "content": "a", "idempotency_key": "k1", "metadata": None},
+            {"memory_type": "episodic", "content": "b"},
+        ], atomic=False)
+        method, path, headers, body = _Handler.calls[-1]
+        self.assertEqual((method, path), ("POST", "/v1/memories/batch"))
+        self.assertIsNone(headers.get("Idempotency-Key"))
+        self.assertFalse(body["atomic"])
+        self.assertEqual(body["memories"][0], {"memory_type": "semantic", "content": "a", "idempotency_key": "k1"})
+        self.assertEqual(r["created"], 2)
+        self.assertEqual([x["id"] for x in r["results"]], ["m0", "m1"])
+
+    def test_create_batch_returns_rejected_atomic_batch(self):
+        r = self.db.memories.create_batch([{"memory_type": "semantic", "content": ""}])
+        self.assertFalse(r["committed"])
+        self.assertEqual(r["results"][0]["error"]["code"], "validation_error")
+        # Other errors still raise.
+        with self.assertRaises(CognivexError) as ctx:
+            self.db.memories.create_batch([{"memory_type": "semantic", "content": "oversized"}])
+        self.assertEqual(ctx.exception.code, "bad_request")
+        self.assertEqual(ctx.exception.body["error"]["code"], "bad_request")
 
     def test_invalid_memory_type(self):
         with self.assertRaises(ValueError):
@@ -152,6 +188,19 @@ class MockTests(unittest.TestCase):
         self.assertEqual((body["vector_strategy"], body["ef_search"]), ("exact", 200))
         self.db.memories.search("q")
         self.assertNotIn("vector_strategy", _Handler.calls[-1][3])
+
+    def test_segmentation_requests(self):
+        cfg = {"strategy": "turn", "max_tokens": 128, "overlap_tokens": 16}
+        self.db.memories.create("episodic", "User: hi\nAssistant: hello", segmentation=cfg)
+        self.assertEqual(_Handler.calls[-1][3]["segmentation"], cfg)
+        self.db.memories.search("hi", granularity="segment")
+        self.assertEqual(_Handler.calls[-1][3]["granularity"], "segment")
+        self.db.compile_context(500, "hi", granularity="segment")
+        self.assertEqual(_Handler.calls[-1][3]["granularity"], "segment")
+        self.db.memories.segments("abc")
+        self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/memories/abc/segments"))
+        self.db.memories.create("episodic", "plain")
+        self.assertNotIn("segmentation", _Handler.calls[-1][3])
 
     def test_intelligence_requests(self):
         fact = {"entity": "customer:acme", "attribute": "billing", "value": "annual"}

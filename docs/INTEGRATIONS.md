@@ -10,7 +10,7 @@ AI service.
 | Offline agent loop (Python) | `examples/integrations/offline_agent.py`: conflict check before write, supersede own memories, leave cross-agent conflicts for review, answer from compiled context | Runs in CI against a real server (`live clients` job), asserts every outcome |
 | TypeScript agents | `@cognivex/sdk` (`sdk/typescript`), example `sdk/typescript/examples/agents-that-remember.mjs` | Unit + live tests and the example in CI |
 | Python agents | `cognivex` package (`sdk/python`, standard library only) | Unit tests; live tests in CI |
-| MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio server: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`, `memory_context`, `memory_conflicts`, `memory_supersede` (+ `memory_delete` when allowed) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
+| MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio or Streamable HTTP (`--http`) server: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`, `memory_context`, `memory_conflicts`, `memory_supersede` (+ `memory_delete` when allowed) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
 | OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | The wire protocol is unit-tested against a local stub (request shape, bearer key only when set, dimension and value validation, no key or URL in errors). No real Ollama or hosted model runs in CI; the server tests use the offline `hash` provider. Configuration is validated at startup |
 | OpenAI-compatible chat models | `compile_context(format="messages")` returns chat messages ready for any `/v1/chat/completions` endpoint (recipe below) | The `messages` format is tested (DB test, escaping unit tests); the recipe's model call is not run in CI |
 | LangGraph | Use Cognivex from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
@@ -45,6 +45,33 @@ Use a dedicated `writer` agent (not the tenant admin) so the assistant's memorie
 attributable and its reach is limited. `memory_delete` is hidden unless
 `COGNIVEX_MCP_ALLOW_DELETE=true`. The key stays in the client's local configuration;
 treat that file as a secret.
+
+## MCP over Streamable HTTP
+
+For MCP clients that connect to a URL instead of starting a process:
+
+```bash
+COGNIVEX_URL=http://127.0.0.1:8080 cognivex-mcp --http 127.0.0.1:8765
+# endpoint: http://127.0.0.1:8765/mcp
+```
+
+The client sends its own agent key on every request, `Authorization: Bearer <agent key>`.
+The process holds no key (`COGNIVEX_API_KEY` is not used in this mode), so one endpoint
+can serve several agents, and each request runs as the agent of its key (ADR 0011).
+
+- **Stateless.** `POST /mcp` answers with `application/json`; notifications get `202`.
+  There is no `Mcp-Session-Id` and no SSE stream, so `GET` and `DELETE` return `405`.
+  Batches are rejected.
+- **Browsers.** A request with an `Origin` header is served only if the origin is listed
+  in `COGNIVEX_MCP_ALLOWED_ORIGINS` (comma-separated, exact match; none by default). This
+  protects against DNS rebinding.
+- **Network.** The process binds only loopback addresses unless
+  `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`. Keys travel in plain HTTP, so expose it beyond the
+  host only behind a TLS-terminating proxy.
+- **Authorization.** This is bearer API-key authentication, not the MCP OAuth
+  authorization flow. Clients that require OAuth discovery cannot use it yet.
+
+`tests/e2e/mcp_smoke.py` drives both transports against a real server in CI.
 
 ## Local models with Ollama (fully offline semantics)
 

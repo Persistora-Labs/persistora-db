@@ -344,6 +344,11 @@ async fn database_role_privileges_are_least_privilege() {
         "UPDATE memory_relations SET reason = NULL WHERE false",
         "TRUNCATE memory_relations",
         "ALTER TABLE memory_relations DISABLE ROW LEVEL SECURITY",
+        // Segments are replaced (DELETE + INSERT), never edited in place.
+        "UPDATE memory_segments SET content = content WHERE false",
+        "TRUNCATE memory_segments",
+        "ALTER TABLE memory_segments DISABLE ROW LEVEL SECURITY",
+        "DROP TRIGGER memories_content_sha256 ON memories",
     ] {
         let r = sqlx::query(stmt).execute(&mut *conn).await;
         assert!(r.is_err(), "runtime role was allowed to run: {stmt}");

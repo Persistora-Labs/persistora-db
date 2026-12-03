@@ -3,6 +3,78 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 7 (one combined PR from `phase7/combined`; lands when it is merged)
+
+### Fixed
+- **Filtered `auto` vector search latency** (G4).
+  - Cause: sqlx caches prepared statements, and after five executions PostgreSQL may
+    switch a search statement to a generic plan. Such a plan knows neither the tenant,
+    the filter values nor the LIMIT. auto_explain showed the candidate estimate running
+    as a sequential scan.
+  - Fix: every search transaction now sets `plan_cache_mode = force_custom_plan`. A DB
+    test checks `pg_prepared_statements` for generic plans.
+  - Result: on the 100K scale data, filtered `auto` exceeded `exact` by 53.5 ms (mean
+    p50) on `main` and by 1.0 ms with the fix. These are cross-run figures; see
+    DEVELOPMENT_STATUS.md, Phase 7.
+- **Scale benchmark harness.**
+  - The baseline-vs-candidate mode built both servers in one target dir, so the
+    "candidate" binary was the baseline binary and every comparison measured one build
+    twice. The baseline now builds in its own target dir, and the job fails on identical
+    binaries.
+  - The filtered-auto gate's failure was lost in a pipe (`pipefail`).
+- **Evaluation labels:** the CI LoCoMo/LongMemEval figures were recorded as "hash
+  embedder". The CI job sets no embedding provider, so they are keyword + filter
+  retrieval.
+
+### Added
+- **`POST /v1/memories/batch`**.
+  - Up to `COGNIVEX_MAX_BATCH_ITEMS` (500, hard cap 1000) creates in one transaction,
+    with the per-item semantics of single creates: validation, idempotency keys,
+    deduplication, one version row and one audit row each.
+  - Modes: `atomic` (default) or partial. Locks are taken in lock-id order. One
+    rate-limit token is charged per item.
+  - Clients: Rust, Python `create_batch`, TypeScript `createBatch`, and the CLI
+    `memory import --batch-size`.
+  - Measured on a shared runner (smoke): 2.9×–3.6× the single-record API without keys,
+    4.2×–7.3× with keys and deduplication.
+- **Memory segmentation** (ADR 0010).
+  - Opt-in `segmentation` on create: `sentence`, `paragraph` or `turn`, with token
+    limits and overlap.
+  - Segments are derived rows read only through their parent, so access and lifecycle
+    are inherited.
+  - `granularity: segment` on search and context compilation; context merges
+    overlapping excerpts.
+  - `GET /v1/memories/{id}/segments`.
+  - Additive migration `20261206000001`. Its trigger-maintained
+    `memories.content_sha256` keeps segments from older-binary edits from being served.
+- **MCP Streamable HTTP** (ADR 0011).
+  - `cognivex-mcp --http ADDR` serves stateless `POST /mcp`. Each request carries its own
+    agent key as a bearer token.
+  - Origin allow-list (`COGNIVEX_MCP_ALLOWED_ORIGINS`).
+  - Loopback only unless `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`.
+  - 202 for notifications; 405 for GET/DELETE.
+- **`COGNIVEX_READ_AUDIT_ASYNC_COMMIT`** (default `false`, chart
+  `config.readAuditAsyncCommit`). Read-audit-only transactions commit with
+  `synchronous_commit = off`: reads stay audited, and writes are unaffected. Concurrent
+  read QPS rose +8.9% on one runner, against +4.2% for the default one-round-trip
+  setup.
+- **Semantic evaluation workflow** (`.github/workflows/semantic-evals.yml`). It runs
+  LoCoMo and LongMemEval-S with no provider and with a local open-weights model
+  (`nomic-embed-text:v1.5` in a pinned Ollama container) on the same runner.
+  `public_retrieval.py` gains `--segmentation`, segment configurations and LongMemEval
+  answer-turn coverage. First run: LoCoMo recall@10 0.588 → 0.655 and context coverage
+  0.603 → 0.693 with the model (target 0.75 not met); LongMemEval-S context coverage
+  0 → 0.43–0.57 with segments (30 questions). Retrieval only.
+
+### Changed
+- Snapshot reads (search, context, conflicts, segments) set up isolation, tenant,
+  statement timeout, plan mode and `now()` in one round trip after `BEGIN`.
+
+### Docs
+- `docs/STORAGE_EFFICIENCY.md` (bytes per record and options) and
+  `docs/NATIVE_ENGINE_FEASIBILITY.md` (recommendation: stay on PostgreSQL).
+- Release checklist §0: which commit to tag.
+
 ## [0.3.0-alpha.1] — Unreleased (merged to `main` as `1ce3f22`; not tagged)
 
 ### Phase 6 (draft PRs #14–#20; each entry lands when its PR is merged)

@@ -1343,6 +1343,9 @@ async fn context_keeps_the_original_copy_of_identical_content() {
     let req = CompileContextRequest {
         query: Some("Globex contract renewal and support".into()),
         max_tokens: 400,
+        // A fixed reference time: the header prints it to the second, so two calls
+        // that straddle a second boundary would otherwise differ (a flake, not a bug).
+        valid_at: Some(Utc::now()),
         ..Default::default()
     };
     let r = a.compile_context(&req).await.unwrap();

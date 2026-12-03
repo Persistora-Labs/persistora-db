@@ -186,6 +186,12 @@ jobs:
           AL="psql postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex -qc 'ANALYZE memories'"
           python3 benchmarks/run_bench.py --distribution clustered --records 10000 --dim 384 --queries 200 --k 10 --agents 50 --after-load "$AL" --out bench.json
           python3 benchmarks/run_bench.py --distribution uniform --records 10000 --dim 384 --queries 100 --k 10 --after-load "$AL" --out bench-uniform.json
+      - name: Ingestion throughput (single-record API vs batches of 10/50/100/500, same guarantees)
+        env:
+          COGNIVEX_MAINT_DATABASE_URL: postgres://postgres:ci-superuser-password@localhost:5432/cognivex
+        run: |
+          python3 benchmarks/batch_ingest.py --records 20000 --workers 8 --out ingest.json | tail -8 | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 benchmarks/batch_ingest.py --records 20000 --workers 8 --with-keys --out ingest-keys.json | tail -8 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Capture query plans (EXPLAIN ANALYZE, BUFFERS) on the populated database
         env:
           PGHOST: localhost
@@ -199,6 +205,8 @@ jobs:
           path: |
             bench.json
             bench-uniform.json
+            ingest.json
+            ingest-keys.json
             explain.txt
 
   # ---------------------------------------------------------------------------------
@@ -304,7 +312,7 @@ jobs:
           COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       # Synthetic, labelled fixtures: --strict fails on any access leak or regression.
       # LoCoMo (CC BY-NC 4.0) is downloaded at run time from a pinned commit and
-      # checksum, never committed; retrieval-only metrics, no LLM, hash embeddings.
+      # checksum, never committed; retrieval-only metrics, no LLM, no embedding provider (keyword + filters).
       - name: Run evaluations
         run: |
           ./target/release/cognivex-server serve > server.log 2>&1 &

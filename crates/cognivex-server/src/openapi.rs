@@ -1,6 +1,7 @@
 use crate::routes::{admin, agents, health, insights, intelligence, memories};
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
+use cognivex_core::segmentation::{SegmentationConfig, SegmentationStrategy};
 use cognivex_core::{
     Agent, ChangeKind, Fact, Memory, MemoryRelation, MemoryType, MemoryVersion, RelationType, Role,
     Visibility,
@@ -50,8 +51,9 @@ impl Modify for SecurityAddon {
         admin::create_tenant,
         agents::create_agent, agents::whoami, agents::list_agents, agents::get_agent,
         agents::update_agent, agents::list_keys, agents::rotate_key, agents::revoke_key,
-        memories::create_memory, memories::get_memory, memories::update_memory,
+        memories::create_memory, memories::create_memories_batch, memories::get_memory, memories::update_memory,
         memories::delete_memory, memories::search_memories, memories::list_versions,
+        memories::list_segments,
         intelligence::detect_conflicts, intelligence::consolidation, intelligence::supersede, intelligence::create_relation,
         intelligence::relationships, intelligence::compile_context,
         insights::list_memories, insights::stats, insights::list_audit,
@@ -59,7 +61,8 @@ impl Modify for SecurityAddon {
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
         CreateTenantRequest, CreateTenantResponse, CreateAgentRequest, CreateAgentResponse,
-        CreateMemoryRequest, CreateMemoryResponse, WriteStatus, UpdateMemoryRequest,
+        CreateMemoryRequest, CreateMemoryResponse, WriteStatus, BatchCreateMemoriesRequest,
+        BatchCreateMemoriesResponse, BatchItemResult, BatchItemError, UpdateMemoryRequest,
         DeleteMemoryResponse, ListVersionsResponse, SearchRequest, SearchFilters, SearchHit,
         SearchResponse, Fusion, RankWeights, ScoreBreakdown, ErrorBody, ErrorDetail,
         HealthResponse, UpdateAgentRequest, ListAgentsResponse, ApiKeyInfo,
@@ -73,7 +76,9 @@ impl Modify for SecurityAddon {
         ListMemoriesResponse, StatsResponse, ReadScope, MemoryStats, MemoryTypeCounts,
         RelationCounts, AgentCounts, AuditCounts, AuditOutcome, AuditRecord, ListAuditResponse,
         VectorStrategy, VectorPath, RetrievalReason, RetrievalDiagnostics,
-        ContextFormat, TokenEstimator, ContextMessage,
+        ContextFormat, TokenEstimator, ContextMessage, Granularity, SegmentMatch,
+        MemorySegment, ListSegmentsResponse, ContextExcerpt, SegmentationConfig,
+        SegmentationStrategy,
     )),
     modifiers(&SecurityAddon),
     tags(

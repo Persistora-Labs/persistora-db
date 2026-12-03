@@ -35,8 +35,11 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 | `COGNIVEX_REAPER_INTERVAL_SECS` | 30 | Expiry reaper period (batches of 500) |
 | `COGNIVEX_REQUEST_TIMEOUT_MS` | 30000 | Whole-request deadline → 503 |
 | `COGNIVEX_MAX_BODY_BYTES` | 1048576 | → 413 |
+| `COGNIVEX_MAX_BATCH_ITEMS` | 500 | Items per `POST /v1/memories/batch` (1..1000) |
+| `COGNIVEX_MAX_BATCH_BODY_BYTES` | 16777216 | Body limit of the batch route only → 413 |
 | `COGNIVEX_AUTO_MIGRATE` | true | Apply migrations at startup |
 | `COGNIVEX_AUDIT_READS` | true | Audit get/search/versions |
+| `COGNIVEX_READ_AUDIT_ASYNC_COMMIT` | false | Opt-in. Read transactions (get, search, versions, context, conflicts) commit without waiting for the WAL flush (`SET LOCAL synchronous_commit = off`). Reads stay audited and each audit row is still atomic with its read, but a PostgreSQL crash (not an app crash) may lose the read-audit rows of roughly the last 3 × `wal_writer_delay` (600 ms by default). Writes and their audit rows always commit synchronously. Leave off where read audit must survive a database crash |
 | `COGNIVEX_LOG_FORMAT` | `text` | `json` for log shippers |
 | `COGNIVEX_LOG` | `info` | tracing filter, e.g. `cognivex=debug,info` |
 | `COGNIVEX_TLS_CERT` / `COGNIVEX_TLS_KEY` | unset | Requires `--features tls` (enabled in the image); HTTPS serving not covered by an automated test |

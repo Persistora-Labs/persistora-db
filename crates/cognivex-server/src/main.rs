@@ -80,10 +80,19 @@ fn init_tracing(format: LogFormat) {
 }
 
 async fn connect(db: &DbArgs, audit_reads: bool) -> anyhow::Result<Store> {
+    connect_with(db, audit_reads, false).await
+}
+
+async fn connect_with(
+    db: &DbArgs,
+    audit_reads: bool,
+    read_audit_async_commit: bool,
+) -> anyhow::Result<Store> {
     let cfg = StoreConfig {
         max_connections: db.db_max_connections,
         acquire_timeout: Duration::from_millis(db.db_acquire_timeout_ms.max(100)),
         audit_reads,
+        read_audit_async_commit,
         hnsw_ef_search: db.hnsw_ef_search,
         exact_search_max_rows: db.exact_search_max_rows,
         ..StoreConfig::default()
@@ -196,7 +205,12 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
     init_tracing(args.log_format);
     args.normalize();
     args.validate()?;
-    let store = connect(&args.db, args.audit_reads).await?;
+    let store = connect_with(&args.db, args.audit_reads, args.read_audit_async_commit).await?;
+    if args.audit_reads && args.read_audit_async_commit {
+        tracing::warn!(
+            "COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true: reads stay audited, but their audit rows              are committed without waiting for the WAL flush; a PostgreSQL crash may lose the              most recent read-audit rows (writes are unaffected)"
+        );
+    }
     if store
         .role_bypasses_rls()
         .await
@@ -253,6 +267,8 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         (args.working_memory_ttl_secs > 0).then_some(args.working_memory_ttl_secs);
     settings.request_timeout = Duration::from_millis(args.request_timeout_ms);
     settings.max_body_bytes = args.max_body_bytes;
+    settings.max_batch_items = args.max_batch_items as usize;
+    settings.max_batch_body_bytes = args.max_batch_body_bytes;
     settings.auth_failures_per_minute = args.auth_failures_per_minute;
     settings.client_ip_header = args
         .client_ip_header

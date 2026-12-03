@@ -3,12 +3,16 @@
 
 use crate::api::{
     CompileContextRequest, ConsolidationRequest, CreateAgentRequest, CreateMemoryRequest,
-    CreateRelationRequest, CreateTenantRequest, DetectConflictsRequest, ListAuditParams,
-    ListMemoriesParams, RelationshipsParams, SearchFilters, SearchRequest, SupersedeRequest,
-    UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
+    CreateRelationRequest, CreateTenantRequest, DetectConflictsRequest, Granularity,
+    KeywordRanking, ListAuditParams, ListMemoriesParams, RelationshipsParams, SearchFilters,
+    SearchRequest, SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
 };
 use crate::error::ValidationError;
 use crate::model::{Fact, MemoryType, RelationType};
+use crate::segmentation::{
+    MAX_SEGMENT_MAX_TOKENS, MAX_SEGMENTS_PER_MEMORY, MIN_SEGMENT_MAX_TOKENS, SegmentationConfig,
+    segment,
+};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -277,7 +281,105 @@ pub fn validate_create(r: &CreateMemoryRequest, limits: &Limits) -> VResult {
     if let Some(k) = &r.idempotency_key {
         validate_idempotency_key(k)?;
     }
+    if let Some(cfg) = &r.segmentation {
+        validate_segmentation(cfg, &r.content)?;
+    }
     Ok(())
+}
+
+/// `segmentation` on create: bounds of `max_tokens` and `overlap_tokens`, and at most
+/// [`MAX_SEGMENTS_PER_MEMORY`] segments for this content.
+pub fn validate_segmentation(cfg: &SegmentationConfig, content: &str) -> VResult {
+    let max = cfg.max();
+    if !(MIN_SEGMENT_MAX_TOKENS..=MAX_SEGMENT_MAX_TOKENS).contains(&max) {
+        return Err(err(
+            "segmentation.max_tokens",
+            format!("must be {MIN_SEGMENT_MAX_TOKENS}..={MAX_SEGMENT_MAX_TOKENS}"),
+        ));
+    }
+    if cfg.overlap() > max / 2 {
+        return Err(err(
+            "segmentation.overlap_tokens",
+            format!("must be 0..={} (half of max_tokens)", max / 2),
+        ));
+    }
+    if segment(content, cfg).len() > MAX_SEGMENTS_PER_MEMORY {
+        return Err(err(
+            "segmentation",
+            format!("would produce more than {MAX_SEGMENTS_PER_MEMORY} segments; raise max_tokens"),
+        ));
+    }
+    Ok(())
+}
+
+/// Rules that only apply to `granularity: segment` retrieval.
+fn validate_granularity(
+    granularity: Option<Granularity>,
+    as_of: bool,
+    keyword_ranking: Option<KeywordRanking>,
+    has_query: bool,
+) -> VResult {
+    if granularity != Some(Granularity::Segment) {
+        return Ok(());
+    }
+    if as_of {
+        return Err(err(
+            "as_of",
+            "is not supported with granularity=segment (segments have no history)",
+        ));
+    }
+    if keyword_ranking == Some(KeywordRanking::Bm25) {
+        return Err(err(
+            "keyword_ranking",
+            "bm25 is not supported with granularity=segment (use cover_density)",
+        ));
+    }
+    if !has_query {
+        return Err(err(
+            "query",
+            "granularity=segment needs a query or an embedding",
+        ));
+    }
+    Ok(())
+}
+
+/// Hard upper bound for the `max_batch_items` setting: a batch is inserted with one
+/// multi-row statement of 26 bound parameters per row, and PostgreSQL accepts at most
+/// 65,535 parameters per statement.
+pub const MAX_BATCH_ITEMS_LIMIT: usize = 1000;
+
+/// Shape of a batch create: 1..=`max_items` items (`max_items` is clamped to
+/// [`MAX_BATCH_ITEMS_LIMIT`]).
+pub fn validate_batch_size(items: usize, max_items: usize) -> VResult {
+    let max = max_items.clamp(1, MAX_BATCH_ITEMS_LIMIT);
+    if items == 0 || items > max {
+        return Err(err("memories", format!("must contain 1..={max} items")));
+    }
+    Ok(())
+}
+
+/// Per-item validation of a batch create, in request order: [`validate_create`] for
+/// each item, and an `idempotency_key` may appear only once per batch (later
+/// occurrences fail; the first is validated normally).
+pub fn validate_batch_items(items: &[CreateMemoryRequest], limits: &Limits) -> Vec<VResult> {
+    let mut seen: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            validate_create(r, limits)?;
+            if let Some(k) = r.idempotency_key.as_deref() {
+                if let Some(first) = seen.get(k) {
+                    return Err(err(
+                        "idempotency_key",
+                        format!("repeats the key of item {first} in this batch"),
+                    ));
+                }
+                seen.insert(k, i);
+            }
+            Ok(())
+        })
+        .collect()
 }
 
 pub fn validate_update(r: &UpdateMemoryRequest, limits: &Limits) -> VResult {
@@ -394,7 +496,12 @@ pub fn validate_search(r: &SearchRequest, limits: &Limits) -> VResult {
     if let Some(f) = &r.filters {
         validate_filters(f, limits)?;
     }
-    Ok(())
+    validate_granularity(
+        r.granularity,
+        r.as_of.is_some(),
+        r.keyword_ranking,
+        r.query.is_some() || r.embedding.is_some(),
+    )
 }
 
 fn validate_filters(f: &SearchFilters, limits: &Limits) -> VResult {
@@ -611,6 +718,14 @@ pub fn validate_compile_context(r: &CompileContextRequest, limits: &Limits) -> V
             format!("must be 1..={}", limits.max_search_limit),
         ));
     }
+    // Compile without a query and embedding is allowed for whole memories only (the
+    // server may also embed the query, so only the client's inputs are checked here).
+    validate_granularity(
+        r.granularity,
+        false,
+        r.keyword_ranking,
+        r.query.is_some() || r.embedding.is_some(),
+    )?;
     // Reuse the search rules for the retrieval part.
     validate_search(
         &SearchRequest {
@@ -658,6 +773,79 @@ pub fn request_hash(r: &CreateMemoryRequest) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn segmentation_bounds() {
+        use crate::segmentation::SegmentationStrategy::Sentence;
+        let cfg = |max, overlap| SegmentationConfig {
+            strategy: Sentence,
+            max_tokens: max,
+            overlap_tokens: overlap,
+        };
+        assert!(validate_segmentation(&cfg(None, None), "Hello.").is_ok());
+        assert!(validate_segmentation(&cfg(Some(16), Some(8)), "Hello.").is_ok());
+        assert!(validate_segmentation(&cfg(Some(15), None), "Hello.").is_err());
+        assert!(validate_segmentation(&cfg(Some(2049), None), "Hello.").is_err());
+        assert!(validate_segmentation(&cfg(Some(16), Some(9)), "Hello.").is_err());
+        // 2,049 hard-cut segments of 64 characters.
+        let long = "x".repeat(64 * 2049);
+        assert!(validate_segmentation(&cfg(Some(16), None), &long).is_err());
+        assert!(validate_segmentation(&cfg(Some(32), None), &long).is_ok());
+        let req = CreateMemoryRequest {
+            content: "Hello.".into(),
+            segmentation: Some(cfg(Some(4), None)),
+            ..Default::default()
+        };
+        assert!(validate_create(&req, &Limits::default()).is_err());
+    }
+
+    #[test]
+    fn segment_granularity_rules() {
+        let l = Limits::default();
+        let seg = |r: SearchRequest| SearchRequest {
+            granularity: Some(Granularity::Segment),
+            ..r
+        };
+        let q = || SearchRequest {
+            query: Some("cats".into()),
+            ..Default::default()
+        };
+        assert!(validate_search(&seg(q()), &l).is_ok());
+        assert!(validate_search(&seg(SearchRequest::default()), &l).is_err());
+        assert!(
+            validate_search(
+                &seg(SearchRequest {
+                    as_of: Some(Utc::now()),
+                    ..q()
+                }),
+                &l
+            )
+            .is_err()
+        );
+        assert!(
+            validate_search(
+                &seg(SearchRequest {
+                    keyword_ranking: Some(KeywordRanking::Bm25),
+                    ..q()
+                }),
+                &l
+            )
+            .is_err()
+        );
+        // Whole-memory search is unchanged.
+        assert!(validate_search(&SearchRequest::default(), &l).is_ok());
+        let ctx = CompileContextRequest {
+            max_tokens: 500,
+            granularity: Some(Granularity::Segment),
+            ..Default::default()
+        };
+        assert!(validate_compile_context(&ctx, &l).is_err());
+        let ctx = CompileContextRequest {
+            query: Some("cats".into()),
+            ..ctx
+        };
+        assert!(validate_compile_context(&ctx, &l).is_ok());
+    }
     use crate::api::SearchFilters;
     use proptest::prelude::*;
     use serde_json::json;
@@ -668,6 +856,40 @@ mod tests {
             content: "fact".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn batch_size_bounds() {
+        assert!(validate_batch_size(0, 500).is_err());
+        assert!(validate_batch_size(1, 500).is_ok());
+        assert!(validate_batch_size(500, 500).is_ok());
+        assert!(validate_batch_size(501, 500).is_err());
+        // The setting is clamped to the hard limit.
+        assert!(validate_batch_size(MAX_BATCH_ITEMS_LIMIT, 100_000).is_ok());
+        assert!(validate_batch_size(MAX_BATCH_ITEMS_LIMIT + 1, 100_000).is_err());
+    }
+
+    #[test]
+    fn batch_items_validate_each_item_and_reject_repeated_keys() {
+        let keyed = |k: &str| CreateMemoryRequest {
+            idempotency_key: Some(k.into()),
+            ..base()
+        };
+        let empty = CreateMemoryRequest {
+            content: String::new(),
+            ..base()
+        };
+        let items = vec![keyed("a"), empty, keyed("b"), keyed("a"), base(), base()];
+        let r = validate_batch_items(&items, &Limits::default());
+        assert_eq!(r.len(), 6);
+        assert!(r[0].is_ok());
+        assert!(r[1].is_err(), "empty content");
+        assert!(r[2].is_ok());
+        let e = r[3].as_ref().unwrap_err();
+        assert_eq!(e.field, "idempotency_key");
+        assert!(e.reason.contains("item 0"));
+        // Items without a key may repeat (deduplication decides).
+        assert!(r[4].is_ok() && r[5].is_ok());
     }
 
     #[test]

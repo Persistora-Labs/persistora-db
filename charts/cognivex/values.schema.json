@@ -418,6 +418,9 @@
         "auditReads": {
           "type": "boolean"
         },
+        "readAuditAsyncCommit": {
+          "type": "boolean"
+        },
         "authFailuresPerMinute": {
           "type": "integer",
           "minimum": 0

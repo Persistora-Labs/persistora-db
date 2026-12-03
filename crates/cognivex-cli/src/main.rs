@@ -156,6 +156,19 @@ enum MemoryCmd {
         #[command(flatten)]
         fact: FactArgs,
     },
+    /// Import memories from a JSON Lines file (one create request per line, the body of
+    /// `POST /v1/memories`) with `POST /v1/memories/batch`. Prints one summary per batch.
+    Import {
+        /// JSONL file (use `-` for stdin).
+        file: String,
+        /// Items per request (the server allows up to its max_batch_items, default 500).
+        #[arg(long, default_value_t = 100)]
+        batch_size: usize,
+        /// Write the valid items of a batch even if others fail (default: all or nothing
+        /// per batch; earlier batches stay committed either way).
+        #[arg(long)]
+        partial: bool,
+    },
     /// Check a proposed fact (or a stored memory's fact) for conflicts. Deterministic.
     Conflicts {
         #[command(flatten)]
@@ -381,6 +394,64 @@ async fn run() -> Result<()> {
                     ..Default::default()
                 };
                 print(&client.create_memory(&req).await?)
+            }
+            MemoryCmd::Import {
+                file,
+                batch_size,
+                partial,
+            } => {
+                let text = if file == "-" {
+                    let mut s = String::new();
+                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)?;
+                    s
+                } else {
+                    std::fs::read_to_string(&file).with_context(|| format!("read {file}"))?
+                };
+                let mut items = Vec::new();
+                for (n, line) in text.lines().enumerate() {
+                    if line.trim().is_empty() {
+                        continue;
+                    }
+                    items.push(
+                        serde_json::from_str::<CreateMemoryRequest>(line).with_context(|| {
+                            format!("line {}: not a memory create request", n + 1)
+                        })?,
+                    );
+                }
+                let size = batch_size.max(1);
+                let mut rejected = false;
+                for (b, chunk) in items.chunks(size).enumerate() {
+                    let r = client
+                        .create_memories_batch(&BatchCreateMemoriesRequest {
+                            memories: chunk.to_vec(),
+                            atomic: Some(!partial),
+                        })
+                        .await?;
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "batch": b,
+                            "first_line_item": b * size,
+                            "committed": r.committed,
+                            "created": r.created,
+                            "idempotent_replays": r.idempotent_replays,
+                            "deduplicated": r.deduplicated,
+                            "failed": r.failed,
+                            "errors": r.results.iter().filter(|x| x.error.is_some()).map(|x| serde_json::json!({
+                                "item": b * size + x.index as usize,
+                                "error": x.error,
+                            })).collect::<Vec<_>>(),
+                        })
+                    );
+                    if !r.committed {
+                        rejected = true;
+                        break;
+                    }
+                }
+                if rejected {
+                    anyhow::bail!("a batch was rejected; later batches were not sent");
+                }
+                Ok(())
             }
             MemoryCmd::Conflicts {
                 fact,

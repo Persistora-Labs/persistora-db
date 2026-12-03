@@ -19,9 +19,13 @@ export class CognivexError extends Error {
 
 /** The server answered with an error status (4xx/5xx) and an `ErrorBody`. */
 export class CognivexApiError extends CognivexError {
-  constructor(status: number, code: string, message: string, requestId?: string) {
+  /** The parsed JSON error body (e.g. per-item results of a rejected batch), if any. */
+  readonly body?: unknown;
+
+  constructor(status: number, code: string, message: string, requestId?: string, body?: unknown) {
     super(message, code, status, requestId);
     this.name = "CognivexApiError";
+    this.body = body;
   }
 
   /** 404: the resource does not exist OR the caller may not read it (never distinguished). */

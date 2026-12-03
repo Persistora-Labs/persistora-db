@@ -78,7 +78,7 @@ hardware.
 - utility context selection;
 - the compact context format.
 
-On LoCoMo, retrieval only with the hash embedder, recall@10 is 0.588 → 0.649 and context coverage 0.603 → 0.686. Defaults are unchanged.
+On LoCoMo, retrieval only with no embedding provider (keyword + filters), recall@10 is 0.588 → 0.649 and context coverage 0.603 → 0.686. Defaults are unchanged.
 
 **Evaluations and evidence:**
 - A/B evaluations with dev and held-out splits;
@@ -94,9 +94,38 @@ On LoCoMo, retrieval only with the hash embedder, recall@10 is 0.588 → 0.649 a
 Evidence: DEVELOPMENT_STATUS "Phase 6".
 
 Next:
-- evaluate the opt-in strategies with a real embedding model before changing defaults;
-- fix the filtered `auto` latency anomaly;
+- evaluate the opt-in strategies with a real embedding model before changing defaults
+  (workflow added in Phase 7);
+- fix the filtered `auto` latency anomaly (done in Phase 7);
 - reduce per-request overhead at scale.
+
+## Phase 7 — Performance, ingestion, segmentation, MCP over HTTP (one combined PR)
+
+Done:
+- **Filtered `auto` latency fix:** custom plans for every search statement, with a DB
+  regression test and a scale gate. The excess over `exact` fell from 53.5 ms to 1.0 ms
+  p50 at 100K rows (cross-run).
+- **Batch ingestion:** `POST /v1/memories/batch` with the same per-record guarantees.
+  It reached 2.9×–7.3× the single-record API on a shared runner (smoke).
+- **Memory segmentation:** sentence, paragraph and turn segments that inherit parent
+  access and lifecycle; segment retrieval and excerpt context.
+- **MCP Streamable HTTP:** `cognivex-mcp --http`, with a per-request agent key.
+- **Semantic evaluation workflow:** a local open-weights model next to the no-provider
+  profile. LoCoMo recall@10 0.655 and context coverage 0.693 with the model (goal 0.75);
+  LongMemEval-S context coverage above 0 with segments.
+- **Snapshot reads:** set up in one round trip. Read-audit async commit is available
+  as an opt-in.
+- **Analyses:** storage efficiency; native-engine feasibility (stay on PostgreSQL).
+- **Harness fix:** the scale baseline-vs-candidate comparison was measuring one binary
+  twice.
+
+Next:
+- measure concurrent-read QPS on one runner, and find the per-request overhead if the
+  +30–50% target is still unmet;
+- lifecycle features (decay, archival proposals, retention policies);
+- Studio views for segments and batch import;
+- change retrieval defaults only on evidence from the semantic profile;
+- OAuth/resource-server metadata for MCP over HTTP.
 
 ## v0.4 — Query surface
 

@@ -117,10 +117,22 @@ pub struct ServeArgs {
     pub request_timeout_ms: u64,
     #[arg(long, env = "COGNIVEX_MAX_BODY_BYTES", default_value_t = 1024 * 1024)]
     pub max_body_bytes: usize,
+    /// Most items in one `POST /v1/memories/batch` (1..=1000).
+    #[arg(long, env = "COGNIVEX_MAX_BATCH_ITEMS", default_value_t = 500,
+          value_parser = clap::value_parser!(u32).range(1..=1000))]
+    pub max_batch_items: u32,
+    /// Body limit of `POST /v1/memories/batch` only (other routes keep max_body_bytes).
+    #[arg(long, env = "COGNIVEX_MAX_BATCH_BODY_BYTES", default_value_t = 16 * 1024 * 1024)]
+    pub max_batch_body_bytes: usize,
     #[arg(long, env = "COGNIVEX_AUTO_MIGRATE", default_value_t = true, action = clap::ArgAction::Set)]
     pub auto_migrate: bool,
     #[arg(long, env = "COGNIVEX_AUDIT_READS", default_value_t = true, action = clap::ArgAction::Set)]
     pub audit_reads: bool,
+    /// Opt-in: commit audited reads without waiting for the WAL flush
+    /// (`synchronous_commit = off` for read transactions only). Reads stay audited; a
+    /// PostgreSQL crash may lose the most recent read-audit rows. Writes are unaffected.
+    #[arg(long, env = "COGNIVEX_READ_AUDIT_ASYNC_COMMIT", default_value_t = false, action = clap::ArgAction::Set)]
+    pub read_audit_async_commit: bool,
     #[arg(long, env = "COGNIVEX_LOG_FORMAT", value_enum, default_value = "text")]
     pub log_format: LogFormat,
     /// PEM certificate chain for native TLS (requires the `tls` build feature).

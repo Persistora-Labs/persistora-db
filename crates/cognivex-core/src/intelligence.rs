@@ -6,11 +6,12 @@
 
 use crate::api::{
     ConflictAssessment, ConflictType, ConsolidationGroup, ConsolidationProposal, ContextConflict,
-    ContextFormat, ContextItem, ContextMessage, ContextSelection, OmissionReason, OmittedItem,
-    Resolution, TokenEstimator,
+    ContextExcerpt, ContextFormat, ContextItem, ContextMessage, ContextSelection, OmissionReason,
+    OmittedItem, Resolution, SearchHit, TokenEstimator,
 };
 use crate::model::{Fact, Memory, Principal, RelationType};
 use crate::ranking::ScoreBreakdown;
+use crate::segmentation::{merge_spans, slice_chars};
 use crate::validation::normalize_content;
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -650,6 +651,7 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
                 reason: OmissionReason::Duplicate,
                 estimated_tokens: tokens[i],
                 duplicate_of: Some(first),
+                excerpt: None,
             }),
             Decision::Budget => omitted.push(OmittedItem {
                 memory_id: m.id,
@@ -657,6 +659,7 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
                 reason: OmissionReason::TokenBudget,
                 estimated_tokens: tokens[i],
                 duplicate_of: None,
+                excerpt: None,
             }),
             Decision::Packed => {
                 let line = line_of(m, &(items.len() + 1).to_string());
@@ -680,6 +683,7 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
                     breakdown: c.breakdown,
                     estimated_tokens: t,
                     explanation: explain(rank, c),
+                    excerpt: None,
                 });
             }
         }
@@ -715,6 +719,66 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
     }
 }
 
+/// Context candidates from segment-granularity hits (ranked best first): for each
+/// memory, the retrieved segments' spans are merged where they overlap or touch, and
+/// each merged span becomes one excerpt candidate whose `memory.content` is that span of
+/// the memory's current content. Overlapping segment text therefore appears once, and an
+/// excerpt is never cut inside a segment. Relevance and breakdown are those of the best
+/// segment in the excerpt; excerpts are ordered by their best segment's rank (ties:
+/// memory, then offset). Deterministic.
+/// A retrieved segment span: (start, end, rank of its hit, segment id).
+type SegSpan = (usize, usize, usize, Uuid);
+
+pub fn segment_excerpts(hits: &[SearchHit]) -> Vec<(PackCandidate, ContextExcerpt)> {
+    // memory id -> (memory, [(start, end, rank, segment id)])
+    let mut by_memory: BTreeMap<Uuid, (&Memory, Vec<SegSpan>)> = BTreeMap::new();
+    for (rank, h) in hits.iter().enumerate() {
+        if let Some(g) = &h.segment {
+            by_memory
+                .entry(h.memory.id)
+                .or_insert_with(|| (&h.memory, Vec::new()))
+                .1
+                .push((g.start_char as usize, g.end_char as usize, rank, g.id));
+        }
+    }
+    let mut out: Vec<(usize, PackCandidate, ContextExcerpt)> = Vec::new();
+    for (m, segs) in by_memory.values() {
+        let spans: Vec<(usize, usize)> = segs.iter().map(|s| (s.0, s.1)).collect();
+        for (start, end) in merge_spans(&spans) {
+            let mut members: Vec<&(usize, usize, usize, Uuid)> =
+                segs.iter().filter(|s| s.0 >= start && s.1 <= end).collect();
+            members.sort_by_key(|s| (s.0, s.1, s.3));
+            let best = members
+                .iter()
+                .min_by_key(|s| s.2)
+                .map(|s| s.2)
+                .expect("a merged span has members");
+            let hit = &hits[best];
+            let mut memory = (*m).clone();
+            memory.content = slice_chars(&m.content, start, end);
+            out.push((
+                best,
+                PackCandidate {
+                    memory,
+                    relevance: hit.score,
+                    breakdown: hit.breakdown,
+                },
+                ContextExcerpt {
+                    start_char: start as u32,
+                    end_char: end as u32,
+                    segment_ids: members.iter().map(|s| s.3).collect(),
+                },
+            ));
+        }
+    }
+    out.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then(a.1.memory.id.cmp(&b.1.memory.id))
+            .then(a.2.start_char.cmp(&b.2.start_char))
+    });
+    out.into_iter().map(|(_, c, e)| (c, e)).collect()
+}
+
 /// Groups candidates by fact subject; a subject with more than one distinct value is
 /// a conflict. Deterministic order (by entity key, attribute key; ids by rank).
 pub fn find_conflicts(candidates: &[PackCandidate]) -> Vec<ContextConflict> {
@@ -725,7 +789,10 @@ pub fn find_conflicts(candidates: &[PackCandidate]) -> Vec<ContextConflict> {
             let g = groups
                 .entry((Fact::key(&f.entity), Fact::key(&f.attribute)))
                 .or_insert_with(|| (f, Vec::new(), Vec::new()));
-            g.1.push(c.memory.id);
+            // Several excerpts of one memory (segment granularity) count once.
+            if !g.1.contains(&c.memory.id) {
+                g.1.push(c.memory.id);
+            }
             let v = Fact::key(&f.value);
             if !g.2.contains(&v) {
                 g.2.push(v);
@@ -885,6 +952,80 @@ mod tests {
             updated_at: from,
             deleted_at: None,
         }
+    }
+
+    fn seg_hit(m: &Memory, start: u32, end: u32, score: f64) -> SearchHit {
+        use crate::api::SegmentMatch;
+        SearchHit {
+            memory: m.clone(),
+            score,
+            breakdown: ScoreBreakdown {
+                keyword: Some(score),
+                vector: None,
+                rrf: None,
+                recency: 1.0,
+                importance: 0.5,
+                confidence: 1.0,
+            },
+            segment: Some(SegmentMatch {
+                id: Uuid::now_v7(),
+                seq: 0,
+                start_char: start,
+                end_char: end,
+                content: slice_chars(&m.content, start as usize, end as usize),
+                approx_tokens: 1,
+            }),
+        }
+    }
+
+    #[test]
+    fn segment_excerpts_merge_overlaps_and_never_repeat_text() {
+        let a = mem("0123456789abcdefghij", None, t(1), 1.0);
+        let b = mem("ZYXWVUTSRQ", None, t(1), 1.0);
+        // Ranked hits: a[5,12) best, b[0,4), a[0,7) overlaps a[5,12), a[12,15) touches it,
+        // a[17,20) separate.
+        let hits = vec![
+            seg_hit(&a, 5, 12, 0.9),
+            seg_hit(&b, 0, 4, 0.8),
+            seg_hit(&a, 0, 7, 0.7),
+            seg_hit(&a, 12, 15, 0.6),
+            seg_hit(&a, 17, 20, 0.5),
+        ];
+        let ex = segment_excerpts(&hits);
+        let got: Vec<(String, f64, u32, u32, usize)> = ex
+            .iter()
+            .map(|(c, e)| {
+                (
+                    c.memory.content.clone(),
+                    c.relevance,
+                    e.start_char,
+                    e.end_char,
+                    e.segment_ids.len(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("0123456789abcde".into(), 0.9, 0, 15, 3),
+                ("ZYXW".into(), 0.8, 0, 4, 1),
+                ("hij".into(), 0.5, 17, 20, 1),
+            ]
+        );
+        // Excerpts keep the parent's id and everything but the content.
+        assert_eq!(ex[0].0.memory.id, a.id);
+        assert_eq!(ex[0].0.memory.fact, a.fact);
+        // Segment ids are in offset order.
+        assert_eq!(ex[0].1.segment_ids[0], hits[2].segment.as_ref().unwrap().id);
+        // Deterministic and order-independent of input permutations with equal ranks.
+        assert_eq!(segment_excerpts(&hits).len(), 3);
+        // Packing excerpts never duplicates overlapping text.
+        let cands: Vec<PackCandidate> = ex.into_iter().map(|(c, _)| c).collect();
+        let packed = pack(&cands, t(2), PackOptions::new(4000, true, false));
+        assert_eq!(packed.items.len(), 3);
+        assert_eq!(packed.context.matches("567").count(), 1);
+        // Two excerpts of the same memory with a fact count once in conflicts.
+        assert!(packed.conflicts.is_empty());
     }
 
     fn proposal(v: &str, from: DateTime<Utc>, conf: f32) -> Proposal {

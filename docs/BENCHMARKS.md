@@ -136,6 +136,78 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### CI — 2026-12-03, 100K scale, same runner: Phase 7 reads (PR #29)
+
+Workflow `benchmarks-scale.yml` used the same data and harness as the PR #19 entry below:
+100K clustered records, 384-d, 8 concurrent clients, read audit on. The baseline and
+candidate run on one runner in their own target dirs, and the binaries were verified to
+differ. (Earlier Phase 7 comparisons measured one binary twice; see DEVELOPMENT_STATUS,
+Phase 7.)
+
+| Run | Baseline → candidate | Concurrent QPS | filtered `exact` p50 | filtered `auto` p50 |
+|---|---|---|---|---|
+| [47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245) | candidate only, `d985829` (PR merge) | 482.9 | 10.34 | 11.26 |
+| [47143894806](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143894806) | `27447ec` → `fd8b06c` | 453.0 → 471.9 (+4.2%) | 11.33 → 10.74 | 12.51 → 11.90 |
+| [47143910042](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143910042) | `27447ec` → `fd8b06c` with `COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (+8.9%) | 7.10 → 6.62 | 8.36 → 7.89 |
+
+- Recall@k for every filtered strategy is 1.0 in all three runs.
+- Absolute numbers differ by about 1.5× between runners. Only same-run ratios are
+  comparable.
+
+### CI — 2026-12-03, LoCoMo + LongMemEval-S: no provider vs a local embedding model (PR #27, [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318), commit `7d929db`)
+
+Workflow `semantic-evals.yml`, one shared runner, both profiles on the same data:
+- no provider: keyword + filters, the CI profile;
+- `nomic-embed-text:v1.5` (Ollama 0.40.19 pinned by digest, model digest
+  `0a109f422b47`, 768-d) through the OpenAI-compatible provider; no hosted service.
+
+Retrieval only: there is no LLM reader or judge, so the numbers are **not comparable**
+with published QA scores. LoCoMo uses all 1,982 questions; LongMemEval-S uses its first
+30 questions, stored with `turn:256:0` segmentation. Context budget 1,000 approximate
+tokens.
+
+| Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
+|---|---|---|
+| LoCoMo recall@10, default search (1,982 questions) | 0.588 | 0.655 |
+| LoCoMo recall@10, `bm25` (best configuration) | 0.649 | 0.675 |
+| LoCoMo MRR@10, default search | 0.430 | 0.492 |
+| LoCoMo context coverage, default / `utility_compact` | 0.603 / 0.639 | 0.693 / 0.693 |
+| LongMemEval-S recall@10, default / `segments` search (30 questions) | 1.000 / 0.967 | 1.000 / 0.967 |
+| LongMemEval-S context coverage, default context | 0.000 | 0.000 |
+| LongMemEval-S context coverage, `segments` context | 0.567 | 0.433 |
+| LongMemEval-S answer-turn coverage, `segments` context | 0.250 | 0.283 |
+
+- LoCoMo moves toward the 0.75 goal but does not reach it.
+- LongMemEval-S default context covers no evidence although retrieval finds every
+  evidence session: those sessions do not fit the budget whole, and context never
+  truncates a memory. Segments make coverage non-zero.
+- The model lowers segment context coverage on LongMemEval-S while raising answer-turn
+  coverage. With 30 questions this is a small sample.
+- Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+  identical; MRR@10 and mean context tokens differ in the fourth decimal.
+
+### CI smoke — 2026-12-03, ingestion: single-record API vs `POST /v1/memories/batch` (PR #24, [run 47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245), commit `e8db4dd`)
+
+Job "benchmark smoke (release build)", `benchmarks/batch_ingest.py`:
+- 20,000 records per mode, 384-d client-supplied embeddings, 8 client threads with one keep-alive connection each;
+- each mode loads into a fresh tenant;
+- the tables are not emptied between modes, so later modes insert into larger indexes (the order is recorded).
+
+Every mode has the same per-record guarantees: one `memories` row, one `memory_versions` row and one `audit_events` row in the creating transaction, under RLS. The harness verified, for every mode, that each of the three tables grew by exactly 20,000 rows for the mode's tenant. Shared GitHub runner (4 vCPU), smoke label, not authoritative.
+
+| Mode | No keys: records/s | Speedup | Idempotency keys + dedup: records/s | Speedup |
+|---|---|---|---|---|
+| single-record API | 1,168.7 | 1.00× | 496.9 | 1.00× |
+| batch 10 | 3,364.1 | 2.88× | 2,062.0 | 4.15× |
+| batch 50 | 3,875.1 | 3.32× | 3,143.6 | 6.33× |
+| batch 100 | 3,837.0 | 3.28× | 3,625.5 | 7.30× |
+| batch 500 | 4,208.5 | 3.60× | 2,791.5 | 5.62× |
+
+- The ≥2× target is met for every batch size, in both modes.
+- With keys, batches of 500 were slower than batches of 100. This was not investigated. One untested explanation is that a 500-record transaction holds its dedup and idempotency locks longer while 8 such transactions run at once. Until it is measured, batches of 50–100 are the recommended size.
+- Bytes per record (three tables with all indexes, measured growth) were 5.3–6.5 KB. The breakdown is in STORAGE_EFFICIENCY.md.
+
+
 ### CI — 2026-12-03, 100K scale: Cognivex vs plain pgvector vs Qdrant (PR #19, [run 47038585451](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038585451))
 
 The full method, resources, disk and history growth are in `docs/benchmarks/SCALE_RESULTS.md`, and the raw JSON is in `benchmarks/results/2026-12-03-scale-100k/`. Both land with PR #19.
@@ -166,7 +238,7 @@ Unfavorable results, published as rule 2 requires:
 
 ### CI — 2026-12-03, retrieval and context strategies A/B (PR #16, [run 47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000), commit `1f36369`)
 
-This run measures retrieval only (no LLM reader or judge), with the offline hash embedder, labelled `smoke`.
+This run measures retrieval only (no LLM reader or judge), with no embedding provider (the CI `evaluations` job sets none, so retrieval is keyword and filters only; earlier revisions of this page said "offline hash embedder", which was wrong), labelled `smoke`.
 
 Splits:
 - LoCoMo (1,982 questions): dev is the first half of the conversations, held-out the second half.
@@ -226,8 +298,8 @@ Setup:
 - data: `locomo10.json` from a pinned commit (sha256 `79fa87e9…`, CC BY-NC 4.0),
   downloaded at run time and never committed;
 - one fresh tenant per conversation;
-- embedder: the offline `hash` provider, which is lexical feature hashing and not a
-  semantic model, combined with keyword search;
+- no embedding provider: keyword + filter retrieval. (First recorded as the offline
+  `hash` provider; the job sets no provider, corrected in Phase 7.)
 - top 10 for recall and hit; a 1,000-token compiled context for evidence coverage.
 
 | Category (LoCoMo numbering) | Questions | Recall@10 | Hit@10 | Context evidence coverage |
@@ -240,14 +312,15 @@ Setup:
 | 5 | 446 | 0.595 | 0.601 | 0.611 |
 
 Reading:
-- About 4 in 10 questions do not get all their evidence turns into the top 10 with a
-  lexical embedder. Categories 1 and 3 are the weakest, at about 0.3 recall. The
+- About 4 in 10 questions do not get all their evidence turns into the top 10 with
+  lexical retrieval. Categories 1 and 3 are the weakest, at about 0.3 recall. The
   dataset numbers its categories; this table does not map them to question types.
 - The compiled context (mean 980 approximate tokens) covers slightly more evidence
   than the top 10, because it packs whole turns up to the budget.
-- A semantic embedding model is expected to change these numbers; this has not been
-  run (`--embedding-provider`).
-- LongMemEval has not been run in CI: its 277 MB download is too large for every PR.
+- A local semantic model was run in Phase 7 (entry above): recall@10 0.655, context
+  coverage 0.693.
+- LongMemEval is not run in the per-PR CI (its 277 MB download); it runs in
+  `semantic-evals.yml` (entry above).
 
 ### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
 

@@ -36,12 +36,18 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/memories/search", post(memories::search_memories))
         .route(
+            "/v1/memories/batch",
+            post(memories::create_memories_batch)
+                .layer(DefaultBodyLimit::max(state.settings.max_batch_body_bytes)),
+        )
+        .route(
             "/v1/memories/{id}",
             get(memories::get_memory)
                 .patch(memories::update_memory)
                 .delete(memories::delete_memory),
         )
         .route("/v1/memories/{id}/versions", get(memories::list_versions))
+        .route("/v1/memories/{id}/segments", get(memories::list_segments))
         .route(
             "/v1/memories/conflicts",
             post(intelligence::detect_conflicts),

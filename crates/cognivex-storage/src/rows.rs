@@ -37,6 +37,9 @@ pub const SNAPSHOT_SQL: &str = "INSERT INTO memory_versions (memory_id, version,
     expires_at, created_at, $4, NULL, fact_entity, fact_attribute, fact_value \
     FROM memories WHERE id = $5";
 
+/// [`SNAPSHOT_SQL`] for many memories of one tenant: `$5` is a `uuid[]`, `$6` the tenant.
+pub const SNAPSHOT_MANY_SQL: &str = "INSERT INTO memory_versions (memory_id, version, tenant_id,     agent_id, change_kind, changed_by, change_reason, user_id, memory_type, content, metadata,     embedding, embedding_dim, embedding_model, embedding_model_version, source, provenance,     confidence, importance, visibility, occurred_at, valid_from, valid_to, expires_at,     created_at, recorded_at, superseded_at, fact_entity, fact_attribute, fact_value)     SELECT id, version, tenant_id, agent_id, $1, $2, $3, user_id, memory_type, content,     metadata, embedding, embedding_dim, embedding_model, embedding_model_version, source,     provenance, confidence, importance, visibility, occurred_at, valid_from, valid_to,     expires_at, created_at, $4, NULL, fact_entity, fact_attribute, fact_value     FROM memories WHERE id = ANY($5) AND tenant_id = $6 ORDER BY id";
+
 fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> Result<T> {
     s.parse::<T>()
         .map_err(|e| StoreError::Database(sqlx::Error::Decode(e.into())))

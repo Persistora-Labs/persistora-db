@@ -32,6 +32,10 @@ pub struct Settings {
     pub working_memory_ttl_secs: Option<i64>,
     pub request_timeout: Duration,
     pub max_body_bytes: usize,
+    /// Most items in one batch create (clamped to 1..=1000).
+    pub max_batch_items: usize,
+    /// Body limit of the batch create route only.
+    pub max_batch_body_bytes: usize,
     pub limits: Limits,
     /// Failed authentication attempts allowed per client IP per minute before the
     /// client is rejected without a credential lookup (0 = disabled). Per replica.
@@ -55,6 +59,8 @@ impl Settings {
             working_memory_ttl_secs: Some(86_400),
             request_timeout: Duration::from_secs(30),
             max_body_bytes: 1024 * 1024,
+            max_batch_items: 500,
+            max_batch_body_bytes: 16 * 1024 * 1024,
             limits: Limits::default(),
             auth_failures_per_minute: 0,
             client_ip_header: None,
