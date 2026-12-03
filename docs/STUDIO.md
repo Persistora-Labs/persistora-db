@@ -35,6 +35,7 @@ operator token (`COGNIVEX_ADMIN_TOKEN`) is never used by Studio.
 | Context Playground | Compile context for a query under a token budget: included items with reasons, omitted items, unresolved conflicts, approximate token usage | `POST /v1/context/compile` |
 | Memory Graph | React Flow view of typed relationships up to three hops, filtered by type; add a relationship (never `supersedes`, which only supersession creates) | `GET/POST /v1/memories/{id}/relationships` |
 | Agent Management (admin) | Agents, roles, limits, enable/disable, API keys: create (key shown once), rotate, revoke — each behind a confirmation | `/v1/agents…` |
+| Event Monitor | Live change feed over Server-Sent Events: content-free events (created, updated, deleted, expired, purged, relationship) that this agent may read, filtered by type, from now or from the oldest retained event; pause / resume from the last cursor; kept in page memory only | `GET /v1/events/stream` |
 | Security & Audit | Audit events (whole tenant for admins, own events otherwise) filtered by action, outcome, agent, resource; session security summary | `GET /v1/audit` |
 
 Studio never invents data: an operation that fails shows the server's error (status,

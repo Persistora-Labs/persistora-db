@@ -73,7 +73,10 @@ pub async fn stream_events(
     Extension(ctx): Extension<Ctx>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<ListEventsParams>,
-) -> ApiResult<Sse<impl Stream<Item = Result<Event, Infallible>>>> {
+) -> ApiResult<(
+    [(header::HeaderName, &'static str); 1],
+    Sse<impl Stream<Item = Result<Event, Infallible>>>,
+)> {
     let last = headers
         .get("last-event-id")
         .and_then(|v| v.to_str().ok())
@@ -129,7 +132,11 @@ pub async fn stream_events(
         let ev = s.next_event().await?;
         Some((Ok(ev), s))
     });
-    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+    // Reverse proxies (nginx) must pass events through as they are written.
+    Ok((
+        [(header::HeaderName::from_static("x-accel-buffering"), "no")],
+        Sse::new(stream).keep_alive(KeepAlive::default()),
+    ))
 }
 
 struct StreamGuard {

@@ -609,7 +609,7 @@ jobs:
           COGNIVEX_URL: http://127.0.0.1:8080
           COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: python3 examples/integrations/offline_agent.py
-      - name: Use-case demos (customer support, SRE, multi-agent across a server restart)
+      - name: Use-case demos (customer support, SRE, event feed, multi-agent across a server restart)
         env:
           COGNIVEX_URL: http://127.0.0.1:8080
           COGNIVEX_ENTERPRISE_DEMO_STATE: ${{ runner.temp }}/enterprise-demo-state.json
@@ -617,6 +617,7 @@ jobs:
           set -eu
           python3 examples/use-cases/customer_support.py
           python3 examples/use-cases/devops_sre.py
+          python3 examples/use-cases/event_feed_two_agents.py
           python3 examples/use-cases/enterprise_multi_agent.py --phase write
           # Restart the server (same binary, database and settings) between the phases.
           pkill -TERM -f 'target/debug/cognivex-server serve'

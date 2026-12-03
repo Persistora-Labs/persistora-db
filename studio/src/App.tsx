@@ -11,6 +11,7 @@ import { SignIn } from "./screens/SignIn";
 // screen (the graph pulls in React Flow) is fetched from this origin on first visit.
 const Agents = lazy(() => import("./screens/Agents").then((m) => ({ default: m.Agents })));
 const Audit = lazy(() => import("./screens/Audit").then((m) => ({ default: m.Audit })));
+const EventMonitor = lazy(() => import("./screens/EventMonitor").then((m) => ({ default: m.EventMonitor })));
 const Conflicts = lazy(() => import("./screens/Conflicts").then((m) => ({ default: m.Conflicts })));
 const ContextPlayground = lazy(() => import("./screens/ContextPlayground").then((m) => ({ default: m.ContextPlayground })));
 const Graph = lazy(() => import("./screens/Graph").then((m) => ({ default: m.Graph })));
@@ -25,6 +26,7 @@ const NAV = [
   { to: "/context", label: "Context Playground" },
   { to: "/graph", label: "Memory Graph" },
   { to: "/agents", label: "Agents" },
+  { to: "/events", label: "Event Monitor" },
   { to: "/audit", label: "Security & Audit" },
 ];
 
@@ -101,6 +103,7 @@ function Shell() {
               <Route path="/graph" element={<Graph />} />
               <Route path="/graph/:id" element={<Graph />} />
               <Route path="/agents" element={<Agents />} />
+              <Route path="/events" element={<EventMonitor />} />
               <Route path="/audit" element={<Audit />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
