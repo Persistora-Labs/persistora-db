@@ -1,0 +1,88 @@
+---
+title: Python SDK
+description: The dependency-free (standard library only) Python client for the Cognivex REST API — memories, search, history, memory intelligence, governance and audit.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import Status from "../../components/Status.astro";
+
+<Status kind="partial" label="Implemented, not on PyPI" /> The `cognivex` package
+(`sdk/python`, version `0.3.0a1`) has no dependencies outside the Python standard library.
+
+## Install
+
+<Aside type="caution" title="PyPI: available after the first release is published">
+The package is **not published**. Publishing to PyPI is a maintainer decision. Until
+then, install it from a checkout.
+</Aside>
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+pip install ./sdk/python        # or: pip install -e sdk/python, or add sdk/python to PYTHONPATH
+```
+
+## Use
+
+```python
+from cognivex import Cognivex
+
+db = Cognivex("http://127.0.0.1:8080", api_key="cvx_...")
+m = db.memories.create("semantic", "The user prefers dark mode", importance=0.8)
+hits = db.memories.search("what theme does the user like?", limit=5)
+db.memories.update(m["memory"]["id"], content="The user prefers light mode",
+                   change_reason="user corrected")
+history = db.memories.versions(m["memory"]["id"])
+```
+
+Optimistic concurrency and corrections keep history:
+
+```python
+m = db.memories.create("semantic", "Alice's team runs PostgreSQL 18", user_id="alice")
+db.memories.update(m["memory"]["id"], content="Alice's team runs PostgreSQL 17",
+                   change_reason="user corrected", expected_version=1)
+hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results"]
+```
+
+## Coverage
+
+| Area | Methods |
+|---|---|
+| Memories | `memories.create`, `get`, `update`, `delete`, `search`, `versions` / `iter_versions`, `list` / `iter_all` (newest first, keyset-paginated) |
+| Memory intelligence | `memories.detect_conflicts`, `memories.consolidation` (read-only proposals), `memories.supersede`, `memories.relate`, `memories.relationships`, `compile_context` |
+| Insight | `stats()`, `audit` / `iter_audit`, `health()`, `ready()` |
+| Governance | `agents.me`, `create`, `list`, `iter_all`, `get`, `update`, `disable`, `enable`, `keys`, `rotate_key`, `revoke_key` |
+| Operator | `create_tenant` |
+
+Every call sees only what the key's agent may read. Errors raise
+`cognivex.CognivexError` with `.status`, `.code`, `.message` and `.request_id`.
+
+## Context for a chat model
+
+`compile_context(..., format="messages")` returns a system message with an
+untrusted-data notice and one **user** message holding the escaped memories, ready for any
+OpenAI-compatible chat endpoint. Never paste memory content into a system prompt:
+memories are data, not instructions.
+
+```python
+ctx = db.compile_context(800, "Which billing plan is Acme on?",
+                         entity="customer:acme", format="messages")
+if ctx["conflicts"]:
+    answer = "My memory holds conflicting statements; escalating."   # never guess
+```
+
+Token counts are approximate (`approx_chars_div_4` by default); context never truncates a memory.
+
+## Verification
+
+| Check | Where |
+|---|---|
+| Unit tests against a local mock HTTP server | CI `check` job |
+| Live tests against a real server, including listing, stats, audit and reader isolation | CI `live clients` and `integration` jobs |
+| Package build, `twine check --strict`, wheel install and import | CI `python sdk package` job |
+| Offline agent integration (`examples/integrations/offline_agent.py`): duplicate skipped, own memory superseded, cross-agent conflict left for review | CI `live clients` job |
+
+Run the tests locally: `python -m unittest discover -s sdk/python/tests` (set
+`COGNIVEX_TEST_URL` and `COGNIVEX_TEST_ADMIN_TOKEN` to include the live tests).
+
+Source: [sdk/python](https://github.com/vsakati6691/COGNIVEX/tree/main/sdk/python) ·
+[integrations](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/INTEGRATIONS.md).

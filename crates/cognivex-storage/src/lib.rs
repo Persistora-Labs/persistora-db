@@ -81,6 +81,12 @@ impl From<sqlx::Error> for StoreError {
                 Some("57014") => StoreError::Timeout,
                 // serialization_failure / deadlock_detected
                 Some("40001") | Some("40P01") => StoreError::Retryable,
+                // admin_shutdown / crash_shutdown / cannot_connect_now (the backend was
+                // terminated, e.g. failover or pg_terminate_backend) and class 08
+                // connection_exception: the database went away mid-request. Transient,
+                // so 503 like an I/O error, not 500 (the transaction rolled back).
+                Some("57P01") | Some("57P02") | Some("57P03") => StoreError::Unavailable,
+                Some(c) if c.starts_with("08") => StoreError::Unavailable,
                 Some("23505") => StoreError::Conflict {
                     code: "conflict",
                     message: "a resource with the same unique key already exists".into(),

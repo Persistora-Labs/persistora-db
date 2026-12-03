@@ -1,0 +1,101 @@
+---
+title: Features
+description: Every Cognivex capability with its status — implemented and tested in CI, implemented but not yet published or not fully verified, or planned.
+---
+
+import Status from "../../components/Status.astro";
+
+Status is taken from the repository's
+[development status](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md)
+and [roadmap](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/ROADMAP.md), which
+link the CI runs that prove each claim.
+
+- <Status kind="implemented" /> code is on `main` and exercised by tests in CI.
+- <Status kind="partial" /> implemented, but an aspect is not published or not tested end to end (the row says which).
+- <Status kind="planned" /> intended, not built. Milestones are intentions, not commitments.
+
+## Memory model
+
+| Capability | Status |
+|---|---|
+| Four memory types: episodic, semantic, procedural, working | <Status kind="implemented" /> |
+| Memory CRUD with partial updates and optimistic concurrency (`expected_version`) | <Status kind="implemented" /> |
+| Bitemporal history: event time, valid time, transaction time; `as_of` reads and searches | <Status kind="implemented" /> |
+| Idempotent creation (`Idempotency-Key`) and content deduplication | <Status kind="implemented" /> |
+| Expiry (`ttl_seconds` / `expires_at`, default TTL for working memory) with a background reaper | <Status kind="implemented" /> |
+| Soft delete (history kept) and admin purge (memory and history erased) | <Status kind="implemented" /> |
+| Read-only listing, statistics and audit (`GET /v1/memories`, `/v1/stats`, `/v1/audit`): keyset-paginated, one snapshot, never counting what the caller cannot read | <Status kind="implemented" /> |
+
+## Retrieval
+
+| Capability | Status |
+|---|---|
+| Hybrid retrieval: PostgreSQL full-text + pgvector cosine + metadata filters, fused by weighted sum or RRF, with a per-result score breakdown | <Status kind="implemented" /> |
+| Adaptive vector retrieval: `vector_strategy` `auto` / `exact` / `approximate`, with a `retrieval` diagnostics object in every search response | <Status kind="implemented" /> |
+| Consistent search snapshots (REPEATABLE READ, bounded retry) | <Status kind="implemented" /> |
+| Embedding-space safety: vectors compared only within the same model, version and dimension | <Status kind="implemented" /> |
+| Server-side embeddings: `none`, `hash` (offline, lexical) | <Status kind="implemented" /> |
+| Server-side embeddings from any OpenAI-compatible endpoint (e.g. Ollama) | <Status kind="partial" label="Unit-tested against a stub only" /> |
+| Indexed or partitioned history for `as_of` search; per-tenant text-search language (keyword search is English-only today) | <Status kind="planned" /> |
+
+## Memory intelligence
+
+| Capability | Status |
+|---|---|
+| Structured facts (entity, attribute, value) and deterministic conflict detection (`POST /v1/memories/conflicts`) | <Status kind="implemented" /> |
+| Transactional, authorized, idempotent supersession with history (`POST /v1/memories/{id}/supersede`) | <Status kind="implemented" /> |
+| Typed relationships (`supersedes`, `derived_from`, `duplicate_of`, `contradicts`, `supports`, `related_to`) with bounded, per-hop authorized traversal | <Status kind="implemented" /> |
+| Context compilation into an approximate token budget, whole memories only, with omissions and conflicts reported; formats `text`, `json`, `messages` with content escaping (`POST /v1/context/compile`) | <Status kind="implemented" /> |
+| Read-only consolidation proposals (`POST /v1/memories/consolidation`), applied by an explicit `duplicate_of` link | <Status kind="implemented" /> |
+| Freshness and confidence-decay *signals* (labelled heuristics), lifecycle policies with dry run | <Status kind="planned" /> |
+| Optional server-side model-assisted extraction (proposals only), learned re-ranking, natural-language filters | <Status kind="planned" /> |
+
+## Security and governance
+
+| Capability | Status |
+|---|---|
+| Per-agent API keys (SHA-256 stored), roles (admin / writer / reader), private or tenant visibility | <Status kind="implemented" /> |
+| Tenant isolation in queries **and** PostgreSQL row-level security (FORCEd, no bypass) | <Status kind="implemented" /> |
+| Agent governance API: list, get, update, disable agents; rotate and revoke API keys (audited) | <Status kind="implemented" /> |
+| Per-agent rate limits and query time budgets; pre-authentication failure limiter per client IP (all per replica) | <Status kind="implemented" /> |
+| Append-only audit log without memory content | <Status kind="implemented" /> |
+| Native TLS serving (`--features tls`, enabled in the image) and PostgreSQL `verify-full` | <Status kind="implemented" /> |
+| Shared (cross-replica) rate limiting, OIDC/SSO for operators, external audit sinks | <Status kind="planned" /> |
+
+## Interfaces
+
+| Capability | Status |
+|---|---|
+| REST API `/v1` + OpenAPI 3.1 ([API reference](../api/)) | <Status kind="implemented" /> |
+| CLI (`cognivex`) and Rust client | <Status kind="implemented" /> |
+| MCP stdio server (`cognivex-mcp`) | <Status kind="implemented" /> |
+| Python SDK (standard library only) | <Status kind="partial" label="Implemented, not on PyPI" /> |
+| TypeScript SDK (generated types, safe retries) | <Status kind="partial" label="Implemented, not on npm" /> |
+| Studio browser console | <Status kind="partial" label="Implemented, image not published" /> |
+| LangGraph and Ollama chat integrations | <Status kind="partial" label="Recipes, not CI-tested" /> |
+| MCP over Streamable HTTP, gRPC, SQL read interface, change feed / event streams, branching and snapshots of agent memory | <Status kind="planned" /> |
+
+## Operations
+
+| Capability | Status |
+|---|---|
+| `/health`, `/ready` (database + schema + drain), Prometheus `/metrics` (optionally on a separate listener), graceful drain | <Status kind="implemented" /> |
+| Container image `ghcr.io/vsakati6691/cognivex` (amd64 + arm64, distroless, non-root, signed by the release workflow) | <Status kind="partial" label="Published only when a maintainer tags a release" /> |
+| Helm chart (migration Job, restricted Pod Security, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule), Kind end-to-end test in CI | <Status kind="partial" label="Chart not published yet" /> |
+| Release drills: upgrade from v0.2, mixed versions, two replicas, HTTPS, backup/restore, PostgreSQL TLS | <Status kind="implemented" /> |
+| Grafana dashboard, EKS guide, backup / upgrade / scaling runbooks | <Status kind="partial" label="Docs; EKS guide not executed on AWS" /> |
+| Kubernetes operator, Terraform examples | <Status kind="planned" /> |
+| Storage engine evaluation behind the `Store` interface; tiering of cold history | <Status kind="planned" /> |
+| Sharded, consensus-replicated deployment | <Status kind="planned" /> |
+
+## Known limitations
+
+- Not production-ready; no published benchmarks; no ACID claims beyond PostgreSQL's.
+- Rate limits and the pre-authentication limiter are per replica (no shared limiter).
+- Keyword search is English-only and matches any query term (no operator syntax).
+- `as_of` search scans history without indexes.
+- The audit table can still be altered by the owner role or a superuser: ship events
+  externally if you need tamper evidence.
+- Single PostgreSQL primary; distributed mode is design-only.
+
+Full list: [development status §3](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md#3-known-limitations).

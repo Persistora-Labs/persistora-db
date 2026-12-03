@@ -1,0 +1,93 @@
+---
+title: TypeScript SDK
+description: A typed, zero-dependency TypeScript client for Cognivex, with wire types generated from the OpenAPI document, safe retries, cancellation and credential hygiene.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import Status from "../../components/Status.astro";
+
+<Status kind="partial" label="Implemented, not on npm" /> Source: `sdk/typescript`,
+version `0.3.0-alpha.1`; the proposed npm name is `@cognivex/sdk`.
+
+- Zero runtime dependencies; uses the platform `fetch` (Node.js 20+, browsers, Deno, Bun). ESM only.
+- Types are **generated from the server's OpenAPI document**; CI fails if they drift.
+- Cancellation (`AbortSignal`) and per-request timeouts on every call.
+- Retries only what is safe to repeat (reads, read-only POSTs, creates with an
+  idempotency key) on network errors and 429/502/503/504. Never a write without an
+  idempotency key, never after a timeout.
+- Credentials live in private class fields: not enumerable, not serialized, never logged.
+
+## Install
+
+<Aside type="caution" title="npm: available after the first release is published">
+`@cognivex/sdk` is **not published** (the package is marked private so nothing is
+published by accident; the npm scope must be created by the maintainer). Build it from source:
+</Aside>
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX/sdk/typescript
+npm ci && npm run build
+npm pack            # -> cognivex-sdk-0.3.0-alpha.1.tgz; install the tarball in your project
+```
+
+## Quick start
+
+```ts
+import { CognivexClient, CognivexApiError } from "@cognivex/sdk";
+
+const cvx = new CognivexClient({ baseUrl: "http://127.0.0.1:8080", apiKey: process.env.COGNIVEX_API_KEY });
+
+const { memory } = await cvx.memories.create({
+  memory_type: "semantic",
+  content: "Acme prefers monthly invoices",
+  fact: { entity: "customer:acme", attribute: "billing_preference", value: "monthly" },
+  visibility: "tenant",
+});
+
+const hits = await cvx.memories.search({ query: "Acme invoices", limit: 5 });
+const ctx = await cvx.context.compile({ query: "How does Acme want to be invoiced?", max_tokens: 500 });
+console.log(ctx.context); // counts are approximate
+
+try {
+  await cvx.memories.get("00000000-0000-0000-0000-000000000000");
+} catch (e) {
+  if (e instanceof CognivexApiError && e.isNotFound) {
+    // missing OR not readable by this agent (the server never distinguishes)
+  }
+}
+```
+
+## API
+
+| Group | Methods |
+|---|---|
+| client | `health()`, `ready()`, `withApiKey(key)` |
+| `memories` | `create`, `get` (`asOf`, `includeEmbedding`), `update` (`expected_version`), `delete` (`purge`), `search`, `listVersions`, `iterateVersions`, `detectConflicts`, `supersede`, `relate`, `relationships` |
+| `context` | `compile` |
+| `agents` | `me`, `list`, `iterate`, `create`, `get`, `update` (role, limits, `disabled`), `listKeys`, `rotateKey`, `revokeKey` |
+| `admin` | `createTenant` (operator `adminToken`) |
+
+Every method takes an optional last argument `{ signal?: AbortSignal, timeoutMs?: number }`.
+Errors: `CognivexApiError` (`status`, `code` such as `not_found`, `version_conflict`,
+`already_superseded`, `rate_limited`; `requestId`), `CognivexTimeoutError`,
+`CognivexAbortError`, `CognivexNetworkError`; all extend `CognivexError`.
+
+## In the browser
+
+The SDK works in browsers; [Studio](../studio/) uses it with an in-memory key and
+same-origin requests (`baseUrl: ""`). Do not put API keys in bundles, `localStorage`,
+`sessionStorage` or URLs.
+
+## Verification
+
+| Check | Where |
+|---|---|
+| ESLint (typescript-eslint strict), `tsc --noEmit`, generated-type drift, unit tests with mocked fetch (auth, errors, timeouts, aborts, retry policy incl. "never retry writes", pagination, credential hygiene), `publint`, tarball install + import smoke, `npm audit --audit-level=high` | CI `typescript` job |
+| Live tests against a real server + PostgreSQL and the example `examples/agents-that-remember.mjs` | CI `live clients` job |
+
+**Limitations:** ESM only (CommonJS projects can `await import("@cognivex/sdk")`); no
+streaming endpoints exist yet; rate limits are per server replica, so a 429 retry may land
+on another replica.
+
+Source: [sdk/typescript](https://github.com/vsakati6691/COGNIVEX/tree/main/sdk/typescript) ·
+[SDK_TYPESCRIPT.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/SDK_TYPESCRIPT.md).

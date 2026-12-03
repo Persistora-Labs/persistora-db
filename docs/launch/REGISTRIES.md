@@ -1,0 +1,236 @@
+# Registry listings: Artifact Hub (Helm chart) and the MCP Registry (`cognivex-mcp`)
+
+Status: instructions for the maintainer, 2026-12-02. **Nothing has been registered,
+submitted or published**, and no account was created. Every step below is a manual
+maintainer action, to be taken only after `v0.3.0-alpha.1` is tagged, `release.yml`
+has succeeded and the GHCR packages are public.
+
+Requirements were checked against the official documentation on **2026-12-02**; the
+URLs are listed in each section. Both services change: re-read the pages before acting.
+
+---
+
+## 1. Artifact Hub listing for the Helm chart
+
+### 1.1 Requirements (verified 2026-12-02)
+
+| Requirement | What the docs say | Source |
+|---|---|---|
+| OCI repository URL | Register `oci://registry/namespace/chart-name`; the URL points at **one** chart; each chart version must be an OCI tag | [Helm charts repositories](https://artifacthub.io/docs/topics/repositories/helm-charts/) |
+| Versions | Chart versions are expected to be valid semver | same |
+| Repository metadata for OCI | Push `artifacthub-repo.yml` with `oras` to the special tag `artifacthub.io`, config media type `application/vnd.cncf.artifacthub.config.v1+yaml`, layer media type `application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml` | same |
+| Metadata fields | `repositoryID` (Verified Publisher), `owners` (name + email that matches the Artifact Hub sign-in, for ownership claims), `ignore` (packages or version regexes not to index) | [Repositories](https://artifacthub.io/docs/topics/repositories/), [artifacthub-repo.yml reference](https://github.com/artifacthub/hub/blob/master/docs/metadata/artifacthub-repo.yml) |
+| Verified Publisher | Put the repository ID from the control panel into `repositoryID`; checked on the next processing of the repository, and unchanged repositories are not reprocessed | [Repositories](https://artifacthub.io/docs/topics/repositories/) |
+| Official status | Needs Verified Publisher first and a `README.md`; requested through an issue in the Artifact Hub repository; only for software the publisher owns | same |
+| Chart annotations | `artifacthub.io/*` keys in `Chart.yaml` (list below); categories: `ai-machine-learning`, `analytics`, `data-processing`, `database`, `integration-delivery`, `monitoring-logging`, `networking`, `security`, `storage`, `streaming-messaging`, `web-applications` (or `skip-prediction`) | [Helm annotations](https://artifacthub.io/docs/topics/annotations/helm/) |
+| Reindexing | OCI repositories cannot yet be forced to reindex by changing a version's digest | [Helm charts repositories](https://artifacthub.io/docs/topics/repositories/helm-charts/) |
+
+Not stated in the pages checked: the polling interval, and whether Artifact Hub
+recognizes cosign signatures on OCI charts. Do not promise either.
+
+### 1.2 Proposed `Chart.yaml` annotations (not applied)
+
+`charts/cognivex/Chart.yaml` is owned by the release work and was **not** changed here.
+Proposed replacement for its `annotations:` block (keep the two existing keys):
+
+```yaml
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/prerelease: "true"
+  artifacthub.io/category: database
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/KUBERNETES.md
+    - name: Chart README
+      url: https://github.com/vsakati6691/COGNIVEX/blob/main/charts/cognivex/README.md
+    - name: support
+      url: https://github.com/vsakati6691/COGNIVEX/issues
+    - name: Security policy
+      url: https://github.com/vsakati6691/COGNIVEX/security/policy
+  artifacthub.io/images: |
+    - name: cognivex
+      image: ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1
+      platforms:
+        - linux/amd64
+        - linux/arm64
+    - name: cognivex-studio
+      image: ghcr.io/vsakati6691/cognivex-studio:0.3.0-alpha.1
+      platforms:
+        - linux/amd64
+        - linux/arm64
+  artifacthub.io/screenshots: |
+    - title: Conflict resolution in Studio
+      url: https://raw.githubusercontent.com/vsakati6691/COGNIVEX/v0.3.0-alpha.1/docs/images/studio/05-conflict-assessment.png
+    - title: Fact timeline
+      url: https://raw.githubusercontent.com/vsakati6691/COGNIVEX/v0.3.0-alpha.1/docs/images/studio/07-fact-timeline.png
+  artifacthub.io/changes: |
+    - kind: added
+      description: Memory intelligence (structured facts, deterministic conflicts, supersession, relationships, context compilation)
+    - kind: added
+      description: Optional Studio component (disabled by default)
+    - kind: added
+      description: Migration Job NetworkPolicy and strict NetworkPolicy mode
+```
+
+Notes for whoever applies it:
+
+- `category`: `database` is the closest fit. `ai-machine-learning` is the alternative;
+  choose one, as the annotation takes a single value.
+- `images` must list the same tags that `release.yml` pins (it pins digests in the chart
+  defaults). Update the tags with every release, or add the digest after the tag.
+- `changes` must be rewritten for every chart version; take it from `CHANGELOG.md`.
+- Screenshot URLs use the tag, so they only resolve after the tag exists.
+- No `artifacthub.io/signKey`: it describes a long-lived key (`fingerprint`, `url`),
+  and the release signs keylessly with cosign.
+- Run `helm lint --strict` and the helm-unittest suite after the change; the chart CI
+  job must stay green.
+
+### 1.3 Steps (maintainer only)
+
+1. Prerequisites: the tag exists; `helm pull oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1` works **without** credentials (anonymous pull, as the `verify` job of `release.yml` checks).
+2. Sign in to <https://artifacthub.io> with the account that will own the listing
+   (the maintainer creates it; agents never do).
+3. Control panel → Repositories → Add: kind **Helm charts**, name `cognivex`, URL
+   `oci://ghcr.io/vsakati6691/charts/cognivex`. Optionally create an organization first
+   and add the repository to it.
+4. Copy the repository ID from the repository card.
+5. Create `artifacthub-repo.yml` (suggested location in the repository:
+   `charts/cognivex/artifacthub-repo.yml`, so it is versioned with the chart):
+
+   ```yaml
+   repositoryID: <repository ID from step 4>
+   # owners is only needed for an ownership claim. The email becomes publicly
+   # readable in the registry; leave owners out if that is not acceptable.
+   # owners:
+   #   - name: <maintainer name>
+   #     email: <email used to sign in to Artifact Hub>
+   ```
+
+6. Push it next to the chart (needs `oras` and a GHCR login with `write:packages`):
+
+   ```bash
+   oras push ghcr.io/vsakati6691/charts/cognivex:artifacthub.io \
+     --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+     charts/cognivex/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+   ```
+
+   The `artifacthub.io` tag is not semver, so Helm ignores it. It must also be publicly
+   pullable. Optionally add this step to `release.yml` after the chart push.
+7. Wait for processing; check that the package shows the **Verified Publisher** label,
+   the pre-release flag, the links and both images.
+8. Optional, later: request **Official** status through the Artifact Hub repository's
+   issue template (needs Verified Publisher and the chart README).
+
+---
+
+## 2. MCP Registry submission for `cognivex-mcp`
+
+### 2.1 Requirements (verified 2026-12-02)
+
+Sources (all in `github.com/modelcontextprotocol/registry`, branch `main`, read 2026-12-02):
+[quickstart](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/quickstart.mdx) ·
+[package types](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/package-types.mdx) ·
+[authentication](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx) ·
+[versioning](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/versioning.mdx) ·
+[FAQ](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/faq.mdx) ·
+[GitHub Actions](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/github-actions.mdx) ·
+[server.json reference](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/server-json/generic-server-json.md) ·
+schema `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json` ·
+API `https://registry.modelcontextprotocol.io/v0.1/servers`.
+
+| Requirement | What the docs say |
+|---|---|
+| Status | The registry is in **preview**: breaking changes or data resets may happen before general availability |
+| What is hosted | Metadata only. The package must already be published in a supported registry |
+| Package types | `npm`, `pypi`, `nuget`, `cargo` (crates.io), `oci` (Docker Hub, **GHCR**, Quay, Artifact Registry, ACR, MCR), `mcpb` (GitHub or GitLab release assets) |
+| Ownership proof | npm: `mcpName` in `package.json`. PyPI/NuGet: `mcp-name: <name>` in the README (may be in a comment). Cargo: `mcp-name: <name>` as **visible** text in the README (crates.io strips comments). OCI: `io.modelcontextprotocol.server.name` label/annotation on the image, equal to the server name. MCPB: URL contains "mcp" and a `fileSha256` is given |
+| Namespace | GitHub login grants `io.github.<username>/*` (personal namespace always granted). Organization namespaces need the org **Owner** role, and `mcp-publisher login github` cannot currently publish to an org namespace (use GitHub Actions OIDC or a PAT with `read:org`). Domain namespaces (`com.example/*`) need a DNS TXT record on the apex or an HTTP `/.well-known/mcp-registry-auth` file |
+| `server.json` | `$schema`, `name`, `description` (the quickstart states a 100-character limit), `version`, `repository`, `packages`; optional `title`, `websiteUrl`; per package `transport`, `environmentVariables` (`isRequired`, `isSecret`, `default`, `choices`), `runtimeArguments`, `packageArguments`. OCI examples put the tag in `identifier` and omit `version` |
+| Versions | Required; semver recommended, prereleases such as `1.0.0-beta.1` allowed; ranges rejected; a published version and its metadata are **immutable** |
+| Withdrawal | `mcp-publisher status` can mark a version `deleted` (hidden, not erased) and restore it |
+| Tooling | `mcp-publisher init`, `mcp-publisher login github` (device flow) or `login github-oidc` in Actions (`id-token: write`), `mcp-publisher publish`; Actions should pin an `mcp-publisher` release and verify it with `cosign verify-blob` |
+
+### 2.2 Which package type for a Rust stdio server
+
+| Option | Work needed | Assessment |
+|---|---|---|
+| **A. Dedicated OCI image `ghcr.io/vsakati6691/cognivex-mcp`** (recommended) | A small image target with `ENTRYPOINT ["/usr/local/bin/cognivex-mcp"]` and `LABEL io.modelcontextprotocol.server.name="io.github.vsakati6691/cognivex"`, built from the existing build stage and published, signed and scanned by `release.yml` like the other images | Reuses the signed multi-arch pipeline; users need only Docker |
+| A'. Label the existing server image and override the entrypoint | `LABEL …server.name` on `ghcr.io/vsakati6691/cognivex`, plus `runtimeArguments` `--entrypoint cognivex-mcp` | Works on paper, but labels the server image as an MCP server and relies on every client honouring the entrypoint argument. Not recommended |
+| B. `cargo` on crates.io | Publish `cognivex-core`, `cognivex-client` and `cognivex-mcp` to crates.io (names not checked); visible `mcp-name: io.github.vsakati6691/cognivex` line in the crate README | Users need a Rust toolchain; three crates to maintain on crates.io |
+| C. `mcpb` bundle | Per-platform binaries and an MCPB manifest attached to GitHub releases | `release.yml` publishes no binaries today; most work |
+
+`npm` and `pypi` do not fit a Rust binary unless a wrapper package is added; not proposed.
+
+### 2.3 Proposed `server.json` (option A; not committed)
+
+Suggested location: `crates/cognivex-mcp/server.json` (outside this change, because
+`crates/` is owned by other work). Validate it with `mcp-publisher` before publishing.
+
+```json
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vsakati6691/cognivex",
+  "title": "Cognivex",
+  "description": "Governed memory for AI agents: facts with history, conflict checks, context. Alpha.",
+  "version": "0.3.0-alpha.1",
+  "websiteUrl": "https://github.com/vsakati6691/COGNIVEX",
+  "repository": {
+    "url": "https://github.com/vsakati6691/COGNIVEX",
+    "source": "github",
+    "subfolder": "crates/cognivex-mcp"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/vsakati6691/cognivex-mcp:0.3.0-alpha.1",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "COGNIVEX_URL",
+          "description": "Cognivex server URL reachable from inside the container (127.0.0.1 is the container itself)",
+          "isRequired": true,
+          "default": "http://host.docker.internal:8080"
+        },
+        {
+          "name": "COGNIVEX_API_KEY",
+          "description": "API key of the one agent this MCP server acts as (cvx_...)",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "COGNIVEX_MCP_ALLOW_DELETE",
+          "description": "Expose memory_delete when set to true",
+          "isRequired": false,
+          "default": "false",
+          "choices": ["false", "true"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+The description is 83 characters. The image needs to run with `-i` (stdio); MCP clients
+that install OCI packages add that themselves, but test it with at least one client.
+
+### 2.4 Steps (maintainer only)
+
+1. Add the `cognivex-mcp` image (option A) to the Dockerfile and `release.yml`, with the
+   label above; keep the non-root user, read-only filesystem and the `--version` smoke
+   test. This is a code and release change for its own PR.
+2. Tag and release; make `ghcr.io/vsakati6691/cognivex-mcp` public; check
+   `docker buildx imagetools inspect ghcr.io/vsakati6691/cognivex-mcp:0.3.0-alpha.1`
+   shows the label, and that anonymous `docker pull` works.
+3. Test locally with an MCP host (for example `docker run -i --rm -e COGNIVEX_URL -e COGNIVEX_API_KEY ghcr.io/vsakati6691/cognivex-mcp:0.3.0-alpha.1`, `tools/list` returns the eight tools).
+4. Install `mcp-publisher` from a pinned release of `modelcontextprotocol/registry`,
+   verifying its sigstore bundle.
+5. `mcp-publisher login github` as `vsakati6691` (device flow; the maintainer enters the
+   code). If the repository moves to an organization, use the org namespace only with
+   the Owner role, via GitHub Actions OIDC.
+6. `mcp-publisher publish` from the directory that holds `server.json`.
+7. Verify: `curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.vsakati6691/cognivex"`.
+8. For later releases, publish a new `version` each time (versions are immutable),
+   ideally from `release.yml` with `mcp-publisher login github-oidc`.
+
+What to say in listings: "alpha, not production-ready"; one agent key per server
+process; no SQL, purge or admin tools; `memory_delete` only when explicitly enabled.

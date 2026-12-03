@@ -1,0 +1,38 @@
+---
+// Replaces Starlight's Banner: every page states the release status, and a page's own
+// `banner` frontmatter (if any) is shown below it.
+import { withBase } from "../lib/url";
+
+const { banner } = Astro.locals.starlightRoute.entry.data;
+---
+
+<div class="cvx-alpha" role="note" aria-label="Release status" data-pagefind-ignore>
+  <strong>0.3.0-alpha.1 is an unreleased alpha and not production-ready.</strong>{" "}
+  No image, chart or package has been published yet.{" "}
+  <a href={withBase("roadmap/")}>Status and roadmap</a>
+</div>
+{banner && <div class="sl-banner" data-pagefind-ignore set:html={banner.content} />}
+
+<style>
+  .cvx-alpha {
+    padding: 0.5rem var(--sl-nav-pad-x);
+    background-color: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-sm);
+    line-height: var(--sl-line-height-headings);
+    text-align: center;
+    text-wrap: balance;
+    border-bottom: 1px solid var(--sl-color-hairline);
+  }
+  .cvx-alpha a {
+    color: var(--sl-color-text-accent);
+    font-weight: 600;
+    margin-inline-start: 0.25rem;
+  }
+  .sl-banner {
+    padding: var(--sl-nav-pad-y) var(--sl-nav-pad-x);
+    background-color: var(--sl-color-bg-accent);
+    color: var(--sl-color-text-invert);
+    text-align: center;
+  }
+</style>

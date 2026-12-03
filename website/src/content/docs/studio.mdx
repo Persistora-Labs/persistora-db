@@ -1,0 +1,93 @@
+---
+title: Studio
+description: Cognivex Studio is the browser console for operators — dashboard, memory explorer, temporal timelines, conflict resolution, context playground, graph, agents and audit.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import Status from "../../components/Status.astro";
+import Shot from "../../components/Shot.astro";
+
+Studio is a static React + TypeScript application served by unprivileged nginx, which
+also proxies the API, so the browser talks to **one origin**. Studio has no backend of
+its own and no database access: every screen calls the public `/v1` API through the
+TypeScript SDK with the signed-in agent's key, and sees exactly what that key may read.
+
+<Status kind="partial" label="Implemented, image not published" /> Exercised by
+Playwright against a real server and the real container image in CI. Not a
+production-ready enterprise console.
+
+<Shot
+  file="01-dashboard.png"
+  alt="Studio dashboard at the start of the demo: live counts from GET /v1/stats (no memories yet; four agents: one admin, two writers, one reader), audit outcomes in the last 24 hours, and the server version with liveness and readiness."
+  caption="Dashboard: live counts from GET /v1/stats. Screenshot from the CI demo run; synthetic data."
+/>
+
+## Run it
+
+| How | Command | URL |
+|---|---|---|
+| Five-minute quickstart (Compose: PostgreSQL, Cognivex, Studio, demo seed) | `bash scripts/quickstart.sh` | `http://127.0.0.1:3000` |
+| Container against an existing server | `docker build -f studio/Dockerfile -t cognivex-studio .` then `docker run --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:8080 -e COGNIVEX_API_UPSTREAM=http://<api-host>:8080 cognivex-studio` | `http://127.0.0.1:3000` |
+| Kubernetes (Helm, disabled by default) | `--set studio.enabled=true` | your Ingress host |
+| Development | `cd studio && npm ci && COGNIVEX_STUDIO_API=http://127.0.0.1:8080 npm run dev` | `http://127.0.0.1:5173` |
+
+Sign in with an **agent API key** (`cvx_…`). An admin agent sees the whole tenant and can
+manage agents; writers and readers see what their role and visibility rules allow. The
+operator token is never used by Studio. The published image
+`ghcr.io/vsakati6691/cognivex-studio` is **available after the first release is published**.
+
+## Screens
+
+| Screen | What it shows | API |
+|---|---|---|
+| Dashboard | Live counts by type, visibility, facts, supersession, expiring soon; versions; relationships; agents (admin); audit outcomes in the last 24 h; health and readiness | `GET /v1/stats`, `/health`, `/ready` |
+| Memory Explorer | Paginated list with filters, hybrid search with per-result score explanation, detail with full version history, create / edit (optimistic concurrency) / soft delete | `/v1/memories…` |
+| Temporal Intelligence | Valid-time timeline of one fact, "what was true at T?", transaction-time history and read-as-of any recorded version | search with `valid_at`, `GET /v1/memories/{id}?as_of=` |
+| Conflict Resolution | Current facts grouped by (entity, attribute), the deterministic assessment of every pair, a read-only check of a proposed fact, resolution by supersession or a `contradicts` relation, both behind a confirmation | `/v1/memories/conflicts`, `/supersede`, `/relationships` |
+| Context Playground | Compile context for a query under a token budget: included items with reasons, omitted items, unresolved conflicts, approximate token usage | `POST /v1/context/compile` |
+| Memory Graph | Typed relationships up to three hops, filtered by type; add a relationship (never `supersedes`) | `/v1/memories/{id}/relationships` |
+| Agent Management (admin) | Agents, roles, limits, enable/disable, API keys: create (shown once), rotate, revoke — each behind a confirmation | `/v1/agents…` |
+| Security & Audit | Audit events filtered by action, outcome, agent, resource; session security summary | `GET /v1/audit` |
+
+Studio never invents data: a failed operation shows the server's error (status, code,
+request id); nothing is shown as done before the server confirms it.
+
+<Shot
+  file="08-read-as-of.png"
+  alt="Temporal Intelligence: the superseded memory has two readable versions; read as of version 1, it still says Acme Corp is on the monthly billing plan."
+  caption="Read-as-of: history is append-only, so version 1 still says 'monthly'."
+/>
+
+## Threat model, in short
+
+| Threat | Control |
+|---|---|
+| Key theft from browser storage | The key is held in React state only. Studio never writes `localStorage`, `sessionStorage`, IndexedDB or cookies (ESLint bans them; Playwright asserts all four are empty). Reloading discards the key. |
+| Key leak through URLs, referrers, logs | Keys travel only in the `Authorization` header; `Referrer-Policy: no-referrer`; nginx logs no headers; Playwright asserts the key never appears in the DOM, URL, request URLs or console. |
+| Key shipped in the bundle | A build check fails on key-shaped strings, the operator token, secret-like build variables or any source map. |
+| Script injection, clickjacking | React escaping, no `dangerouslySetInnerHTML`, strict CSP (`script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`. |
+| Data sent to third parties | `connect-src 'self'`; no analytics, fonts or CDNs. |
+| Unattended session | Locks after 15 minutes without input and immediately on any 401. |
+| Privilege escalation through the UI | Studio holds no privileges; the server authorizes every request. A reader gets 404 for another agent's private memory (tested). |
+| Destructive mistakes | Delete, supersede, contradiction, disable, rotate and revoke require an explicit confirmation; delete is soft, supersession keeps history. |
+
+<Aside type="caution" title="Accepted residual risks">
+- `style-src 'unsafe-inline'`: the graph library positions nodes with inline styles.
+- A key typed into Studio is exposed to anything that can read the page's memory
+  (malicious extensions, a compromised workstation). Use least-privilege agents for routine viewing.
+- Use TLS at the Ingress (or a TLS proxy in front of Compose) for anything but localhost.
+- The idle lock is per tab; rate limits are per API replica.
+- The JavaScript bundle is a single large chunk; the conflict scan reads the newest 500 fact memories.
+</Aside>
+
+## Tests
+
+| Layer | Runs in CI |
+|---|---|
+| Lint (incl. storage and console bans), types, unit tests, build + bundle credential check, `npm audit` | `studio` job |
+| Image: amd64 + arm64 build, read-only / no-capability smoke test, CSP and security headers, proxy, SBOM, image scan | `studio-container` job |
+| Playwright against the real container and a real server: credential handling, lock, reader isolation, CRUD with history, axe WCAG 2 A/AA on every screen in light and dark, keyboard skip link, the 11-step demo | `live clients` job |
+| Studio deployed by the chart in Kind, with the same Playwright suite | `kubernetes e2e (kind)` |
+
+See the [product demo](../demo/) for the scenario these screenshots come from. Source:
+[STUDIO.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/STUDIO.md).

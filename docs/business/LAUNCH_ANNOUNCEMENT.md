@@ -26,7 +26,9 @@ service for AI agents, built on PostgreSQL and pgvector.
 - **Every agent has its own identity.** Agents authenticate with their own API keys and roles (admin, writer, reader). Every read path returns only what that agent may read. This is enforced by the server *and* by PostgreSQL row-level security. Unreadable records return 404, so their existence does not leak.
 - **Facts with time.** A memory can carry a structured fact (entity, attribute, value) with a validity period. History is bitemporal: you can ask what was true at a point in time, and what was known at a point in time.
 - **Conflicts are decided by rules, not by a model.** When two statements about the same entity and attribute disagree, Cognivex reports a conflict with the rule that fired and a recommended resolution. Resolving it (supersession) needs modify rights. It is one transaction: a version row, a `supersedes` relationship and an audit event, with nothing deleted.
-- **Context within a budget.** `POST /v1/context/compile` packs whole, currently valid, readable memories into an approximate token budget. It lists what it left out and any unresolved contradictions.
+- **Context within a budget.** `POST /v1/context/compile` packs whole, currently valid, readable memories into an approximate token budget. It lists what it left out and any unresolved contradictions, and escapes memory content in every output format.
+- **Retrieval you can inspect.** Hybrid keyword + vector search with a per-result score breakdown. Vector search runs exact for small readable sets and HNSW above that, and every response says which path ran.
+- **Proposals, not silent merges.** Read-only consolidation proposals list duplicate statements; applying one is an explicit, authorized, audited call.
 - **Audited.** Every change writes an audit event with ids and outcomes, never memory content.
 - **Works offline.** No external AI service is required. Embeddings are optional and can come from a local model.
 - **Ways in:** REST `/v1` with OpenAPI, Python and TypeScript SDKs, a Rust client, a CLI, an MCP server, and **Studio**, a browser console for operators.
@@ -51,7 +53,8 @@ Kubernetes:
 
 We would rather you hear the limits from us:
 
-- **No benchmarks yet.** Only CI smoke runs exist, on shared runners, and they are labelled as such ([BENCHMARKS.md](../BENCHMARKS.md)). We have **no** LoCoMo or LongMemEval scores. Other memory projects publish such scores; ours will come with their setup, including unfavorable results.
+- **No benchmarks yet.** Only CI smoke runs exist, on shared runners, and they are labelled as such ([BENCHMARKS.md](../BENCHMARKS.md)). We have **no** LoCoMo or LongMemEval QA scores. A retrieval-only LoCoMo run (recall@10 0.588 with an offline lexical embedder, no LLM) is recorded with its setup; it is not comparable with the QA scores other memory projects publish.
+- **Evaluations are synthetic.** Our labelled evaluations (conflicts, temporal answers, access control, context) use small hand-written fixtures. They also record what does not work yet: context packing found 2 of 3 required facts at 400 tokens and used more tokens than plain concatenation ([DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md)).
 - **No extraction.** Cognivex does not turn conversations into facts. Your agent, your app or a reviewed model proposal supplies them. The conflict rules only see structured facts, so contradictions in free text are invisible to them.
 - **Scale is PostgreSQL's.** Vector search is pgvector. Purpose-built vector databases are stronger at large-scale filtered search.
 - **Not audited, not certified.** No external security audit. The audit log is not tamper-evident against a database superuser. Rate limits are per replica. There is no SSO for operators yet.
@@ -71,13 +74,12 @@ sourced comparison, including where others are stronger, is in
 
 ### What's next
 
-- Evaluations with published results: conflict precision/recall on labelled data, temporal correctness, context efficiency, retrieval-only runs on public datasets.
-- Adaptive exact/approximate vector retrieval with diagnostics in every search response.
-- 100K-scale benchmarks with a plain-pgvector baseline.
-- Consolidation proposals, CI-tested framework integrations, OIDC for operators.
+- A QA-level evaluation with an answer model, published with its setup.
+- Better context relevance for short facts, measured against LoCoMo before it ships.
+- 100K-scale benchmarks on documented hardware with a plain-pgvector baseline.
+- Freshness and decay signals (labelled heuristics), lifecycle dry-runs, consolidation in Studio and MCP, CI-tested framework integrations, OIDC for operators.
 
 See the [roadmap](../ROADMAP.md).
-**[Checklist: if PR #9 or #10 merged before the tag, move the item to "What it does" and link its evidence.]**
 
 ### Help us
 
@@ -89,6 +91,27 @@ See the [roadmap](../ROADMAP.md).
 
 ---
 
+## Short version (about 120 words)
+
+For the GitHub release notes, a newsletter or a short post. Same rules as above: draft,
+maintainer approval, re-check on the day.
+
+> **Cognivex `v0.3.0-alpha.1`: open-source, governed memory infrastructure for AI agents (alpha).**
+> Cognivex is an Apache-2.0 memory service on PostgreSQL + pgvector. Each agent has its
+> own key and role; access is enforced by the server and by row-level security.
+> Memories can carry structured facts with validity time and full version history.
+> When facts disagree, deterministic rules flag the conflict; resolving it needs modify
+> rights and is one audited transaction. It works offline, and ships with Python and
+> TypeScript SDKs, a CLI, an MCP server, the Studio console and a Helm chart.
+> It is an alpha: not production-ready, no QA benchmark scores, no external security
+> audit. Try the five-minute quickstart and tell us what breaks:
+> https://github.com/vsakati6691/COGNIVEX
+
+Social-length variants for LinkedIn, Hacker News and Reddit are in
+[docs/launch/DISTRIBUTION.md](../launch/DISTRIBUTION.md).
+
+---
+
 ## Pre-publication checklist (delete before publishing)
 
 | Check | Done |
@@ -97,7 +120,7 @@ See the [roadmap](../ROADMAP.md).
 | The Kubernetes line kept only if the chart is published; Studio image availability stated correctly | ☐ |
 | Every link resolves on `main` at the tag | ☐ |
 | Competitor sentence re-checked against vendor pages on the day (they change) | ☐ |
-| "What's next" matches the merged state of PRs #9 and #10 | ☐ |
+| "What it does" and "What's next" match `main` at the tag (PRs #9, #10 and #12 reached `main` through #13) | ☐ |
 | No number appears that is not in BENCHMARKS.md or DEVELOPMENT_STATUS.md | ☐ |
 | No customers, users, partners, stars or downloads mentioned | ☐ |
 | Maintainer approved the final text | ☐ |

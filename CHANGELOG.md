@@ -5,6 +5,49 @@ All notable changes to this project are documented here. Format follows
 
 ## [0.3.0-alpha.1] — Unreleased (merged to `main` as `1ce3f22`; not tagged)
 
+### Phase 6 (draft PRs #14–#20; each entry lands when its PR is merged)
+
+#### Added
+- **Opt-in BM25 keyword ranking** (`keyword_ranking: "bm25"` on search and context compile, PR #16):
+  - Okapi BM25 with k1 1.2 and b 0.75.
+  - Term statistics come only from memories the caller can read.
+  - Ties are deterministic.
+  - Default remains `cover_density`.
+- **Context selection and compact format** (PR #16):
+  - `selection: "utility"`: budgeted coverage with fact priority and diversity.
+  - `format: "compact"`: numbered lines with fact, source and validity.
+  - Defaults remain `rank` and `text`.
+- Python SDK `keyword_ranking` and `selection` parameters; regenerated OpenAPI and TypeScript types (PR #16).
+- **Evaluation harness** (PR #16):
+  - A/B runs over search and context strategies with dev and held-out splits.
+  - Recall@5/10/20, MRR, nDCG and p50/p95/p99 latency.
+  - LongMemEval-S (50 questions) and a LoCoMo recall gate in CI.
+- **Scale benchmark** (PR #19): Cognivex vs plain pgvector vs Qdrant at 100K records on one runner, in the new workflow `benchmarks-scale.yml`, with results in `docs/benchmarks/SCALE_RESULTS.md`.
+- **Use-case demos** (PR #15): customer support, DevOps/SRE and multi-agent enterprise. They are offline, use synthetic data and are tested in CI.
+- **Website** (PR #18): Astro + Starlight. The GitHub Pages workflow deploys only on manual dispatch.
+- **Launch kit** (PR #17): deck, demo script, overviews, distribution drafts, issue forms and PR template.
+- **Release** (PR #14):
+  - fail-closed pre-flight (`scripts/ci/release-preflight.sh`);
+  - Helm chart provenance attestation;
+  - `gh attestation verify` in the release verification;
+  - npm publish guards;
+  - rewritten RELEASE_CHECKLIST and RELEASE_PROCESS.
+
+#### Fixed
+- A terminated database backend now returns 503 instead of 500 (PR #20).
+- Compiled context escapes VT, FF, FS, GS and RS in text lines, and U+0085, U+2028 and U+2029 in JSON (PR #20).
+
+#### Tests
+- Adversarial tests (PR #20) for:
+  - Studio stored XSS;
+  - DB interruption;
+  - concurrent visibility changes;
+  - revocation during operations;
+  - consolidation authorization;
+  - context framing in every format;
+  - selective vector search across tenants.
+- A DB test showing that BM25 statistics ignore unreadable memories (PR #16).
+
 ### Added (Phase 5, branch `perf/adaptive-retrieval`)
 - **Adaptive vector retrieval**: `SearchRequest.vector_strategy` (`auto` default,
   `exact`, `approximate`) and `ef_search` (1..1000). `auto` runs exact nearest-neighbour

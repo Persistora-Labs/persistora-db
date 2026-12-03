@@ -1,0 +1,112 @@
+/*
+ * Cognivex brand: the indigo + zinc palette of Cognivex Studio (studio/src, Tailwind
+ * indigo-600 #4f46e5 and the zinc scale) mapped onto Starlight's theme variables.
+ * System fonts only; nothing is loaded from third parties.
+ */
+
+/* Dark theme (Starlight's default variables). */
+:root {
+  --sl-color-accent-low: #1e1b4b; /* indigo-950 */
+  --sl-color-accent: #6366f1; /* indigo-500 */
+  --sl-color-accent-high: #c7d2fe; /* indigo-200 */
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #f4f4f5; /* zinc-100 */
+  --sl-color-gray-2: #d4d4d8; /* zinc-300 */
+  --sl-color-gray-3: #a1a1aa; /* zinc-400 */
+  --sl-color-gray-4: #52525b; /* zinc-600 */
+  --sl-color-gray-5: #3f3f46; /* zinc-700 */
+  --sl-color-gray-6: #27272a; /* zinc-800 */
+  --sl-color-black: #09090b; /* zinc-950 */
+
+  --cvx-status-implemented-bg: #052e16;
+  --cvx-status-implemented-fg: #bbf7d0;
+  --cvx-status-planned-bg: #27272a;
+  --cvx-status-planned-fg: #e4e4e7;
+  --cvx-status-partial-bg: #422006;
+  --cvx-status-partial-fg: #fde68a;
+  --cvx-card-bg: #18181b;
+}
+
+/* Light theme. */
+:root[data-theme="light"] {
+  --sl-color-accent-low: #e0e7ff; /* indigo-100 */
+  --sl-color-accent: #4f46e5; /* indigo-600 */
+  --sl-color-accent-high: #3730a3; /* indigo-800 */
+  --sl-color-white: #09090b;
+  --sl-color-gray-1: #27272a;
+  --sl-color-gray-2: #3f3f46;
+  --sl-color-gray-3: #52525b;
+  --sl-color-gray-4: #71717a;
+  --sl-color-gray-5: #d4d4d8;
+  --sl-color-gray-6: #f4f4f5;
+  --sl-color-gray-7: #fafafa;
+  --sl-color-black: #ffffff;
+
+  --cvx-status-implemented-bg: #dcfce7;
+  --cvx-status-implemented-fg: #14532d;
+  --cvx-status-planned-bg: #f4f4f5;
+  --cvx-status-planned-fg: #27272a;
+  --cvx-status-partial-bg: #fef3c7;
+  --cvx-status-partial-fg: #78350f;
+  --cvx-card-bg: #ffffff;
+}
+
+/* Clearly visible keyboard focus on every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+
+/* Screenshots: framed, never wider than the column. */
+.cvx-shot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
+  box-shadow: var(--sl-shadow-md);
+}
+
+figure.cvx-figure {
+  margin: 1.5rem 0;
+}
+figure.cvx-figure figcaption {
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+
+/* Status badges (Implemented / Planned / Partly / Not published). */
+.cvx-status {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.cvx-status--implemented {
+  background: var(--cvx-status-implemented-bg);
+  color: var(--cvx-status-implemented-fg);
+}
+.cvx-status--planned {
+  background: var(--cvx-status-planned-bg);
+  color: var(--cvx-status-planned-fg);
+  border: 1px dashed var(--sl-color-gray-4);
+}
+.cvx-status--partial {
+  background: var(--cvx-status-partial-bg);
+  color: var(--cvx-status-partial-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

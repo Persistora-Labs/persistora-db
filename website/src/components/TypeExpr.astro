@@ -1,0 +1,11 @@
+---
+import type { TypeRef } from "../lib/openapi";
+import { schemaAnchor } from "../lib/openapi";
+
+interface Props {
+  type: TypeRef[];
+}
+const { type } = Astro.props;
+---
+
+<code class="cvx-type">{type.map((t) => ("schema" in t ? <a href={`#${schemaAnchor(t.schema)}`}>{t.schema}</a> : t.text))}</code>

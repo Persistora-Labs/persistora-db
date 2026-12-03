@@ -1,0 +1,95 @@
+name: Bug report
+description: Something in Cognivex behaves incorrectly
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you start:
+
+        - **Security vulnerabilities must not be reported here.** Use the private process in
+          [SECURITY.md](https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md)
+          (GitHub private vulnerability reporting).
+        - **Never paste API keys (`cvx_…`), admin or metrics tokens, database URLs with
+          passwords, or real memory content.** Use synthetic data. Request ids are fine:
+          they contain no content.
+        - Cognivex is an alpha. Check [DEVELOPMENT_STATUS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md)
+          for known limitations first.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The observed behaviour, including the exact error code and message (for example `API error 409 version_conflict`).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Minimal steps, commands or requests, with synthetic data. Replace keys with `$KEY`.
+      placeholder: |
+        1. bash scripts/quickstart.sh
+        2. cognivex memory add ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Server / REST API
+        - CLI (cognivex)
+        - MCP server (cognivex-mcp)
+        - Python SDK
+        - TypeScript SDK
+        - Rust client
+        - Studio
+        - Helm chart / Kubernetes
+        - Docker Compose / quickstart
+        - Migrations / database
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cognivex version or commit
+      description: Output of `cognivex-server --version`, the image tag, or the git commit.
+      placeholder: 0.3.0-alpha.1 or a commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: PostgreSQL and pgvector versions, deployment (Compose, Helm, binary), OS and architecture, embedding provider (none, hash, OpenAI-compatible).
+      placeholder: |
+        PostgreSQL 18, pgvector 0.8.7
+        Helm chart 0.3.0-alpha.1 on Kind, linux/arm64
+        embedding provider: hash
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and request ids
+      description: Relevant log lines and `x-request-id` values. Remove anything secret before pasting.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true
+        - label: I removed all keys, tokens, passwords and real memory content from this report.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: false

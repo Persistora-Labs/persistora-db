@@ -523,6 +523,7 @@ dependencies = [
  "cognivex-server",
  "cognivex-storage",
  "reqwest",
+ "serde",
  "serde_json",
  "sqlx",
  "tokio",
