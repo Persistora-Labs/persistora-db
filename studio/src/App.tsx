@@ -12,16 +12,20 @@ import { SignIn } from "./screens/SignIn";
 const Agents = lazy(() => import("./screens/Agents").then((m) => ({ default: m.Agents })));
 const Audit = lazy(() => import("./screens/Audit").then((m) => ({ default: m.Audit })));
 const Conflicts = lazy(() => import("./screens/Conflicts").then((m) => ({ default: m.Conflicts })));
+const Consolidation = lazy(() => import("./screens/Consolidation").then((m) => ({ default: m.Consolidation })));
 const ContextPlayground = lazy(() => import("./screens/ContextPlayground").then((m) => ({ default: m.ContextPlayground })));
 const Graph = lazy(() => import("./screens/Graph").then((m) => ({ default: m.Graph })));
+const Import = lazy(() => import("./screens/Import").then((m) => ({ default: m.Import })));
 const Memories = lazy(() => import("./screens/Memories").then((m) => ({ default: m.Memories })));
 const Temporal = lazy(() => import("./screens/Temporal").then((m) => ({ default: m.Temporal })));
 
 const NAV = [
   { to: "/", label: "Dashboard", end: true },
   { to: "/memories", label: "Memory Explorer" },
+  { to: "/import", label: "Batch Import" },
   { to: "/temporal", label: "Temporal Intelligence" },
   { to: "/conflicts", label: "Conflict Resolution" },
+  { to: "/consolidation", label: "Consolidation" },
   { to: "/context", label: "Context Playground" },
   { to: "/graph", label: "Memory Graph" },
   { to: "/agents", label: "Agents" },
@@ -96,7 +100,9 @@ function Shell() {
               <Route path="/memories/:id" element={<Memories />} />
               <Route path="/temporal" element={<Temporal />} />
               <Route path="/temporal/:id" element={<Temporal />} />
+              <Route path="/import" element={<Import />} />
               <Route path="/conflicts" element={<Conflicts />} />
+              <Route path="/consolidation" element={<Consolidation />} />
               <Route path="/context" element={<ContextPlayground />} />
               <Route path="/graph" element={<Graph />} />
               <Route path="/graph/:id" element={<Graph />} />

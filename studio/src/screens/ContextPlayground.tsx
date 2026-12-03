@@ -1,4 +1,4 @@
-import type { CompileContextRequest, ContextFormat, MemoryType, TokenEstimator } from "@cognivex/sdk";
+import type { CompileContextRequest, ContextExcerpt, ContextFormat, ContextSelection, Granularity, KeywordRanking, MemoryType, TokenEstimator } from "@cognivex/sdk";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
@@ -9,6 +9,7 @@ import { useClient } from "../lib/session";
 export function ContextPlayground() {
   const { client } = useClient();
   const [maxTokens, setMaxTokens] = useState(400);
+  const [granularity, setGranularity] = useState<Granularity>("memory");
   const compile = useMutation({ mutationFn: (req: CompileContextRequest) => client.context.compile(req) });
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -26,6 +27,10 @@ export function ContextPlayground() {
       include_provenance: f.get("include_provenance") === "on",
       format: String(f.get("format") ?? "text") as ContextFormat,
       token_estimator: String(f.get("token_estimator") ?? "approx_chars_div_4") as TokenEstimator,
+      selection: String(f.get("selection") ?? "rank") as ContextSelection,
+      granularity,
+      // Segment context ranks keywords with cover density only (the server refuses bm25).
+      keyword_ranking: granularity === "segment" ? undefined : (String(f.get("keyword_ranking") ?? "cover_density") as KeywordRanking),
     });
   }
   const r = compile.data;
@@ -35,7 +40,7 @@ export function ContextPlayground() {
     <>
       <PageHeader
         title="Context Playground"
-        description="Compile the memories this agent may read and that are valid at a given time into a prompt-ready block within a token budget. Whole memories only: content is never truncated. Token counts are approximate."
+        description="Compile the memories this agent may read and that are valid at a given time into a prompt-ready block within a token budget. Content is never truncated: an item is a whole memory, or with segments a whole excerpt of retrieved segments. Token counts are approximate."
       />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card title="Request">
@@ -64,6 +69,7 @@ export function ContextPlayground() {
                     <option value="text">text</option>
                     <option value="json">json</option>
                     <option value="messages">messages (budget ≥ 128)</option>
+                    <option value="compact">compact</option>
                   </Select>
                 )}
               </Field>
@@ -72,6 +78,30 @@ export function ContextPlayground() {
                   <Select id={id} name="token_estimator" defaultValue="approx_chars_div_4">
                     <option value="approx_chars_div_4">characters ÷ 4</option>
                     <option value="approx_utf8_bytes_div_3">UTF-8 bytes ÷ 3 (conservative)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Selection">
+                {(id) => (
+                  <Select id={id} name="selection" defaultValue="rank">
+                    <option value="rank">rank order (default)</option>
+                    <option value="utility">utility per token (heuristic)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Units">
+                {(id) => (
+                  <Select id={id} name="granularity" value={granularity} onChange={(e) => setGranularity(e.target.value as Granularity)}>
+                    <option value="memory">whole memories</option>
+                    <option value="segment">segment excerpts (needs a query)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Keyword ranking" hint={granularity === "segment" ? "Segments use cover density." : undefined}>
+                {(id) => (
+                  <Select id={id} name="keyword_ranking" defaultValue="cover_density" disabled={granularity === "segment"}>
+                    <option value="cover_density">cover density (default)</option>
+                    <option value="bm25">BM25</option>
                   </Select>
                 )}
               </Field>
@@ -136,6 +166,7 @@ export function ContextPlayground() {
                         </Link>
                       </div>
                       {it.fact && <p className="mt-1 text-xs">Fact: {fmtFact(it.fact)}</p>}
+                      {it.excerpt && <ExcerptNote e={it.excerpt} />}
                       <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{it.explanation}</p>
                     </li>
                   ))}
@@ -149,6 +180,7 @@ export function ContextPlayground() {
                         #{o.rank} <Link className="underline" to={`/memories/${o.memory_id}`}>{shortId(o.memory_id)}</Link> ·{" "}
                         <Badge tone={o.reason === "duplicate" ? "neutral" : "amber"}>{o.reason === "duplicate" ? `duplicate of ${shortId(o.duplicate_of)}` : "over token budget"}</Badge> · ≈
                         {o.estimated_tokens} tokens
+                        {o.excerpt && <ExcerptNote e={o.excerpt} />}
                       </li>
                     ))}
                   </ul>
@@ -159,5 +191,13 @@ export function ContextPlayground() {
         </div>
       </div>
     </>
+  );
+}
+
+function ExcerptNote({ e }: { e: ContextExcerpt }) {
+  return (
+    <p className="mt-1 text-xs" data-testid="context-excerpt">
+      <Badge tone="sky">excerpt</Badge> chars {e.start_char}–{e.end_char} of the memory · {e.segment_ids.length} segment{e.segment_ids.length === 1 ? "" : "s"} merged
+    </p>
   );
 }
