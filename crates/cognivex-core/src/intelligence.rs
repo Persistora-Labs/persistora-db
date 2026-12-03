@@ -372,19 +372,23 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
             line.push(','); // separator; dropped from the last item (never more tokens)
         }
         let tokens = est(&line) + 1;
-        if opts.deduplicate {
-            let key = normalize_content(&m.content).to_lowercase();
-            if let Some(first) = seen.get(&key) {
-                omitted.push(OmittedItem {
-                    memory_id: m.id,
-                    rank: rank as u32,
-                    reason: OmissionReason::Duplicate,
-                    estimated_tokens: tokens,
-                    duplicate_of: Some(*first),
-                });
-                continue;
-            }
-            seen.insert(key, m.id);
+        // Same content as an item already *in the context*: a copy that was omitted for
+        // the budget does not suppress a later one that fits (its line can be shorter,
+        // e.g. without a fact or source), so content is never lost to deduplication.
+        let key = opts
+            .deduplicate
+            .then(|| normalize_content(&m.content).to_lowercase());
+        if let Some(key) = &key
+            && let Some(first) = seen.get(key)
+        {
+            omitted.push(OmittedItem {
+                memory_id: m.id,
+                rank: rank as u32,
+                reason: OmissionReason::Duplicate,
+                estimated_tokens: tokens,
+                duplicate_of: Some(*first),
+            });
+            continue;
         }
         if used + tokens > opts.max_tokens {
             omitted.push(OmittedItem {
@@ -397,6 +401,9 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
             continue;
         }
         used += tokens;
+        if let Some(key) = key {
+            seen.insert(key, m.id);
+        }
         lines.push(line);
         items.push(ContextItem {
             memory_id: m.id,
@@ -783,6 +790,45 @@ mod tests {
         assert_eq!(p.items[0].memory_id, a.id);
         assert_eq!(p.omitted[0].reason, OmissionReason::Duplicate);
         assert_eq!(p.omitted[0].duplicate_of, Some(a.id));
+    }
+
+    #[test]
+    fn a_duplicate_is_kept_when_the_higher_ranked_copy_does_not_fit() {
+        // Same content; the first copy renders a long fact and source and does not fit,
+        // the second (plain) fits. It must be packed, not dropped as a "duplicate" of a
+        // memory that is not in the context.
+        let content = "Acme pays annually";
+        let mut a = mem(
+            content,
+            Some(fact("customer:acme", &"x".repeat(300), "annual")),
+            t(1),
+            1.0,
+        );
+        a.source = Some("s".repeat(200));
+        let b = mem(content, None, t(2), 1.0);
+        let p = pack(
+            &[cand(a.clone(), 0.9), cand(b.clone(), 0.8)],
+            t(10),
+            opts(80),
+        );
+        assert_eq!(
+            p.items.iter().map(|i| i.memory_id).collect::<Vec<_>>(),
+            [b.id]
+        );
+        assert_eq!(p.omitted.len(), 1);
+        assert_eq!(
+            (p.omitted[0].memory_id, p.omitted[0].reason),
+            (a.id, OmissionReason::TokenBudget)
+        );
+        // A third copy is then a duplicate of the packed one.
+        let c = mem(content, None, t(3), 1.0);
+        let p = pack(
+            &[cand(a.clone(), 0.9), cand(b.clone(), 0.8), cand(c, 0.7)],
+            t(10),
+            opts(80),
+        );
+        assert_eq!(p.omitted[1].reason, OmissionReason::Duplicate);
+        assert_eq!(p.omitted[1].duplicate_of, Some(b.id));
     }
 
     #[test]

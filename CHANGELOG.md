@@ -43,6 +43,13 @@ All notable changes to this project are documented here. Format follows
   header labels memories as untrusted data when the budget allows. JSON and messages
   formats escape `</` so content cannot close the `</memories>` delimiter.
 
+### Fixed (Phase 5)
+- **Context compilation could drop content as a "duplicate" of a memory that was not in
+  the context.** With `deduplicate`, a higher-ranked copy that did not fit the budget
+  still suppressed a later identical copy that would have fit. Only packed items now
+  count as seen. Found by the synthetic context evaluation
+  (`benchmarks/evaluations`), regression test in `cognivex-core`.
+
 ### Changed
 - **Conflict detection no longer reads only the newest 500 statements.** Candidates are
   generated per validity class on the fact-key index: every overlapping statement (up
