@@ -16,9 +16,16 @@ contribution is licensed under the same terms (inbound = outbound).
    cargo fmt --all -- --check
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
-   python -m unittest discover -s sdk/python/tests
+   python -m unittest discover -s sdk/python/tests -v
    ```
-   Run DB tests too if you touched storage, auth or routes (see AGENTS.md §4).
+   If you touched the TypeScript SDK or Studio, also run their checks:
+   ```bash
+   (cd sdk/typescript && npm ci && npm run lint && npm run typecheck && npm test)
+   (cd studio && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
+   ```
+   Run DB tests too if you touched storage, auth or routes (see AGENTS.md §4). After
+   changing routes or wire types, regenerate `docs/api/openapi.json` (AGENTS.md §4;
+   CI diffs it).
 6. Open a pull request; CI must be green. Maintainers review; nothing is merged without
    review and passing checks.
 
