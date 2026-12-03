@@ -27,6 +27,7 @@ server also serves it at `GET /openapi.json`.
 | `DELETE /v1/memories/{id}` | owner or admin | Soft delete; `?purge=true` (admin) erases memory + history |
 | `POST /v1/memories/search` | reader+ | Hybrid search; `vector_strategy` (`auto`/`exact`/`approximate`) and `ef_search` (1..1000); response `retrieval` reports the path taken (see [QUERY_ENGINE.md](../QUERY_ENGINE.md) §5) |
 | `GET /v1/memories/{id}/versions` | reader+ | History; `limit` 1..100 (default 50), `after_version` cursor → `next_after_version` |
+| `GET /v1/memories/{id}/segments` | reader+ | Current segments of a memory created with `segmentation` (404 if the memory is not readable); `current: false` if its content was changed by a binary without segmentation support. See [Segmentation](#segmentation) |
 | `GET /v1/memories` | reader+ | Readable, live memories, newest first; `limit` 1..100, opaque `cursor` → `next_cursor`; filters `memory_type`, `owner` (agent id), `has_fact`, `fact_entity`, `fact_attribute` (case-insensitive, trimmed: the same fact key as search and conflicts) only narrow. No embeddings. Keyset on `(created_at, id)`: a write that commits after a client has paged past its `created_at` is not returned to that client (re-list from the start to catch up) |
 | `GET /v1/stats` | reader+ | Counts in one snapshot over what the caller may read (`scope`: `tenant` for admins, `readable` otherwise). Relationship and supersession counts require both memories to be readable. `agents` is admin-only. Computed on every call (full scan of the caller's readable memories; not cached): poll sparingly on large tenants |
 | `GET /v1/audit` | reader+ | Audit events, newest first: the tenant's for admins (`scope: tenant`), the caller's own otherwise (`own_agent`). Filters `action`, `outcome`, `actor`, `resource_id`; `before_id` cursor. Events hold ids, counts and codes only. Indexed per tenant, agent, action and resource (migration `20261205000001`) |
@@ -98,6 +99,40 @@ server also serves it at `GET /openapi.json`.
   - CLI `cognivex memory import FILE.jsonl --batch-size N [--partial]`
 
   Each client returns a rejected atomic batch as a result with `committed: false`.
+
+## Segmentation
+
+Opt-in per memory: `POST /v1/memories` (and batch items) with
+`"segmentation": {"strategy": "sentence" | "paragraph" | "turn", "max_tokens": 16..2048
+(default 256), "overlap_tokens": 0..max_tokens/2 (default 0)}`. Design: ADR 0010.
+
+- **Storage.** The memory is stored whole. Its segments are derived rows, written in the
+  same transaction: offsets `[start_char, end_char)` in Unicode scalar values, text,
+  approximate tokens (`approx_chars_div_4`) and an embedding from the server provider
+  (none without one). At most 2,048 segments per memory, and 20,000 per batch request.
+- **Cutting.**
+  - `sentence` splits after `.`, `!` or `?` followed by whitespace, and at line breaks.
+  - `paragraph` splits at blank lines.
+  - `turn` splits before lines that start with a speaker label (`Name:` or
+    `[time] Name:`), and falls back to lines.
+  - Units longer than `max_tokens` are split at whitespace.
+  - Without overlap, the segments concatenate exactly to the content.
+- **Access and lifecycle.** Segments are always read through their parent: tenant,
+  owner and visibility, deletion, expiry, request filters and `valid_at` all apply.
+  Purge removes them. A content update re-cuts them. Only segments of the current
+  content are ever returned.
+- **Search.** `granularity: "segment"` returns ranked segments. Each hit has the parent
+  `memory` and a `segment` (`id`, `seq`, offsets, `content`, `approx_tokens`). It needs
+  a query or an embedding, and rejects `as_of` and `keyword_ranking: bm25` (400).
+- **Context.** `POST /v1/context/compile` with `granularity: "segment"` merges the
+  overlapping or adjacent retrieved segments of each memory into excerpts. Each item's
+  `excerpt` gives `start_char`, `end_char` and `segment_ids`. Overlapping text appears
+  once.
+- **Clients.**
+  - Rust: `list_segments`.
+  - Python: `memories.create(..., segmentation=...)`, `memories.segments(id)`, and
+    `granularity=` on search and `compile_context`.
+  - TypeScript: `memories.listSegments`. The request fields are typed.
 
 ## Limits
 

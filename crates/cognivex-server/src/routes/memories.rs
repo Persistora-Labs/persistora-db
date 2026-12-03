@@ -11,15 +11,16 @@ use cognivex_core::Memory;
 use cognivex_core::api::{
     BatchCreateMemoriesRequest, BatchCreateMemoriesResponse, BatchItemError, BatchItemResult,
     CreateMemoryRequest, CreateMemoryResponse, DeleteMemoryParams, DeleteMemoryResponse, ErrorBody,
-    ErrorDetail, GetMemoryParams, ListVersionsParams, ListVersionsResponse, SearchRequest,
-    SearchResponse, UpdateMemoryRequest, WriteStatus,
+    ErrorDetail, GetMemoryParams, Granularity, ListSegmentsResponse, ListVersionsParams,
+    ListVersionsResponse, SearchRequest, SearchResponse, UpdateMemoryRequest, WriteStatus,
 };
 use cognivex_core::ranking::DEFAULT_HALF_LIFE_HOURS;
+use cognivex_core::segmentation::{SegmentationConfig, segment};
 use cognivex_core::validation::{
     request_hash, validate_batch_items, validate_batch_size, validate_create,
     validate_idempotency_key, validate_search, validate_update,
 };
-use cognivex_storage::{BatchOutcome, Ctx, NewMemory, SearchSpec, StoreError};
+use cognivex_storage::{BatchOutcome, Ctx, NewMemory, SearchSpec, SegmentEmbeddings, StoreError};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -51,6 +52,31 @@ async fn embed_optional(
             ))
         }
     }
+}
+
+/// Upper bound on segments created by one batch request (sum over its items), so one
+/// request cannot ask for an unbounded number of segment embeddings.
+pub const MAX_BATCH_SEGMENTS: usize = 20_000;
+
+/// Server-side embeddings of the segments of `content` cut with `cfg` (none without a
+/// provider). Sequential: bounded by the per-memory segment limit and the request timeout.
+async fn embed_segments(
+    st: &AppState,
+    content: &str,
+    cfg: Option<&SegmentationConfig>,
+) -> ApiResult<Option<SegmentEmbeddings>> {
+    let (Some(cfg), Some(e)) = (cfg, &st.embedder) else {
+        return Ok(None);
+    };
+    let mut vectors = Vec::new();
+    for s in segment(content, cfg) {
+        vectors.push(embed_optional(st, e.as_ref(), &s.text).await?);
+    }
+    Ok(Some(SegmentEmbeddings {
+        model: e.model().to_string(),
+        model_version: e.model_version().map(str::to_string),
+        vectors,
+    }))
 }
 
 /// Create a memory. Idempotent with `Idempotency-Key`; deduplicates identical live content.
@@ -86,6 +112,7 @@ pub async fn create_memory(
     }
     validate_create(&req, &st.settings.limits)?;
     let hash = request_hash(&req);
+    let segment_embeddings = embed_segments(&st, &req.content, req.segmentation.as_ref()).await?;
 
     if req.embedding.is_none()
         && let Some(e) = &st.embedder
@@ -104,6 +131,7 @@ pub async fn create_memory(
                 req,
                 request_hash: hash,
                 default_working_ttl_seconds: st.settings.working_memory_ttl_secs,
+                segment_embeddings,
             },
         )
         .await
@@ -176,6 +204,23 @@ pub async fn create_memories_batch(
     }
     let atomic = req.atomic.unwrap_or(true);
     let checks = validate_batch_items(&req.memories, &st.settings.limits);
+    let segment_total: usize = req
+        .memories
+        .iter()
+        .zip(&checks)
+        .filter(|(_, c)| c.is_ok())
+        .filter_map(|(m, _)| {
+            m.segmentation
+                .as_ref()
+                .map(|cfg| segment(&m.content, cfg).len())
+        })
+        .sum();
+    if segment_total > MAX_BATCH_SEGMENTS {
+        return Err(ApiError::bad_request(format!(
+            "the batch would create {segment_total} segments (at most {MAX_BATCH_SEGMENTS}); \
+             split it into smaller batches"
+        )));
+    }
     let invalid = checks.iter().filter(|c| c.is_err()).count();
 
     // Server-side embeddings for valid items without one (sequential, bounded by the
@@ -188,6 +233,8 @@ pub async fn create_memories_batch(
             }
             let mut item = item;
             let hash = request_hash(&item);
+            let segment_embeddings =
+                embed_segments(&st, &item.content, item.segmentation.as_ref()).await?;
             if item.embedding.is_none()
                 && let Some(e) = &st.embedder
                 && let Some(v) = embed_optional(&st, e.as_ref(), &item.content).await?
@@ -202,6 +249,7 @@ pub async fn create_memories_batch(
                     req: item,
                     request_hash: hash,
                     default_working_ttl_seconds: st.settings.working_memory_ttl_secs,
+                    segment_embeddings,
                 },
             ));
         }
@@ -378,9 +426,18 @@ pub async fn update_memory(
         patch.embedding_model = Some(e.model().to_string());
         patch.embedding_model_version = e.model_version().map(str::to_string);
     }
+    // A segmented memory's segments are re-cut from the new content in the update's
+    // transaction; embed them first (storage drops embeddings that do not match).
+    let segment_embeddings = match (&patch.content, &st.embedder) {
+        (Some(content), Some(_)) => {
+            let cfg = st.store.segmentation_config(&ctx, id).await?;
+            embed_segments(&st, content, cfg.as_ref()).await?
+        }
+        _ => None,
+    };
     let m = st
         .store
-        .update_memory(&ctx, id, &patch)
+        .update_memory_with_segments(&ctx, id, &patch, segment_embeddings.as_ref())
         .await
         .map_err(|e| denied(&st, &ctx, "memory.update", e))?;
     st.metrics
@@ -463,7 +520,10 @@ pub async fn search_memories(
         ef_search: req.ef_search,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
     };
-    let out = st.store.search(&ctx, &spec).await?;
+    let out = match req.granularity.unwrap_or_default() {
+        Granularity::Memory => st.store.search(&ctx, &spec).await?,
+        Granularity::Segment => st.store.search_segments(&ctx, &spec).await?,
+    };
     let mode = match (spec.query.is_some(), spec.embedding.is_some()) {
         (true, true) => "hybrid",
         (true, false) => "keyword",
@@ -545,6 +605,26 @@ pub(crate) async fn resolve_query_embedding(
         }
     }
     (embedding, embedding_model, embedding_model_version)
+}
+
+/// The current segments of a memory stored with `segmentation`, in order. Segments are
+/// read under the memory's own access rules (404 if the memory is not readable).
+#[utoipa::path(get, path = "/v1/memories/{id}/segments", tag = "memories",
+    params(("id" = Uuid, Path, description = "Memory id")),
+    responses((status = 200, body = ListSegmentsResponse), (status = 404, body = ErrorBody),
+        (status = 401, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn list_segments(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> ApiResult<Json<ListSegmentsResponse>> {
+    let out = st.store.list_segments(&ctx, id).await?;
+    st.metrics
+        .memory_reads
+        .with_label_values(&["segments"])
+        .inc();
+    Ok(Json(out))
 }
 
 /// Version history (bitemporal), ascending, cursor-paginated.

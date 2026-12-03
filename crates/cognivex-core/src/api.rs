@@ -4,6 +4,7 @@ use crate::model::{
     Agent, Fact, Memory, MemoryRelation, MemoryType, MemoryVersion, RelationType, Role, Visibility,
 };
 use crate::ranking::{Fusion, RankWeights, ScoreBreakdown};
+use crate::segmentation::SegmentationConfig;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -185,6 +186,12 @@ pub struct CreateMemoryRequest {
     /// is returned instead of creating a duplicate.
     #[serde(default)]
     pub deduplicate: Option<bool>,
+    /// Also store the content as retrievable segments (sentence, paragraph or turn
+    /// chunks). The memory itself is stored whole; segments inherit its access and
+    /// lifecycle, and are re-cut when its content changes. Segment embeddings come from
+    /// the server's embedding provider (none without one: keyword retrieval only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segmentation: Option<SegmentationConfig>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -699,6 +706,24 @@ pub struct SearchRequest {
     /// [`KeywordRanking`].
     #[serde(default)]
     pub keyword_ranking: Option<KeywordRanking>,
+    /// What is retrieved and ranked (default `memory`). See [`Granularity`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granularity: Option<Granularity>,
+}
+
+/// Retrieval unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Granularity {
+    /// Whole memories (unchanged behaviour).
+    #[default]
+    Memory,
+    /// Segments of segmented memories (see `segmentation` on create). Each hit carries
+    /// its parent memory and the segment; a parent can contribute several segments.
+    /// Segments inherit everything from the parent (tenant, owner, visibility, deletion,
+    /// expiry, validity, filters) and only segments cut from the parent's current
+    /// content are used. Keyword ranking is `cover_density`; `as_of` is not supported.
+    Segment,
 }
 
 /// How the keyword channel scores full-text matches. Both match the same memories (ANY
@@ -799,6 +824,53 @@ pub struct SearchHit {
     pub memory: Memory,
     pub score: f64,
     pub breakdown: ScoreBreakdown,
+    /// The matching segment (`granularity: segment` only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segment: Option<SegmentMatch>,
+}
+
+/// A retrieved segment of `SearchHit.memory`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SegmentMatch {
+    pub id: Uuid,
+    pub seq: u32,
+    /// `[start_char, end_char)` in Unicode scalar values of the parent's content.
+    pub start_char: u32,
+    pub end_char: u32,
+    pub content: String,
+    /// Approximate tokens (`approx_chars_div_4`).
+    pub approx_tokens: u32,
+}
+
+/// One stored segment of a memory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct MemorySegment {
+    pub id: Uuid,
+    pub seq: u32,
+    pub start_char: u32,
+    pub end_char: u32,
+    pub content: String,
+    pub approx_tokens: u32,
+    /// Embedding space of the segment's embedding (absent without one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_model_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_dim: Option<u32>,
+}
+
+/// `GET /v1/memories/{id}/segments`: the current segments of a memory the caller can
+/// read, in order. Empty (and no `segmentation`) for memories stored without one.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListSegmentsResponse {
+    pub memory_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segmentation: Option<SegmentationConfig>,
+    /// `false` when segments exist but were cut from older content (the memory was
+    /// changed by a binary without segmentation support); they are never retrieved.
+    pub current: bool,
+    pub segments: Vec<MemorySegment>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -1116,6 +1188,13 @@ pub struct CompileContextRequest {
     /// Keyword scoring used to retrieve candidates (default `cover_density`).
     #[serde(default)]
     pub keyword_ranking: Option<KeywordRanking>,
+    /// `memory` (default): whole memories. `segment`: retrieve segments, merge the
+    /// overlapping or adjacent retrieved spans of each memory into excerpts, and pack
+    /// excerpts (`items[].excerpt` gives their offsets). The one exception to "whole
+    /// memories only": an excerpt is a contiguous span of a memory's current content,
+    /// never cut inside a segment, and overlapping segment text appears once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granularity: Option<Granularity>,
 }
 
 /// How context compilation chooses memories for the token budget. Every strategy
@@ -1224,6 +1303,19 @@ pub struct ContextItem {
     pub estimated_tokens: u32,
     /// Human-readable reason for inclusion.
     pub explanation: String,
+    /// Present when `content` is an excerpt of the memory (`granularity: segment`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<ContextExcerpt>,
+}
+
+/// The span of a memory's current content that a context item holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ContextExcerpt {
+    /// `[start_char, end_char)` in Unicode scalar values.
+    pub start_char: u32,
+    pub end_char: u32,
+    /// The retrieved segments merged into this excerpt, in order.
+    pub segment_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -1243,6 +1335,8 @@ pub struct OmittedItem {
     pub estimated_tokens: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duplicate_of: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<ContextExcerpt>,
 }
 
 /// Currently valid memories that disagree on the same entity and attribute. Both

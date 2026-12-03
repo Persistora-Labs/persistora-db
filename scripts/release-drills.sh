@@ -206,6 +206,7 @@ SELECT 'api_keys', count(*), md5(coalesce(string_agg(k::text, '|' ORDER BY id), 
 SELECT 'memories', count(*), md5(coalesce(string_agg(m::text, '|' ORDER BY id), '')) FROM memories m UNION ALL
 SELECT 'memory_versions', count(*), md5(coalesce(string_agg(v::text, '|' ORDER BY memory_id, version), '')) FROM memory_versions v UNION ALL
 SELECT 'memory_relations', count(*), md5(coalesce(string_agg(r::text, '|' ORDER BY id), '')) FROM memory_relations r UNION ALL
+SELECT 'memory_segments', count(*), md5(coalesce(string_agg(g::text, '|' ORDER BY id), '')) FROM memory_segments g UNION ALL
 SELECT 'audit_events', count(*), md5(coalesce(string_agg(e::text, '|' ORDER BY id), '')) FROM audit_events e UNION ALL
 SELECT '_sqlx_migrations', count(*), md5(coalesce(string_agg(version::text || encode(checksum, 'hex'), '|' ORDER BY version), '')) FROM _sqlx_migrations UNION ALL
 SELECT 'rls_forced', count(*), string_agg(relname, ',' ORDER BY relname) FROM pg_class WHERE relforcerowsecurity"

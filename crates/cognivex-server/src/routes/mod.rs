@@ -47,6 +47,7 @@ pub fn router(state: AppState) -> Router {
                 .delete(memories::delete_memory),
         )
         .route("/v1/memories/{id}/versions", get(memories::list_versions))
+        .route("/v1/memories/{id}/segments", get(memories::list_segments))
         .route(
             "/v1/memories/conflicts",
             post(intelligence::detect_conflicts),

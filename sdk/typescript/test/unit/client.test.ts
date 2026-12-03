@@ -144,6 +144,26 @@ describe("batch create", () => {
     expect(r.results.map((x) => x.id)).toEqual(["m0", "m1"]);
   });
 
+  it("sends segmentation and granularity and lists segments", async () => {
+    const m = mockFetch(
+      json(201, { status: "created", memory: { id: "m0" } }),
+      json(200, { results: [] }),
+      json(200, { memory_id: "m0", current: true, segments: [] }),
+    );
+    const c = client(m.fn);
+    await c.memories.create({
+      memory_type: "episodic",
+      content: "User: hi\nAssistant: hello",
+      segmentation: { strategy: "turn", max_tokens: 64 },
+    });
+    expect(JSON.parse(String(m.calls[0]!.init.body)).segmentation).toEqual({ strategy: "turn", max_tokens: 64 });
+    await c.memories.search({ query: "hi", granularity: "segment" });
+    expect(JSON.parse(String(m.calls[1]!.init.body)).granularity).toBe("segment");
+    const l = await c.memories.listSegments("m0");
+    expect(m.calls[2]!.url).toBe("http://cvx.test/v1/memories/m0/segments");
+    expect(l.current).toBe(true);
+  });
+
   it("resolves a rejected atomic batch with its per-item errors", async () => {
     const rejected = {
       ...ok,

@@ -358,6 +358,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/memories/{id}/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current segments of a memory stored with `segmentation`, in order. Segments are
+         *     read under the memory's own access rules (404 if the memory is not readable).
+         */
+        get: operations["list_segments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/memories/{id}/supersede": {
         parameters: {
             query?: never;
@@ -562,6 +582,7 @@ export interface components {
             /** @description Only memories whose fact has this entity (case-insensitive). */
             entity?: string | null;
             format?: components["schemas"]["ContextFormat"] | null;
+            granularity?: components["schemas"]["Granularity"] | null;
             /** @description Include each memory's provenance object (default false). */
             include_provenance?: boolean | null;
             keyword_ranking?: components["schemas"]["KeywordRanking"] | null;
@@ -728,6 +749,18 @@ export interface components {
             entity: string;
             memory_ids: string[];
         };
+        /** @description The span of a memory's current content that a context item holds. */
+        ContextExcerpt: {
+            /** Format: int32 */
+            end_char: number;
+            /** @description The retrieved segments merged into this excerpt, in order. */
+            segment_ids: string[];
+            /**
+             * Format: int32
+             * @description `[start_char, end_char)` in Unicode scalar values.
+             */
+            start_char: number;
+        };
         /**
          * @description How the compiled context is rendered. Memory content is untrusted data in every
          *     format: it is escaped so that it cannot add lines, items or messages of its own.
@@ -746,6 +779,7 @@ export interface components {
              * @description Approximate tokens of this item's rendered line.
              */
             estimated_tokens: number;
+            excerpt?: components["schemas"]["ContextExcerpt"] | null;
             /** @description Human-readable reason for inclusion. */
             explanation: string;
             fact?: components["schemas"]["Fact"] | null;
@@ -842,6 +876,7 @@ export interface components {
             /** Format: date-time */
             occurred_at?: string | null;
             provenance?: Record<string, unknown> | null;
+            segmentation?: components["schemas"]["SegmentationConfig"] | null;
             source?: string | null;
             /**
              * Format: int64
@@ -959,6 +994,11 @@ export interface components {
         };
         /** @enum {string} */
         Fusion: "weighted" | "rrf";
+        /**
+         * @description Retrieval unit.
+         * @enum {string}
+         */
+        Granularity: "memory" | "segment";
         GraphNode: {
             /**
              * Format: int32
@@ -1004,6 +1044,21 @@ export interface components {
             memories: components["schemas"]["Memory"][];
             /** @description Pass as `cursor` for the next page; absent on the last page. */
             next_cursor?: string | null;
+        };
+        /**
+         * @description `GET /v1/memories/{id}/segments`: the current segments of a memory the caller can
+         *     read, in order. Empty (and no `segmentation`) for memories stored without one.
+         */
+        ListSegmentsResponse: {
+            /**
+             * @description `false` when segments exist but were cut from older content (the memory was
+             *     changed by a binary without segmentation support); they are never retrieved.
+             */
+            current: boolean;
+            /** Format: uuid */
+            memory_id: string;
+            segmentation?: components["schemas"]["SegmentationConfig"] | null;
+            segments: components["schemas"]["MemorySegment"][];
         };
         ListVersionsResponse: {
             /**
@@ -1101,6 +1156,25 @@ export interface components {
             /** Format: uuid */
             target_id: string;
         };
+        /** @description One stored segment of a memory. */
+        MemorySegment: {
+            /** Format: int32 */
+            approx_tokens: number;
+            content: string;
+            /** Format: int32 */
+            embedding_dim?: number | null;
+            /** @description Embedding space of the segment's embedding (absent without one). */
+            embedding_model?: string | null;
+            embedding_model_version?: string | null;
+            /** Format: int32 */
+            end_char: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            /** Format: int32 */
+            start_char: number;
+        };
         MemoryStats: {
             by_type: components["schemas"]["MemoryTypeCounts"];
             /**
@@ -1186,6 +1260,7 @@ export interface components {
             duplicate_of?: string | null;
             /** Format: int32 */
             estimated_tokens: number;
+            excerpt?: components["schemas"]["ContextExcerpt"] | null;
             /** Format: uuid */
             memory_id: string;
             /** Format: int32 */
@@ -1375,6 +1450,7 @@ export interface components {
             memory: components["schemas"]["Memory"];
             /** Format: double */
             score: number;
+            segment?: components["schemas"]["SegmentMatch"] | null;
         };
         SearchRequest: {
             /**
@@ -1405,6 +1481,7 @@ export interface components {
             embedding_model_version?: string | null;
             filters?: components["schemas"]["SearchFilters"] | null;
             fusion?: components["schemas"]["Fusion"] | null;
+            granularity?: components["schemas"]["Granularity"] | null;
             include_embedding?: boolean | null;
             keyword_ranking?: components["schemas"]["KeywordRanking"] | null;
             /**
@@ -1440,6 +1517,49 @@ export interface components {
             /** Format: int32 */
             vector_candidates: number;
         };
+        /** @description A retrieved segment of `SearchHit.memory`. */
+        SegmentMatch: {
+            /**
+             * Format: int32
+             * @description Approximate tokens (`approx_chars_div_4`).
+             */
+            approx_tokens: number;
+            content: string;
+            /** Format: int32 */
+            end_char: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            seq: number;
+            /**
+             * Format: int32
+             * @description `[start_char, end_char)` in Unicode scalar values of the parent's content.
+             */
+            start_char: number;
+        };
+        /**
+         * @description `segmentation` of a create request. Validated by
+         *     [`crate::validation::validate_segmentation`].
+         */
+        SegmentationConfig: {
+            /**
+             * Format: int32
+             * @description Approximate tokens per segment, 16..=2048 (default 256).
+             */
+            max_tokens?: number | null;
+            /**
+             * Format: int32
+             * @description Approximate tokens repeated from the end of the previous segment,
+             *     0..=max_tokens/2 (default 0).
+             */
+            overlap_tokens?: number | null;
+            strategy: components["schemas"]["SegmentationStrategy"];
+        };
+        /**
+         * @description How unit boundaries are found (see the module docs).
+         * @enum {string}
+         */
+        SegmentationStrategy: "sentence" | "paragraph" | "turn";
         /**
          * @description Counts computed in one database snapshot at `generated_at`, restricted to what the
          *     caller may read. Nothing here reveals the existence of unreadable memories.
@@ -2828,6 +2948,44 @@ export interface operations {
             };
             /** @description relation_cycle */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_segments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Memory id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSegmentsResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

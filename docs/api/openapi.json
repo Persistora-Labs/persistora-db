@@ -1865,6 +1865,61 @@
         ]
       }
     },
+    "/v1/memories/{id}/segments": {
+      "get": {
+        "tags": [
+          "memories"
+        ],
+        "summary": "The current segments of a memory stored with `segmentation`, in order. Segments are\nread under the memory's own access rules (404 if the memory is not readable).",
+        "operationId": "list_segments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Memory id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSegmentsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories/{id}/supersede": {
       "post": {
         "tags": [
@@ -2481,6 +2536,17 @@
               }
             ]
           },
+          "granularity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Granularity",
+                "description": "`memory` (default): whole memories. `segment`: retrieve segments, merge the\noverlapping or adjacent retrieved spans of each memory into excerpts, and pack\nexcerpts (`items[].excerpt` gives their offsets). The one exception to \"whole\nmemories only\": an excerpt is a contiguous span of a memory's current content,\nnever cut inside a segment, and overlapping segment text appears once."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "include_provenance": {
             "type": [
               "boolean",
@@ -2907,6 +2973,36 @@
           }
         }
       },
+      "ContextExcerpt": {
+        "type": "object",
+        "description": "The span of a memory's current content that a context item holds.",
+        "required": [
+          "start_char",
+          "end_char",
+          "segment_ids"
+        ],
+        "properties": {
+          "end_char": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "segment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The retrieved segments merged into this excerpt, in order."
+          },
+          "start_char": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`[start_char, end_char)` in Unicode scalar values.",
+            "minimum": 0
+          }
+        }
+      },
       "ContextFormat": {
         "type": "string",
         "description": "How the compiled context is rendered. Memory content is untrusted data in every\nformat: it is escaped so that it cannot add lines, items or messages of its own.",
@@ -2953,6 +3049,17 @@
             "format": "int32",
             "description": "Approximate tokens of this item's rendered line.",
             "minimum": 0
+          },
+          "excerpt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContextExcerpt",
+                "description": "Present when `content` is an excerpt of the memory (`granularity: segment`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "explanation": {
             "type": "string",
@@ -3192,6 +3299,17 @@
             "type": [
               "object",
               "null"
+            ]
+          },
+          "segmentation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SegmentationConfig",
+                "description": "Also store the content as retrievable segments (sentence, paragraph or turn\nchunks). The memory itself is stored whole; segments inherit its access and\nlifecycle, and are re-cut when its content changes. Segment embeddings come from\nthe server's embedding provider (none without one: keyword retrieval only)."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "source": {
@@ -3497,6 +3615,14 @@
           "rrf"
         ]
       },
+      "Granularity": {
+        "type": "string",
+        "description": "Retrieval unit.",
+        "enum": [
+          "memory",
+          "segment"
+        ]
+      },
       "GraphNode": {
         "type": "object",
         "required": [
@@ -3621,6 +3747,41 @@
               "null"
             ],
             "description": "Pass as `cursor` for the next page; absent on the last page."
+          }
+        }
+      },
+      "ListSegmentsResponse": {
+        "type": "object",
+        "description": "`GET /v1/memories/{id}/segments`: the current segments of a memory the caller can\nread, in order. Empty (and no `segmentation`) for memories stored without one.",
+        "required": [
+          "memory_id",
+          "current",
+          "segments"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "`false` when segments exist but were cut from older content (the memory was\nchanged by a binary without segmentation support); they are never retrieved."
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "segmentation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SegmentationConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorySegment"
+            }
           }
         }
       },
@@ -3861,6 +4022,68 @@
           }
         }
       },
+      "MemorySegment": {
+        "type": "object",
+        "description": "One stored segment of a memory.",
+        "required": [
+          "id",
+          "seq",
+          "start_char",
+          "end_char",
+          "content",
+          "approx_tokens"
+        ],
+        "properties": {
+          "approx_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "content": {
+            "type": "string"
+          },
+          "embedding_dim": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "embedding_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Embedding space of the segment's embedding (absent without one)."
+          },
+          "embedding_model_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_char": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start_char": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "MemoryStats": {
         "type": "object",
         "required": [
@@ -4037,6 +4260,16 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "excerpt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContextExcerpt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "memory_id": {
             "type": "string",
@@ -4510,6 +4743,17 @@
           "score": {
             "type": "number",
             "format": "double"
+          },
+          "segment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SegmentMatch",
+                "description": "The matching segment (`granularity: segment` only)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -4572,6 +4816,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Fusion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "granularity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Granularity",
+                "description": "What is retrieved and ranked (default `memory`). See [`Granularity`]."
               },
               {
                 "type": "null"
@@ -4698,6 +4953,89 @@
             "minimum": 0
           }
         }
+      },
+      "SegmentMatch": {
+        "type": "object",
+        "description": "A retrieved segment of `SearchHit.memory`.",
+        "required": [
+          "id",
+          "seq",
+          "start_char",
+          "end_char",
+          "content",
+          "approx_tokens"
+        ],
+        "properties": {
+          "approx_tokens": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Approximate tokens (`approx_chars_div_4`).",
+            "minimum": 0
+          },
+          "content": {
+            "type": "string"
+          },
+          "end_char": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start_char": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`[start_char, end_char)` in Unicode scalar values of the parent's content.",
+            "minimum": 0
+          }
+        }
+      },
+      "SegmentationConfig": {
+        "type": "object",
+        "description": "`segmentation` of a create request. Validated by\n[`crate::validation::validate_segmentation`].",
+        "required": [
+          "strategy"
+        ],
+        "properties": {
+          "max_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Approximate tokens per segment, 16..=2048 (default 256).",
+            "minimum": 0
+          },
+          "overlap_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Approximate tokens repeated from the end of the previous segment,\n0..=max_tokens/2 (default 0).",
+            "minimum": 0
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/SegmentationStrategy"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SegmentationStrategy": {
+        "type": "string",
+        "description": "How unit boundaries are found (see the module docs).",
+        "enum": [
+          "sentence",
+          "paragraph",
+          "turn"
+        ]
       },
       "StatsResponse": {
         "type": "object",
