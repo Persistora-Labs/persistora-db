@@ -423,13 +423,9 @@ impl Store {
 
     async fn search_segments_once(&self, ctx: &Ctx, s: &SearchSpec) -> Result<SearchOutcome> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
-        // Custom plans for every statement of this search (see `Store::search`).
-        let now: DateTime<Utc> = sqlx::query_scalar(
-            "SELECT now() FROM set_config('plan_cache_mode', 'force_custom_plan', true)",
-        )
-        .fetch_one(&mut *tx)
-        .await?;
+        // One snapshot, its `now()` and custom plans for every statement of this search
+        // (see `Store::search`), set up in one round trip after BEGIN.
+        let (mut tx, now) = self.begin_read(p, true).await?;
         let kw = match &s.query {
             Some(q) => keyword(&mut tx, p, s, now, q).await?,
             None => Vec::new(),
