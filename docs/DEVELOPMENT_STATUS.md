@@ -62,7 +62,7 @@ These measure the rules on curated cases, not real-world memory quality:
 | Temporal point-in-time answers | 16/16 correct |
 | Access control (5 callers, 77 checks over every read surface and vector strategy, plus another tenant) | 0 leaks |
 | Context at 400 tokens | **2 of 3 required facts packed**; nothing outdated or duplicated packed. **No token savings** against plain concatenation of search results (371 vs 237 approximate tokens): per-line metadata and the untrusted-data header cost more than they save here. Recorded as a known limitation with a floor (benchmarks/evaluations/README.md) |
-| LoCoMo retrieval-only | Not yet run to completion in CI: the job stops at the first strict failure, and the context gate was failing until this change |
+| LoCoMo retrieval-only (1,982 questions, offline lexical `hash` embedder + keyword, no LLM; run [47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750)) | recall@10 0.588, hit@10 0.644, 1,000-token context evidence coverage 0.603; categories 1 and 3 about 0.3. **Not comparable** with published QA scores (BENCHMARKS.md §5). The same run re-confirmed the synthetic results above with `--strict` passing |
 
 Benchmarks: [BENCHMARKS.md](BENCHMARKS.md) §5. Runs on shared CI runners are smoke tests.
 The default exact-search threshold (2000) is based on run 47007386550. The first

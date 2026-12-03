@@ -136,6 +136,38 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### CI — 2026-12-03, commit `fbd5331` ([run 47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750)) — LoCoMo, retrieval only
+
+This run measures retrieval only. There is no LLM reader or judge, so the numbers are
+**not comparable** with published LoCoMo QA scores (COMPETITIVE_ANALYSIS.md §9.3).
+
+Setup:
+- data: `locomo10.json` from a pinned commit (sha256 `79fa87e9…`, CC BY-NC 4.0),
+  downloaded at run time and never committed;
+- one fresh tenant per conversation;
+- embedder: the offline `hash` provider, which is lexical feature hashing and not a
+  semantic model, combined with keyword search;
+- top 10 for recall and hit; a 1,000-token compiled context for evidence coverage.
+
+| Category (LoCoMo numbering) | Questions | Recall@10 | Hit@10 | Context evidence coverage |
+|---|---|---|---|---|
+| all | 1982 | 0.588 | 0.644 | 0.603 |
+| 1 | 282 | 0.327 | 0.592 | 0.342 |
+| 2 | 321 | 0.671 | 0.704 | 0.689 |
+| 3 | 92 | 0.305 | 0.413 | 0.310 |
+| 4 | 841 | 0.671 | 0.687 | 0.685 |
+| 5 | 446 | 0.595 | 0.601 | 0.611 |
+
+Reading:
+- About 4 in 10 questions do not get all their evidence turns into the top 10 with a
+  lexical embedder. Categories 1 and 3 are the weakest, at about 0.3 recall. The
+  dataset numbers its categories; this table does not map them to question types.
+- The compiled context (mean 980 approximate tokens) covers slightly more evidence
+  than the top 10, because it packs whole turns up to the budget.
+- A semantic embedding model is expected to change these numbers; this has not been
+  run (`--embedding-provider`).
+- LongMemEval has not been run in CI: its 277 MB download is too large for every PR.
+
 ### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
 
 This is the same setup as the run below (10,000 records, 384-d, k = 10, seed 42, one
