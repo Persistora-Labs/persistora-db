@@ -258,18 +258,22 @@ def main():
     args = ap.parse_args()
     url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
     token = os.environ["COGNIVEX_ADMIN_TOKEN"]
-    env = Env(url, token)
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    # Every evaluation runs in its own fresh tenant: the fixtures share entities (Acme),
+    # and one fixture's memories must not compete in another's search or context budget.
+    fresh = lambda: Env(url, token)  # noqa: E731
+    env = fresh()
     result = {
         "label": "synthetic",
         "timestamp": now.isoformat(),
         "server": env.op.health(),
         "conflicts": eval_conflicts(env, now),
-        "temporal": eval_temporal(env, now),
-        "access": eval_access(env, url, token),
-        "context": eval_context(env, now),
-        "notes": "Synthetic, hand-labelled fixtures; deterministic rules, no LLM. Not a measure of "
-                 "real-world memory quality. Token counts are approximate (chars/4).",
+        "temporal": eval_temporal(fresh(), now),
+        "access": eval_access(fresh(), url, token),
+        "context": eval_context(fresh(), now),
+        "notes": "Synthetic, hand-labelled fixtures; deterministic rules, no LLM; one fresh tenant "
+                 "per evaluation. Not a measure of real-world memory quality. Token counts are "
+                 "approximate (chars/4).",
     }
     print(json.dumps(result, indent=2))
     if args.out:

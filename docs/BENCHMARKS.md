@@ -136,6 +136,53 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
+
+This is the same setup as the run below (10,000 records, 384-d, k = 10, seed 42, one
+shared runner, Cognivex `exact_threshold` 2000, Qdrant HNSW m 16, ef_construct 64,
+`hnsw_ef` 100). Two steps were added:
+- 20 untimed warm-up queries per workload and strategy, for both systems;
+- `ANALYZE memories` after each Cognivex load (`after_load` in the JSON).
+
+Smoke numbers, not a benchmark (rule 4).
+
+| Dataset / workload (rows) | System, strategy (path) | p50 ms | p95 ms | Recall@10 mean / min |
+|---|---|---|---|---|
+| clustered / all (10000) | Cognivex auto (approximate, large set) | 2.90 | 3.30 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex approximate | 2.78 | 3.44 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex exact | 12.78 | 14.82 | 1.0 / 1.0 |
+| clustered / all (10000) | Qdrant approximate / exact | 0.86 / 1.33 | 0.94 / 1.43 | 1.0 / 1.0 |
+| clustered / own 200 among 10000 (writer) | Cognivex auto (exact, small set) / approximate / exact | 4.10 / 4.69 / 3.95 | 7.17 / 6.75 / 7.00 | 1.0 / 1.0 |
+| clustered / one agent's 200 (admin filter) | Cognivex auto (exact, small set) / approximate / exact | 2.60 / 2.81 / 2.66 | 3.19 / 3.14 / 2.90 | 1.0 / 1.0 |
+| clustered / one agent's 200 (filter) | Qdrant approximate / exact | 0.76 / 0.73 | 0.82 / 0.79 | 1.0 / 1.0 |
+| uniform / all (10000) | Cognivex auto (approximate, large set) | 5.61 | 6.80 | **0.388 / 0.1** |
+| uniform / all (10000) | Cognivex approximate / exact | 5.60 / 14.41 | 6.91 / 17.65 | 0.388 / 0.1 and 1.0 / 1.0 |
+| uniform / all (10000) | Qdrant approximate / exact | 0.94 / 1.00 | 1.02 / 1.08 | 0.568 / 0.2 and 1.0 / 1.0 |
+
+Client-observed writes per second: Cognivex 884.7 (clustered) and 657.3 (uniform), one
+memory per request, 8 concurrent. Qdrant 4878.4 and 4651.5, batched upserts of 256.
+These do not measure the same operation.
+
+What this run settles:
+- **The `auto` anomaly below was a harness artifact.** With warm-up and ANALYZE, `auto`
+  costs the same as `approximate` on the same path (2.90 vs 2.78 ms). On the
+  small-candidate workloads it picks exact search, at the latency of the other
+  strategies, with recall 1.0.
+- **Exact versus HNSW at 10,000 rows:** exact is about 4.6× slower on clustered data
+  (12.8 vs 2.8 ms) at equal recall. This supports keeping the threshold at 2000, not
+  10,000.
+- **Unfavorable for Cognivex:**
+  - Qdrant was faster at p50 on every workload here: 3.2–6.0× for approximate search
+    and 3.6–14× for exact search.
+  - On uniform random data, `auto` returns HNSW results with recall@10 0.388 (Qdrant:
+    0.568 at `hnsw_ef` 100). Cognivex used its default `ef_search`, so the two systems
+    are not at equal effort. Pass `vector_strategy: "exact"` or a higher `ef_search`
+    when recall matters more than latency.
+  - Uniform 384-d data is a worst case for HNSW; the clustered data is closer to real
+    embeddings (§3b).
+- These are smoke figures from one shared runner, not a ranking of the engines.
+
+
 ### CI smoke — 2026-12-03, merge `ca71f64` ([run 47010965927](https://github.com/vsakati6691/COGNIVEX/actions/runs/47010965927), job "benchmark comparison smoke") — Cognivex vs Qdrant, same runner
 
 These are smoke numbers, not a benchmark (rule 4). The setup was 10,000 records,
@@ -168,14 +215,14 @@ What it shows, and what it does not:
   PostgreSQL's. It does not show which engine is faster on dedicated hardware.
 - **Anomaly: `auto` cost about 4× `approximate` on the same path** (clustered/all, both
   `approximate/large_candidate_set`). `auto` was measured first, straight after the
-  bulk load, with no warm-up and possibly before autovacuum's ANALYZE. We suspect a
-  harness artifact (cold caches or stale statistics), not the strategy. The estimate
-  is cached, so it does not explain the gap. The warm-up and `--after-load ANALYZE`
-  steps were added for this reason; the next run decides.
+  bulk load, with no warm-up and before any explicit ANALYZE. **Resolved:** the run
+  above, with warm-up and ANALYZE, shows no gap, so this was a harness artifact.
 - **The uniform run shares the database with the clustered tenant** (20,000 rows in one
   global HNSW index; the tenant predicate filters during the iterative scan). Cognivex
-  `approximate` then reached recall 1.0 at 18.5 ms. With one tenant (run 47007386550)
-  it was 0.356 at 6.7 ms. Qdrant's single-collection HNSW reached 0.59 mean recall on
+  `approximate` then reached recall 1.0 at 18.5 ms, an exact-scan profile. With
+  warm-up and ANALYZE (run above, same shared database) it was 0.388 at 5.6 ms, which
+  matches the single-tenant run 47007386550 (0.356 at 6.7 ms). The likely cause is
+  stale statistics right after the bulk load; no plan was captured. Qdrant's single-collection HNSW reached 0.59 mean recall on
   uniform data, while its exact search gave 1.0.
 
 

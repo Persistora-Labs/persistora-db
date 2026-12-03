@@ -222,7 +222,8 @@ def main():
     result = {
         "label": "smoke" if os.environ.get("GITHUB_ACTIONS") == "true" else "local",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "params": vars(args),
+        # The after-load command may carry a connection string: record only its program.
+        "params": {**vars(args), "after_load": (args.after_load.split() or [None])[0]},
         "environment": {"python": platform.python_version(), "machine": platform.machine(),
                         "system": platform.system(), "server": op.health()},
         "write": {"records": args.records, "seconds": round(write_secs, 3),
