@@ -301,6 +301,15 @@ helm rollback "$REL" 2 -n "$NS" --wait --timeout 10m
 # shutting down (seen in CI: /health with ready=false right after the rollback).
 kubectl -n "$NS" rollout status "deploy/$REL" --timeout=180s
 wait_ready_replicas 2 180
+# `rollout status` returns while old pods are still Terminating (draining, /ready 503)
+# and still reachable through the Service until endpoints catch up (seen in CI run
+# 47030713991). Wait until no server pod is terminating.
+terminating() {
+  kubectl -n "$NS" get pods -l app.kubernetes.io/component=server \
+    -o jsonpath='{range .items[*]}{.metadata.deletionTimestamp}{"\n"}{end}' | grep -c . || true
+}
+for _ in $(seq 1 180); do [ "$(terminating)" = "0" ] && break; sleep 1; done
+[ "$(terminating)" = "0" ] || die "server pods still terminating after the rollback"
 helm test "$REL" -n "$NS" --timeout 3m
 
 # ---- 14. uninstall preserves data, re-install ----------------------------------------
