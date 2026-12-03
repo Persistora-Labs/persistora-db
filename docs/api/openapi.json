@@ -4314,7 +4314,7 @@
               "string",
               "null"
             ],
-            "description": "Natural-language query. Keyword channel: English full-text match on ANY query\nterm, ranked by `ts_rank_cd` (no operator syntax). Also embedded server-side for\nthe vector channel when an embedding provider is configured."
+            "description": "Natural-language query. Keyword channel: English full-text match on ANY query\nterm, ranked by `ts_rank_cd` divided by memory length (no operator syntax). Also\nembedded server-side for the vector channel when an embedding provider is\nconfigured."
           },
           "recency_half_life_hours": {
             "type": [

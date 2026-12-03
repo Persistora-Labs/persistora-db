@@ -597,8 +597,9 @@ pub struct SearchFilters {
 #[serde(deny_unknown_fields)]
 pub struct SearchRequest {
     /// Natural-language query. Keyword channel: English full-text match on ANY query
-    /// term, ranked by `ts_rank_cd` (no operator syntax). Also embedded server-side for
-    /// the vector channel when an embedding provider is configured.
+    /// term, ranked by `ts_rank_cd` divided by memory length (no operator syntax). Also
+    /// embedded server-side for the vector channel when an embedding provider is
+    /// configured.
     #[serde(default)]
     pub query: Option<String>,
     /// Query embedding for vector similarity.

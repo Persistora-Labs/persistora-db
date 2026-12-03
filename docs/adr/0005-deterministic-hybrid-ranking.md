@@ -11,7 +11,7 @@ flaky.
 
 ## Decision
 
-- Generate candidates per channel in PostgreSQL (keyword via `ts_rank_cd`, vector via
+- Generate candidates per channel in PostgreSQL (keyword via `ts_rank_cd`, length-normalized since Phase 5, vector via
   cosine distance, filter-only newest), `k = clamp(limit×4, 50, 400)`.
 - Rank in pure Rust (`cognivex_core::ranking`): signals normalized to [0,1]; weighted sum
   over active signals (defaults kw .35, vec .45, recency .10, importance .07, confidence
