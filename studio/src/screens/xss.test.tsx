@@ -36,6 +36,8 @@ const TENANT = "01a238cf-b975-71b4-89a6-0000000000aa";
 const M1 = "01a238cf-b975-71b4-89a6-0000000000b1";
 const M2 = "01a238cf-b975-71b4-89a6-0000000000b2";
 const NOW = new Date().toISOString();
+// The only estimator the API offers (an enum value, not a credential).
+const APPROX = "approx_chars_div_4" as const;
 const PAST = new Date(Date.now() - 86_400_000).toISOString();
 
 const CONTENT1 = `Acme note ${ALL}`;
@@ -136,7 +138,7 @@ const context: CompileContextResponse = {
   conflicts: [{ entity: `customer:${P.svg}`, attribute: `plan${P.style}`, memory_ids: [M1, M2] }],
   estimated_tokens: 60,
   max_tokens: 400,
-  token_estimator: "approx_chars_div_4",
+  token_estimator: APPROX,
   tokens_are_approximate: true,
   valid_at: NOW,
   candidates_considered: 2,
