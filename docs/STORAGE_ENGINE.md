@@ -9,7 +9,7 @@ extension (0.8.7 in Compose/CI; ≥0.8 recommended). Rationale and alternatives:
 | Need | PostgreSQL feature used |
 |---|---|
 | Durable rows, WAL, crash recovery, MVCC | Core PostgreSQL |
-| Keyword search | Generated `tsvector` column + GIN index, `plainto_tsquery('english', …)` lexemes OR-combined (any term matches), `ts_rank_cd` normalized by document length (flag 2) |
+| Keyword search | Generated `tsvector` column + GIN index, `plainto_tsquery('english', …)` lexemes OR-combined (any term matches), `ts_rank_cd` |
 | Metadata filters | JSONB + GIN `jsonb_path_ops` (`metadata @> filter`) |
 | Vector similarity | pgvector `vector`, cosine distance `<=>`, HNSW |
 | Tenant isolation | Row-level security (FORCE) |

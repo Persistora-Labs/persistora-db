@@ -253,13 +253,6 @@ fn table(s: &SearchSpec) -> (&'static str, &'static str) {
     }
 }
 
-/// `ts_rank_cd` normalization flag for the keyword channel: 2 divides the rank by
-/// the document length (PostgreSQL text-search ranking docs). Without it (0), raw
-/// cover density grows with every repetition of a query term, so verbose memories
-/// outrank short, specific ones and crowd them out of a context token budget. A
-/// compile-time constant interpolated into SQL (invariant 3), never user input.
-pub const KEYWORD_RANK_NORMALIZATION: i32 = 2;
-
 async fn keyword_channel(
     conn: &mut PgConnection,
     p: &Principal,
@@ -276,10 +269,8 @@ async fn keyword_channel(
     // Natural-language recall: match ANY query term (OR), rank by coverage/density.
     // `plainto_tsquery` parses no operators from user input and joins lexemes with
     // ' & '; its canonical text form re-parses safely after swapping in ' | '.
-    // The rank is length-normalized (KEYWORD_RANK_NORMALIZATION) so a long memory
-    // that repeats query terms does not outrank a short, focused one.
     let mut qb = QueryBuilder::<Postgres>::new(format!(
-        "SELECT {id} AS id, ts_rank_cd({tsv}, q.q, {KEYWORD_RANK_NORMALIZATION})::float8 AS score FROM {tbl}, \
+        "SELECT {id} AS id, ts_rank_cd({tsv}, q.q)::float8 AS score FROM {tbl}, \
          CAST(replace(CAST(plainto_tsquery('english', "
     ));
     qb.push_bind(q.to_string())
