@@ -601,6 +601,25 @@ jobs:
           COGNIVEX_URL: http://127.0.0.1:8080
           COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: python3 examples/integrations/offline_agent.py
+      - name: Use-case demos (customer support, SRE, multi-agent across a server restart)
+        env:
+          COGNIVEX_URL: http://127.0.0.1:8080
+          COGNIVEX_ENTERPRISE_DEMO_STATE: ${{ runner.temp }}/enterprise-demo-state.json
+        run: |
+          set -eu
+          python3 examples/use-cases/customer_support.py
+          python3 examples/use-cases/devops_sre.py
+          python3 examples/use-cases/enterprise_multi_agent.py --phase write
+          # Restart the server (same binary, database and settings) between the phases.
+          pkill -TERM -f 'target/debug/cognivex-server serve'
+          for i in $(seq 1 60); do pgrep -f 'target/debug/cognivex-server serve' > /dev/null || break; sleep 0.5; done
+          if pgrep -f 'target/debug/cognivex-server serve' > /dev/null; then echo "server did not stop"; exit 1; fi
+          echo "--- server restarted ---" >> "$RUNNER_TEMP/server.log"
+          COGNIVEX_BIND=0.0.0.0:8080 ./target/debug/cognivex-server serve >> "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready > /dev/null 2>&1 && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8080/ready
+          python3 examples/use-cases/enterprise_multi_agent.py --phase verify
+          rm -f "$COGNIVEX_ENTERPRISE_DEMO_STATE"
       - name: Build and start the Studio container against this server
         run: |
           set -eux
