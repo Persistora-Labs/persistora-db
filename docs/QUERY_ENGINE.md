@@ -9,7 +9,7 @@ Code: `crates/cognivex-storage/src/search.rs` (candidate generation) and
 ```
 SearchRequest ─validate─► resolve embedding (client-supplied, or server embedder on `query`)
   │
-  ├─ keyword channel   (if query)      top-k by ts_rank_cd(search_tsv, any-term query)
+  ├─ keyword channel   (if query)      top-k by ts_rank_cd(search_tsv, any-term query, 2)
   ├─ vector channel    (if embedding)  top-k by cosine distance, same dim [+ same model]
   └─ filter channel    (neither)       newest k by created_at
         ▼ union of ids (BTreeMap → deterministic order)
@@ -27,7 +27,7 @@ and the request filters (`memory_types`, `agent_ids`, `user_id`, `source`, `meta
 
 | Signal | Definition |
 |---|---|
-| keyword | `ts_rank_cd / max(ts_rank_cd over candidates)`; 0 if not matched by keyword |
+| keyword | length-normalized `ts_rank_cd` (flag 2: divided by the memory's length) `/ max` over candidates; 0 if not matched by keyword |
 | vector | `clamp(1 − cosine_distance, 0, 1)`; 0 if not in the vector channel |
 | recency | `0.5 ^ (age_hours / half_life)`, age from `occurred_at` else `created_at`, reference = DB `clock_timestamp()` or `as_of`; default half-life 168 h |
 | importance, confidence | stored values |
@@ -145,7 +145,10 @@ pre-adaptive behaviour (always the index). `scripts/explain-plans.sh` captures t
 - A client-supplied embedding must name its `embedding_model` (400 otherwise);
   vectors are compared only within one model, version and dimension.
 - The keyword channel matches documents containing ANY query term (lexemes from
-  `plainto_tsquery`, OR-combined) and ranks them by `ts_rank_cd`, so documents covering
-  more terms rank higher. No operator syntax (quotes, `-negation`, `OR`) is supported;
+  `plainto_tsquery`, OR-combined) and ranks them by `ts_rank_cd` divided by document
+  length (normalization flag 2), so documents where query terms are denser rank higher.
+  Without the length division, a long memory that repeats query terms outranked short,
+  specific memories and crowded them out of compiled context. The trade-off: a very
+  short memory that matches one term can outrank a longer one that matches several. No operator syntax (quotes, `-negation`, `OR`) is supported;
   user text is never parsed as `tsquery` syntax.
 - Keyword search uses the `english` text-search configuration only.
