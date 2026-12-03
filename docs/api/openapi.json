@@ -1002,7 +1002,7 @@
           {
             "name": "fact_entity",
             "in": "path",
-            "description": "Only memories whose fact has this entity (exact match).",
+            "description": "Only memories whose fact has this entity (case-insensitive, trimmed; the same\nfact key as search and conflict detection).",
             "required": true,
             "schema": {
               "type": [
@@ -1014,7 +1014,7 @@
           {
             "name": "fact_attribute",
             "in": "path",
-            "description": "Only memories whose fact has this attribute (exact match).",
+            "description": "Only memories whose fact has this attribute (case-insensitive, trimmed).",
             "required": true,
             "schema": {
               "type": [

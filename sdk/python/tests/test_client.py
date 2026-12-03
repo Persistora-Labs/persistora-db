@@ -40,6 +40,12 @@ class _Handler(BaseHTTPRequestHandler):
         self._record()
         if self.path == "/health":
             return self._reply(200, {"status": "ok", "version": "0.1.0"})
+        if self.path.startswith("/v1/memories/redirect"):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         if self.headers.get("Authorization") != "Bearer cvx_test":
             return self._reply(401, {"error": {"code": "unauthorized", "message": "no", "request_id": "r1"}})
         self._reply(200, {"id": "m1", "path": self.path})
@@ -178,14 +184,22 @@ class MockTests(unittest.TestCase):
         self.assertIsNone(_Handler.calls[-1][3]["fact"])
 
     def test_listing_stats_and_audit_requests(self):
-        self.db.memories.list(limit=2, owner="me", has_fact=True, fact_entity="customer:acme")
+        owner = "0190f2a4-0000-7000-8000-000000000001"
+        self.db.memories.list(limit=2, owner=owner, has_fact=True, fact_entity="customer:acme")
         self.assertEqual(_Handler.calls[-1][:2],
-                         ("GET", "/v1/memories?limit=2&owner=me&has_fact=true&fact_entity=customer%3Aacme"))
+                         ("GET", f"/v1/memories?limit=2&owner={owner}&has_fact=true&fact_entity=customer%3Aacme"))
         self.db.stats()
         self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/stats"))
         self.db.audit(limit=5, before_id=10, action="memory.create", outcome="denied")
         self.assertEqual(_Handler.calls[-1][:2],
                          ("GET", "/v1/audit?limit=5&before_id=10&action=memory.create&outcome=denied"))
+
+    def test_redirects_are_not_followed(self):
+        # The key must never be re-sent to a redirect target (same or another host).
+        with self.assertRaises(CognivexError) as cm:
+            self.db.memories.get("redirect")
+        self.assertEqual(cm.exception.status, 302)
+        self.assertFalse(any(path == "/elsewhere" for _, path, _, _ in _Handler.calls))
 
     def test_transport_error(self):
         with self.assertRaises(CognivexError) as cm:

@@ -15,6 +15,17 @@ MEMORY_TYPES = ("episodic", "semantic", "procedural", "working")
 _UNSET = object()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The Cognivex API never redirects. urllib would otherwise re-send every request
+    header, including ``Authorization``, to whatever host a redirect names."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 class CognivexError(Exception):
     """An error returned by the Cognivex API (or a transport failure, status=None)."""
 
@@ -66,7 +77,8 @@ class _Http:
             hdrs["Authorization"] = f"Bearer {tok}"
         req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            # A 3xx surfaces as an HTTPError (status 3xx) instead of being followed.
+            with _OPENER.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
@@ -225,7 +237,7 @@ class Memories:
              fact_attribute: Optional[str] = None) -> dict:
         """Live memories the caller can read, newest first (keyset pagination).
 
-        ``owner`` is ``"me"`` or an agent id. Returns ``{"memories", "next_cursor"}``.
+        ``owner`` is an agent id (UUID). Returns ``{"memories", "next_cursor"}``.
         """
         return self._h.request("GET", "/v1/memories", query={
             "limit": limit, "cursor": cursor, "memory_type": memory_type, "owner": owner,
