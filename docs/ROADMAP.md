@@ -71,6 +71,33 @@ Next: freshness and decay *signals* (heuristic, labelled as such), lifecycle pol
 with dry-run and audit, consolidation in Studio and MCP, benchmarks on documented
 hardware.
 
+## Phase 6 — Retrieval quality and public alpha launch (draft PRs #14–#20)
+
+**Retrieval and context (opt-in):**
+- BM25 keyword ranking over readable memories only;
+- utility context selection;
+- the compact context format.
+
+On LoCoMo, retrieval only with the hash embedder, recall@10 is 0.588 → 0.649 and context coverage 0.603 → 0.686. Defaults are unchanged.
+
+**Evaluations and evidence:**
+- A/B evaluations with dev and held-out splits;
+- a 100K scale benchmark against plain pgvector and Qdrant;
+- adversarial security tests.
+
+**Launch:**
+- release pre-flight and provenance;
+- three use-case demos;
+- a static website (not deployed);
+- a launch kit (nothing published).
+
+Evidence: DEVELOPMENT_STATUS "Phase 6".
+
+Next:
+- evaluate the opt-in strategies with a real embedding model before changing defaults;
+- fix the filtered `auto` latency anomaly;
+- reduce per-request overhead at scale.
+
 ## v0.4 — Query surface
 
 - SQL read interface over memories (via PostgreSQL views or a query layer).

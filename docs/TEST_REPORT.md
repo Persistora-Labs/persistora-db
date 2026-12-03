@@ -150,3 +150,59 @@ CI (18/18) and the release dry run (7/7). The maintainer then re-runs the releas
 run on `main` and follows RELEASE_CHECKLIST.md, including
 the new stranded-branch check. Before #13 is merged, the answer is **NO-GO**: `main`
 lacks PRs #10 and #12.
+
+## 10. Phase 6 addendum (2026-12-03, draft PRs #14–#20)
+
+Baseline `main` `d2bd008` (PR #13 merged). `main` CI
+[47034643128](https://github.com/vsakati6691/COGNIVEX/actions/runs/47034643128): pass.
+All merged PR heads #1–#13 are ancestors of `main`.
+
+### CI runs at each PR head
+
+| PR | Head | CI | Other runs |
+|---|---|---|---|
+| #14 release readiness | `9c3d480` | [47036788208](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788208) 18/18 | Release dry run [47036788177](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788177) 7/7; SDK publish dry run [47036800509](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036800509) |
+| #15 demos | `b652248` | [47039067184](https://github.com/vsakati6691/COGNIVEX/actions/runs/47039067184) 18/18 | Demos run in `live clients` with a server restart |
+| #16 retrieval | `1f36369` | [47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000) 18/18 | Earlier head: [47036931004](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036931004) 18/18 (BM25 latency defect) |
+| #17 launch kit | `671865b` | [47038163286](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038163286) 18/18 | — |
+| #18 website | `5318f50` | [47038284287](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038284287) 18/18 | Website build [47038284412](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038284412) |
+| #19 scale benchmarks | `c991f66` | [47044379135](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044379135) 18/18 | Scale run [47038585451](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038585451) |
+| #20 security tests | `56daf68` | [47042496119](https://github.com/vsakati6691/COGNIVEX/actions/runs/47042496119) 18/18 | 81 DB tests; 12/12 Playwright |
+
+The PRs were tested separately. Their combination has not been run on one commit yet. Re-run CI on `main` after the merges.
+
+### Findings
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| G1 | P2 | BM25 keyword ranking ran at p50 216 ms (p95 699 ms) on LoCoMo. The tsquery was computed inside a CTE, so the planner had no constants | Fixed in `1f36369`: p50 6.4 ms, recall identical |
+| G2 | P3 | A terminated database backend surfaced as HTTP 500 | Fixed in PR #20: 503, with a DB test |
+| G3 | P3 | VT/FF/FS/GS/RS and U+0085/U+2028/U+2029 in memory content were not escaped in compiled context | Fixed in PR #20 (`56daf68`): `context_framing_escapes_every_unicode_line_break` |
+| G4 | P2 | Filtered `auto` vector search at 100K rows took 58 ms p50, against 4.3 ms for `exact` on the same filter | **Open.** Results are correct; cause not diagnosed |
+| G5 | Info | A key revoked while a request is in flight does not stop that request; the key is checked once, before the transaction | Documented and tested in PR #20 |
+| F4 (§2) | P2 | 2/3 required facts at 400 tokens | Resolved **opt-in**: `compact` strategies pack 3/3 at 356 tokens. The default still packs 2/3 |
+
+No P0 or P1 was found. No threshold was lowered, and no label, fixture case or test was removed.
+
+### Evaluations, before and after (CI run 47044268000, hash embedder)
+
+| Metric | Before (default) | After (best opt-in) |
+|---|---|---|
+| LoCoMo recall@10 (dev / held-out) | 0.588 (0.591 / 0.586) | 0.649 (0.648 / 0.650), `bm25` |
+| LoCoMo MRR@10 / nDCG@10 | 0.430 / 0.455 | 0.489 / 0.512, `bm25` |
+| LoCoMo context coverage @1000 tokens | 0.603 | 0.686, `utility` + `compact` + `bm25` |
+| LongMemEval-S (50 q) recall@10 / MRR | 0.98 / 0.798 | 1.0 / 0.957, `bm25` |
+| Synthetic context, 400 tokens | 2/3 facts, 371 tokens | 3/3 facts, 356 tokens, `compact` |
+| Outdated / duplicate memories in context | 0 / 0 | 0 / 0 (every strategy) |
+| Unauthorized disclosures (access eval) | 0 of 127 checks | 0 of 127 checks |
+| Temporal correctness | 16/16 | 16/16 |
+
+### Alpha readiness (Phase 6)
+
+**NO-GO until the maintainer completes the setup in RELEASE_CHECKLIST.md (PR #14):**
+- environments with reviewers;
+- the PyPI pending publisher;
+- the npm org and its first publish;
+- merging the PRs, then the pre-flight and dry run on the exact `main` commit.
+
+No code blocker is known.

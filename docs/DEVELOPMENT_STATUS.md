@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-03 · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
+Last updated: 2026-12-03 (Phase 6) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
 or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -32,6 +32,79 @@ sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alph
 "in progress") are historical: those PRs are merged. Nothing is
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
+
+## Phase 6 — retrieval quality and public alpha launch (2026-12-03; draft PRs, none merged)
+
+Baseline: `main` at `d2bd008` (PR #13). Every merged PR head (#1–#13) is an ancestor of
+`origin/main` (`git merge-base --is-ancestor`), so no PR is stranded again. `main` CI
+[47034643128](https://github.com/vsakati6691/COGNIVEX/actions/runs/47034643128): pass.
+Each Phase 6 PR branches from `d2bd008` and is a **draft**. Nothing in this section is on
+`main` until the maintainer merges it.
+
+| PR | Branch | Content | Head | CI of record |
+|---|---|---|---|---|
+| [#14](https://github.com/vsakati6691/COGNIVEX/pull/14) | `fix/final-alpha-readiness` | Fail-closed release pre-flight (`scripts/ci/release-preflight.sh`), chart provenance attestation and `gh attestation verify`, npm publish guards, rewritten RELEASE_CHECKLIST / RELEASE_PROCESS | `9c3d480` | CI [47036788208](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788208) 18/18; release dry run [47036788177](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788177) 7/7; SDK publish dry run [47036800509](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036800509) |
+| [#15](https://github.com/vsakati6691/COGNIVEX/pull/15) | `feat/use-case-demos` | Three offline demos with synthetic data: customer support, DevOps/SRE, multi-agent enterprise. They run in the `live clients` job, including a server restart between the write and verify phases | `b652248` | [47039067184](https://github.com/vsakati6691/COGNIVEX/actions/runs/47039067184) 18/18 |
+| [#16](https://github.com/vsakati6691/COGNIVEX/pull/16) | `perf/retrieval-quality-v2` | Opt-in `keyword_ranking: bm25` (statistics over readable memories only), `selection: utility` and `format: compact` for context, an A/B evaluation harness with dev/held-out splits and LongMemEval in CI. **Defaults unchanged** | `1f36369` | [47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000) 18/18 |
+| [#17](https://github.com/vsakati6691/COGNIVEX/pull/17) | `docs/alpha-launch-kit` | 12-slide deck, 3-minute demo script, overviews, comparison, design-partner onboarding, distribution and registry drafts, issue forms and PR template (nothing posted) | `671865b` | [47038163286](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038163286) 18/18 |
+| [#18](https://github.com/vsakati6691/COGNIVEX/pull/18) | `feat/cognivex-website` | Astro + Starlight site (21 pages), GitHub Pages workflow that builds on PRs and deploys only on manual `workflow_dispatch` to the `github-pages` environment (**not deployed**) | `5318f50` | CI [47038284287](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038284287) 18/18; website build [47038284412](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038284412) |
+| [#19](https://github.com/vsakati6691/COGNIVEX/pull/19) | `perf/scale-benchmarks` | 100K scale harness for Cognivex vs plain pgvector vs Qdrant on one runner (new workflow `benchmarks-scale.yml`; `ci.yml` job names unchanged); results in `docs/benchmarks/SCALE_RESULTS.md` | `c991f66` | CI [47044379135](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044379135) 18/18; scale run [47038585451](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038585451) |
+| [#20](https://github.com/vsakati6691/COGNIVEX/pull/20) | `test/security-gaps` | Adversarial tests: Studio stored XSS, DB interruption, concurrent visibility changes, revocation during operations, consolidation authorization, context framing in every format, selective vector search across tenants | `56daf68` | [47042496119](https://github.com/vsakati6691/COGNIVEX/actions/runs/47042496119) 18/18 (81 DB tests, 12/12 Playwright) |
+| this PR | `docs/phase6-status` | Status documents for Phase 6 | — | docs only |
+
+**Retrieval and context (PR #16, run 47044268000; hash embedder, shared runner, smoke).**
+LoCoMo has 1,982 questions. The dev split is the first half of the conversations; held-out is the second half.
+
+| Config | Recall@10 (dev / held-out) | MRR@10 | nDCG@10 | Search p50 ms | Context coverage @1000 tokens |
+|---|---|---|---|---|---|
+| baseline (`cover_density`, `rank`, `text`) | 0.588 (0.591 / 0.586) | 0.430 | 0.455 | 4.9 | 0.603 |
+| `bm25` search | **0.649** (0.648 / 0.650) | **0.489** | **0.512** | 6.4 | — |
+| `utility` + `compact` + `bm25` context | — | — | — | — | **0.686** (0.685 / 0.686) |
+
+- **Synthetic context fixture (400 tokens):**
+  - The baseline packs 2/3 required facts.
+  - `compact`, `utility_compact` and `utility_compact_bm25` pack **3/3 at 356 tokens** with 0 outdated and 0 duplicates. Strict CI now requires 3/3 for them.
+  - The default floor stays 2. No label or case changed.
+- **LongMemEval-S (50 questions):**
+  - BM25 recall@10 is 1.0 and MRR 0.957, against 0.98 and 0.798 for the default.
+  - Context coverage is 0 for every strategy, because sessions exceed 1,000 tokens and memories are never truncated.
+- **Unchanged by any strategy:**
+  - access: 127 checks, 0 unauthorized disclosures;
+  - temporal: 16/16;
+  - conflicts: the same P/R/F1.
+- **Decision: keep the defaults for the alpha.** The LoCoMo recall@10 target of 0.75 is **not reached** (best 0.650).
+
+**Defects found and fixed in Phase 6.** Each has a regression test, and all are on draft branches.
+- **BM25 latency** (PR #16, found by its own A/B run [47036931004](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036931004)): p50 was 216 ms because the tsquery sat in a CTE. The query text is now parsed first and the tsquery and lexemes are bound as parameters. p50 is 6.4 ms.
+- **P3: a terminated database backend returned 500** (PR #20). It now returns 503.
+- **P3: Unicode line breaks in memory content were not escaped** (PR #20). VT, FF, FS, GS and RS in text/compact, and U+0085, U+2028 and U+2029 in JSON, are now escaped. Test: `context_framing_escapes_every_unicode_line_break`.
+
+**Found and not fixed.**
+- **Filtered `auto` search at 100K** took 58 ms p50 on the exact path, against 4.3 ms for `exact` on the same filter (PR #19, SCALE_RESULTS.md). Cause not yet diagnosed. The likely suspect is the bounded candidate-estimate query, which runs before the exact scan for every filtered request. Results are correct; this is a P2 latency issue.
+- **Revocation semantics:** an API key is checked once per request, before its transaction starts. A request already in flight finishes after revocation (PR #20 documents and tests this).
+
+**Scale (PR #19, run 47038585451).** Shared runner, not authoritative; 100,000 records, 384-d, clustered data, mean of 3 repeats.
+
+| Metric | Cognivex | Plain pgvector | Qdrant |
+|---|---|---|---|
+| Writes/s | 582 | 1297 | 1328 |
+| Approximate top-10 p50 / p99 ms | 4.27 / 9.55 | 1.37 / 1.65 | 1.15 / 1.30 |
+| Recall@10 | 0.9905 | 0.9907 | 0.9998 |
+| QPS with 8 clients | 518 | 1990 | 1992 |
+| Disk | 726 MiB | 394 MiB | 330–933 MiB |
+
+Cognivex is slower or larger on these metrics. Measured contributors to disk:
+- `memory_versions`: 206 MiB;
+- `audit_events`: 69 MiB;
+- each update adds about 5.3 KB of history and audit.
+
+The per-layer latency split (HTTP, auth, RLS, audit, ranking) has not been measured. Cognivex makes no "faster" claim.
+
+**Release readiness: NO-GO until the maintainer actions in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) (PR #14) are done.** The dry runs pass. Still missing:
+- the `release`, `pypi` and `npm` environments with reviewers;
+- the PyPI pending publisher;
+- the npm `@cognivex` org and its first manual publish;
+- merging #14, then running the pre-flight on the exact `main` commit.
 
 ## Phase 5 — performance, intelligence, evaluations (2026-12-03)
 
@@ -347,19 +420,31 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 - Keyword channel matches ANY query term (OR), no query operator syntax.
 - Content with no embeddable tokens is stored without an embedding when a server
   embedder is configured (vector search cannot find it; keyword/filter search can).
+- Retrieval quality was measured with the offline hash embedder only. LoCoMo recall@10 is 0.588 by default and 0.649 with opt-in BM25 (PR #16). The 0.75 target is not reached.
+- Context compilation never truncates a memory. Memories longer than the budget, such as whole LongMemEval sessions, are omitted, and coverage is then 0.
+- At 100K rows (PR #19, shared runner), Cognivex has 2.2–3.8× lower write and query throughput than plain pgvector, plus the filtered `auto` latency anomaly described in Phase 6.
+- Credentials are checked once per request. An in-flight request finishes after its key is revoked.
 
 ## 4. Next tasks (priority order)
 
 The full prioritized launch backlog is [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
-1. Maintainer: review and merge #8, #9, then #10 and #12 (stacked on #9), and #11;
-   then follow docs/RELEASE_CHECKLIST.md (from #8) to tag `v0.3.0-alpha.1`.
-2. Re-run the comparison smoke with warm-up and ANALYZE and settle the `auto` anomaly
-   (BENCHMARKS.md §5); EXPLAIN the multi-tenant HNSW case.
-3. Benchmarks at 100K/1M on documented hardware; soak and mixed read/write workloads.
-4. Studio screen and MCP tool for consolidation proposals; freshness heuristic
-   (labelled heuristic, never a probability) and lifecycle dry-run.
-5. Shared (cross-replica) rate limiting in PostgreSQL; then validate the HPA under load.
+1. Maintainer: review and merge the Phase 6 draft PRs. Suggested order:
+   - #20 (tests and two P3 fixes), #16 (retrieval) and #19 (benchmarks);
+   - #15 (demos) and #17 (launch kit);
+   - #18 (website);
+   - #14 (release) last, then this status PR.
+
+   Expected small conflicts:
+   - `.gitleaks.toml` (#15, #20): keep both allowlist entries;
+   - `.github/workflows/ci.yml` (#14, #15, #16): different steps;
+   - `crates/cognivex-core/src/intelligence.rs` (#16, #20): different functions.
+
+   Then follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) to tag `v0.3.0-alpha.1`.
+2. Diagnose and fix the filtered `auto` latency anomaly at 100K: EXPLAIN the bounded estimate query and re-run `benchmarks-scale.yml`.
+3. Evaluate BM25, `utility` and `compact` with a real embedding model, and over more LongMemEval questions. Decide whether to make them the defaults in a minor release.
+4. Reduce per-request overhead at scale (profile HTTP/auth/RLS/audit/ranking), and benchmark 100K–1M rows on dedicated hardware.
+5. Studio screen and MCP tool for consolidation proposals; shared (cross-replica) rate limiting in PostgreSQL.
 6. Bound or index `as_of` search; per-tenant text-search language.
 
 See [ROADMAP.md](ROADMAP.md) for later milestones.

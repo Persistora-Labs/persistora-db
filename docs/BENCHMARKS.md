@@ -136,6 +136,69 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### CI — 2026-12-03, 100K scale: Cognivex vs plain pgvector vs Qdrant (PR #19, [run 47038585451](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038585451))
+
+The full method, resources, disk and history growth are in `docs/benchmarks/SCALE_RESULTS.md`, and the raw JSON is in `benchmarks/results/2026-12-03-scale-100k/`. Both land with PR #19.
+
+Conditions:
+- **Shared runner, not authoritative.** One 4-vCPU ubuntu-latest VM ran all three systems, one at a time.
+- 100,000 records, 384-d, clustered data.
+- Means over 3 repeats; uniform data ran once.
+- HNSW m 16, ef_construction 64, ef_search 100 on all three systems.
+
+| Metric | Cognivex (HTTP) | Plain pgvector (SQL) | Qdrant (REST) |
+|---|---|---|---|
+| Writes/s, one record per request, 8 clients | 582 (CV 6.9%) | 1297 (6.4%) | 1328 (2.1%) |
+| Approximate top-10, `all`, p50 / p99 ms | 4.27 / 9.55 | 1.37 / 1.65 | 1.15 / 1.30 |
+| Recall@10 (mean) | 0.9905 | 0.9907 | 0.9998 |
+| Exact top-10, `all`, p50 ms | 77.3 | 40.7 | 6.6 |
+| Filtered (2% selectivity), best strategy, p50 ms | 4.32 (exact) | 1.55 (exact) | 0.72 (exact) |
+| QPS with 8 client processes | 518 (12.3%) | 1990 (1.8%) | 1992 (8.2%) |
+| Disk after load | 726 MiB | 394 MiB | 330–933 MiB |
+| History growth per update | 5,317 B (version + audit + MVCC) | 911 B (no history) | — |
+
+Unfavorable results, published as rule 2 requires:
+- Cognivex is slower and larger on every throughput, latency and disk metric here. The one exception is approximate filtered search on uniform data (see SCALE_RESULTS.md).
+- Filtered `auto` chose the exact path and took **58 ms** p50, against 4.3 ms when `exact` is requested. This is not yet explained and is tracked in DEVELOPMENT_STATUS.md.
+
+### CI — 2026-12-03, retrieval and context strategies A/B (PR #16, [run 47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000), commit `1f36369`)
+
+This run measures retrieval only (no LLM reader or judge), with the offline hash embedder, labelled `smoke`.
+
+Splits:
+- LoCoMo (1,982 questions): dev is the first half of the conversations, held-out the second half.
+- LongMemEval-S (50 questions): split by the parity of sha256(question_id).
+
+**LoCoMo search**
+
+| Config | R@5 | R@10 (dev / held-out) | R@20 | Hit@10 | MRR@10 | nDCG@10 | p50 / p95 / p99 ms |
+|---|---|---|---|---|---|---|---|
+| default (`cover_density`, weighted) | 0.513 | 0.588 (0.591 / 0.586) | 0.660 | 0.644 | 0.430 | 0.455 | 4.9 / 8.1 / 9.8 |
+| `fusion: rrf` | 0.515 | 0.603 (0.607 / 0.599) | 0.670 | 0.657 | 0.429 | 0.456 | 4.8 / 8.1 / 9.8 |
+| `keyword_ranking: bm25` | 0.581 | 0.649 (0.648 / 0.650) | 0.706 | 0.705 | 0.489 | 0.512 | 6.4 / 8.4 / 9.1 |
+| `bm25` + `rrf` | 0.582 | 0.650 (0.650 / 0.649) | 0.706 | 0.706 | 0.489 | 0.512 | 6.3 / 8.4 / 8.9 |
+
+**LoCoMo context** (1,000-token budget; coverage = share of evidence turns in the context)
+
+| Config | Coverage (dev / held-out) | Mean tokens | Mean items | p50 ms |
+|---|---|---|---|---|
+| default (`rank`, `text`) | 0.603 (0.606 / 0.600) | 980 | 12.0 | 5.8 |
+| `utility` | 0.616 (0.618 / 0.613) | 976 | 13.8 | 6.8 |
+| `compact` | 0.621 (0.624 / 0.618) | 983 | 14.9 | 5.8 |
+| `utility` + `compact` | 0.639 (0.642 / 0.637) | 978 | 17.5 | 7.3 |
+| `utility` + `compact` + `bm25` | 0.686 (0.685 / 0.686) | 982 | 18.7 | 8.8 |
+
+**LongMemEval-S search**:
+- default: R@10 0.98, MRR 0.798, nDCG 0.842, p50 4.0 ms.
+- `bm25`: R@10 1.0, MRR 0.957, nDCG 0.967, p50 7.4 ms.
+- Context coverage is 0.0 for every config. A whole session (up to ~60 KB) never fits 1,000 tokens, and memories are never truncated.
+
+Observations:
+- The gains hold on both splits.
+- The first BM25 implementation (run [47036931004](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036931004)) had the same recall, but p50 was 216 ms and p95 699 ms.
+- The **0.75 recall@10 target is not reached.**
+- The defaults stay unchanged until there is an evaluation with a real embedding model.
+
 ### CI — 2026-12-03, LoCoMo with length-normalized keyword rank (reverted)
 
 Same data, embedder (`hash`) and harness as run 47016302750 below; the only change was
