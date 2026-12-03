@@ -4331,8 +4331,8 @@
         "type": "string",
         "description": "Approximate token estimators. None is a model tokenizer; all are labelled\napproximate in the response.",
         "enum": [
-          "approx_chars_div4",
-          "approx_utf8_bytes_div3"
+          "approx_chars_div_4",
+          "approx_utf8_bytes_div_3"
         ]
       },
       "UpdateAgentRequest": {

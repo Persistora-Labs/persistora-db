@@ -1319,7 +1319,7 @@ export interface components {
          *     approximate in the response.
          * @enum {string}
          */
-        TokenEstimator: "approx_chars_div4" | "approx_utf8_bytes_div3";
+        TokenEstimator: "approx_chars_div_4" | "approx_utf8_bytes_div_3";
         /** @description Admin: change an agent's role, limits or enabled state. Absent fields are unchanged. */
         UpdateAgentRequest: {
             /**

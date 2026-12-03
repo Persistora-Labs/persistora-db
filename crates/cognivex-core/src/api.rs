@@ -1001,9 +1001,11 @@ pub enum ContextFormat {
 pub enum TokenEstimator {
     /// ceil(characters / 4): the usual rule of thumb for English prose.
     #[default]
+    #[serde(rename = "approx_chars_div_4")]
     ApproxCharsDiv4,
     /// ceil(UTF-8 bytes / 3): more conservative for code, numbers, URLs and
     /// non-Latin scripts (about one token per CJK character).
+    #[serde(rename = "approx_utf8_bytes_div_3")]
     ApproxUtf8BytesDiv3,
 }
 

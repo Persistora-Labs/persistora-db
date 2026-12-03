@@ -827,6 +827,12 @@ mod tests {
         assert_eq!(e.estimate("価格は年額"), 2);
         assert_eq!(e.name(), TOKEN_ESTIMATOR);
         assert_eq!(b.name(), "approx_utf8_bytes_div_3");
+        // The wire value is the reported name, so clients can echo it back.
+        for t in [e, b] {
+            let wire = serde_json::to_value(t).unwrap();
+            assert_eq!(wire, serde_json::json!(t.name()));
+            assert_eq!(serde_json::from_value::<TokenEstimator>(wire).unwrap(), t);
+        }
     }
 
     #[test]

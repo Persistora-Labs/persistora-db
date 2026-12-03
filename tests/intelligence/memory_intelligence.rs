@@ -1165,4 +1165,17 @@ async fn context_formats_keep_memory_content_as_data() {
         .await
         .unwrap();
     assert_eq!(raw.status().as_u16(), 400);
+    // The documented wire names (what Studio and the SDKs send) are accepted.
+    for est in ["approx_chars_div_4", "approx_utf8_bytes_div_3"] {
+        let raw = reqwest::Client::new()
+            .post(format!("{}/v1/context/compile", ts.base))
+            .bearer_auth(&key)
+            .json(&serde_json::json!({"max_tokens": 200, "format": "json", "token_estimator": est}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(raw.status().as_u16(), 200, "{est}");
+        let body: serde_json::Value = raw.json().await.unwrap();
+        assert_eq!(body["token_estimator"], est);
+    }
 }
