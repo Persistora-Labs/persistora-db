@@ -1744,10 +1744,9 @@ async fn context_framing_holds_in_every_format_against_forged_structure() {
 /// memory's entry, in the text format or inside the `messages` user block (consumers
 /// commonly process these line by line).
 ///
-/// KNOWN DEFECT (P3, reported, not fixed here: the fix belongs in
-/// `cognivex_core::intelligence::{one_line, render_json}`, owned by the retrieval and
-/// context work): VT, FF, FS, GS and RS are not escaped in the text format, and NEL,
-/// LS and PS pass through `serde_json` unescaped in the json and messages formats.
+/// Regression test: VT, FF, FS, GS and RS used to pass through unescaped in the text
+/// format, and NEL, LS and PS through `serde_json` in the json and messages formats
+/// (fixed in `cognivex_core::intelligence::{one_line, render_json}`).
 #[tokio::test]
 #[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
 async fn context_framing_escapes_every_unicode_line_break() {
