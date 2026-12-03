@@ -33,13 +33,14 @@ sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alph
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
 
-## Phase 6 — retrieval quality and public alpha launch (2026-12-03; #14 and #15 merged, the rest in review)
+## Phase 6 — retrieval quality and public alpha launch (2026-12-03; #14–#16 merged, #17–#21 combined in one PR)
 
 Baseline: `main` at `d2bd008` (PR #13). Every merged PR head (#1–#13) is an ancestor of
 `origin/main` (`git merge-base --is-ancestor`), so no PR is stranded again. `main` CI
 [47034643128](https://github.com/vsakati6691/COGNIVEX/actions/runs/47034643128): pass.
-Each Phase 6 PR branches from `d2bd008`. The maintainer merged #14 (`35c09b8`) and #15
-(`1b16d99`). The others are drafts, and their content is not on `main` until merged.
+Each Phase 6 PR branches from `d2bd008`. The maintainer merged #14 (`35c09b8`), #15
+(`1b16d99`) and #16 (`d9956b1`). #17–#21 are combined into one branch,
+`phase6/alpha-launch-combined`, with a merge commit per PR. Their content is not on `main` until that PR is merged.
 
 | PR | Branch | Content | Head | CI of record |
 |---|---|---|---|---|
@@ -429,17 +430,7 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 
 The full prioritized launch backlog is [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
-1. Maintainer: review and merge the remaining Phase 6 draft PRs (#14 and #15 are merged). Suggested order:
-   - #20 (tests and two P3 fixes), #16 (retrieval) and #19 (benchmarks);
-   - #17 (launch kit);
-   - #18 (website);
-   - then this status PR.
-
-   Expected small conflicts:
-   - `.gitleaks.toml` (#15, #20): keep both allowlist entries;
-   - `.github/workflows/ci.yml` (#14, #15, #16): different steps;
-   - `crates/cognivex-core/src/intelligence.rs` (#16, #20): different functions.
-
+1. Maintainer: review and merge the combined Phase 6 PR (#17–#21) **with a merge commit**, not squash, so GitHub marks #17–#21 as merged too.
    Then follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) to tag `v0.3.0-alpha.1`.
 2. Diagnose and fix the filtered `auto` latency anomaly at 100K: EXPLAIN the bounded estimate query and re-run `benchmarks-scale.yml`.
 3. Evaluate BM25, `utility` and `compact` with a real embedding model, and over more LongMemEval questions. Decide whether to make them the defaults in a minor release.

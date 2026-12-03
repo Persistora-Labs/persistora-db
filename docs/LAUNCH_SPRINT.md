@@ -65,7 +65,7 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 | 2.8 | Adaptive retrieval (exact/HNSW/filtered fallback) with diagnostics; conflict candidates without the newest-500 limit | done (PR #9) |
 | 2.9 | Context formats (text/JSON/messages) with content escaping and token estimators | done (PR #9) |
 | 2.10 | Labelled evaluations (conflicts, temporal, access, context) and retrieval-only LoCoMo/LongMemEval | done (PR #10, on `main` via PR #13) |
-| 2.11 | Opt-in BM25, utility context selection, compact format; A/B evaluations with dev/held-out splits | in review (PR #16, CI 18/18; defaults unchanged) |
+| 2.11 | Opt-in BM25, utility context selection, compact format; A/B evaluations with dev/held-out splits | done (PR #16 merged as `d9956b1`; defaults unchanged) |
 
 ## P3: developer experience
 
@@ -98,7 +98,7 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 
 ## Progress log
 
-- **2026-12-03 (Phase 6, PRs #14–#20; #14 and #15 merged, the rest in review):**
+- **2026-12-03 (Phase 6, PRs #14–#21; #14–#16 merged, #17–#21 combined in one PR):**
   - Baseline `main` `d2bd008` is green, and no merged PR is stranded.
   - #16: opt-in BM25, utility selection and compact context.
     - LoCoMo recall@10 0.588 → 0.649.
