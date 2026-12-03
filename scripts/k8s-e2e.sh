@@ -361,7 +361,7 @@ print("studio pod spec ok:", c["image"], r)'
   echo "$HDRS" | grep -i '^content-security-policy:' | grep -q "connect-src 'self'" || die "Studio CSP missing: $HDRS"
   echo "$HDRS" | grep -qi '^x-frame-options: DENY' || die "Studio X-Frame-Options missing"
   # Same-origin proxy: Studio pod -> API Service, a pod-to-pod hop subject to NetworkPolicy.
-  curl -fsS -H "Authorization: Bearer $WKEY" "http://127.0.0.1:$STUDIO_PORT/v1/memories/$MID" | json "d['memory']['id']" \
+  curl -fsS -H "Authorization: Bearer $WKEY" "http://127.0.0.1:$STUDIO_PORT/v1/memories/$MID" | json "d['id']" \
     | grep -qx "$MID" || die "Studio proxy did not return the memory"
   # Anything outside the proxied paths is the SPA, never the API (e.g. /metrics, /admin).
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$STUDIO_PORT/metrics")
