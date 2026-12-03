@@ -15,3 +15,5 @@ paths = [
   # Generated from docs/api/openapi.json (enum names such as TokenEstimator).
   '''sdk/typescript/src/generated/openapi\.ts''',
 ]
+# token_estimator enum names from the API, not secrets.
+regexes = ['''^approx_(chars_div_4|utf8_bytes_div_3)$''']
