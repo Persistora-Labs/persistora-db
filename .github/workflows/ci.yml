@@ -371,32 +371,7 @@ jobs:
             VERSION=ci
           cache-from: type=gha,scope=studio
       - name: Smoke-test image (non-root, read-only root FS, no capabilities, headers)
-        run: |
-          set -eux
-          test "$(docker inspect -f '{{.Config.User}}' cognivex-studio:ci)" = "101:101"
-          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' cognivex-studio:ci)" = "${{ github.sha }}"
-          docker run -d --name studio --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-            -e COGNIVEX_API_UPSTREAM=http://127.0.0.1:9 -p 8090:8080 cognivex-studio:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8090/healthz && break; sleep 1; done
-          curl -fsS -D headers.txt -o index.html http://127.0.0.1:8090/memories/some-client-route
-          grep -qi "^content-security-policy: default-src 'self'; script-src 'self'" headers.txt
-          grep -qi "connect-src 'self'" headers.txt
-          grep -qi '^x-frame-options: DENY' headers.txt
-          grep -qi '^referrer-policy: no-referrer' headers.txt
-          grep -qi '^cache-control: no-store' headers.txt
-          grep -q '<div id="root">' index.html
-          # API paths are proxied (the upstream here is unreachable on purpose: 502).
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/v1/agents/me)" = "502"
-          # Nothing secret-shaped in the shipped files.
-          if docker run --rm --entrypoint sh cognivex-studio:ci -c "grep -rEl 'cvx_[0-9a-f]{64}' /usr/share/nginx/html"; then
-            echo 'FAIL: key-shaped string in the image'; exit 1
-          fi
-          if docker run --rm --entrypoint sh cognivex-studio:ci -c "ls /usr/share/nginx/html/assets/*.map"; then
-            echo 'FAIL: source maps in the image'; exit 1
-          fi
-          docker logs studio
-          test "$(docker inspect -f '{{.State.Running}}' studio)" = "true"
-          docker image inspect cognivex-studio:ci --format 'size={{.Size}}'
+        run: bash scripts/ci/studio-image-smoke.sh cognivex-studio:ci "${{ github.sha }}" ci
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: cognivex-studio:ci
@@ -591,5 +566,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned helm, kind, kubeconform
         run: bash scripts/ci/install-k8s-tools.sh
-      - name: Kind end-to-end (install, restart, upgrade, rollback, outage, netpol, uninstall)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - name: Install Studio browser-test dependencies
+        working-directory: studio
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Kind end-to-end (install, restart, upgrade, rollback, outage, netpol, uninstall, Studio)
+        env:
+          STUDIO_IMAGE: cognivex-studio:e2e
+          STUDIO_PLAYWRIGHT: "1"
         run: bash scripts/k8s-e2e.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-k8s-e2e
+          path: |
+            studio/playwright-report/
+            studio/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
