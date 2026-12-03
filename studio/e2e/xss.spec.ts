@@ -130,8 +130,12 @@ test("stored XSS payloads are shown as text on every screen and never execute", 
   // Context playground: text and messages formats.
   await nav(page, "Context Playground");
   await page.getByLabel("Query").fill(marker);
+  // The first memory carries every payload and is long: raise the budget so it is
+  // included rather than omitted as over budget.
+  await page.getByLabel(/Token budget/).fill("4000");
   await page.getByRole("button", { name: "Compile context" }).click();
   await expect(page.getByTestId("compiled-context")).toContainText(`${marker} first edited`);
+  await expect(page.getByTestId("compiled-context")).toContainText(`${marker} second ${P.svg}`);
   await inert("context text");
   await page.getByLabel("Format").selectOption("messages");
   await page.getByRole("button", { name: "Compile context" }).click();
