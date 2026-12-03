@@ -11,8 +11,8 @@ AI service.
 | TypeScript agents | `@cognivex/sdk` (`sdk/typescript`), example `sdk/typescript/examples/agents-that-remember.mjs` | Unit + live tests and the example in CI |
 | Python agents | `cognivex` package (`sdk/python`, standard library only) | Unit tests; live tests in CI |
 | MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio server: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`, `memory_context`, `memory_conflicts`, `memory_supersede` (+ `memory_delete` when allowed) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
-| OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | Not exercised in CI (no provider tests yet; CI uses the offline `hash` provider). Configuration is validated at startup |
-| OpenAI-compatible chat models | Send compiled context to any `/v1/chat/completions` endpoint (recipe below) | Recipe only; not run in CI |
+| OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | The wire protocol is unit-tested against a local stub (request shape, bearer key only when set, dimension and value validation, no key or URL in errors). No real Ollama or hosted model runs in CI; the server tests use the offline `hash` provider. Configuration is validated at startup |
+| OpenAI-compatible chat models | `compile_context(format="messages")` returns chat messages ready for any `/v1/chat/completions` endpoint (recipe below) | The `messages` format is tested (DB test, escaping unit tests); the recipe's model call is not run in CI |
 | LangGraph | Use Cognivex from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
 
 ## Offline agent (runs anywhere)
@@ -60,25 +60,39 @@ Vectors are compared only within one embedding space (model, version, dimension)
 memories written with another provider stay searchable by keyword. Provider failures
 degrade to keyword search (docs/AI_PROVIDER_MODEL.md). This path is not tested in CI.
 
-Chat (agent side): compile context and send it to any OpenAI-compatible endpoint.
+Chat (agent side): compile context as chat messages and send them to any
+OpenAI-compatible endpoint. `format="messages"` returns a system message with the
+untrusted-data notice and one **user** message holding the escaped memories. Put your own
+instructions in a system message of your own, and never paste memory content into a
+system prompt: memories are written by agents and tools, so they are data, not
+instructions.
 
 ```python
 import json, urllib.request
 from cognivex import Cognivex
 
+QUESTION = "Which billing plan is Acme on?"
 db = Cognivex("http://127.0.0.1:8080", api_key=AGENT_KEY)
-ctx = db.compile_context(800, "Which billing plan is Acme on?", entity="customer:acme")
+ctx = db.compile_context(800, QUESTION, entity="customer:acme", format="messages")
 if ctx["conflicts"]:
     answer = "My memory holds conflicting statements; escalating."   # never guess
 else:
+    messages = (
+        [{"role": "system", "content": "Answer only from the memories provided."}]
+        + ctx["messages"]                                   # notice (system) + memories (user)
+        + [{"role": "user", "content": QUESTION}]
+    )
     req = urllib.request.Request(
         "http://127.0.0.1:11434/v1/chat/completions",
-        data=json.dumps({"model": "llama3.2", "messages": [
-            {"role": "system", "content": "Answer only from this context:\n" + ctx["context"]},
-            {"role": "user", "content": "Which billing plan is Acme on?"}]}).encode(),
+        data=json.dumps({"model": "llama3.2", "messages": messages}).encode(),
         headers={"Content-Type": "application/json"})
     answer = json.load(urllib.request.urlopen(req))["choices"][0]["message"]["content"]
 ```
+
+Size the budget for the model's real tokenizer: the counts are approximate
+(`token_estimator`, see [CONTEXT_ENGINE.md](CONTEXT_ENGINE.md)); pass
+`token_estimator="approx_utf8_bytes_div_3"` for code, numbers or non-Latin text, and keep
+headroom below the model's context window.
 
 Model output is an untrusted proposal: if the model extracts a new fact, run it through
 `db.memories.detect_conflicts(fact=...)` before storing it, exactly as the offline
@@ -94,8 +108,10 @@ from cognivex import Cognivex
 db = Cognivex("http://127.0.0.1:8080", api_key=AGENT_KEY)
 
 def recall(state):                       # node: before the model call
-    ctx = db.compile_context(800, state["question"], entity=state.get("entity"))
-    return {"context": ctx["context"], "memory_conflicts": ctx["conflicts"]}
+    ctx = db.compile_context(800, state["question"], entity=state.get("entity"),
+                             format="messages")
+    # ctx["messages"]: append to the model input as-is (memories stay in a user turn).
+    return {"memory_messages": ctx["messages"], "memory_conflicts": ctx["conflicts"]}
 
 def remember(state):                     # node: after the model proposes a fact
     fact = state.get("proposed_fact")

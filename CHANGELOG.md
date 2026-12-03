@@ -25,6 +25,11 @@ All notable changes to this project are documented here. Format follows
   `approx_utf8_bytes_div_3`). `messages` returns a system notice plus one user message
   with the memories as JSON inside `<memories>` (needs `max_tokens` >= 128). Studio's
   Context Playground, the Python SDK and TS types expose both.
+- OpenAI-compatible embedding provider (Ollama, vLLM, hosted APIs): unit tests against a
+  local stub cover the request shape, the optional bearer key, dimension and value
+  validation of provider output, and error messages without the key or URL.
+- `docs/INTEGRATIONS.md`: the Ollama / OpenAI-compatible chat and LangGraph recipes use
+  `format="messages"`, so memories stay in a user turn instead of a system prompt.
 
 ### Security
 - **Compiled context: memory content can no longer forge lines.** In the text format,
