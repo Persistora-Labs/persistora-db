@@ -38,6 +38,10 @@ Background: [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 
 - [ ] The release PRs are merged by a human; `main` is green on all required checks.
       `gh run list --branch main --workflow CI --limit 1`
+- [ ] Nothing merged is stranded on another branch (a PR merged into a base branch
+      after that base was merged, as happened to #10 and #12). For each merged PR's
+      base other than `main`, this must print nothing:
+      `git fetch origin && git log --oneline origin/main..origin/<base-branch>`
 - [ ] The **Release dry run** is green on the commit to be tagged. It builds, smoke-tests,
       scans and SBOMs both images on both architectures, pins both digests, packages the
       chart, and runs the full Kind e2e from the packaged chart with Studio and the

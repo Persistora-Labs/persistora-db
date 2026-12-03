@@ -254,6 +254,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/memories/consolidation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read-only consolidation proposals: readable memories stating the same fact with
+         *     overlapping validity, grouped around a canonical memory. Never writes; apply a
+         *     proposal by creating the `duplicate_of` relationship it names.
+         */
+        post: operations["consolidation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/memories/search": {
         parameters: {
             query?: never;
@@ -556,6 +577,69 @@ export interface components {
         };
         /** @enum {string} */
         ConflictType: "contradiction" | "duplicate" | "temporal_change";
+        ConsolidationGroup: {
+            /** @description Members already linked `duplicate_of` another member (no proposal needed). */
+            already_linked: string[];
+            /**
+             * Format: uuid
+             * @description The statement the others would be linked to: the one valid earliest (then
+             *     created earliest, then lowest id) among those not already a duplicate of another
+             *     member.
+             */
+            canonical_id: string;
+            /** @description The shared statement, as recorded by the canonical memory. */
+            fact: components["schemas"]["Fact"];
+            /**
+             * @description Every member, ordered by `valid_from`, `created_at`, `id`. Their validity
+             *     periods all overlap the canonical memory's.
+             */
+            memories: components["schemas"]["Memory"][];
+            proposals: components["schemas"]["ConsolidationProposal"][];
+        };
+        /** @description One proposed `duplicate_of` relationship: `source_id` duplicate_of `target_id`. */
+        ConsolidationProposal: {
+            /**
+             * @description Whether the caller may apply it: admin, or a writer that owns `source_id`.
+             *     Otherwise the owner of `source_id` (or an admin) has to approve it.
+             */
+            can_apply: boolean;
+            relation_type: components["schemas"]["RelationType"];
+            /** Format: uuid */
+            source_id: string;
+            /** Format: uuid */
+            target_id: string;
+        };
+        /**
+         * @description Read-only consolidation proposals: groups of readable, live memories that state the
+         *     same fact (entity, attribute and value, case-insensitive) with overlapping validity.
+         *     Nothing is changed; each proposal is applied only when an authorized agent creates
+         *     the `duplicate_of` relationship itself (`POST /v1/memories/{source_id}/relationships`).
+         */
+        ConsolidationRequest: {
+            /** @description Only facts with this attribute (case-insensitive). */
+            attribute?: string | null;
+            /** @description Only facts about this entity (case-insensitive). */
+            entity?: string | null;
+            /**
+             * Format: int32
+             * @description Maximum groups returned, 1..=200 (default 50).
+             */
+            limit?: number | null;
+        };
+        ConsolidationResponse: {
+            /** @description Always false: this endpoint never writes. */
+            applied: boolean;
+            groups: components["schemas"]["ConsolidationGroup"][];
+            /**
+             * Format: date-time
+             * @description Expiry was evaluated at this database time.
+             */
+            reference_time: string;
+            /** @description The deterministic rule used: `same_fact_overlapping_validity`. */
+            rule: string;
+            /** @description More groups (or more than 100 memories in one fact) exist than were returned. */
+            truncated: boolean;
+        };
         /**
          * @description Currently valid memories that disagree on the same entity and attribute. Both
          *     sides are reported even if one was omitted for budget, so a caller is never shown
@@ -2219,6 +2303,45 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    consolidation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsolidationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsolidationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

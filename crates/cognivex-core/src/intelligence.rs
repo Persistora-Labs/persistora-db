@@ -5,14 +5,15 @@
 //! but never replace these rules or bypass authorization (docs/AI_PROVIDER_MODEL.md).
 
 use crate::api::{
-    ConflictAssessment, ConflictType, ContextConflict, ContextFormat, ContextItem, ContextMessage,
-    OmissionReason, OmittedItem, Resolution, TokenEstimator,
+    ConflictAssessment, ConflictType, ConsolidationGroup, ConsolidationProposal, ContextConflict,
+    ContextFormat, ContextItem, ContextMessage, OmissionReason, OmittedItem, Resolution,
+    TokenEstimator,
 };
-use crate::model::{Fact, Memory};
+use crate::model::{Fact, Memory, Principal, RelationType};
 use crate::ranking::ScoreBreakdown;
 use crate::validation::normalize_content;
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
 
 /// Basis string for assessments made by exact (case-insensitive) fact matching.
@@ -344,10 +345,44 @@ fn explain(rank: usize, c: &PackCandidate) -> String {
     parts.join("; ")
 }
 
+/// Order in which `pack` visits candidates. Without deduplication: rank order. With
+/// it, copies of the same normalized content are visited together, at the position of
+/// the best-ranked copy, canonical copy first: earliest `(valid_from, created_at, id)`,
+/// the same rule as consolidation's canonical memory. So the context keeps the
+/// original statement rather than a later re-import of it, at the relevance of the
+/// best copy, and a copy that does not fit still leaves room for the next one.
+fn visit_order(candidates: &[PackCandidate], deduplicate: bool) -> Vec<usize> {
+    if !deduplicate {
+        return (0..candidates.len()).collect();
+    }
+    let key = |c: &PackCandidate| normalize_content(&c.memory.content).to_lowercase();
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut firsts = Vec::new();
+    for (i, c) in candidates.iter().enumerate() {
+        let g = groups.entry(key(c)).or_default();
+        if g.is_empty() {
+            firsts.push(i);
+        }
+        g.push(i);
+    }
+    let mut order = Vec::with_capacity(candidates.len());
+    for first in firsts {
+        let mut g = groups.remove(&key(&candidates[first])).unwrap_or_default();
+        g.sort_by_key(|&i| {
+            let m = &candidates[i].memory;
+            (m.valid_from, m.created_at, m.id)
+        });
+        order.extend(g);
+    }
+    order
+}
+
 /// Greedy, deterministic packing in rank order. A memory that does not fit is
 /// omitted (reason `token_budget`) and packing continues with lower-ranked ones, so
 /// the budget is used; every omission is reported. Contradictory currently valid
-/// facts among ALL candidates are reported in `conflicts`.
+/// facts among ALL candidates are reported in `conflicts`. Each item and omission
+/// keeps its own retrieval `rank`; copies of one content are visited canonical copy
+/// first (`visit_order`).
 pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOptions) -> Packed {
     let est = |s: &str| opts.estimator.estimate(s);
     let (open, close) = frame(&opts, valid_at);
@@ -363,7 +398,8 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
     let mut omitted = Vec::new();
     let mut seen: HashMap<String, Uuid> = HashMap::new();
 
-    for (i, c) in candidates.iter().enumerate() {
+    for i in visit_order(candidates, opts.deduplicate) {
+        let c = &candidates[i];
         let rank = i + 1;
         let m = &c.memory;
         let mut line = render_item(m, opts.format);
@@ -480,6 +516,102 @@ pub fn find_conflicts(candidates: &[PackCandidate]) -> Vec<ContextConflict> {
             memory_ids: ids,
         })
         .collect()
+}
+
+/// The deterministic consolidation rule reported in responses.
+pub const CONSOLIDATION_RULE: &str = "same_fact_overlapping_validity";
+
+/// Whether two half-open validity periods `[valid_from, valid_to)` overlap.
+fn validity_overlaps(a: &Memory, b: &Memory) -> bool {
+    b.valid_to.is_none_or(|t| a.valid_from < t) && a.valid_to.is_none_or(|t| b.valid_from < t)
+}
+
+/// Consolidation proposals: memories that state the same fact (entity, attribute and
+/// value, case-insensitive) during overlapping validity periods, grouped around a
+/// canonical memory. Pure and deterministic; proposes, never applies.
+///
+/// - `members` must already be restricted to live memories `p` can read.
+/// - `duplicate_edges` are existing `duplicate_of` (source, target) pairs; only pairs
+///   between members are used, so nothing about unreadable memories leaks in.
+/// - Same value in periods that do not overlap is not a duplicate (the value changed and
+///   changed back): those memories land in different groups or none.
+/// - The canonical memory is the earliest valid (then created, then lowest id) member
+///   that is not already a duplicate of another remaining member, so proposals never
+///   point at a memory that is itself marked as a duplicate inside the group.
+pub fn consolidation_groups(
+    members: &[Memory],
+    duplicate_edges: &[(Uuid, Uuid)],
+    p: &Principal,
+) -> Vec<ConsolidationGroup> {
+    let mut buckets: BTreeMap<(String, String, String), Vec<&Memory>> = BTreeMap::new();
+    for m in members {
+        if let Some(f) = &m.fact {
+            let key = (
+                f.entity.to_lowercase(),
+                f.attribute.to_lowercase(),
+                f.value.to_lowercase(),
+            );
+            buckets.entry(key).or_default().push(m);
+        }
+    }
+    let mut targets: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for (s, t) in duplicate_edges {
+        targets.entry(*s).or_default().push(*t);
+    }
+    let linked_within = |m: &Memory, ids: &HashSet<Uuid>| {
+        targets
+            .get(&m.id)
+            .is_some_and(|ts| ts.iter().any(|t| *t != m.id && ids.contains(t)))
+    };
+    let mut out = Vec::new();
+    for (_, mut left) in buckets {
+        left.sort_by(|a, b| {
+            (a.valid_from, a.created_at, a.id).cmp(&(b.valid_from, b.created_at, b.id))
+        });
+        while left.len() > 1 {
+            let ids: HashSet<Uuid> = left.iter().map(|m| m.id).collect();
+            // `duplicate_of` is acyclic, so some remaining member is not linked.
+            let Some(anchor) = left.iter().copied().find(|m| !linked_within(m, &ids)) else {
+                break;
+            };
+            let (group, rest): (Vec<&Memory>, Vec<&Memory>) = left
+                .iter()
+                .partition(|m| m.id == anchor.id || validity_overlaps(m, anchor));
+            left = rest;
+            if group.len() < 2 {
+                continue;
+            }
+            let group_ids: HashSet<Uuid> = group.iter().map(|m| m.id).collect();
+            let mut proposals = Vec::new();
+            let mut already_linked = Vec::new();
+            for m in group.iter().filter(|m| m.id != anchor.id) {
+                if linked_within(m, &group_ids) {
+                    already_linked.push(m.id);
+                } else {
+                    proposals.push(ConsolidationProposal {
+                        source_id: m.id,
+                        target_id: anchor.id,
+                        relation_type: RelationType::DuplicateOf,
+                        can_apply: p.can_modify(m.agent_id),
+                    });
+                }
+            }
+            if proposals.is_empty() {
+                continue; // already consolidated
+            }
+            out.push(ConsolidationGroup {
+                fact: anchor
+                    .fact
+                    .clone()
+                    .unwrap_or_else(|| unreachable!("bucketed by fact")),
+                canonical_id: anchor.id,
+                memories: group.into_iter().cloned().collect(),
+                proposals,
+                already_linked,
+            });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -696,6 +828,54 @@ mod tests {
     }
 
     #[test]
+    fn the_earliest_copy_is_kept_at_the_best_copys_position() {
+        // A later re-import of the same statement outranks the original (newer
+        // created_at breaks the tie). The context keeps the original, in the slot of
+        // the best-ranked copy, ahead of a lower-ranked memory.
+        let original = mem("Acme pays annually by invoice.", None, t(1), 1.0);
+        let other = mem("Acme SLA is 4 hours.", None, t(1), 1.0);
+        let reimport = mem("Acme pays annually  by invoice.", None, t(2), 1.0);
+        let p = pack(
+            &[
+                cand(reimport.clone(), 0.9),
+                cand(other.clone(), 0.8),
+                cand(original.clone(), 0.7),
+            ],
+            t(10),
+            opts(1000),
+        );
+        let ids: Vec<_> = p.items.iter().map(|i| i.memory_id).collect();
+        assert_eq!(ids, [original.id, other.id]);
+        assert_eq!(p.items[0].rank, 3, "each item keeps its own retrieval rank");
+        assert_eq!(p.omitted.len(), 1);
+        assert_eq!(p.omitted[0].memory_id, reimport.id);
+        assert_eq!(p.omitted[0].reason, OmissionReason::Duplicate);
+        assert_eq!(p.omitted[0].duplicate_of, Some(original.id));
+        // Same valid_from: created_at, then id, decides; never input order.
+        let a = mem("same", None, t(1), 1.0);
+        let b = mem("same", None, t(1), 1.0);
+        let x = pack(
+            &[cand(a.clone(), 0.9), cand(b.clone(), 0.8)],
+            t(10),
+            opts(1000),
+        );
+        let y = pack(
+            &[cand(b.clone(), 0.9), cand(a.clone(), 0.8)],
+            t(10),
+            opts(1000),
+        );
+        assert_eq!(x.items[0].memory_id, y.items[0].memory_id);
+        // Without deduplication nothing is reordered.
+        let n = pack(
+            &[cand(reimport.clone(), 0.9), cand(original.clone(), 0.7)],
+            t(10),
+            PackOptions::new(1000, false, false),
+        );
+        let ids: Vec<_> = n.items.iter().map(|i| i.memory_id).collect();
+        assert_eq!(ids, [reimport.id, original.id]);
+    }
+
+    #[test]
     fn a_duplicate_is_kept_when_the_higher_ranked_copy_does_not_fit() {
         // Same content; the first copy renders a long fact and source and does not fit,
         // the second (plain) fits. It must be packed, not dropped as a "duplicate" of a
@@ -891,5 +1071,103 @@ mod tests {
             t(2),
             Some(t(2) + Duration::hours(1))
         ));
+    }
+
+    fn principal(agent: Uuid, role: crate::model::Role) -> Principal {
+        Principal {
+            tenant_id: Uuid::nil(),
+            agent_id: agent,
+            agent_name: "a".into(),
+            role,
+            rate_limit_per_minute: 60,
+            query_timeout_ms: 1000,
+        }
+    }
+
+    fn plan(v: &str, from: u32, to: Option<u32>) -> Memory {
+        let mut m = mem(v, Some(fact("customer:acme", "plan", v)), t(from), 0.9);
+        m.valid_to = to.map(t);
+        m
+    }
+
+    #[test]
+    fn consolidation_groups_same_fact_with_overlapping_validity() {
+        use crate::model::Role;
+        let a = plan("annual", 1, None);
+        let mut b = plan("ANNUAL", 3, None); // case-insensitive
+        b.fact.as_mut().unwrap().entity = "Customer:Acme".into();
+        let c = plan("monthly", 2, None); // other value: never grouped
+        let p = principal(Uuid::nil(), Role::Writer);
+        let g = consolidation_groups(&[b.clone(), c.clone(), a.clone()], &[], &p);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].canonical_id, a.id);
+        assert_eq!(
+            g[0].memories.iter().map(|m| m.id).collect::<Vec<_>>(),
+            [a.id, b.id]
+        );
+        assert_eq!(
+            g[0].proposals,
+            [ConsolidationProposal {
+                source_id: b.id,
+                target_id: a.id,
+                relation_type: RelationType::DuplicateOf,
+                can_apply: true,
+            }]
+        );
+        // Deterministic whatever the input order.
+        let again = consolidation_groups(&[a.clone(), c, b.clone()], &[], &p);
+        assert_eq!(again[0].proposals, g[0].proposals);
+        // Another writer may see the proposal but cannot apply it; an admin can.
+        let other = principal(Uuid::now_v7(), Role::Writer);
+        assert!(
+            !consolidation_groups(&[a.clone(), b.clone()], &[], &other)[0].proposals[0].can_apply
+        );
+        let admin = principal(Uuid::now_v7(), Role::Admin);
+        assert!(consolidation_groups(&[a, b], &[], &admin)[0].proposals[0].can_apply);
+    }
+
+    #[test]
+    fn same_value_in_separate_periods_is_not_a_duplicate() {
+        let p = principal(Uuid::nil(), crate::model::Role::Writer);
+        // annual (1..5), then annual again (5..): adjacent, half-open, no overlap.
+        let a = plan("annual", 1, Some(5));
+        let b = plan("annual", 5, None);
+        assert!(consolidation_groups(&[a.clone(), b.clone()], &[], &p).is_empty());
+        // A chain a(1..5) b(4..) c(10..): b overlaps a, c overlaps only b. c is not
+        // proposed as a duplicate of a; it pairs with nothing left over.
+        let b = plan("annual", 4, Some(12));
+        let c = plan("annual", 10, None);
+        let g = consolidation_groups(&[a.clone(), b.clone(), c.clone()], &[], &p);
+        assert_eq!(g.len(), 1);
+        assert_eq!((g[0].canonical_id, g[0].proposals.len()), (a.id, 1));
+        assert_eq!(g[0].proposals[0].source_id, b.id);
+    }
+
+    #[test]
+    fn existing_duplicate_links_are_respected() {
+        let p = principal(Uuid::nil(), crate::model::Role::Writer);
+        let a = plan("annual", 1, None);
+        let b = plan("annual", 2, None);
+        let c = plan("annual", 3, None);
+        // a was already marked a duplicate of c. a is skipped as canonical (it points at
+        // another member), so b is canonical: a is reported as already linked and only
+        // c is proposed.
+        let g = consolidation_groups(&[a.clone(), b.clone(), c.clone()], &[(a.id, c.id)], &p);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].canonical_id, b.id);
+        assert_eq!(g[0].already_linked, [a.id]);
+        assert_eq!(
+            g[0].proposals
+                .iter()
+                .map(|x| x.source_id)
+                .collect::<Vec<_>>(),
+            [c.id]
+        );
+        // Fully linked groups produce nothing.
+        let done = consolidation_groups(&[a.clone(), b.clone()], &[(b.id, a.id)], &p);
+        assert!(done.is_empty());
+        // Edges to memories outside the input are ignored.
+        let g = consolidation_groups(&[a.clone(), b.clone()], &[(b.id, Uuid::now_v7())], &p);
+        assert_eq!(g[0].proposals[0].source_id, b.id);
     }
 }

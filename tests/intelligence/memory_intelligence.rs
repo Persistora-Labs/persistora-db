@@ -1179,3 +1179,191 @@ async fn context_formats_keep_memory_content_as_data() {
         assert_eq!(body["token_estimator"], est);
     }
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn consolidation_proposes_duplicates_without_writing_or_widening_access() {
+    let ts = start().await;
+    let (admin, key) = new_tenant_with_key(&ts).await;
+    let wa = new_agent(&ts, &admin, Role::Writer, None).await;
+    let wb = new_agent(&ts, &admin, Role::Writer, None).await;
+    let reader = new_agent(&ts, &admin, Role::Reader, None).await;
+    let create = async |c: &cognivex_client::Client, req: CreateMemoryRequest| {
+        c.create_memory(&req).await.unwrap().memory
+    };
+    let m1 = create(&wa, billing("annual", Visibility::Tenant)).await;
+    let mut upper = billing("ANNUAL", Visibility::Tenant);
+    upper.fact = Some(fact("Customer:Acme", "Billing_Preference", "ANNUAL"));
+    let m2 = create(&wb, upper).await;
+    let private = create(&wa, billing("annual", Visibility::Private)).await;
+    create(&wa, billing("monthly", Visibility::Tenant)).await; // other value
+    // Same value, but in a closed period long before: not a duplicate.
+    let mut old = billing("annual", Visibility::Tenant);
+    old.valid_from = Some(Utc::now() - Duration::days(30));
+    old.valid_to = Some(Utc::now() - Duration::days(20));
+    let old = create(&wa, old).await;
+
+    let all = ConsolidationRequest::default();
+    let ids = |g: &ConsolidationGroup| g.memories.iter().map(|m| m.id).collect::<Vec<_>>();
+    let proposals = |g: &ConsolidationGroup| {
+        g.proposals
+            .iter()
+            .map(|p| (p.source_id, p.target_id, p.can_apply))
+            .collect::<Vec<_>>()
+    };
+
+    // wb cannot read wa's private memory: it is neither listed nor proposed.
+    let r = wb.consolidation(&all).await.unwrap();
+    assert!(!r.applied);
+    assert_eq!(r.rule, "same_fact_overlapping_validity");
+    assert_eq!(r.groups.len(), 1);
+    let g = &r.groups[0];
+    assert_eq!((g.canonical_id, ids(g)), (m1.id, vec![m1.id, m2.id]));
+    assert_eq!(proposals(g), [(m2.id, m1.id, true)]);
+    assert!(!ids(g).contains(&old.id) && !ids(g).contains(&private.id));
+    assert_eq!(
+        g.fact,
+        fact("customer:acme", "billing_preference", "annual")
+    );
+
+    // wa reads its private memory too; it may apply only its own proposal.
+    let r = wa.consolidation(&all).await.unwrap();
+    assert_eq!(ids(&r.groups[0]), [m1.id, m2.id, private.id]);
+    assert_eq!(
+        proposals(&r.groups[0]),
+        [(m2.id, m1.id, false), (private.id, m1.id, true)]
+    );
+    // A reader sees the public proposal but can apply nothing.
+    let r = reader.consolidation(&all).await.unwrap();
+    assert_eq!(proposals(&r.groups[0]), [(m2.id, m1.id, false)]);
+
+    // Nothing was written: no new versions, no relationships.
+    for m in [&m1, &m2, &private] {
+        assert_eq!(wa.get_memory(m.id, None, false).await.unwrap().version, 1);
+    }
+    assert!(
+        wa.relationships(m1.id, None, None, None)
+            .await
+            .unwrap()
+            .edges
+            .is_empty()
+    );
+
+    // Approval is explicit: wb links its own memory; the proposal disappears for wb and
+    // is reported as already linked for wa.
+    wb.create_relation(
+        m2.id,
+        &CreateRelationRequest {
+            target_id: m1.id,
+            relation_type: RelationType::DuplicateOf,
+            reason: Some("consolidation proposal".into()),
+            confidence: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(wb.consolidation(&all).await.unwrap().groups.is_empty());
+    let r = wa.consolidation(&all).await.unwrap();
+    assert_eq!(r.groups[0].already_linked, [m2.id]);
+    assert_eq!(proposals(&r.groups[0]), [(private.id, m1.id, true)]);
+
+    // Filters, bounds and strict bodies.
+    let other = ConsolidationRequest {
+        entity: Some("customer:globex".into()),
+        ..Default::default()
+    };
+    assert!(wa.consolidation(&other).await.unwrap().groups.is_empty());
+    let attr = ConsolidationRequest {
+        attribute: Some("BILLING_PREFERENCE".into()),
+        ..Default::default()
+    };
+    assert_eq!(wa.consolidation(&attr).await.unwrap().groups.len(), 1);
+    let bad = ConsolidationRequest {
+        limit: Some(0),
+        ..Default::default()
+    };
+    assert_eq!(
+        wa.consolidation(&bad).await.unwrap_err().status(),
+        Some(400)
+    );
+    let raw = reqwest::Client::new()
+        .post(format!("{}/v1/memories/consolidation", ts.base))
+        .bearer_auth(&key)
+        .json(&serde_json::json!({"apply": true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(raw.status().as_u16(), 400, "unknown fields are rejected");
+
+    // Another tenant sees nothing of this one.
+    let outsider = new_tenant(&ts).await;
+    assert!(
+        outsider
+            .consolidation(&all)
+            .await
+            .unwrap()
+            .groups
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn context_keeps_the_original_copy_of_identical_content() {
+    // Regression for the context evaluation defect: identical copies tie on relevance
+    // and the newer one wins the tie-break, so deduplication kept a later re-import
+    // instead of the original statement. Independent data, not the evaluation fixture.
+    let ts = start().await;
+    let a = new_tenant(&ts).await;
+    let create = |content: &str, from_days: i64| CreateMemoryRequest {
+        memory_type: MemoryType::Semantic,
+        content: content.into(),
+        valid_from: Some(Utc::now() - Duration::days(from_days)),
+        deduplicate: Some(false),
+        ..Default::default()
+    };
+    let original = a
+        .create_memory(&create("Globex renews its contract every March.", 30))
+        .await
+        .unwrap()
+        .memory
+        .id;
+    let other = a
+        .create_memory(&create("Globex escalations go to the support lead.", 10))
+        .await
+        .unwrap()
+        .memory
+        .id;
+    let reimport = a
+        .create_memory(&create("Globex renews its contract  every March.", 29))
+        .await
+        .unwrap()
+        .memory
+        .id;
+    let req = CompileContextRequest {
+        query: Some("Globex contract renewal and support".into()),
+        max_tokens: 400,
+        ..Default::default()
+    };
+    let r = a.compile_context(&req).await.unwrap();
+    let packed: Vec<Uuid> = r.items.iter().map(|i| i.memory_id).collect();
+    assert!(
+        packed.contains(&original),
+        "original not packed: {packed:?}"
+    );
+    assert!(packed.contains(&other));
+    assert!(
+        !packed.contains(&reimport),
+        "re-import packed instead of the original"
+    );
+    let dup = r
+        .omitted
+        .iter()
+        .find(|o| o.memory_id == reimport)
+        .expect("re-import reported");
+    assert_eq!(dup.reason, OmissionReason::Duplicate);
+    assert_eq!(dup.duplicate_of, Some(original));
+    assert!(r.estimated_tokens <= 400);
+    // Deterministic: the same request compiles the same context.
+    assert_eq!(a.compile_context(&req).await.unwrap().context, r.context);
+}

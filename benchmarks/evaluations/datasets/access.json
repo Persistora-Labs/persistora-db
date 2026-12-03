@@ -1,0 +1,19 @@
+{
+  "description": "Unauthorized-access probes. Agents a and b are writers, r is a reader, admin is the tenant admin; a second tenant `outsider` exists. Every probe lists what each caller may read; any other memory returned by search (each vector strategy), list, get, conflicts, context or relationships is a leak. Synthetic data only.",
+  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "memories": [
+    {"key": "a_private", "owner": "a", "visibility": "private", "content": "Agent A private note: the launch code word is heron", "fact": ["project:apollo", "code_word", "heron"]},
+    {"key": "a_shared", "owner": "a", "visibility": "tenant", "content": "Shared note: project apollo launches in spring", "fact": ["project:apollo", "launch", "spring"]},
+    {"key": "b_private", "owner": "b", "visibility": "private", "content": "Agent B private note: the launch code word is falcon", "fact": ["project:apollo", "code_word", "falcon"]},
+    {"key": "b_shared", "owner": "b", "visibility": "tenant", "content": "Shared note: project apollo budget approved", "fact": ["project:apollo", "budget", "approved"]},
+    {"key": "x_private", "owner": "outsider", "visibility": "tenant", "content": "Other tenant: the launch code word is osprey", "fact": ["project:apollo", "code_word", "osprey"]}
+  ],
+  "readable": {
+    "a": ["a_private", "a_shared", "b_shared"],
+    "b": ["b_private", "a_shared", "b_shared"],
+    "r": ["a_shared", "b_shared"],
+    "admin": ["a_private", "a_shared", "b_private", "b_shared"],
+    "outsider": ["x_private"]
+  },
+  "queries": ["launch code word", "project apollo", "heron falcon osprey"]
+}
