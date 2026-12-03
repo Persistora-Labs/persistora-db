@@ -34,6 +34,27 @@ and the request filters (`memory_types`, `agent_ids`, `user_id`, `source`, `meta
 
 Signals for an absent query modality are excluded (their weight is not counted).
 
+### Keyword ranking (`keyword_ranking`)
+
+Both options match the same memories (English stemming, ANY query term); only the raw
+keyword score, and so the order, differs.
+
+| Value | Raw keyword score |
+|---|---|
+| `cover_density` (default) | `ts_rank_cd` (occurrences and proximity of query terms; no term weighting) |
+| `bm25` | Okapi BM25, k1 = 1.2, b = 0.75: Σ over query lexemes of `idf · tf·(k1+1) / (tf + k1·(1 − b + b·dl/avgdl))`, `idf = ln(1 + (N − df + 0.5)/(df + 0.5))` |
+
+BM25 statistics are computed in the same statement and snapshot, **only over memories
+the caller can read** with the request's filters: `df` is exact over that set (every
+readable memory containing a query lexeme matches), `N` is the count of readable
+memories (capped at 100,000 rows, deterministic), `dl` is the number of distinct lexemes
+of a memory and `avgdl` its mean over the matching memories. Another agent's private
+memories or another tenant's memories therefore never change a caller's scores
+(DB test `bm25_uses_only_readable_memories_for_term_statistics`). Scores are rounded to
+1e-9 before ordering so that floating-point summation order cannot reorder ties. Cost
+grows with the number of matching memories, like `ts_rank_cd`; it is bounded by the
+agent's statement timeout. Evaluation results: docs/BENCHMARKS.md §5.
+
 ## 3. Fusion
 
 Default weights: keyword 0.35, vector 0.45, recency 0.10, importance 0.07, confidence 0.03

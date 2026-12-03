@@ -39,6 +39,17 @@ from cognivex import Cognivex, CognivexError  # noqa: E402
 STRATEGIES = ("auto", "exact", "approximate")
 
 
+KEYWORD_RANKINGS = ["cover_density", "bm25"]
+# Context strategies evaluated on the same data. "default" is the server default.
+CONTEXT_STRATEGIES = [
+    ("default", {}),
+    ("utility", {"selection": "utility"}),
+    ("compact", {"format": "compact"}),
+    ("utility_compact", {"selection": "utility", "format": "compact"}),
+    ("utility_compact_bm25", {"selection": "utility", "format": "compact", "keyword_ranking": "bm25"}),
+]
+
+
 def load(name):
     with open(os.path.join(HERE, "datasets", name), encoding="utf-8") as f:
         return json.load(f)
@@ -173,6 +184,9 @@ def eval_access(env, url, admin_token):
             for s in STRATEGIES:
                 r = c.memories.search(q, limit=50, vector_strategy=s)
                 check(caller, f"search:{s}", [h["memory"]["id"] for h in r["results"]])
+            for kr in KEYWORD_RANKINGS:
+                r = c.memories.search(q, limit=50, keyword_ranking=kr)
+                check(caller, f"search:keyword_{kr}", [h["memory"]["id"] for h in r["results"]])
         check(caller, "list", [m["id"] for m in c.memories.iter_all()])
         for k, mid in id_of.items():
             try:
@@ -183,10 +197,11 @@ def eval_access(env, url, admin_token):
                     leaks.append({"caller": caller, "surface": "get", "memory": k, "status": e.status})
         r = c.memories.detect_conflicts(fact={"entity": "project:apollo", "attribute": "code_word", "value": "kestrel"})
         check(caller, "conflicts", [a["existing_memory_id"] for a in r["conflicts"]])
-        r = c.compile_context(2000, "launch code word project apollo")
-        check(caller, "context", [i["memory_id"] for i in r["items"]]
-              + [o["memory_id"] for o in r["omitted"]]
-              + [m for cf in r["conflicts"] for m in cf["memory_ids"]])
+        for name, opts in CONTEXT_STRATEGIES:
+            r = c.compile_context(2000, "launch code word project apollo", **opts)
+            check(caller, f"context:{name}", [i["memory_id"] for i in r["items"]]
+                  + [o["memory_id"] for o in r["omitted"]]
+                  + [m for cf in r["conflicts"] for m in cf["memory_ids"]])
         try:
             g = c.memories.relationships(id_of["a_shared"], depth=2)
             check(caller, "relationships", [n["memory"]["id"] for n in g["nodes"]]
@@ -219,17 +234,22 @@ def eval_context(env, now):
     dups = {ids[m["key"]] for m in data["memories"] if "duplicate_of" in m}
     key_of = {v: k for k, v in ids.items()}
 
-    r = c.compile_context(data["budget_tokens"], data["query"], deduplicate=True, include_provenance=True)
-    packed = [i["memory_id"] for i in r["items"]]
-    ctx = {"estimated_tokens": r["estimated_tokens"], "budget": data["budget_tokens"],
-           "tokens_are_approximate": r["tokens_are_approximate"],
-           "required_covered": len(required & set(packed)), "required": len(required),
-           "outdated_packed": sorted(key_of[i] for i in outdated & set(packed)),
-           "duplicates_packed": sorted(key_of[i] for i in dups & set(packed)),
-           "packed": [key_of.get(i) for i in packed],
-           "omitted": [{"memory": key_of.get(o["memory_id"]), "reason": o["reason"]} for o in r["omitted"]],
-           "known_limitation": data.get("known_limitation"),
-           "context_chars": len(r["context"])}
+    def measure(opts):
+        r = c.compile_context(data["budget_tokens"], data["query"], deduplicate=True,
+                              include_provenance=True, **opts)
+        packed = [i["memory_id"] for i in r["items"]]
+        return r, {"estimated_tokens": r["estimated_tokens"], "budget": data["budget_tokens"],
+                   "tokens_are_approximate": r["tokens_are_approximate"],
+                   "required_covered": len(required & set(packed)), "required": len(required),
+                   "outdated_packed": sorted(key_of[i] for i in outdated & set(packed)),
+                   "duplicates_packed": sorted(key_of[i] for i in dups & set(packed)),
+                   "packed": [key_of.get(i) for i in packed],
+                   "omitted": [{"memory": key_of.get(o["memory_id"]), "reason": o["reason"]} for o in r["omitted"]],
+                   "known_limitation": data.get("known_limitation"),
+                   "context_chars": len(r["context"])}
+
+    r, ctx = measure({})
+    strategies = {name: measure(opts)[1] for name, opts in CONTEXT_STRATEGIES if opts}
     with_source = [i for i in r["items"] if i.get("source")]
     prov = {"items": len(r["items"]), "with_source": len(with_source),
             "with_provenance": sum(1 for i in r["items"] if i.get("provenance"))}
@@ -246,11 +266,13 @@ def eval_context(env, now):
     baseline = {"covered_required": len(required & seen), "memories": len(text),
                 "approx_tokens": approx_tokens("\n".join(text)),
                 "outdated_included": sorted(key_of[i] for i in outdated & seen)}
-    if required <= seen and required <= set(packed):
-        ctx["token_savings_at_equal_coverage"] = round(1 - ctx["estimated_tokens"] / baseline["approx_tokens"], 3)
-    else:
-        ctx["token_savings_at_equal_coverage"] = None
-    return {"context": ctx, "baseline_search_concat": baseline, "provenance": prov}
+    for x in [ctx, *strategies.values()]:
+        if required <= seen and x["required_covered"] == len(required):
+            x["token_savings_at_equal_coverage"] = round(1 - x["estimated_tokens"] / baseline["approx_tokens"], 3)
+        else:
+            x["token_savings_at_equal_coverage"] = None
+    return {"context": ctx, "strategies": strategies, "baseline_search_concat": baseline,
+            "provenance": prov}
 
 
 def main():
@@ -290,16 +312,24 @@ def main():
         if result["temporal"]["failures"]:
             problems.append(f"{len(result['temporal']['failures'])} temporal failures")
         ctx = result["context"]["context"]
-        # Hard invariants: nothing outdated or duplicated is packed as current, and the
-        # approximate budget holds. Coverage must not fall below the recorded floor
-        # (equal to `required` unless a measured limitation is recorded in the fixture).
+        # Hard invariants for every strategy: nothing outdated or duplicated is packed as
+        # current, and the approximate budget holds. The default's coverage must not fall
+        # below the recorded floor (equal to `required` unless a measured limitation is
+        # recorded in the fixture); strategies listed in `required_full_coverage` of the
+        # fixture must cover every required memory.
         floor = (ctx.get("known_limitation") or {}).get("required_covered_min", ctx["required"])
-        if ctx["outdated_packed"] or ctx["duplicates_packed"]:
-            problems.append("context packed outdated or duplicate memories")
-        if ctx["estimated_tokens"] > ctx["budget"]:
-            problems.append("context exceeded its token budget")
+        every = {"default": ctx, **result["context"]["strategies"]}
+        for name, x in every.items():
+            if x["outdated_packed"] or x["duplicates_packed"]:
+                problems.append(f"context ({name}) packed outdated or duplicate memories")
+            if x["estimated_tokens"] > x["budget"]:
+                problems.append(f"context ({name}) exceeded its token budget")
         if ctx["required_covered"] < floor:
             problems.append(f"context covered {ctx['required_covered']} required memories, floor {floor}")
+        for name in load("context.json").get("required_full_coverage", []):
+            x = every[name]
+            if x["required_covered"] < x["required"]:
+                problems.append(f"context ({name}) covered {x['required_covered']} of {x['required']} required memories")
         if problems:
             print("STRICT FAILURES: " + "; ".join(problems), file=sys.stderr)
             sys.exit(1)

@@ -12,7 +12,8 @@ use crate::rows::{MEM_COLS, VER_COLS, memory_from_row, strip_embedding};
 use crate::{Ctx, Isolation, Result, Store, with_retry};
 use chrono::{DateTime, Utc};
 use cognivex_core::api::{
-    RetrievalDiagnostics, RetrievalReason, SearchFilters, SearchHit, VectorPath, VectorStrategy,
+    KeywordRanking, RetrievalDiagnostics, RetrievalReason, SearchFilters, SearchHit, VectorPath,
+    VectorStrategy,
 };
 use cognivex_core::ranking::{self, Candidate, Fusion, RankParams, RankWeights};
 use cognivex_core::{Memory, Principal};
@@ -133,6 +134,7 @@ pub struct SearchSpec {
     pub vector_strategy: VectorStrategy,
     /// Per-request `hnsw.ef_search` (validated 1..=1000); `None` = server setting.
     pub ef_search: Option<u32>,
+    pub keyword_ranking: KeywordRanking,
 }
 
 #[derive(Debug, Clone)]
@@ -253,6 +255,15 @@ fn table(s: &SearchSpec) -> (&'static str, &'static str) {
     }
 }
 
+/// BM25 term-frequency saturation.
+pub const BM25_K1: f64 = 1.2;
+/// BM25 length normalization.
+pub const BM25_B: f64 = 0.75;
+/// BM25 counts the caller's readable memories (the IDF's N) up to this many rows: bounded
+/// work per query. Above it, IDFs are those of a corpus of this size (rare terms weigh a
+/// little less than exact BM25 would give them). Deterministic either way.
+pub const BM25_MAX_CORPUS_COUNT: i64 = 100_000;
+
 async fn keyword_channel(
     conn: &mut PgConnection,
     p: &Principal,
@@ -260,6 +271,9 @@ async fn keyword_channel(
     now: DateTime<Utc>,
     q: &str,
 ) -> Result<Vec<(Uuid, f64)>> {
+    if s.keyword_ranking == KeywordRanking::Bm25 {
+        return keyword_channel_bm25(conn, p, s, now, q).await;
+    }
     let (tbl, id) = table(s);
     let tsv = if s.as_of.is_some() {
         "to_tsvector('english', m.content)"
@@ -280,6 +294,73 @@ async fn keyword_channel(
         " AND {tsv} @@ q.q ORDER BY score DESC, {id} LIMIT "
     ))
     .push_bind(s.candidate_k());
+    let rows = qb.build().fetch_all(conn).await?;
+    rows.iter()
+        .map(|r| Ok((r.try_get("id")?, r.try_get("score")?)))
+        .collect()
+}
+
+/// Okapi BM25 over the caller's readable memories (see [`KeywordRanking::Bm25`]).
+///
+/// Step 1 parses the query once (OR-ed tsquery text and its lexemes). Step 2 is one
+/// statement where both are bound parameters, so the planner sees constants and can
+/// use the tenant and GIN indexes (a CTE-held tsquery hid them and cost ~200 ms on
+/// LoCoMo). `d` is every readable memory matching ANY query lexeme (the same set
+/// `ts_rank_cd` ranks); `tf` unnests their lexemes that occur in the query; the document
+/// frequency of a lexeme is then exact over the readable set, because every readable
+/// memory containing it matches. `n` counts readable memories (bounded). Unreadable
+/// memories never enter `d` or `n`, so they cannot influence any score. Ties: id.
+async fn keyword_channel_bm25(
+    conn: &mut PgConnection,
+    p: &Principal,
+    s: &SearchSpec,
+    now: DateTime<Utc>,
+    q: &str,
+) -> Result<Vec<(Uuid, f64)>> {
+    let (tsquery, terms): (String, Vec<String>) = sqlx::query_as(
+        "SELECT replace(CAST(plainto_tsquery('english', $1) AS text), ' & ', ' | '),                 tsvector_to_array(to_tsvector('english', $1))",
+    )
+    .bind(q)
+    .fetch_one(&mut *conn)
+    .await?;
+    if terms.is_empty() {
+        return Ok(Vec::new()); // only stop words: nothing can match
+    }
+    // Custom plans (see `vector_query`): a generic plan knows neither the query nor the
+    // tenant. Transaction-local.
+    sqlx::query("SELECT set_config('plan_cache_mode', 'force_custom_plan', true)")
+        .execute(&mut *conn)
+        .await?;
+    let (tbl, id) = table(s);
+    let tsv = if s.as_of.is_some() {
+        "to_tsvector('english', m.content)"
+    } else {
+        "m.search_tsv"
+    };
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "WITH d AS MATERIALIZED (SELECT {id} AS id, {tsv} AS tsv FROM {tbl}"
+    ));
+    push_filters(&mut qb, p, s, now);
+    qb.push(format!(" AND {tsv} @@ CAST("))
+        .push_bind(tsquery)
+        .push(" AS tsquery)), ");
+    qb.push("n AS (SELECT count(*)::float8 AS n FROM (SELECT 1 FROM ");
+    qb.push(tbl);
+    push_filters(&mut qb, p, s, now);
+    qb.push(" LIMIT ").push_bind(BM25_MAX_CORPUS_COUNT);
+    qb.push(
+        ") c),          avgdl AS (SELECT greatest(avg(length(d.tsv)), 1)::float8 AS a FROM d),          tf AS (SELECT d.id, u.lexeme, coalesce(array_length(u.positions, 1), 1)::float8 AS tf,                        length(d.tsv)::float8 AS dl                 FROM d, unnest(d.tsv) AS u(lexeme, positions, weights)                 WHERE u.lexeme = ANY(",
+    );
+    qb.push_bind(terms).push(
+        ")),          df AS (SELECT lexeme, count(*)::float8 AS df FROM tf GROUP BY lexeme)          SELECT tf.id, round(sum(ln(1 + (greatest(n.n, df.df) - df.df + 0.5) / (df.df + 0.5))                 * tf.tf * ",
+    );
+    qb.push(format!(
+        "{k1_1} / (tf.tf + {k1} * (1 - {b} + {b} * tf.dl / avgdl.a)))::numeric, 9)::float8 AS score          FROM tf JOIN df USING (lexeme), n, avgdl          GROUP BY tf.id ORDER BY score DESC, tf.id LIMIT ",
+        k1_1 = BM25_K1 + 1.0,
+        k1 = BM25_K1,
+        b = BM25_B,
+    ));
+    qb.push_bind(s.candidate_k());
     let rows = qb.build().fetch_all(conn).await?;
     rows.iter()
         .map(|r| Ok((r.try_get("id")?, r.try_get("score")?)))
