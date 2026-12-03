@@ -1,9 +1,20 @@
-import type { CreateMemoryRequest, Memory, MemoryType, UpdateMemoryRequest, Visibility } from "@cognivex/sdk";
+import type {
+  CreateMemoryRequest,
+  Granularity,
+  KeywordRanking,
+  Memory,
+  MemoryType,
+  RetrievalDiagnostics,
+  SegmentMatch,
+  UpdateMemoryRequest,
+  VectorStrategy,
+  Visibility,
+} from "@cognivex/sdk";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge, Button, Card, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select, Textarea, cx } from "../components/ui";
-import { fmtFact, fmtRelative, fmtTime, fromLocalInput, shortId, validityState } from "../lib/format";
+import { fmtFact, fmtRelative, fmtTime, fromLocalInput, shortId, splitByCodePoints, validityState } from "../lib/format";
 import { useClient } from "../lib/session";
 
 const TYPES: MemoryType[] = ["episodic", "semantic", "procedural", "working"];
@@ -34,6 +45,9 @@ export function Memories() {
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const [keywordRanking, setKeywordRanking] = useState<KeywordRanking>("cover_density");
+  const [granularity, setGranularity] = useState<Granularity>("memory");
+  const [vectorStrategy, setVectorStrategy] = useState<VectorStrategy>("auto");
 
   const listParams = {
     memoryType: type || undefined,
@@ -48,7 +62,7 @@ export function Memories() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   const search = useQuery({
-    queryKey: ["search", submittedQuery, listParams],
+    queryKey: ["search", submittedQuery, listParams, keywordRanking, granularity, vectorStrategy],
     enabled: Boolean(submittedQuery),
     queryFn: ({ signal }) =>
       client.memories.search(
@@ -56,13 +70,17 @@ export function Memories() {
           query: submittedQuery,
           limit: 25,
           filters: { memory_types: type ? [type] : undefined, entity: entity.trim() || undefined },
+          // Segment retrieval ranks keywords with cover density only (the server refuses bm25).
+          keyword_ranking: granularity === "segment" ? undefined : keywordRanking,
+          granularity,
+          vector_strategy: vectorStrategy,
         },
         { signal },
       ),
   });
 
-  const rows: Array<{ memory: Memory; score?: number }> = submittedQuery
-    ? (search.data?.results ?? []).map((h) => ({ memory: h.memory, score: h.score }))
+  const rows: Array<{ memory: Memory; score?: number; segment?: SegmentMatch | null }> = submittedQuery
+    ? (search.data?.results ?? []).map((h) => ({ memory: h.memory, score: h.score, segment: h.segment }))
     : (list.data?.pages.flatMap((p) => p.memories) ?? []).map((memory) => ({ memory }));
 
   function onSearch(e: FormEvent) {
@@ -131,6 +149,36 @@ export function Memories() {
                 />{" "}
                 Only memories with a structured fact{submittedQuery ? " (list mode only; clear the search to use it)" : ""}
               </label>
+              <details className="text-sm sm:col-span-2">
+                <summary className="cursor-pointer">Retrieval options</summary>
+                <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <Field label="Retrieve">
+                    {(id) => (
+                      <Select id={id} value={granularity} onChange={(e) => setGranularity(e.target.value as Granularity)}>
+                        <option value="memory">whole memories</option>
+                        <option value="segment">segments (excerpts)</option>
+                      </Select>
+                    )}
+                  </Field>
+                  <Field label="Keyword ranking" hint={granularity === "segment" ? "Segments use cover density." : undefined}>
+                    {(id) => (
+                      <Select id={id} value={granularity === "segment" ? "cover_density" : keywordRanking} disabled={granularity === "segment"} onChange={(e) => setKeywordRanking(e.target.value as KeywordRanking)}>
+                        <option value="cover_density">cover density (default)</option>
+                        <option value="bm25">BM25 (over readable memories only)</option>
+                      </Select>
+                    )}
+                  </Field>
+                  <Field label="Vector strategy">
+                    {(id) => (
+                      <Select id={id} value={vectorStrategy} onChange={(e) => setVectorStrategy(e.target.value as VectorStrategy)}>
+                        <option value="auto">auto</option>
+                        <option value="exact">exact</option>
+                        <option value="approximate">approximate (HNSW)</option>
+                      </Select>
+                    )}
+                  </Field>
+                </div>
+              </details>
             </form>
           </Card>
           <ErrorNotice error={submittedQuery ? search.error : list.error} />
@@ -141,9 +189,10 @@ export function Memories() {
               {search.data.vector_candidates}, filter {search.data.filter_candidates}
             </p>
           )}
+          {submittedQuery && search.data?.retrieval && <Diagnostics d={search.data.retrieval} />}
           <ul className="space-y-2" aria-label="Memories" data-testid="memory-list">
-            {rows.map(({ memory: m, score }) => (
-              <li key={m.id}>
+            {rows.map(({ memory: m, score, segment }) => (
+              <li key={segment ? `${m.id}:${segment.id}` : m.id}>
                 <Link
                   to={`/memories/${m.id}`}
                   aria-current={m.id === selected ? "true" : undefined}
@@ -156,7 +205,18 @@ export function Memories() {
                     <MemoryBadges m={m} />
                     {score !== undefined && <Mono title="ranking score">{score.toFixed(3)}</Mono>}
                   </div>
-                  <p className="line-clamp-2">{m.content}</p>
+                  {segment ? (
+                    <>
+                      <p className="line-clamp-3" data-testid="segment-hit">
+                        {segment.content}
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                        segment #{segment.seq} · chars {segment.start_char}–{segment.end_char} · ≈{segment.approx_tokens} tokens · of memory {shortId(m.id)}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="line-clamp-2">{m.content}</p>
+                  )}
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                     {fmtFact(m.fact) || `v${m.version}`} · {fmtRelative(m.created_at)} · owner <Mono>{shortId(m.agent_id)}</Mono>
                   </p>
@@ -278,6 +338,7 @@ function MemoryDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) 
           <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Showing the first 100 versions.</p>
         )}
       </Card>
+      <Segments m={m} />
       {editing && <EditMemoryDialog m={m} onClose={() => setEditing(false)} />}
       <Confirm
         open={deleting}
@@ -296,6 +357,78 @@ function MemoryDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) 
         onConfirm={() => del.mutate()}
       />
     </div>
+  );
+}
+
+/** How the vector channel ran (counts cover only what this agent may read). */
+function Diagnostics({ d }: { d: RetrievalDiagnostics }) {
+  return (
+    <p className="text-xs text-zinc-600 dark:text-zinc-400" data-testid="retrieval-diagnostics">
+      vector: strategy <Mono>{d.vector_strategy}</Mono> · path <Mono>{d.vector_path}</Mono> · reason <Mono>{d.reason}</Mono>
+      {d.estimated_candidates != null && <> · ≈{d.estimated_candidates > d.exact_threshold ? `>${d.exact_threshold}` : d.estimated_candidates} readable candidates</>} · exact threshold{" "}
+      {d.exact_threshold}
+      {d.ef_search != null && <> · ef_search {d.ef_search}</>}
+    </p>
+  );
+}
+
+/**
+ * The current segments of a segmented memory, with their source offsets. Selecting a
+ * segment marks its span inside the parent content. Offsets are code points.
+ */
+function Segments({ m }: { m: Memory }) {
+  const { client } = useClient();
+  const [selected, setSelected] = useState<number | null>(null);
+  const seg = useQuery({ queryKey: ["segments", m.id, m.version], queryFn: ({ signal }) => client.memories.listSegments(m.id, { signal }) });
+  if (seg.isPending) return <Loading label="Loading segments" />;
+  if (seg.error) return <ErrorNotice error={seg.error} />;
+  const r = seg.data;
+  if (!r.segmentation && r.segments.length === 0) return null;
+  const chosen = r.segments.find((s) => s.seq === selected);
+  const [before, mid, after] = chosen ? splitByCodePoints(m.content, chosen.start_char, chosen.end_char) : [m.content, "", ""];
+  return (
+    <Card title={`Segments (${r.segments.length})`}>
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        {r.segmentation ? (
+          <>
+            strategy <Mono>{r.segmentation.strategy}</Mono> · max {r.segmentation.max_tokens ?? 256} tokens · overlap {r.segmentation.overlap_tokens ?? 0}
+          </>
+        ) : (
+          "no segmentation configured"
+        )}
+        {" · "}
+        {r.current ? "cut from the current content" : "stale: cut from older content, never retrieved"}. Segments are derived: they inherit this memory's access, validity and lifecycle.
+      </p>
+      <ol className="mt-2 space-y-1" data-testid="segment-list">
+        {r.segments.map((s) => (
+          <li key={s.id}>
+            <button
+              type="button"
+              aria-pressed={selected === s.seq}
+              onClick={() => setSelected(selected === s.seq ? null : s.seq)}
+              className={cx(
+                "w-full rounded border p-2 text-left text-xs",
+                selected === s.seq ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40" : "border-zinc-200 dark:border-zinc-800",
+              )}
+            >
+              <span className="font-medium">#{s.seq}</span> · chars {s.start_char}–{s.end_char} · ≈{s.approx_tokens} tokens
+              {s.embedding_model ? ` · ${s.embedding_model} (${s.embedding_dim})` : ""}
+              <span className="mt-1 line-clamp-2 block text-zinc-700 dark:text-zinc-300">{s.content}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {chosen && (
+        <div className="mt-3">
+          <p className="text-xs font-medium">Segment #{chosen.seq} in the parent content</p>
+          <p className="mt-1 max-h-64 overflow-auto rounded bg-zinc-100 p-2 text-xs whitespace-pre-wrap dark:bg-zinc-950" data-testid="segment-in-parent">
+            {before}
+            <mark className="bg-amber-200 dark:bg-amber-700 dark:text-white">{mid}</mark>
+            {after}
+          </p>
+        </div>
+      )}
+    </Card>
   );
 }
 

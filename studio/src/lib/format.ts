@@ -47,3 +47,16 @@ export function fromLocalInput(v: string): string | undefined {
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
+
+/**
+ * Split `text` at `[start, end)` counted in Unicode scalar values (code points), as the
+ * server reports segment and excerpt offsets. JavaScript strings index UTF-16 code
+ * units, so slicing them directly would cut astral characters (emoji, some CJK) in half
+ * and shift every later offset. Out-of-range offsets are clamped.
+ */
+export function splitByCodePoints(text: string, start: number, end: number): [string, string, string] {
+  const cps = Array.from(text);
+  const s = Math.max(0, Math.min(start, cps.length));
+  const e = Math.max(s, Math.min(end, cps.length));
+  return [cps.slice(0, s).join(""), cps.slice(s, e).join(""), cps.slice(e).join("")];
+}
