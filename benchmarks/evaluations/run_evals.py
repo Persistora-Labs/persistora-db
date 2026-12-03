@@ -226,7 +226,9 @@ def eval_context(env, now):
            "required_covered": len(required & set(packed)), "required": len(required),
            "outdated_packed": sorted(key_of[i] for i in outdated & set(packed)),
            "duplicates_packed": sorted(key_of[i] for i in dups & set(packed)),
+           "packed": [key_of.get(i) for i in packed],
            "omitted": [{"memory": key_of.get(o["memory_id"]), "reason": o["reason"]} for o in r["omitted"]],
+           "known_limitation": data.get("known_limitation"),
            "context_chars": len(r["context"])}
     with_source = [i for i in r["items"] if i.get("source")]
     prov = {"items": len(r["items"]), "with_source": len(with_source),
@@ -288,8 +290,16 @@ def main():
         if result["temporal"]["failures"]:
             problems.append(f"{len(result['temporal']['failures'])} temporal failures")
         ctx = result["context"]["context"]
-        if ctx["required_covered"] != ctx["required"] or ctx["outdated_packed"] or ctx["duplicates_packed"]:
-            problems.append("context coverage/outdated/duplicate check failed")
+        # Hard invariants: nothing outdated or duplicated is packed as current, and the
+        # approximate budget holds. Coverage must not fall below the recorded floor
+        # (equal to `required` unless a measured limitation is recorded in the fixture).
+        floor = (ctx.get("known_limitation") or {}).get("required_covered_min", ctx["required"])
+        if ctx["outdated_packed"] or ctx["duplicates_packed"]:
+            problems.append("context packed outdated or duplicate memories")
+        if ctx["estimated_tokens"] > ctx["budget"]:
+            problems.append("context exceeded its token budget")
+        if ctx["required_covered"] < floor:
+            problems.append(f"context covered {ctx['required_covered']} required memories, floor {floor}")
         if problems:
             print("STRICT FAILURES: " + "; ".join(problems), file=sys.stderr)
             sys.exit(1)

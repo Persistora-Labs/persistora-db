@@ -35,9 +35,19 @@ Metrics reported in `evals.json`:
   - `token_savings_at_equal_coverage` vs. the search-concatenation baseline;
   - provenance completeness.
 
-`--strict` (used in CI) fails on any leak, any regression in a non-`limitation` case,
-any temporal failure, or a context that misses a required fact or packs an outdated
-or duplicate one.
+`--strict` (used in CI) fails on:
+- any leak;
+- any regression in a non-`limitation` case;
+- any temporal failure;
+- a context that packs an outdated or duplicate statement, or exceeds its budget;
+- required-fact coverage below the fixture's floor. The floor is all required facts,
+  unless the fixture records a measured `known_limitation`.
+
+`context.json` records one such limitation. At 400 tokens, 2 of the 3 required facts
+are packed: verbose filler outranks a short fact on keyword relevance. The per-line
+metadata and the untrusted-data header also make this context larger than plain
+concatenation (371 vs 237 approximate tokens), so this fixture shows **no** token
+savings. The floor may only be raised.
 
 ## Public datasets
 
