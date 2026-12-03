@@ -84,3 +84,32 @@ channel is a lexical baseline, so the run measures keyword plus hashed-token ret
 not semantic recall. Configure a real embedding provider (docs/AI_PROVIDER_MODEL.md)
 and pass `--embedding-provider <provider/model>`, because it is part of the result (the
 server does not report it).
+
+### Segments and answer turns (LongMemEval)
+
+A whole LongMemEval session is longer than a typical context budget, and context never
+truncates a memory, so whole-memory context coverage is 0 there. With
+`--segmentation turn:256:0` every memory is stored with segmentation (ADR 0010). The
+`segments` configurations then appear:
+
+- search with `granularity: segment`: memories ranked at their best segment, each memory
+  counted once;
+- context with `granularity: segment`: excerpts of the retrieved segments.
+
+For LongMemEval the harness also reports **`answer_turn_coverage`**: the share of the
+turns marked `has_answer` in the evidence sessions that the context holds in full. A
+whole-memory item holds all its turns; an excerpt holds a turn only if its span contains
+the turn. This is stricter than session-level `coverage`, which counts an evidence
+session as covered when any part of it is packed.
+
+### Semantic profile (`.github/workflows/semantic-evals.yml`)
+
+Manual workflow. On one runner and the same data, it runs:
+
+1. the CI profile: no embedding provider;
+2. a local open-weights embedding model (default `nomic-embed-text:v1.5`, 768-d) served by a
+   pinned Ollama container through the server's OpenAI-compatible provider.
+
+No hosted AI service or key is needed. The model digest is recorded as the embedding
+model version. Results are retrieval-only and shared-runner. They are reported whether
+or not they favour Cognivex.

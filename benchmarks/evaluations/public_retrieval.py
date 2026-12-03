@@ -103,6 +103,8 @@ SEARCH_CONFIGS = {
     "bm25": {"keyword_ranking": "bm25"},
     "rrf": {"fusion": "rrf"},
     "bm25_rrf": {"keyword_ranking": "bm25", "fusion": "rrf"},
+    # Rank segments (ADR 0010), scored per memory at its best segment. Needs --segmentation.
+    "segments": {"granularity": "segment"},
 }
 CONTEXT_CONFIGS = {
     "default": {},
@@ -110,7 +112,10 @@ CONTEXT_CONFIGS = {
     "compact": {"format": "compact"},
     "utility_compact": {"selection": "utility", "format": "compact"},
     "utility_compact_bm25": {"selection": "utility", "format": "compact", "keyword_ranking": "bm25"},
+    # Excerpts of the retrieved segments instead of whole memories. Needs --segmentation.
+    "segments": {"granularity": "segment"},
 }
+SEGMENT_CONFIGS = {"segments"}
 
 
 def ranked_metrics(ranked, ev, k):
@@ -127,8 +132,34 @@ def ranked_metrics(ranked, ev, k):
             f"ndcg@{k}": dcg / idcg if idcg else 0.0}
 
 
-def score(db, question, evidence, key_of, args):
-    """`key_of` maps memory id -> evidence id (dia_id / session_id), recorded at ingest."""
+def memory_ranking(results):
+    """Memory ids in result order, each once (segment results can repeat a memory)."""
+    seen, ranked = set(), []
+    for h in results:
+        mid = h["memory"]["id"]
+        if mid not in seen:
+            seen.add(mid)
+            ranked.append(mid)
+    return ranked
+
+
+def answer_turns_covered(items, answers_of):
+    """(covered, total) answer turns. A turn counts as covered when the context holds the
+    whole turn: a whole-memory item, or an excerpt whose span contains the turn."""
+    covered = 0
+    for i in items:
+        ex = i.get("excerpt")
+        for start, end in answers_of.get(i["memory_id"], []):
+            if ex is None or (ex["start_char"] <= start and end <= ex["end_char"]):
+                covered += 1
+    return covered
+
+
+def score(db, question, evidence, key_of, args, answers_of=None, answer_total=0):
+    """`key_of` maps memory id -> evidence id (dia_id / session_id), recorded at ingest.
+    `answers_of` (LongMemEval) maps memory id -> character spans of the turns marked
+    `has_answer`, and `answer_total` counts those turns over all evidence sessions
+    (including any cut off by the content limit, which no context can cover)."""
     ev = set(evidence)
     out = {}
     for name in args.search_configs:
@@ -136,19 +167,22 @@ def score(db, question, evidence, key_of, args):
         t0 = time.perf_counter()
         r = db.memories.search(question, limit=args.k, **opts)
         ms = (time.perf_counter() - t0) * 1000
-        ranked = [key_of.get(h["memory"]["id"]) for h in r["results"]]
+        ranked = [key_of.get(mid) for mid in memory_ranking(r["results"])]
         m = ranked_metrics(ranked, ev, args.k)
         if args.deep_k:
             deep = db.memories.search(question, limit=args.deep_k, **opts)
-            m[f"recall@{args.deep_k}"] = len(ev & {key_of.get(h["memory"]["id"]) for h in deep["results"]}) / len(ev)
+            m[f"recall@{args.deep_k}"] = len(ev & {key_of.get(mid) for mid in memory_ranking(deep["results"])}) / len(ev)
         out[f"search:{name}"] = {**m, "latency_ms": round(ms, 2)}
     for name in args.context_configs:
         t0 = time.perf_counter()
         ctx = db.compile_context(args.context_tokens, question, **CONTEXT_CONFIGS[name])
         ms = (time.perf_counter() - t0) * 1000
         packed = {key_of.get(i["memory_id"]) for i in ctx["items"]}
-        out[f"context:{name}"] = {"coverage": len(ev & packed) / len(ev), "tokens": ctx["estimated_tokens"],
-                                  "items": len(ctx["items"]), "latency_ms": round(ms, 2)}
+        c = {"coverage": len(ev & packed) / len(ev), "tokens": ctx["estimated_tokens"],
+             "items": len(ctx["items"]), "latency_ms": round(ms, 2)}
+        if answers_of is not None and answer_total:
+            c["answer_turn_coverage"] = answer_turns_covered(ctx["items"], answers_of) / answer_total
+        out[f"context:{name}"] = c
     d = out.get("search:default") or next(v for k, v in out.items() if k.startswith("search:"))
     c = out.get("context:default") or next((v for k, v in out.items() if k.startswith("context:")), None)
     # Backward-compatible fields (the default configuration), as reported before.
@@ -173,7 +207,8 @@ def run_locomo(data, url, op, args):
             when = c.get(f"session_{n}_date_time", "")
             for turn in c[f"session_{n}"]:
                 m = db.memories.create("episodic", clip(f"[{when}] {turn['speaker']}: {turn['text']}"),
-                                       metadata={"dia_id": turn["dia_id"]}, source="locomo", deduplicate=False)
+                                       metadata={"dia_id": turn["dia_id"]}, source="locomo", deduplicate=False,
+                                       segmentation=args.segmentation)
                 key_of[m["memory"]["id"]] = turn["dia_id"]
             n += 1
         for qa in conv["qa"]:
@@ -191,13 +226,26 @@ def run_longmemeval(data, url, op, args):
     items = [q for q in data if not str(q.get("question_id", "")).endswith("_abs")]
     for q in items[: args.limit or None]:
         db = tenant(url, op)
-        key_of = {}
+        key_of, answers_of, answer_total = {}, {}, 0
+        evidence = set(q["answer_session_ids"])
         for sid, session in zip(q["haystack_session_ids"], q["haystack_sessions"]):
-            text = "\n".join(f"{t.get('role')}: {t.get('content')}" for t in session)
-            m = db.memories.create("episodic", clip(text), metadata={"session_id": sid},
-                                   source="longmemeval", deduplicate=False)
+            lines = [f"{t.get('role')}: {t.get('content')}" for t in session]
+            text = clip("\n".join(lines))
+            # Character spans of the turns marked has_answer (Python str indices are code
+            # points, like the server's start_char / end_char).
+            spans, pos = [], 0
+            for t, line in zip(session, lines):
+                if t.get("has_answer") and sid in evidence:
+                    answer_total += 1
+                    if pos + len(line) <= len(text):
+                        spans.append((pos, pos + len(line)))
+                pos += len(line) + 1
+            m = db.memories.create("episodic", text, metadata={"session_id": sid},
+                                   source="longmemeval", deduplicate=False, segmentation=args.segmentation)
             key_of[m["memory"]["id"]] = sid
-        s = score(db, q["question"], q["answer_session_ids"], key_of, args)
+            if spans:
+                answers_of[m["memory"]["id"]] = spans
+        s = score(db, q["question"], q["answer_session_ids"], key_of, args, answers_of, answer_total)
         # Fixed split by question id (hash parity), independent of --limit order.
         split = "dev" if int(hashlib.sha256(q["question_id"].encode()).hexdigest(), 16) % 2 == 0 else "heldout"
         rows.append({"question_id": q["question_id"], "split": split,
@@ -235,8 +283,13 @@ def summarize_configs(rows):
             rs = [r["configs"][name] for r in rows if name in r["configs"] and split in ("all", r.get("split"))]
             if not rs:
                 continue
-            keys = [k for k in rs[0] if k != "latency_ms"]
-            m = {k: round(sum(float(x[k]) for x in rs) / len(rs), 4) for k in keys}
+            # Metrics some rows lack (answer_turn_coverage when a question marks no
+            # answer turns) are averaged over the rows that have them.
+            keys = sorted({k for x in rs for k in x if k != "latency_ms"})
+            m = {}
+            for k in keys:
+                vals = [float(x[k]) for x in rs if x.get(k) is not None]
+                m[k] = round(sum(vals) / len(vals), 4) if vals else None
             lat = [x["latency_ms"] for x in rs]
             m.update(questions=len(rs), latency_ms_p50=pct(lat, 0.5), latency_ms_p95=pct(lat, 0.95),
                      latency_ms_p99=pct(lat, 0.99))
@@ -253,10 +306,15 @@ def main():
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--deep-k", type=int, default=20, help="also report recall at this depth (0 = off)")
     ap.add_argument("--context-tokens", type=int, default=1000)
-    ap.add_argument("--search-configs", default=",".join(SEARCH_CONFIGS),
-                    help="comma-separated: " + ", ".join(SEARCH_CONFIGS))
-    ap.add_argument("--context-configs", default=",".join(CONTEXT_CONFIGS),
-                    help="comma-separated: " + ", ".join(CONTEXT_CONFIGS))
+    ap.add_argument("--search-configs", default=None,
+                    help="comma-separated: " + ", ".join(SEARCH_CONFIGS)
+                         + " (default: all; segment configurations only with --segmentation)")
+    ap.add_argument("--context-configs", default=None,
+                    help="comma-separated: " + ", ".join(CONTEXT_CONFIGS)
+                         + " (default: all; segment configurations only with --segmentation)")
+    ap.add_argument("--segmentation", default="",
+                    help="store every memory with segmentation STRATEGY[:MAX_TOKENS[:OVERLAP_TOKENS]], "
+                         "e.g. turn:256:0 (ADR 0010); enables the `segments` configurations")
     ap.add_argument("--min-recall", type=float, default=None,
                     help="fail if the default configuration's recall@k is below this (regression gate)")
     ap.add_argument("--embedding-provider", default="hash",
@@ -264,8 +322,21 @@ def main():
                          "(the server does not report it)")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    args.search_configs = [c for c in args.search_configs.split(",") if c]
-    args.context_configs = [c for c in args.context_configs.split(",") if c]
+    if args.segmentation:
+        parts = args.segmentation.split(":")
+        seg = {"strategy": parts[0]}
+        if len(parts) > 1:
+            seg["max_tokens"] = int(parts[1])
+        if len(parts) > 2:
+            seg["overlap_tokens"] = int(parts[2])
+        args.segmentation = seg
+    else:
+        args.segmentation = None
+    usable = lambda names: [c for c in names if args.segmentation or c not in SEGMENT_CONFIGS]  # noqa: E731
+    args.search_configs = ([c for c in args.search_configs.split(",") if c] if args.search_configs
+                           else usable(SEARCH_CONFIGS))
+    args.context_configs = ([c for c in args.context_configs.split(",") if c] if args.context_configs is not None
+                            else usable(CONTEXT_CONFIGS))
     unknown = [c for c in args.search_configs if c not in SEARCH_CONFIGS] + \
         [c for c in args.context_configs if c not in CONTEXT_CONFIGS]
     if unknown or not args.search_configs:
