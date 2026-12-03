@@ -37,10 +37,13 @@ Done (tests in CI; see DEVELOPMENT_STATUS §v0.3):
 - Rust client, CLI, MCP tools, Python SDK; offline two-agent demo in e2e.
 
 Remaining:
-- Reviewable consolidation proposals (propose → review → apply with `derived_from` edges).
+- ~~Reviewable consolidation proposals~~ (PR #12, read-only; applied by an explicit
+  `duplicate_of` link). Merging into a new `derived_from` memory is not planned yet.
 - Freshness and confidence-decay *signals* kept separate from source confidence.
-- Evaluations: conflict precision/recall on a labeled set, temporal correctness,
-  context token efficiency vs. naive top-k; 100K runs; clustered-vs-uniform recall gap.
+- ~~Evaluations: conflict precision/recall on a labeled set, temporal correctness,
+  context token efficiency~~ (PR #10, synthetic fixtures; retrieval-only LoCoMo).
+  Remaining: 100K runs; clustered-vs-uniform recall gap; a QA-level evaluation with
+  an answer model.
 - ~~v0.2 → v0.3 upgrade test on a populated database~~ (release drills, PR #5);
   ~~TypeScript SDK~~ (PR #6).
 - Optional model-assisted extraction server-side (proposals only), learned re-ranking
@@ -56,6 +59,17 @@ checks; offline agent integration; positioning and demo script.
 Next: publish the Studio image from `release.yml` (maintainer), Studio in the Kind e2e,
 CI-tested Ollama and LangGraph integrations, typed Python models, Studio editing of
 facts/validity in bulk, consolidation proposals reviewed in Studio.
+
+## Phase 5 — Performance, intelligence and evaluations (PRs #8–#12; in review)
+
+Adaptive retrieval with diagnostics; conflict candidates without the newest-500 limit;
+context formats with content escaping; consolidation proposals; labelled evaluations
+and a Qdrant comparison smoke; Studio in the release and the Kind e2e; competitive and
+business docs. Evidence and open items: DEVELOPMENT_STATUS "Phase 5".
+
+Next: freshness and decay *signals* (heuristic, labelled as such), lifecycle policies
+with dry-run and audit, consolidation in Studio and MCP, benchmarks on documented
+hardware.
 
 ## v0.4 — Query surface
 

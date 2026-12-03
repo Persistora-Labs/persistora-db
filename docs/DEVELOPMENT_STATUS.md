@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-02 · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
+Last updated: 2026-12-03 · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
 or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -15,12 +15,65 @@ proves it.
 | [#1](https://github.com/vsakati6691/COGNIVEX/pull/1) | v0.1 bootstrap | merge on `main` | [46917779365](https://github.com/vsakati6691/COGNIVEX/actions/runs/46917779365) (push to `main`): pass |
 | [#2](https://github.com/vsakati6691/COGNIVEX/pull/2) | v0.2 Kubernetes / security / performance hardening | `de75741` | [46947020738](https://github.com/vsakati6691/COGNIVEX/actions/runs/46947020738): pass |
 | [#3](https://github.com/vsakati6691/COGNIVEX/pull/3) | Release dry run + CI guard fixes | `a22988a` | CI [46967970770](https://github.com/vsakati6691/COGNIVEX/actions/runs/46967970770): pass; **release dry run [46949932671](https://github.com/vsakati6691/COGNIVEX/actions/runs/46949932671) at `c672301`: pass** (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the packaged chart) |
+| [#5](https://github.com/vsakati6691/COGNIVEX/pull/5) | Release readiness: mixed-version fact history (P1), backup role, release drills, version sync | `cf1aec4` | push to `main` [47001159494](https://github.com/vsakati6691/COGNIVEX/actions/runs/47001159494): pass |
+| [#6](https://github.com/vsakati6691/COGNIVEX/pull/6) | TypeScript SDK | `c79fbc8` | (merged with #7) |
+| [#7](https://github.com/vsakati6691/COGNIVEX/pull/7) | Studio, quickstart, developer experience | `02cbec7` | push to `main` [47002554279](https://github.com/vsakati6691/COGNIVEX/actions/runs/47002554279): pass |
 | [#4](https://github.com/vsakati6691/COGNIVEX/pull/4) | v0.3 memory intelligence | `1ce3f22` | [46970575183](https://github.com/vsakati6691/COGNIVEX/actions/runs/46970575183) (push to `main`): **all 9 jobs pass** (fmt/clippy/unit, DB integration incl. 11 intelligence tests, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS feature, helm, benchmark smoke, Kind e2e) |
 
-The branch names in older sections below (`feat/v0.3-memory-intelligence`,
-`ci/release-dry-run`, "in progress") are historical: all four PRs are merged. Nothing is
+`main` is at `02cbec7` (PRs #1–#7 merged by the maintainer). The branch names in older
+sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alpha-release-readiness`,
+"in progress") are historical: those PRs are merged. Nothing is
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
+
+## Phase 5 — performance, intelligence, evaluations (2026-12-03, open PRs)
+
+Nothing below is merged. Each row names the CI evidence for the PR head at the time
+of writing; check the PR for later runs.
+
+| PR | Content | Evidence |
+|---|---|---|
+| [#8](https://github.com/vsakati6691/COGNIVEX/pull/8) `fix/public-alpha-release` → `main` | Studio released with the server (image, chart default off), Studio Playwright suite run against the Kind deployment, SDK publish workflow (manual, dry run by default), maintainer release checklist | Head `5b7a58a`: all jobs pass, incl. Kind e2e with Studio browser tests (after fixing a stale API port-forward in `k8s-e2e.sh`) |
+| [#9](https://github.com/vsakati6691/COGNIVEX/pull/9) `perf/adaptive-retrieval` → `main` | Adaptive vector retrieval (`auto`/`exact`/`approximate`, diagnostics, threshold 2000 from CI evidence), conflict candidates per validity class (no newest-500 limit), context formats `text`/`json`/`messages` with content escaping, token estimators, OpenAI-compatible embedder tests, safer integration recipes, dedup-before-budget fix | DB tests: `tests/integration/retrieval.rs` 7/7 and the intelligence suite pass in CI (run 47012602837 includes this branch via #12) |
+| [#10](https://github.com/vsakati6691/COGNIVEX/pull/10) `feat/memory-evaluations` → #9 | Labelled synthetic evaluations (conflicts, temporal, access, context), retrieval-only LoCoMo/LongMemEval harness (datasets downloaded at run time, never vendored), Qdrant comparison smoke, warm-up and ANALYZE before timing | See "Evaluation results" below |
+| [#11](https://github.com/vsakati6691/COGNIVEX/pull/11) `docs/competitive-launch` → `main` | COMPETITIVE_ANALYSIS §9 (sourced, dated 2026-12-02), `docs/business/*` drafts with no figures, 3-minute demo tracks | Docs only; terminal demo not yet rehearsed against a live server |
+| [#12](https://github.com/vsakati6691/COGNIVEX/pull/12) `feat/consolidation-proposals` → #9 | Read-only consolidation proposals (`POST /v1/memories/consolidation`) | CI run [47012602837](https://github.com/vsakati6691/COGNIVEX/actions/runs/47012602837): `consolidation_proposes_duplicates_without_writing_or_widening_access` passes (16/16 intelligence DB tests) |
+
+Defects found in Phase 5 and fixed (each with a regression test):
+
+- **Context compile dropped content** (on `main` since v0.3): with `deduplicate`, a
+  higher-ranked copy omitted for the budget suppressed a later identical copy that fit.
+  Found by the synthetic context evaluation (PR #10), fixed in PR #9.
+- **Memory content could forge structure in compiled context** (text lines, JSON
+  items, the `</memories>` delimiter). Fixed by escaping in every format (PR #9).
+- **`token_estimator` wire names** did not match the documented ones (unreleased; PR #9).
+- **Conflict detection compared only the newest 500 statements** (PR #9).
+- **Kind e2e**: a stale API port-forward after the Studio install rolled the API pods,
+  and a wrong JSON path for the memory id (PR #8).
+
+Evaluation results (synthetic, hand-labelled fixtures, deterministic, no LLM; one fresh
+tenant per evaluation; CI run [47014668602](https://github.com/vsakati6691/COGNIVEX/actions/runs/47014668602)).
+These measure the rules on curated cases, not real-world memory quality:
+
+| Evaluation | Result |
+|---|---|
+| Conflicts, 16 well-formed cases | accuracy 1.0; precision/recall 1.0 for contradiction (7), duplicate (3), temporal change (4), none (2) |
+| Conflicts, 4 cases labelled as known limitations (synonyms, aliases, multi-valued attributes, free text) | accuracy 0.0, as expected (MEMORY_INTELLIGENCE.md §6). All 20 cases: accuracy 0.8 |
+| Temporal point-in-time answers | 16/16 correct |
+| Access control (5 callers, 77 checks over every read surface and vector strategy, plus another tenant) | 0 leaks |
+| Context at 400 tokens | **2 of 3 required facts packed**; nothing outdated or duplicated packed. **No token savings** against plain concatenation of search results (371 vs 237 approximate tokens): per-line metadata and the untrusted-data header cost more than they save here. Recorded as a known limitation with a floor (benchmarks/evaluations/README.md) |
+| LoCoMo retrieval-only | Not yet run to completion in CI: the job stops at the first strict failure, and the context gate was failing until this change |
+
+Benchmarks: [BENCHMARKS.md](BENCHMARKS.md) §5. Runs on shared CI runners are smoke tests.
+The default exact-search threshold (2000) is based on run 47007386550. The first
+Cognivex-vs-Qdrant smoke (run 47010965927) is recorded with its caveats: it predates the
+warm-up and ANALYZE steps.
+
+Not done in Phase 5: 100K/1M runs on documented hardware, soak and mixed read/write
+workloads, Mem0/Zep/Graphiti runs (BENCHMARKS.md §3d explains why), a freshness or decay
+heuristic, lifecycle policies with dry-run, typed Python response models, LangGraph and
+Ollama runs in CI (recipes only; the OpenAI-compatible embedding protocol is unit-tested
+against a stub).
 
 ## Phase 4 — release readiness (branch `fix/alpha-release-readiness`, from `1ce3f22`)
 
@@ -280,15 +333,15 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 
 The full prioritized launch backlog is [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
-1. Green release dry run (`ci/release-dry-run`), then a maintainer tags
-   `v0.2.0-alpha.1`.
-2. Benchmarks at 100K/1M on documented hardware; comparison with plain pgvector SQL and
-   Qdrant under BENCHMARKS.md rules; filtered-ANN recall (one agent among many).
-3. Maintainer: review/merge PR #2, make the five new CI jobs required, configure the
-   `release` environment, tag `v0.2.0-alpha.1`, make GHCR packages public.
-4. Shared (cross-replica) rate limiting in PostgreSQL; then validate the HPA under load.
-5. HTTPS serving end-to-end test; CNPG failover and backup/restore drill in CI.
-6. Bound or index `as_of` search; per-tenant text-search language; replace `chrono`.
+1. Maintainer: review and merge #8, #9, then #10 and #12 (stacked on #9), and #11;
+   then follow docs/RELEASE_CHECKLIST.md (from #8) to tag `v0.3.0-alpha.1`.
+2. Re-run the comparison smoke with warm-up and ANALYZE and settle the `auto` anomaly
+   (BENCHMARKS.md §5); EXPLAIN the multi-tenant HNSW case.
+3. Benchmarks at 100K/1M on documented hardware; soak and mixed read/write workloads.
+4. Studio screen and MCP tool for consolidation proposals; freshness heuristic
+   (labelled heuristic, never a probability) and lifecycle dry-run.
+5. Shared (cross-replica) rate limiting in PostgreSQL; then validate the HPA under load.
+6. Bound or index `as_of` search; per-tenant text-search language.
 
 See [ROADMAP.md](ROADMAP.md) for later milestones.
 

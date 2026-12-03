@@ -20,6 +20,7 @@ Read it before changing code. If you change an invariant, change this file in th
 | `sdk/typescript` | TypeScript SDK (`@cognivex/sdk`); `src/generated/openapi.ts` is generated from `docs/api/openapi.json` (`npm run generate`, CI checks it) | HTTP |
 | `studio` | Cognivex Studio console (React, Vite, Tailwind, TanStack Query, React Flow) on the TypeScript SDK; nginx container and same-origin proxy in `studio/deploy`; Playwright in `studio/e2e` | HTTP |
 | `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts | — |
+| `benchmarks/`, `benchmarks/evaluations/` | Benchmark harness (`run_bench.py`, `compare_qdrant.py`), labelled evaluations and retrieval-only public datasets (downloaded at run time, never committed) | HTTP |
 | `charts/cognivex` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
 | `deploy/kubernetes`, `deploy/grafana`, `deploy/sql` | Demo PostgreSQL, CNPG example, dashboard, least-privilege roles | — |
 | `scripts/k8s-e2e.sh`, `scripts/ci/`, `scripts/explain-plans.sh` | Kind e2e, pinned CI tool installer, EXPLAIN capture | K8s, DB |
@@ -88,6 +89,17 @@ Read it before changing code. If you change an invariant, change this file in th
     `duplicate_of` stay acyclic; only `/supersede` creates `supersedes` edges.
 20. **Token counts are labelled approximate** (`approx_chars_div_4`); context never
     truncates a memory.
+21. **Memory content is data, never instructions.** Compiled context escapes content in
+    every format (text lines, JSON, the `</memories>` delimiter) and never places it in a
+    system role. Deduplication never drops content that is not represented in the
+    context.
+22. **Intelligence proposes; agents decide.** Consolidation, conflict and (future)
+    lifecycle endpoints never merge, delete or overwrite. Applying a proposal is an
+    explicit, authorized, audited call by an agent. Heuristic scores are never presented
+    as calibrated probabilities.
+23. **Benchmarks label their conditions.** CI runs are `smoke`; results record warm-up
+    and post-load ANALYZE; comparisons with other systems run on the same data and host
+    and publish unfavorable results.
 
 ## 3. Task template (every change)
 
