@@ -83,7 +83,7 @@ operation succeeded.
 
 | Failure | Fallback |
 |---|---|
-| Stack does not start, or Studio shows "API not ready" | Switch to the screenshots: [DEMO.md](../../DEMO.md#screenshots) (taken by CI) or deck slides 4–6. Narrate the same beats |
+| The stack does not start (`scripts/quickstart.sh` prints "API not ready" or "Studio not ready") | Switch to the screenshots: [DEMO.md](../../DEMO.md#screenshots) (taken by CI) or deck slides 4–6. Narrate the same beats |
 | Studio locks (idle timeout, or the key was rejected) | Sign in again with the admin key from the password manager, off screen. Studio never stores the key, so this is expected behaviour: say so |
 | The conflict was already resolved (rehearsal not reset) | Re-seed off screen (setup step 6): a new tenant with a fresh conflict, new keys and ids. Takes seconds |
 | `$MONTHLY` or `$ANNUAL` is empty | Skip the CLI beat and say "a writer that can read but not modify another agent's memory gets 403; that is covered by DB tests in CI". Continue in Studio |
