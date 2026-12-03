@@ -16,6 +16,7 @@ const Conflicts = lazy(() => import("./screens/Conflicts").then((m) => ({ defaul
 const Consolidation = lazy(() => import("./screens/Consolidation").then((m) => ({ default: m.Consolidation })));
 const ContextPlayground = lazy(() => import("./screens/ContextPlayground").then((m) => ({ default: m.ContextPlayground })));
 const Graph = lazy(() => import("./screens/Graph").then((m) => ({ default: m.Graph })));
+const Lifecycle = lazy(() => import("./screens/Lifecycle").then((m) => ({ default: m.Lifecycle })));
 const Import = lazy(() => import("./screens/Import").then((m) => ({ default: m.Import })));
 const Memories = lazy(() => import("./screens/Memories").then((m) => ({ default: m.Memories })));
 const SqlPlayground = lazy(() => import("./screens/SqlPlayground").then((m) => ({ default: m.SqlPlayground })));
@@ -28,6 +29,7 @@ const NAV = [
   { to: "/temporal", label: "Temporal Intelligence" },
   { to: "/conflicts", label: "Conflict Resolution" },
   { to: "/consolidation", label: "Consolidation" },
+  { to: "/lifecycle", label: "Lifecycle" },
   { to: "/context", label: "Context Playground" },
   { to: "/graph", label: "Memory Graph" },
   { to: "/sql", label: "SQL Playground" },
@@ -107,6 +109,7 @@ function Shell() {
               <Route path="/import" element={<Import />} />
               <Route path="/conflicts" element={<Conflicts />} />
               <Route path="/consolidation" element={<Consolidation />} />
+              <Route path="/lifecycle" element={<Lifecycle />} />
               <Route path="/context" element={<ContextPlayground />} />
               <Route path="/graph" element={<Graph />} />
               <Route path="/graph/:id" element={<Graph />} />

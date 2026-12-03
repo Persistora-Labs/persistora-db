@@ -255,6 +255,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lifecycle/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply recommendations. **A dry run unless `dry_run` is `false`.** Each item is
+         *     re-evaluated at apply time in its own transaction and needs the caller's modify
+         *     right on the memory and its `expected_version`; item problems are per-item outcomes.
+         */
+        post: operations["apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lifecycle/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tenant's lifecycle policies (any agent of the tenant may read them). */
+        get: operations["list_policies"];
+        put?: never;
+        /** Create a lifecycle policy (admin role). A policy only describes; it never acts. */
+        post: operations["create_policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lifecycle/policies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a lifecycle policy (admin role). Memories it changed keep their history. */
+        delete: operations["delete_policy"];
+        options?: never;
+        head?: never;
+        /** Enable or disable a lifecycle policy (admin role). */
+        patch: operations["update_policy"];
+        trace?: never;
+    };
+    "/v1/lifecycle/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read-only, deterministic recommendations with reasons, over the caller's readable
+         *     memories at one reference time. Never changes anything.
+         */
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/memories": {
         parameters: {
             query?: never;
@@ -901,6 +978,25 @@ export interface components {
             /** @description Shown exactly once. Store it securely; only a SHA-256 hash is persisted. */
             api_key: string;
         };
+        CreateLifecyclePolicyRequest: {
+            action: components["schemas"]["LifecycleAction"];
+            /** @description Default `true`. Disabled policies are not previewed or applied. */
+            enabled?: boolean | null;
+            /**
+             * Format: int32
+             * @description `expire` only (required): hours from the time of apply until `expires_at`,
+             *     0..=8760.
+             */
+            expire_after_hours?: number | null;
+            /**
+             * Format: float
+             * @description `lower_importance` only (required): factor in (0, 1).
+             */
+            importance_factor?: number | null;
+            match: components["schemas"]["LifecycleMatch"];
+            /** @description Unique per tenant: 1..=128 of `[A-Za-z0-9_.-]`. */
+            name: string;
+        };
         CreateMemoryRequest: {
             /**
              * Format: float
@@ -1083,6 +1179,191 @@ export interface components {
          * @enum {string}
          */
         KeywordRanking: "cover_density" | "bm25";
+        /**
+         * @description What a lifecycle policy proposes for the memories it matches.
+         * @enum {string}
+         */
+        LifecycleAction: "expire" | "delete" | "lower_importance";
+        LifecycleApplyItem: {
+            /**
+             * Format: int32
+             * @description The `memory_version` from the preview. A different current version is skipped
+             *     with `version_conflict`.
+             */
+            expected_version: number;
+            /** Format: uuid */
+            memory_id: string;
+            /** Format: uuid */
+            policy_id: string;
+        };
+        LifecycleApplyRequest: {
+            /**
+             * @description Default `true`: re-check every item and report what would happen, changing
+             *     nothing. Only an explicit `false` applies.
+             */
+            dry_run?: boolean | null;
+            /** @description 1..=100 items, each applied (or skipped) in its own transaction. */
+            items: components["schemas"]["LifecycleApplyItem"][];
+        };
+        LifecycleApplyResponse: {
+            /**
+             * Format: int32
+             * @description Items applied (0 on a dry run).
+             */
+            applied: number;
+            dry_run: boolean;
+            results: components["schemas"]["LifecycleApplyResult"][];
+            /** Format: int32 */
+            skipped: number;
+            /**
+             * Format: int32
+             * @description Items that would apply (dry run) — 0 when applying.
+             */
+            would_apply: number;
+        };
+        /**
+         * @description Result of one item. `outcome` is one of `applied`, `would_apply`, `not_found`,
+         *     `forbidden`, `version_conflict`, `no_longer_matches`, `policy_not_found`,
+         *     `policy_disabled`.
+         */
+        LifecycleApplyResult: {
+            change?: components["schemas"]["LifecycleChange"] | null;
+            /** Format: uuid */
+            memory_id: string;
+            outcome: string;
+            /** Format: uuid */
+            policy_id: string;
+            /** @description Matching reasons re-evaluated at apply time. */
+            reasons?: string[];
+            /** @description The recommendation id the item corresponds to (when the policy still matches). */
+            recommendation_id?: string | null;
+            /**
+             * Format: int32
+             * @description The memory's version after apply (`applied`), or its current version.
+             */
+            version?: number | null;
+        };
+        /** @description What applying a recommendation would change. */
+        LifecycleChange: {
+            action: components["schemas"]["LifecycleAction"];
+            /**
+             * Format: date-time
+             * @description `expire`: the `expires_at` it would set if applied at the reference time
+             *     (apply recomputes it from the time of apply).
+             */
+            expires_at?: string | null;
+            /**
+             * Format: float
+             * @description `lower_importance`: the new importance.
+             */
+            importance?: number | null;
+        };
+        /**
+         * @description Which live memories a policy matches. Every given criterion must hold (AND); the
+         *     criteria use only structured fields, never content or similarity.
+         */
+        LifecycleMatch: {
+            /**
+             * Format: float
+             * @description Only memories with `confidence` at most this, in [0, 1].
+             */
+            max_confidence?: number | null;
+            /**
+             * Format: float
+             * @description Only memories with `importance` at most this, in [0, 1].
+             */
+            max_importance?: number | null;
+            /** @description Only these memory types (any of them). Omitted: every type. */
+            memory_types?: components["schemas"]["MemoryType"][] | null;
+            /**
+             * @description `true`: only memories superseded by another (target of a `supersedes`
+             *     relationship); `false`: only memories that are not.
+             */
+            superseded?: boolean | null;
+            /**
+             * Format: int32
+             * @description Not changed for at least this many hours (`updated_at` at or before the reference
+             *     time minus this). `0` matches regardless of age. 0..=87600.
+             */
+            unchanged_for_hours: number;
+            /**
+             * @description `true`: only memories whose validity has ended (`valid_to` at or before the
+             *     reference time); `false`: only memories still valid.
+             */
+            validity_ended?: boolean | null;
+        };
+        LifecyclePolicy: {
+            action: components["schemas"]["LifecycleAction"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            enabled: boolean;
+            /** Format: int32 */
+            expire_after_hours?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: float */
+            importance_factor?: number | null;
+            match: components["schemas"]["LifecycleMatch"];
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LifecyclePreviewRequest: {
+            /**
+             * Format: int32
+             * @description Maximum recommendations, 1..=500 (default 100).
+             */
+            limit?: number | null;
+            /** @description Only these policies (enabled ones). Omitted: every enabled policy. */
+            policy_ids?: string[] | null;
+        };
+        LifecyclePreviewResponse: {
+            /** @description Always `false`: preview never changes anything. */
+            applied: boolean;
+            /**
+             * Format: int32
+             * @description Candidate memories examined (across policies).
+             */
+            examined: number;
+            /**
+             * Format: int32
+             * @description Policies evaluated.
+             */
+            policies: number;
+            recommendations: components["schemas"]["LifecycleRecommendation"][];
+            /**
+             * Format: date-time
+             * @description The single time every criterion was evaluated against.
+             */
+            reference_time: string;
+            /** @description More matches exist than were returned. */
+            truncated: boolean;
+        };
+        /** @description One explainable proposal: a policy matched a memory. Content is never included. */
+        LifecycleRecommendation: {
+            /** @description Whether the caller may apply it (admin, or the owning writer). */
+            can_apply: boolean;
+            change: components["schemas"]["LifecycleChange"];
+            /** @description Stable for the same policy, memory and memory version (`l1.` + hex). */
+            id: string;
+            /** Format: uuid */
+            memory_id: string;
+            memory_type: components["schemas"]["MemoryType"];
+            /**
+             * Format: int32
+             * @description The version evaluated; pass it as `expected_version` to apply.
+             */
+            memory_version: number;
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            policy_id: string;
+            policy_name: string;
+            /** @description One line per criterion that matched, with the values compared. */
+            reasons: string[];
+        };
         ListAgentsResponse: {
             agents: components["schemas"]["Agent"][];
             /**
@@ -1114,6 +1395,9 @@ export interface components {
              *     read, so polling with it never rescans them.
              */
             next_cursor: string;
+        };
+        ListLifecyclePoliciesResponse: {
+            policies: components["schemas"]["LifecyclePolicy"][];
         };
         ListMemoriesResponse: {
             /** @description Ordered by `created_at` descending, then `id` descending. Embeddings omitted. */
@@ -1802,6 +2086,13 @@ export interface components {
              */
             rate_limit_per_minute?: number | null;
             role?: components["schemas"]["Role"] | null;
+        };
+        UpdateLifecyclePolicyRequest: {
+            /**
+             * @description Enable or disable the policy. Policies are otherwise immutable: create a new one
+             *     to change what a policy does (recommendation ids then change too).
+             */
+            enabled: boolean;
         };
         /** @description PATCH body. Absent fields are unchanged; `null` clears nullable fields. */
         UpdateMemoryRequest: {
@@ -2635,6 +2926,278 @@ export interface operations {
             };
             /** @description `too_many_streams` on this replica */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LifecycleApplyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleApplyResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListLifecyclePoliciesResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLifecyclePolicyRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecyclePolicy"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description policy_name_taken or too_many_policies */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLifecyclePolicyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecyclePolicy"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LifecyclePreviewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecyclePreviewResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

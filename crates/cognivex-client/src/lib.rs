@@ -388,6 +388,76 @@ impl Client {
         Self::send(self.req(Method::GET, "/v1/events")?.query(params)).await
     }
 
+    /// The tenant's lifecycle policies.
+    pub async fn lifecycle_policies(&self) -> Result<ListLifecyclePoliciesResponse> {
+        Self::send(self.req(Method::GET, "/v1/lifecycle/policies")?).await
+    }
+
+    /// Create a lifecycle policy (admin role).
+    pub async fn create_lifecycle_policy(
+        &self,
+        req: &CreateLifecyclePolicyRequest,
+    ) -> Result<LifecyclePolicy> {
+        self.json(Method::POST, "/v1/lifecycle/policies", req).await
+    }
+
+    /// Enable or disable a lifecycle policy (admin role).
+    pub async fn set_lifecycle_policy_enabled(
+        &self,
+        id: Uuid,
+        enabled: bool,
+    ) -> Result<LifecyclePolicy> {
+        self.json(
+            Method::PATCH,
+            &format!("/v1/lifecycle/policies/{id}"),
+            &UpdateLifecyclePolicyRequest { enabled },
+        )
+        .await
+    }
+
+    /// Delete a lifecycle policy (admin role).
+    pub async fn delete_lifecycle_policy(&self, id: Uuid) -> Result<()> {
+        let resp = self
+            .req(Method::DELETE, &format!("/v1/lifecycle/policies/{id}"))?
+            .send()
+            .await?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let body = resp.json::<ErrorBody>().await.ok();
+        Err(match body {
+            Some(b) => ClientError::Api {
+                status: status.as_u16(),
+                code: b.error.code,
+                message: b.error.message,
+                request_id: b.error.request_id,
+            },
+            None => ClientError::Api {
+                status: status.as_u16(),
+                code: "unknown".into(),
+                message: status.canonical_reason().unwrap_or("error").into(),
+                request_id: None,
+            },
+        })
+    }
+
+    /// Read-only lifecycle recommendations with reasons. Never changes anything.
+    pub async fn lifecycle_preview(
+        &self,
+        req: &LifecyclePreviewRequest,
+    ) -> Result<LifecyclePreviewResponse> {
+        self.json(Method::POST, "/v1/lifecycle/preview", req).await
+    }
+
+    /// Apply lifecycle recommendations: a dry run unless `req.dry_run == Some(false)`.
+    pub async fn lifecycle_apply(
+        &self,
+        req: &LifecycleApplyRequest,
+    ) -> Result<LifecycleApplyResponse> {
+        self.json(Method::POST, "/v1/lifecycle/apply", req).await
+    }
+
     /// The current segments of a memory stored with `segmentation`.
     pub async fn list_segments(&self, id: Uuid) -> Result<ListSegmentsResponse> {
         Self::send(self.req(Method::GET, &format!("/v1/memories/{id}/segments"))?).await

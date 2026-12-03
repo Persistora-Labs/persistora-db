@@ -98,16 +98,42 @@ provided it is live (`create`/`update`) and not expired at `T`. Combining `as_of
 - Runtime role: SELECT, INSERT, DELETE (replace on content update); no UPDATE or
   TRUNCATE. FORCEd RLS.
 
+## 4c. `memory_events` and `memory_event_horizons` — change feed (v0.4, ADR 0013)
+
+`memory_events`: `tenant_id`, `seq` (identity), `txid` (`xid8`, `pg_current_xact_id()`),
+`event_type`, `memory_id`, `version`, `owner_id`, `visibility`, `actor_id`,
+`related_id`, `relation_type`, `relation_id`, `occurred_at`. Primary key
+`(tenant_id, txid, seq)`. Written only by triggers (AFTER INSERT on `memory_versions`
+and `memory_relations`, AFTER DELETE on `memories`), in the mutating transaction. No
+content. Runtime role: SELECT, INSERT, DELETE (retention); no UPDATE or TRUNCATE.
+
+`memory_event_horizons`: `tenant_id` (PK), `txid`, `seq`, `pruned_at` — the highest
+position removed by retention (cursors below it get 410). Runtime role: SELECT,
+INSERT, UPDATE. Both FORCEd RLS. Positions are transaction ids of the cluster: after a
+logical restore into a new cluster, truncate both (docs/operations/BACKUP_RESTORE.md).
+
+## 4d. `lifecycle_policies` — lifecycle configuration (v0.4, ADR 0014)
+
+`tenant_id`, `id`, `name` (unique per tenant), `action` (`expire` · `delete` ·
+`lower_importance`), `criteria` (JSONB, validated `LifecycleMatch`: structured fields
+only), `expire_after_hours` (only for `expire`), `importance_factor` (only for
+`lower_importance`; CHECKs enforce both pairings), `enabled`, `created_by`,
+`created_at`, `updated_at`. Primary key `(tenant_id, id)`. FORCEd RLS; runtime role has
+no TRUNCATE. A policy never changes memories itself: apply writes through the normal
+versioned path (version + audit + event in one transaction).
+
 ## 5. `audit_events`
 
 `tenant_id`, `agent_id`, `action` (`tenant.create`, `agent.create`, `memory.create|read|update|delete|purge|expire|search|versions`,
-v0.3: `memory.conflicts|supersede|relate|relationships`),
+v0.3: `memory.conflicts|supersede|relate|relationships`; v0.4: `query.execute`, `events.list|stream|prune`,
+`lifecycle.policy.create|update|delete`, `lifecycle.preview|apply`),
 `resource_type`, `resource_id`, `outcome` (success/denied/error), `request_id`, `details`
 (JSONB: ids, counts, flags — never content), `created_at`. A trigger rejects UPDATE/DELETE.
 
 ## 6. Row-level security
 
-`memories`, `memory_versions`, `memory_relations` and `memory_segments` have FORCEd RLS: rows are visible/writable only when
+`memories`, `memory_versions`, `memory_relations`, `memory_segments`, `memory_events`,
+`memory_event_horizons` and `lifecycle_policies` have FORCEd RLS: rows are visible/writable only when
 `tenant_id = current_setting('cognivex.tenant_id')`; there is no bypass (removed in
 migration `20261202000002`). Without a tenant setting no rows are visible. Identity tables and the audit table are not under RLS in v0.1; all
 queries on them filter explicitly.

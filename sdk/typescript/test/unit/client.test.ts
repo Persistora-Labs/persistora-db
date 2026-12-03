@@ -118,6 +118,32 @@ describe("requests", () => {
     expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ sql: "SELECT content, confidence FROM memories WHERE entity = $1", params: ["customer-1"] });
   });
 
+  it("applies lifecycle items as a dry run unless dryRun is false", async () => {
+    const res = { dry_run: true, results: [], applied: 0, would_apply: 0, skipped: 0 };
+    const m = mockFetch(json(200, res));
+    const c = client(m.fn);
+    const item = { policy_id: "p", memory_id: "m", expected_version: 2 };
+    await c.lifecycle.apply([item]);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/lifecycle/apply");
+    expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ items: [item], dry_run: true });
+    await c.lifecycle.apply([item], { dryRun: false });
+    expect(JSON.parse(String(m.calls[1]!.init.body)).dry_run).toBe(false);
+  });
+
+  it("previews lifecycle policies and manages them", async () => {
+    const m = mockFetch(
+      json(200, { recommendations: [], policies: 0, examined: 0, truncated: false, reference_time: "2026-12-03T00:00:00Z", applied: false }),
+      new Response(null, { status: 204 }),
+    );
+    const c = client(m.fn);
+    const r = await c.lifecycle.preview({ limit: 10 });
+    expect(r.applied).toBe(false);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/lifecycle/preview");
+    await expect(c.lifecycle.deletePolicy("a/b")).resolves.toBeUndefined();
+    expect(m.calls[1]!.url).toBe("http://cvx.test/v1/lifecycle/policies/a%2Fb");
+    expect(m.calls[1]!.init.method).toBe("DELETE");
+  });
+
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
     const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });
@@ -301,6 +327,7 @@ describe("retry policy", () => {
       (c: CognivexClient) => c.memories.supersede("m", { superseded_by: "n" }),
       (c: CognivexClient) => c.agents.rotateKey("a"),
       (c: CognivexClient) => c.memories.delete("m"),
+      (c: CognivexClient) => c.lifecycle.apply([{ policy_id: "p", memory_id: "m", expected_version: 1 }], { dryRun: false }),
     ]) {
       const m = mockFetch(apiError(503, "unavailable"));
       await expect(call(client(m.fn))).rejects.toMatchObject({ status: 503 });
