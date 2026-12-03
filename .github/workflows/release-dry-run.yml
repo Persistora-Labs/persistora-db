@@ -40,12 +40,20 @@ jobs:
   meta:
     name: dry run - version checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # pre-flight report: workflow runs on this commit, environment protection
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Release pre-flight, report only (release.yml runs it fail-closed on the tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/ci/release-preflight.sh --report "$SHA" release pypi npm
       - id: v
         name: Crate, chart, appVersion and SDK versions agree (the tag must equal them at release time)
         run: |
