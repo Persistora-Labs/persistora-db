@@ -1,0 +1,148 @@
+name: Semantic evaluations
+
+# Retrieval-only LoCoMo / LongMemEval with a real (local, open-weights) embedding model,
+# next to the CI profile (no embedding provider) on the same runner and data. The model
+# runs in an Ollama container behind the server's OpenAI-compatible provider: no hosted
+# AI service, no API key. Datasets and the model are downloaded at run time and never
+# committed. Results are labelled "shared GitHub runner, retrieval only (no LLM)"
+# (docs/BENCHMARKS.md rules, AGENTS.md invariant 23). Not a required check.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Ollama embedding model (768-d models match an indexed dimension)
+        default: nomic-embed-text:v1.5
+      dim:
+        description: Its output dimension
+        default: "768"
+      longmemeval_questions:
+        description: LongMemEval-S questions per profile
+        default: "30"
+  pull_request:
+    paths:
+      - .github/workflows/semantic-evals.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semantic-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  semantic:
+    name: LoCoMo + LongMemEval, no provider vs local embedding model
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      ollama:
+        # v0.40.19 (2026-11-27), multi-arch index digest
+        image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+        ports: ["11434:11434"]
+    env:
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      MODEL: ${{ inputs.model || 'nomic-embed-text:v1.5' }}
+      DIM: ${{ inputs.dim || '768' }}
+      LME_QUESTIONS: ${{ inputs.longmemeval_questions || '30' }}
+      # LongMemEval sessions are longer than the context budget: store them with turn
+      # segmentation so context can pack excerpts (ADR 0010).
+      SEGMENTATION: turn:256:0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Create least-privilege roles
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - run: cargo build --release -p cognivex-server
+      - name: Migrate as the owner role
+        run: ./target/release/cognivex-server migrate
+        env:
+          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      - name: Pull the embedding model
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version && break; sleep 1; done
+          curl -fsS http://127.0.0.1:11434/api/pull -d "{\"model\": \"$MODEL\", \"stream\": false}"
+          curl -fsS http://127.0.0.1:11434/api/tags | tee results/ollama-models.json
+          # The model digest is part of the embedding space identity.
+          python3 -c "import json,os,sys; m=[x for x in json.load(open('results/ollama-models.json'))['models'] if x['name']==os.environ['MODEL']]; print(m[0]['digest'][:12])" > results/model-digest.txt
+          n=$(curl -fsS http://127.0.0.1:11434/v1/embeddings -H 'Content-Type: application/json' \
+                -d "{\"model\": \"$MODEL\", \"input\": \"probe\"}" | python3 -c "import json,sys; print(len(json.load(sys.stdin)['data'][0]['embedding']))")
+          echo "model $MODEL digest $(cat results/model-digest.txt) dim $n" | tee results/model.txt
+          test "$n" = "$DIM"
+      - name: Evaluate both profiles
+        run: |
+          set -euo pipefail
+          start_server() {  # label, then env assignments
+            local label=$1; shift
+            env "$@" ./target/release/cognivex-server serve > "results/server-$label.log" 2>&1 &
+            echo $! > server.pid
+            for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && return 0; sleep 0.5; done
+            echo "server $label did not become ready"; return 1
+          }
+          stop_server() { kill "$(cat server.pid)"; wait "$(cat server.pid)" 2>/dev/null || true; }
+          run_profile() {  # label provider-label
+            local label=$1 provider=$2
+            python3 benchmarks/evaluations/public_retrieval.py locomo --data-dir "$RUNNER_TEMP/evals" \
+              --search-configs default,bm25,rrf --context-configs default,utility_compact \
+              --embedding-provider "$provider" --out "results/locomo-$label.json" > /dev/null
+            python3 benchmarks/evaluations/public_retrieval.py longmemeval --limit "$LME_QUESTIONS" \
+              --data-dir "$RUNNER_TEMP/evals" --segmentation "$SEGMENTATION" \
+              --search-configs default,segments --context-configs default,segments,utility_compact \
+              --embedding-provider "$provider" --out "results/longmemeval-$label.json" > /dev/null
+          }
+          # 1. The CI profile: no embedding provider (keyword + filters; lexical only).
+          start_server none COGNIVEX_EMBEDDING_PROVIDER=none
+          run_profile none none
+          stop_server
+          # 2. A local semantic model through the OpenAI-compatible provider.
+          start_server semantic COGNIVEX_EMBEDDING_PROVIDER=openai \
+            COGNIVEX_EMBEDDING_URL=http://127.0.0.1:11434/v1 COGNIVEX_EMBEDDING_MODEL="$MODEL" \
+            COGNIVEX_EMBEDDING_MODEL_VERSION="$(cat results/model-digest.txt)" COGNIVEX_EMBEDDING_DIM="$DIM"
+          run_profile semantic "openai-compatible:ollama/$MODEL@$(cat results/model-digest.txt)"
+          stop_server
+      - name: Summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          python3 - results/locomo-*.json results/longmemeval-*.json <<'EOF' | tee results/summary.md | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          print("| dataset | provider | configuration | questions | recall@10 | hit@10 | MRR@10 | recall@20 | context coverage | answer-turn coverage | context tokens |")
+          print("|---|---|---|---|---|---|---|---|---|---|---|")
+          for path in sys.argv[1:]:
+              d = json.load(open(path))
+              prov = d["params"].get("embedding_provider")
+              for name, per in d["configs"].items():
+                  a = per.get("all", {})
+                  g = lambda k: a.get(k, "")
+                  print(f"| {d['dataset']} | {prov} | {name} | {a.get('questions')} | {g('recall@10')} | {g('hit@10')} "
+                        f"| {g('mrr@10')} | {g('recall@20')} | {g('coverage')} | {g('answer_turn_coverage')} | {g('tokens')} |")
+          EOF
+          cat results/model.txt 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semantic-evaluation-results
+          path: results/
