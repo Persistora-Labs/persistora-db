@@ -166,10 +166,7 @@ impl Store {
         limit: u32,
     ) -> Result<ConflictOutcome> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
-        let now: DateTime<Utc> = sqlx::query_scalar("SELECT now()")
-            .fetch_one(&mut *tx)
-            .await?;
+        let (mut tx, now) = self.begin_read(p, false).await?;
         let (proposal, exclude) = match subject {
             ConflictSubject::Proposed {
                 fact,
@@ -320,10 +317,7 @@ impl Store {
         limit: u32,
     ) -> Result<ConsolidationOutcome> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
-        let now: DateTime<Utc> = sqlx::query_scalar("SELECT now()")
-            .fetch_one(&mut *tx)
-            .await?;
+        let (mut tx, now) = self.begin_read(p, false).await?;
         let base = |qb: &mut QueryBuilder<Postgres>| {
             qb.push(" WHERE m.tenant_id = ")
                 .push_bind(p.tenant_id)

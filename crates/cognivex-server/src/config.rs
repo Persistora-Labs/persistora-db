@@ -121,6 +121,11 @@ pub struct ServeArgs {
     pub auto_migrate: bool,
     #[arg(long, env = "COGNIVEX_AUDIT_READS", default_value_t = true, action = clap::ArgAction::Set)]
     pub audit_reads: bool,
+    /// Opt-in: commit audited reads without waiting for the WAL flush
+    /// (`synchronous_commit = off` for read transactions only). Reads stay audited; a
+    /// PostgreSQL crash may lose the most recent read-audit rows. Writes are unaffected.
+    #[arg(long, env = "COGNIVEX_READ_AUDIT_ASYNC_COMMIT", default_value_t = false, action = clap::ArgAction::Set)]
+    pub read_audit_async_commit: bool,
     #[arg(long, env = "COGNIVEX_LOG_FORMAT", value_enum, default_value = "text")]
     pub log_format: LogFormat,
     /// PEM certificate chain for native TLS (requires the `tls` build feature).

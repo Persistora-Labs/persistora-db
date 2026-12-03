@@ -23,6 +23,9 @@ on:
       baseline_ref:
         description: Git ref of the baseline server
         default: main
+      candidate_env:
+        description: Extra server settings for the candidate passes only, e.g. COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true (space-separated COGNIVEX_*=value)
+        default: ""
   pull_request:
     paths:
       - benchmarks/compare_pgvector.py
@@ -33,7 +36,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: scale-bench-${{ github.ref }}
+  group: scale-bench-${{ github.ref }}-${{ inputs.candidate_env }}
   cancel-in-progress: true
 
 env:
@@ -77,6 +80,7 @@ jobs:
       UNIFORM: ${{ inputs.uniform || 'true' }}
       BASELINE: ${{ inputs.baseline || 'true' }}
       BASELINE_REF: ${{ inputs.baseline_ref || github.event.pull_request.base.sha || 'main' }}
+      CANDIDATE_ENV: ${{ inputs.candidate_env || '' }}
       COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
       COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
       COGNIVEX_AUDIT_READS: "true"
@@ -197,6 +201,12 @@ jobs:
           # ran, next to diagnose_plans.py's reconstruction. Off for every other pass.
           maint() { psql "$COGNIVEX_MAINT_DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"; }
           maint -c "ALTER SYSTEM SET auto_explain.log_min_duration = '30ms'" -c "SELECT pg_reload_conf()"
+          if [ -n "$CANDIDATE_ENV" ]; then
+            # Server settings only (the harness records them in server_env).
+            [[ "$CANDIDATE_ENV" =~ ^(COGNIVEX_[A-Z_]+=[A-Za-z0-9_.-]+[[:space:]]*)+$ ]]               || { echo "candidate_env must be space-separated COGNIVEX_*=value"; exit 1; }
+            for kv in $CANDIDATE_ENV; do export "${kv?}"; done
+            echo "candidate_env: $CANDIDATE_ENV" | tee -a results/runner.txt
+          fi
           start_server ./target/release/cognivex-server candidate
           stats --reset
           cognivex clustered "$REPEATS" "$RECORDS" results/scale-cognivex-clustered.json
@@ -218,7 +228,7 @@ jobs:
           [ -f "$base" ] || base=results/scale-cognivex-clustered.json
           .venv/bin/python benchmarks/scale/compare_runs.py "$base" results/scale-cognivex-clustered.json \
             --label-a "baseline ($(cat results/baseline/commit.txt 2>/dev/null || echo none))" \
-            --label-b candidate --check-auto | tee results/baseline-vs-candidate.md
+            --label-b "candidate${CANDIDATE_ENV:+ ($CANDIDATE_ENV)}" --check-auto | tee results/baseline-vs-candidate.md
       - name: Summary
         if: always()
         run: |

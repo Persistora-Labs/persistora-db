@@ -88,7 +88,8 @@ class CognivexAdapter(harness.Adapter):
                          "synchronous_commit"):
                 cur.execute("SELECT current_setting(%s, true)", (name,))
                 settings[name] = cur.fetchone()[0]
-        env = {k: os.environ.get(k) for k in ("COGNIVEX_AUDIT_READS", "COGNIVEX_HNSW_EF_SEARCH",
+        env = {k: os.environ.get(k) for k in ("COGNIVEX_AUDIT_READS", "COGNIVEX_READ_AUDIT_ASYNC_COMMIT",
+                                              "COGNIVEX_HNSW_EF_SEARCH",
                                               "COGNIVEX_DB_MAX_CONNECTIONS", "COGNIVEX_EXACT_SEARCH_MAX_ROWS")}
         return {"server": self.health, "postgres": version, "pgvector": ext, "settings": settings,
                 "server_env": env, "agents": len(self.writers), "embedding_model": self.model,
