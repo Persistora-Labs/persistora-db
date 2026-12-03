@@ -90,8 +90,8 @@
     }
   ],
   "known_limitation": {
-    "required_covered_min": 2,
-    "observed": "CI run 47014668602 (2026-12-03): 2 of 3 required memories packed at 400 tokens; two verbose filler memories outrank the short billing fact on keyword relevance, and per-line metadata plus the untrusted-data header cost more tokens than plain concatenation (371 vs 237).",
-    "gate": "--strict fails below this floor; raise it when ranking improves. Never lower it to pass."
+    "required_covered_min": 3,
+    "observed": "CI run 47014668602 (2026-12-03): 2 of 3 required memories packed at 400 tokens, because two verbose filler memories outranked the short billing fact on raw keyword cover density. With length-normalized keyword rank (ts_rank_cd flag 2), CI run 47027209694 packed all 3 by content (the billing fact through its identical copy) in 319 approximate tokens.",
+    "gate": "--strict fails below this floor. Never lower it to pass."
   }
 }

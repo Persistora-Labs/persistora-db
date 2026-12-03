@@ -216,16 +216,23 @@ def eval_context(env, now):
             c.memories.supersede(ids[m["key"]], ids[m["outdated_by"]], reason="evaluation")
     required = {ids[m["key"]] for m in data["memories"] if m.get("required")}
     outdated = {ids[m["key"]] for m in data["memories"] if "outdated_by" in m}
-    dups = {ids[m["key"]] for m in data["memories"] if "duplicate_of" in m}
     key_of = {v: k for k, v in ids.items()}
+    # A labelled duplicate has the same content as its original; nothing stored tells
+    # the server which copy is "the original", so coverage counts content: a required
+    # memory is covered when it or a labelled duplicate of it is packed. A duplicate is
+    # a failure only when the same content is packed twice.
+    canon = {ids[m["key"]]: ids[m.get("duplicate_of", m["key"])] for m in data["memories"]}
 
     r = c.compile_context(data["budget_tokens"], data["query"], deduplicate=True, include_provenance=True)
     packed = [i["memory_id"] for i in r["items"]]
+    packed_canon = [canon.get(i, i) for i in packed]
+    twice = {g for g in packed_canon if packed_canon.count(g) > 1}
     ctx = {"estimated_tokens": r["estimated_tokens"], "budget": data["budget_tokens"],
            "tokens_are_approximate": r["tokens_are_approximate"],
-           "required_covered": len(required & set(packed)), "required": len(required),
+           "required_covered": len(required & set(packed_canon)), "required": len(required),
+           "required_covered_by_id": len(required & set(packed)),
            "outdated_packed": sorted(key_of[i] for i in outdated & set(packed)),
-           "duplicates_packed": sorted(key_of[i] for i in dups & set(packed)),
+           "duplicates_packed": sorted(key_of[i] for i in packed if canon.get(i, i) in twice),
            "packed": [key_of.get(i) for i in packed],
            "omitted": [{"memory": key_of.get(o["memory_id"]), "reason": o["reason"]} for o in r["omitted"]],
            "known_limitation": data.get("known_limitation"),
@@ -240,13 +247,13 @@ def eval_context(env, now):
     seen, text = set(), []
     for h in s["results"]:
         text.append(h["memory"]["content"])
-        seen.add(h["memory"]["id"])
+        seen.add(canon.get(h["memory"]["id"], h["memory"]["id"]))
         if required <= seen:
             break
     baseline = {"covered_required": len(required & seen), "memories": len(text),
                 "approx_tokens": approx_tokens("\n".join(text)),
                 "outdated_included": sorted(key_of[i] for i in outdated & seen)}
-    if required <= seen and required <= set(packed):
+    if required <= seen and required <= set(packed_canon):
         ctx["token_savings_at_equal_coverage"] = round(1 - ctx["estimated_tokens"] / baseline["approx_tokens"], 3)
     else:
         ctx["token_savings_at_equal_coverage"] = None
