@@ -81,7 +81,7 @@ approximate scans. `auto` decides in this order:
 | 3 | `vector_strategy` is `exact` / `approximate` | as requested | `requested` |
 | 4 | `COGNIVEX_EXACT_SEARCH_MAX_ROWS = 0` | approximate | `exact_disabled` |
 | 5 | this caller, space and filter set under-filled within 10 min | exact | `recent_underfill` |
-| 6 | readable candidates ≤ threshold (default 10 000) | exact | `small_candidate_set` |
+| 6 | readable candidates ≤ threshold (default 2 000) | exact | `small_candidate_set` |
 | 7 | index returned ≥ k rows | approximate | `large_candidate_set` |
 | 8 | index under-filled, filtered set ≤ 4 × threshold | approximate, then exact | `underfilled` |
 | 9 | index under-filled, filtered set larger | approximate (kept) | `underfilled_large_candidate_set` |
@@ -103,7 +103,7 @@ tenants. Every response carries `retrieval`:
 
 ```json
 "retrieval": {"vector_strategy": "auto", "vector_path": "exact", "reason": "small_candidate_set",
-              "estimated_candidates": 842, "exact_threshold": 10000, "ef_search": null}
+              "estimated_candidates": 842, "exact_threshold": 2000, "ef_search": null}
 ```
 
 The audit event records `vector_path`, and the Prometheus counter
@@ -114,9 +114,17 @@ differently over time (cache expiry, growth past the threshold, another replica)
 approximate results can differ from exact ones; pass `"vector_strategy": "exact"` when a
 result must be reproducible. Ranking itself (§3) is unchanged.
 
+**Why 2 000 by default.** CI smoke run 47007386550 (shared runner, 384-d, 10 000 rows,
+HTTP p50; not a benchmark): exact search cost ≈ 2.8 ms at 200 rows and 13.5 ms at
+10 000 rows, the HNSW path 3.4 ms. On the representative `clustered` data HNSW already
+had recall@10 = 1.0, so exact at 10 000 rows only added latency; on the `uniform` worst
+case HNSW recall was 0.356 and exact 1.0. 2 000 rows keeps the exact path close to the
+index's latency while guaranteeing recall 1.0 for small tenants and selective filters.
+
 **Tuning.** `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (Helm `config.exactSearchMaxRows`,
-0..1 000 000): raise it when exact scans are cheap for your dimensions and hardware,
-lower it when p95 latency matters more than recall on large tenants, 0 restores the
+0..1 000 000): raise it when your embeddings index poorly (measure recall@k with
+`benchmarks/run_bench.py --strategies approximate,exact` on your own vectors) and exact
+scans are cheap enough; lower it when p95 latency matters more; 0 restores the
 pre-adaptive behaviour (always the index). `scripts/explain-plans.sh` captures the exact
 (E1), estimate (E2) and index (V1–V4) plans and an ef_search recall sweep (R1).
 
@@ -129,7 +137,7 @@ pre-adaptive behaviour (always the index). `scripts/explain-plans.sh` captures t
   [BENCHMARKS.md](BENCHMARKS.md) only where a run is recorded.
 - **Exact cost.** An exact scan reads every readable row in the space (up to the
   threshold, or 4 × threshold after an under-fill): with 1536-d vectors and the default
-  threshold that is up to ~60 MB per query. Measure before raising the threshold.
+  threshold that is up to ~12 MB (~48 MB after an under-fill) per query. Measure before raising the threshold.
 - **Filter-only retrieval** considers only the newest 400 matching memories, so an old
   but important memory can be missed when the filter matches more than 400 rows.
 - Keyword normalization is relative to the candidate set, so keyword scores are not

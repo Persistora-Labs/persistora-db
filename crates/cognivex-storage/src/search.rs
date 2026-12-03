@@ -30,7 +30,7 @@ pub const INDEXED_DIMS: [usize; 4] = [384, 768, 1024, 1536];
 /// Default `exact_search_max_rows`: auto uses exact search up to this many readable
 /// candidates. Exact distance computation over 10,000 384-d vectors is a few ms of
 /// database CPU; recall is 1.0 by construction (docs/BENCHMARKS.md).
-pub const DEFAULT_EXACT_SEARCH_MAX_ROWS: u32 = 10_000;
+pub const DEFAULT_EXACT_SEARCH_MAX_ROWS: u32 = 2_000;
 /// After an index under-fill, exact search is used if the filtered set is at most this
 /// multiple of `exact_search_max_rows`.
 const UNDERFILL_EXACT_FACTOR: u32 = 4;
