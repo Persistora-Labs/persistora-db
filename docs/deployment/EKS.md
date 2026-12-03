@@ -73,7 +73,7 @@ Secrets Manager, let ESO refresh, then `kubectl rollout restart deploy/cognivex`
 
 ```bash
 helm upgrade --install cognivex oci://ghcr.io/vsakati6691/charts/cognivex \
-  --version 0.2.0-alpha.1 -n cognivex -f charts/cognivex/examples/values-eks.yaml \
+  --version 0.3.0-alpha.1 -n cognivex -f charts/cognivex/examples/values-eks.yaml \
   --set image.digest=sha256:<released digest> --wait --timeout 15m
 helm test cognivex -n cognivex
 ```

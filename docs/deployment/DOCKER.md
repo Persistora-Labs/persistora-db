@@ -32,10 +32,10 @@ Pin by digest in production: `ghcr.io/vsakati6691/cognivex@sha256:...`.
 ## Verify an image
 
 ```bash
-cosign verify ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1 \
+cosign verify ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1 \
   --certificate-identity-regexp '^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1 --repo vsakati6691/COGNIVEX
+gh attestation verify oci://ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1 --repo vsakati6691/COGNIVEX
 ```
 
 Each release also carries BuildKit SLSA provenance (`mode=max`) and an SPDX SBOM.
@@ -47,12 +47,12 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p 8080:8080 \
   -e COGNIVEX_DATABASE_URL='postgres://cognivex:...@db:5432/cognivex?sslmode=verify-full' \
   -e COGNIVEX_AUTO_MIGRATE=false \
-  ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1
+  ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1
 # migrations, with the owner role (once per upgrade):
 docker run --rm -e COGNIVEX_DATABASE_URL='postgres://cognivex_owner:...@db/cognivex' \
-  ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1 migrate
+  ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1 migrate
 # CLI / MCP from the same image:
-docker run --rm --entrypoint cognivex ghcr.io/vsakati6691/cognivex:0.2.0-alpha.1 --help
+docker run --rm --entrypoint cognivex ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1 --help
 ```
 
 The image has a Docker `HEALTHCHECK` (`cognivex health` against `127.0.0.1:8080`); it is
