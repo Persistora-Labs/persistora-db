@@ -393,3 +393,265 @@ async fn concurrent_adaptive_searches_agree() {
         assert_eq!(ids(&r), expected);
     }
 }
+
+/// Creates `n` memories with `metadata` (texts `from..from + n`) and returns their ids.
+async fn seed_tagged(
+    c: &Client,
+    from: usize,
+    n: usize,
+    vis: Visibility,
+    metadata: serde_json::Value,
+) -> Vec<Uuid> {
+    let mut ids = Vec::with_capacity(n);
+    for i in from..from + n {
+        let req = CreateMemoryRequest {
+            metadata: Some(metadata.clone()),
+            ..note(text(i), vis)
+        };
+        ids.push(c.create_memory(&req).await.unwrap().memory.id);
+    }
+    ids
+}
+
+/// Highly selective vector searches in a tenant full of other agents' private memories
+/// and beside another tenant with the same data shape: for every caller, filter and
+/// `vector_strategy`, results never include another tenant's memories or another
+/// agent's private memories, exact and auto return exactly the readable set (so the
+/// approximate -> exact fallback finds what the post-filtered index scan cannot), and
+/// the diagnostics report the path taken with candidate counts that cover only what
+/// the caller may read.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn selective_vector_searches_never_cross_tenants_or_private_memories() {
+    // Threshold 5 (exact cap after an under-fill: 4 x 5 = 20).
+    let ts = server_with_threshold(5).await;
+    let admin = new_tenant(&ts).await;
+    let w = new_agent(&ts, &admin, Role::Writer, Some(1_000_000)).await;
+    let r = new_agent(&ts, &admin, Role::Reader, Some(1_000_000)).await;
+    let o = new_agent(&ts, &admin, Role::Writer, Some(1_000_000)).await;
+    let other = new_tenant(&ts).await;
+    let other_writer = new_agent(&ts, &other, Role::Writer, Some(1_000_000)).await;
+    let vip = serde_json::json!({ "segment": "vip" });
+    let gold = serde_json::json!({ "segment": "gold" });
+    let none = serde_json::json!({});
+
+    // Tenant A. Readable for w: 10 tenant-visible + 8 own = 18; for r: 10.
+    let shared_plain = seed_tagged(&admin, 0, 4, Visibility::Tenant, none.clone()).await;
+    let shared_vip = seed_tagged(&admin, 10, 2, Visibility::Tenant, vip.clone()).await;
+    let shared_gold = seed_tagged(&admin, 20, 4, Visibility::Tenant, gold.clone()).await;
+    let w_plain = seed_tagged(&w, 30, 4, Visibility::Private, none.clone()).await;
+    let w_vip = seed_tagged(&w, 40, 1, Visibility::Private, vip.clone()).await;
+    let w_gold = seed_tagged(&w, 50, 3, Visibility::Private, gold.clone()).await;
+    // Another agent's private memories, many matching the same filters.
+    let mut o_private = seed_tagged(&o, 100, 60, Visibility::Private, none.clone()).await;
+    o_private.extend(seed_tagged(&o, 200, 30, Visibility::Private, vip.clone()).await);
+    o_private.extend(seed_tagged(&o, 300, 40, Visibility::Private, gold.clone()).await);
+    // Tenant B: the same shape, tenant-visible, so every filter matches there too.
+    let mut tenant_b = seed_tagged(&other_writer, 400, 40, Visibility::Tenant, none).await;
+    tenant_b.extend(seed_tagged(&other_writer, 500, 30, Visibility::Tenant, vip.clone()).await);
+    tenant_b.extend(seed_tagged(&other_writer, 600, 40, Visibility::Tenant, gold.clone()).await);
+    let forbidden_a: HashSet<Uuid> = o_private.iter().chain(&tenant_b).copied().collect();
+
+    let set = |parts: &[&Vec<Uuid>]| -> HashSet<Uuid> {
+        parts.iter().flat_map(|p| p.iter().copied()).collect()
+    };
+    struct Case {
+        filter: Option<serde_json::Value>,
+        readable: HashSet<Uuid>,
+        /// Expected auto path, reason and estimate on the first auto request.
+        auto: (VectorPath, RetrievalReason, u32),
+    }
+    let under = (
+        VectorPath::ApproximateThenExact,
+        RetrievalReason::Underfilled,
+    );
+    let small = (VectorPath::Exact, RetrievalReason::SmallCandidateSet);
+    let callers: Vec<(&str, &Client, Vec<Case>)> = vec![
+        (
+            "writer",
+            &w,
+            vec![
+                Case {
+                    filter: None,
+                    readable: set(&[
+                        &shared_plain,
+                        &shared_vip,
+                        &shared_gold,
+                        &w_plain,
+                        &w_vip,
+                        &w_gold,
+                    ]),
+                    auto: (under.0, under.1, 18),
+                },
+                Case {
+                    filter: Some(vip.clone()),
+                    readable: set(&[&shared_vip, &w_vip]),
+                    auto: (small.0, small.1, 3),
+                },
+                Case {
+                    filter: Some(gold.clone()),
+                    readable: set(&[&shared_gold, &w_gold]),
+                    auto: (under.0, under.1, 7),
+                },
+            ],
+        ),
+        (
+            "reader",
+            &r,
+            vec![
+                Case {
+                    filter: None,
+                    readable: set(&[&shared_plain, &shared_vip, &shared_gold]),
+                    auto: (under.0, under.1, 10),
+                },
+                Case {
+                    filter: Some(vip.clone()),
+                    readable: set(&[&shared_vip]),
+                    auto: (small.0, small.1, 2),
+                },
+                Case {
+                    filter: Some(gold.clone()),
+                    readable: set(&[&shared_gold]),
+                    auto: (small.0, small.1, 4),
+                },
+            ],
+        ),
+    ];
+    let with_filter = |strategy: Option<VectorStrategy>, f: &Option<serde_json::Value>| {
+        let mut req = probe(strategy, 50);
+        req.filters = f.as_ref().map(|m| SearchFilters {
+            metadata: Some(m.clone()),
+            ..Default::default()
+        });
+        req
+    };
+    for (who, c, cases) in &callers {
+        for case in cases {
+            let what = format!("{who} {:?}", case.filter);
+            // Auto first (fresh per-replica state for this caller and filter shape).
+            let res = c.search(&with_filter(None, &case.filter)).await.unwrap();
+            let d = diag(&res);
+            assert_eq!(
+                (d.vector_path, d.reason, d.estimated_candidates),
+                (case.auto.0, case.auto.1, Some(case.auto.2)),
+                "auto diagnostics for {what}"
+            );
+            let got: HashSet<Uuid> = ids(&res).into_iter().collect();
+            assert_eq!(got, case.readable, "auto results for {what}");
+            if case.auto.1 == RetrievalReason::Underfilled {
+                // Remembered: the next auto request goes exact directly.
+                let again = c.search(&with_filter(None, &case.filter)).await.unwrap();
+                assert_eq!(diag(&again).reason, RetrievalReason::RecentUnderfill);
+                assert_eq!(diag(&again).vector_path, VectorPath::Exact);
+                let got: HashSet<Uuid> = ids(&again).into_iter().collect();
+                assert_eq!(got, case.readable, "recent-underfill results for {what}");
+            }
+            let res = c
+                .search(&with_filter(Some(VectorStrategy::Exact), &case.filter))
+                .await
+                .unwrap();
+            assert_eq!(
+                (diag(&res).vector_path, diag(&res).reason),
+                (VectorPath::Exact, RetrievalReason::Requested)
+            );
+            let got: HashSet<Uuid> = ids(&res).into_iter().collect();
+            assert_eq!(got, case.readable, "exact results for {what}");
+            let res = c
+                .search(&with_filter(
+                    Some(VectorStrategy::Approximate),
+                    &case.filter,
+                ))
+                .await
+                .unwrap();
+            assert_eq!(
+                (diag(&res).vector_path, diag(&res).reason),
+                (VectorPath::Approximate, RetrievalReason::Requested)
+            );
+            assert!(diag(&res).ef_search.is_some());
+            let got: HashSet<Uuid> = ids(&res).into_iter().collect();
+            assert!(
+                got.is_subset(&case.readable),
+                "approximate returned unreadable memories for {what}: {:?}",
+                got.difference(&case.readable).collect::<Vec<_>>()
+            );
+            // History (as_of): exact over versions, same authorization.
+            let mut hist = with_filter(None, &case.filter);
+            hist.as_of = Some(Utc::now());
+            let res = c.search(&hist).await.unwrap();
+            assert_eq!(diag(&res).reason, RetrievalReason::History);
+            let got: HashSet<Uuid> = ids(&res).into_iter().collect();
+            assert_eq!(got, case.readable, "history results for {what}");
+            // Keyword + vector hybrid with the same filter: still only readable rows.
+            let mut hybrid = with_filter(None, &case.filter);
+            hybrid.query = Some("postgres billing latency note".into());
+            hybrid.weights = None;
+            let res = c.search(&hybrid).await.unwrap();
+            for id in ids(&res) {
+                assert!(case.readable.contains(&id), "hybrid leaked {id} for {what}");
+            }
+            assert!(!ids(&res).iter().any(|i| forbidden_a.contains(i)));
+        }
+    }
+
+    // A filtered set too large for exact search after an under-fill keeps the index
+    // results: still only the caller's tenant (the admin reads every private memory).
+    let res = admin
+        .search(&with_filter(None, &Some(gold.clone())))
+        .await
+        .unwrap();
+    assert_eq!(
+        (diag(&res).vector_path, diag(&res).reason),
+        (
+            VectorPath::Approximate,
+            RetrievalReason::UnderfilledLargeCandidateSet
+        )
+    );
+    let admin_gold: HashSet<Uuid> = shared_gold
+        .iter()
+        .chain(&w_gold)
+        .chain(&o_private[90..])
+        .copied()
+        .collect();
+    let got: HashSet<Uuid> = ids(&res).into_iter().collect();
+    assert!(
+        got.is_subset(&admin_gold),
+        "admin search left its tenant or filter"
+    );
+    // The owner of the private gold memories: its own plus tenant-visible, never w's.
+    let res = o
+        .search(&with_filter(
+            Some(VectorStrategy::Exact),
+            &Some(gold.clone()),
+        ))
+        .await
+        .unwrap();
+    let got: HashSet<Uuid> = ids(&res).into_iter().collect();
+    assert!(got.is_disjoint(&w_gold.iter().copied().collect()));
+    assert!(got.is_disjoint(&tenant_b.iter().copied().collect()));
+    // Tenant B never sees tenant A, whatever the strategy.
+    let a_all: HashSet<Uuid> = [
+        &shared_plain,
+        &shared_vip,
+        &shared_gold,
+        &w_plain,
+        &w_vip,
+        &w_gold,
+        &o_private,
+    ]
+    .iter()
+    .flat_map(|v| v.iter().copied())
+    .collect();
+    for strategy in [
+        None,
+        Some(VectorStrategy::Exact),
+        Some(VectorStrategy::Approximate),
+    ] {
+        for f in [None, Some(vip.clone()), Some(gold.clone())] {
+            let res = other.search(&with_filter(strategy, &f)).await.unwrap();
+            assert!(
+                ids(&res).iter().all(|i| !a_all.contains(i)),
+                "tenant B saw tenant A ({strategy:?}, {f:?})"
+            );
+        }
+    }
+}
