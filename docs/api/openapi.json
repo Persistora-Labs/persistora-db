@@ -2243,6 +2243,17 @@
             ],
             "description": "Include each memory's provenance object (default false)."
           },
+          "keyword_ranking": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KeywordRanking",
+                "description": "Keyword scoring used to retrieve candidates (default `cover_density`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "max_tokens": {
             "type": "integer",
             "format": "int32",
@@ -2286,6 +2297,17 @@
             ],
             "format": "double",
             "description": "Recency half-life in hours for ranking (default 168)."
+          },
+          "selection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContextSelection",
+                "description": "Which candidates fill the budget (default `rank`). See [`ContextSelection`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "token_estimator": {
             "oneOf": [
@@ -2646,7 +2668,8 @@
         "enum": [
           "text",
           "json",
-          "messages"
+          "messages",
+          "compact"
         ]
       },
       "ContextItem": {
@@ -2764,6 +2787,14 @@
             "description": "`system` or `user`."
           }
         }
+      },
+      "ContextSelection": {
+        "type": "string",
+        "description": "How context compilation chooses memories for the token budget. Every strategy\nexcludes superseded, not-yet-valid and unreadable memories (they are never\ncandidates), drops duplicates in favour of the earliest copy, never truncates a\nmemory and lists items in retrieval-rank order.",
+        "enum": [
+          "rank",
+          "utility"
+        ]
       },
       "CreateAgentRequest": {
         "type": "object",
@@ -3253,6 +3284,14 @@
             "type": "string"
           }
         }
+      },
+      "KeywordRanking": {
+        "type": "string",
+        "description": "How the keyword channel scores full-text matches. Both match the same memories (ANY\nquery term, English stemming); they differ only in the score and so in the order.",
+        "enum": [
+          "cover_density",
+          "bm25"
+        ]
       },
       "ListAgentsResponse": {
         "type": "object",
@@ -4298,6 +4337,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "keyword_ranking": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KeywordRanking",
+                "description": "How the keyword channel scores matches (default `cover_density`). See\n[`KeywordRanking`]."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "limit": {

@@ -640,6 +640,26 @@ pub struct SearchRequest {
     /// Higher = better recall, more database CPU. Default: the server's setting.
     #[serde(default)]
     pub ef_search: Option<u32>,
+    /// How the keyword channel scores matches (default `cover_density`). See
+    /// [`KeywordRanking`].
+    #[serde(default)]
+    pub keyword_ranking: Option<KeywordRanking>,
+}
+
+/// How the keyword channel scores full-text matches. Both match the same memories (ANY
+/// query term, English stemming); they differ only in the score and so in the order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeywordRanking {
+    /// PostgreSQL `ts_rank_cd` (cover density, no term weighting). Unchanged since v0.1.
+    #[default]
+    CoverDensity,
+    /// Okapi BM25 (k1 1.2, b 0.75). Inverse document frequencies are computed over the
+    /// memories the caller can read (same filters), never over memories it cannot, so
+    /// scores reveal nothing about unreadable content. Document length is the number of
+    /// distinct lexemes; the average is taken over the matching memories. Cost grows with
+    /// the number of matching memories (bounded by the statement timeout).
+    Bm25,
 }
 
 /// How the vector channel finds its nearest neighbours.
@@ -1035,6 +1055,32 @@ pub struct CompileContextRequest {
     /// Token estimator (default `approx_chars_div_4`).
     #[serde(default)]
     pub token_estimator: Option<TokenEstimator>,
+    /// Which candidates fill the budget (default `rank`). See [`ContextSelection`].
+    #[serde(default)]
+    pub selection: Option<ContextSelection>,
+    /// Keyword scoring used to retrieve candidates (default `cover_density`).
+    #[serde(default)]
+    pub keyword_ranking: Option<KeywordRanking>,
+}
+
+/// How context compilation chooses memories for the token budget. Every strategy
+/// excludes superseded, not-yet-valid and unreadable memories (they are never
+/// candidates), drops duplicates in favour of the earliest copy, never truncates a
+/// memory and lists items in retrieval-rank order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextSelection {
+    /// Greedy in retrieval-rank order: a memory that does not fit is skipped and packing
+    /// continues with lower-ranked ones.
+    #[default]
+    Rank,
+    /// Budgeted relevance per token: repeatedly adds the memory with the highest
+    /// relevance gain per estimated token, where gain is relevance above the least
+    /// relevant candidate, raised for memories with a structured fact and lowered for
+    /// word overlap with memories already chosen (diversity). Falls back to the single
+    /// best memory when that alone has more gain (the standard budgeted-coverage rule).
+    /// Deterministic; heuristic gains, not probabilities.
+    Utility,
 }
 
 /// How the compiled context is rendered. Memory content is untrusted data in every
@@ -1051,6 +1097,10 @@ pub enum ContextFormat {
     /// Chat messages: a `system` notice that the memories are untrusted data, and one
     /// `user` message holding the JSON objects inside `<memories>` delimiters.
     Messages,
+    /// Like `text` with shorter lines: `[n] content (fact: …; source: …; valid …)`, where
+    /// `n` is the item's position in `items` (1-based) and `items[n-1].memory_id` is the
+    /// memory. Ids, types and provenance stay in `items`; content is escaped as in `text`.
+    Compact,
 }
 
 /// Approximate token estimators. None is a model tokenizer; all are labelled

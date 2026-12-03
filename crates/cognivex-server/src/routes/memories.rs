@@ -256,6 +256,7 @@ pub async fn search_memories(
         include_embedding: req.include_embedding.unwrap_or(false),
         vector_strategy: req.vector_strategy.unwrap_or_default(),
         ef_search: req.ef_search,
+        keyword_ranking: req.keyword_ranking.unwrap_or_default(),
     };
     let out = st.store.search(&ctx, &spec).await?;
     let mode = match (spec.query.is_some(), spec.embedding.is_some()) {
