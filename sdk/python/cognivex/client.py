@@ -162,9 +162,11 @@ class Memories:
                as_of: Optional[datetime] = None, fusion: Optional[str] = None,
                weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None,
                entity: Optional[str] = None, attribute: Optional[str] = None,
-               vector_strategy: Optional[str] = None, ef_search: Optional[int] = None) -> dict:
+               vector_strategy: Optional[str] = None, ef_search: Optional[int] = None,
+               keyword_ranking: Optional[str] = None) -> dict:
         """Hybrid search. ``vector_strategy`` is ``auto`` (default), ``exact`` or
-        ``approximate``; the response's ``retrieval`` object reports the path taken."""
+        ``approximate``; the response's ``retrieval`` object reports the path taken.
+        ``keyword_ranking`` is ``cover_density`` (default) or ``bm25``."""
         filters = _clean(dict(
             memory_types=list(memory_types) if memory_types else None,
             agent_ids=list(agent_ids) if agent_ids else None, user_id=user_id, source=source,
@@ -177,7 +179,7 @@ class Memories:
             embedding_model_version=embedding_model_version, limit=limit,
             filters=filters or None, as_of=as_of, fusion=fusion, weights=weights,
             recency_half_life_hours=recency_half_life_hours,
-            vector_strategy=vector_strategy, ef_search=ef_search,
+            vector_strategy=vector_strategy, ef_search=ef_search, keyword_ranking=keyword_ranking,
         ))
         return self._h.request("POST", "/v1/memories/search", body)
 
@@ -341,11 +343,15 @@ class Cognivex:
                         include_provenance: Optional[bool] = None,
                         candidate_limit: Optional[int] = None,
                         recency_half_life_hours: Optional[float] = None,
-                        format: Optional[str] = None, token_estimator: Optional[str] = None) -> dict:
+                        format: Optional[str] = None, token_estimator: Optional[str] = None,
+                        selection: Optional[str] = None, keyword_ranking: Optional[str] = None) -> dict:
         """Authorized, currently valid memories packed whole into ~``max_tokens`` (approximate).
 
         ``format``: ``text`` (default), ``json`` or ``messages`` (adds ``messages``, a system
-        notice plus one user message; needs ``max_tokens`` >= 128). ``token_estimator``:
+        notice plus one user message; needs ``max_tokens`` >= 128) or ``compact`` (``[n]`` refers
+        to ``items[n-1]``). ``selection``: ``rank`` (default) or ``utility`` (relevance per
+        token with diversity). ``keyword_ranking``: ``cover_density`` (default) or ``bm25``.
+        ``token_estimator``:
         ``approx_chars_div_4`` (default) or the more conservative ``approx_utf8_bytes_div_3``.
         Memory content is untrusted data in every format.
         """
@@ -355,7 +361,8 @@ class Cognivex:
             metadata=metadata, min_confidence=min_confidence, valid_at=valid_at,
             deduplicate=deduplicate, include_provenance=include_provenance,
             candidate_limit=candidate_limit, recency_half_life_hours=recency_half_life_hours,
-            format=format, token_estimator=token_estimator,
+            format=format, token_estimator=token_estimator, selection=selection,
+            keyword_ranking=keyword_ranking,
         ))
         return self._http.request("POST", "/v1/context/compile", body)
 

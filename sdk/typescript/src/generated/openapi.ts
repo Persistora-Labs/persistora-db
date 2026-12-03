@@ -488,6 +488,7 @@ export interface components {
             format?: components["schemas"]["ContextFormat"] | null;
             /** @description Include each memory's provenance object (default false). */
             include_provenance?: boolean | null;
+            keyword_ranking?: components["schemas"]["KeywordRanking"] | null;
             /**
              * Format: int32
              * @description Token budget for the rendered context, 16..=32000.
@@ -507,6 +508,7 @@ export interface components {
              * @description Recency half-life in hours for ranking (default 168).
              */
             recency_half_life_hours?: number | null;
+            selection?: components["schemas"]["ContextSelection"] | null;
             token_estimator?: components["schemas"]["TokenEstimator"] | null;
             /**
              * Format: date-time
@@ -655,7 +657,7 @@ export interface components {
          *     format: it is escaped so that it cannot add lines, items or messages of its own.
          * @enum {string}
          */
-        ContextFormat: "text" | "json" | "messages";
+        ContextFormat: "text" | "json" | "messages" | "compact";
         ContextItem: {
             /** Format: uuid */
             agent_id: string;
@@ -702,6 +704,14 @@ export interface components {
             /** @description `system` or `user`. */
             role: string;
         };
+        /**
+         * @description How context compilation chooses memories for the token budget. Every strategy
+         *     excludes superseded, not-yet-valid and unreadable memories (they are never
+         *     candidates), drops duplicates in favour of the earliest copy, never truncates a
+         *     memory and lists items in retrieval-rank order.
+         * @enum {string}
+         */
+        ContextSelection: "rank" | "utility";
         CreateAgentRequest: {
             name: string;
             /** Format: int32 */
@@ -885,6 +895,12 @@ export interface components {
             status: string;
             version: string;
         };
+        /**
+         * @description How the keyword channel scores full-text matches. Both match the same memories (ANY
+         *     query term, English stemming); they differ only in the score and so in the order.
+         * @enum {string}
+         */
+        KeywordRanking: "cover_density" | "bm25";
         ListAgentsResponse: {
             agents: components["schemas"]["Agent"][];
             /**
@@ -1314,6 +1330,7 @@ export interface components {
             filters?: components["schemas"]["SearchFilters"] | null;
             fusion?: components["schemas"]["Fusion"] | null;
             include_embedding?: boolean | null;
+            keyword_ranking?: components["schemas"]["KeywordRanking"] | null;
             /**
              * Format: int32
              * @description 1..=100, default 10.

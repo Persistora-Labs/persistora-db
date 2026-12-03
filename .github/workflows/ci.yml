@@ -310,7 +310,14 @@ jobs:
           ./target/release/cognivex-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
           python3 benchmarks/evaluations/run_evals.py --strict --out evals.json
-          python3 benchmarks/evaluations/public_retrieval.py locomo --data-dir "$RUNNER_TEMP/evals" --out locomo-retrieval.json
+          # Every retrieval/context strategy on the same data; the default configuration
+          # must keep the recorded LoCoMo recall@10 (0.588, BENCHMARKS.md section 5).
+          python3 benchmarks/evaluations/public_retrieval.py locomo --data-dir "$RUNNER_TEMP/evals"             --min-recall 0.585 --out locomo-retrieval.json
+      # LongMemEval-S (MIT, 277 MB, pinned revision) as a second, independent dataset:
+      # first 50 non-abstention questions, retrieval only.
+      - name: Run LongMemEval retrieval (50 questions)
+        run: |
+          python3 benchmarks/evaluations/public_retrieval.py longmemeval --limit 50             --data-dir "$RUNNER_TEMP/evals" --out longmemeval-retrieval.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -318,6 +325,7 @@ jobs:
           path: |
             evals.json
             locomo-retrieval.json
+            longmemeval-retrieval.json
             server.log
 
   tls:
@@ -593,6 +601,25 @@ jobs:
           COGNIVEX_URL: http://127.0.0.1:8080
           COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: python3 examples/integrations/offline_agent.py
+      - name: Use-case demos (customer support, SRE, multi-agent across a server restart)
+        env:
+          COGNIVEX_URL: http://127.0.0.1:8080
+          COGNIVEX_ENTERPRISE_DEMO_STATE: ${{ runner.temp }}/enterprise-demo-state.json
+        run: |
+          set -eu
+          python3 examples/use-cases/customer_support.py
+          python3 examples/use-cases/devops_sre.py
+          python3 examples/use-cases/enterprise_multi_agent.py --phase write
+          # Restart the server (same binary, database and settings) between the phases.
+          pkill -TERM -f 'target/debug/cognivex-server serve'
+          for i in $(seq 1 60); do pgrep -f 'target/debug/cognivex-server serve' > /dev/null || break; sleep 0.5; done
+          if pgrep -f 'target/debug/cognivex-server serve' > /dev/null; then echo "server did not stop"; exit 1; fi
+          echo "--- server restarted ---" >> "$RUNNER_TEMP/server.log"
+          COGNIVEX_BIND=0.0.0.0:8080 ./target/debug/cognivex-server serve >> "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready > /dev/null 2>&1 && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8080/ready
+          python3 examples/use-cases/enterprise_multi_agent.py --phase verify
+          rm -f "$COGNIVEX_ENTERPRISE_DEMO_STATE"
       - name: Build and start the Studio container against this server
         run: |
           set -eux

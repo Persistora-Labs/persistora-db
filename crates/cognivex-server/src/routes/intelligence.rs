@@ -262,6 +262,7 @@ pub async fn compile_context(
         include_embedding: false,
         vector_strategy: Default::default(),
         ef_search: None,
+        keyword_ranking: req.keyword_ranking.unwrap_or_default(),
     };
     let out = st.store.search(&ctx, &spec).await?;
     let candidates: Vec<PackCandidate> = out
@@ -282,6 +283,7 @@ pub async fn compile_context(
             include_provenance: req.include_provenance.unwrap_or(false),
             format: req.format.unwrap_or_default(),
             estimator: req.token_estimator.unwrap_or_default(),
+            selection: req.selection.unwrap_or_default(),
         },
     );
     st.metrics
