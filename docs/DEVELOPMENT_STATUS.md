@@ -56,6 +56,35 @@ keeps both; the v0.3 migration is additive.
 Drill sizes are small (150 memories, 136 KiB dump): they prove the procedures, not
 their duration at production scale.
 
+## Phase 4 — Studio and developer experience (PR #6 `feat/typescript-sdk`, PR #7 `feat/cognivex-studio`)
+
+All 16 CI jobs pass on PR #7 at `fd38065` (run 46986133739). PR #7 is stacked on #6 and contains #5 (merged in to share the 0.3.0-alpha.1 version
+alignment); merge order #5 → #6 → #7. Nothing is published or tagged.
+
+| Check | Where | Result |
+|---|---|---|
+| TypeScript SDK: lint, types, generated types = OpenAPI, 24 unit tests, package (publint, tarball import), `npm audit`; live tests and example against a real server | PR #6 [run 46975566446](https://github.com/vsakati6691/COGNIVEX/actions/runs/46975566446) | **Pass** (all 11 jobs) |
+| New read endpoints `GET /v1/memories`, `/v1/stats`, `/v1/audit`: 3 DB tests (pagination within readable set, counts never include unreadable records, audit tenant/agent-scoped and content-free) | `integration` job on PR #7 | **Pass** (run [46986133739](https://github.com/vsakati6691/COGNIVEX/actions/runs/46986133739) at `fd38065`; 61/61 DB tests in that run) |
+| Studio: ESLint (storage/cookie/console bans), types, unit tests, build + bundle credential check, `npm audit` | `studio` job | **Pass** |
+| Studio image: amd64 + arm64 build, uid 101, `--read-only --cap-drop ALL`, CSP and security headers, SPA fallback, API proxy, no keys or source maps, SBOM, grype (critical, fixed) | `studio-container` job | **Pass**; 32.4 MB; grype: no findings after `apk upgrade` (the newest base digest had a fixable critical CVE) |
+| Playwright against the **Studio container** and a real server: key never in storage/cookies/DOM/URL/requests/console, same origin only, reload/lock/401 lock, revoked key locks the session, reader restrictions agree with the server, explorer CRUD + history + 404 after delete, dashboard = `/v1/stats`, search explanations, axe WCAG 2 A/AA on sign-in + 8 screens in light and dark, keyboard skip link, the 11-step demo | `live clients` job | **Pass** (11/11 tests, run [46986133739](https://github.com/vsakati6691/COGNIVEX/actions/runs/46986133739) at `fd38065`; screenshots: artifact `studio-e2e`, committed under `docs/images/studio/`) |
+| Python SDK: 13 unit tests; 3 live tests incl. listing/stats/audit and reader isolation; package build, `twine check --strict`, wheel install + import | `check`, `live clients`, `python sdk package` jobs | **Pass** |
+| Offline agent integration (`examples/integrations/offline_agent.py`): duplicate skipped, own memory superseded, cross-agent conflict left for review, answers "unsure" | `live clients` job | **Pass** |
+| Five-minute quickstart from a clean checkout (generated secrets, `.env` mode 600, all services ready, seed, Studio serves and proxies `/v1`) | `quickstart` job | **Pass**: ready in 207 s and 214 s in two runs on GitHub-hosted runners, including image builds |
+| Helm: Studio off by default, restricted pod, image tag/digest, Ingress TLS from an existing Secret, NetworkPolicy (DNS + API only), strict mode requires an explicit client list, API policy admits Studio; EKS example renders and validates (kubeconform 1.30/1.33) | `helm` job (8 helm-unittest cases) | **Pass** |
+| Studio in the Kind e2e; Studio image in `release.yml` | — | **Not done** |
+| Ollama / OpenAI-compatible provider, LangGraph | — | **Not tested** (recipes only, docs/INTEGRATIONS.md) |
+
+Defects found by the new tests and fixed in PR #7: fixable critical CVE in the nginx
+base image; UUIDv7 short ids identical for records created together ("Supersede
+01a238cf with 01a238cf"); scrollable tables unreachable by keyboard (axe, serious); the
+resolution confirmation vanished with the resolved conflict; "what is valid now" was truncated to whole seconds and answered with the superseded value for statements recorded under a second earlier; an order-dependent live
+test; QUICKSTART claimed Compose was CI-tested when no job ran it.
+
+Known Studio limitations: JS bundle 667 KB (213 KB gzip) in one chunk; `style-src
+'unsafe-inline'` (React Flow); conflict scan reads the newest 500 fact memories; idle
+lock is per tab; no Prometheus metrics in the browser by design.
+
 ## v0.3 — memory intelligence (branch `feat/v0.3-memory-intelligence`, from `main` at `de75741`)
 
 | Check | Where | Result |

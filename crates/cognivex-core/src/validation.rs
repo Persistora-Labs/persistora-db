@@ -3,14 +3,16 @@
 
 use crate::api::{
     CompileContextRequest, CreateAgentRequest, CreateMemoryRequest, CreateRelationRequest,
-    CreateTenantRequest, DetectConflictsRequest, RelationshipsParams, SearchFilters, SearchRequest,
-    SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest,
+    CreateTenantRequest, DetectConflictsRequest, ListAuditParams, ListMemoriesParams,
+    RelationshipsParams, SearchFilters, SearchRequest, SupersedeRequest, UpdateAgentRequest,
+    UpdateMemoryRequest, decode_memory_cursor,
 };
 use crate::error::ValidationError;
 use crate::model::{Fact, MemoryType, RelationType};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 type VResult = Result<(), ValidationError>;
 
@@ -502,6 +504,76 @@ pub fn parse_relationships_params(
     Ok((depth, types, limit))
 }
 
+/// Parsed `GET /v1/memories` parameters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemoryListQuery {
+    pub limit: u32,
+    pub after: Option<(DateTime<Utc>, Uuid)>,
+    pub memory_type: Option<MemoryType>,
+    pub owner: Option<Uuid>,
+    pub has_fact: Option<bool>,
+    pub fact_entity: Option<String>,
+    pub fact_attribute: Option<String>,
+}
+
+fn page_limit(limit: Option<u32>) -> Result<u32, ValidationError> {
+    let limit = limit.unwrap_or(50);
+    if !(1..=100).contains(&limit) {
+        return Err(err("limit", "must be 1..=100"));
+    }
+    Ok(limit)
+}
+
+pub fn parse_list_memories(q: &ListMemoriesParams) -> Result<MemoryListQuery, ValidationError> {
+    let limit = page_limit(q.limit)?;
+    let after = match q.cursor.as_deref() {
+        None => None,
+        Some(c) => Some(decode_memory_cursor(c).ok_or_else(|| err("cursor", "is not valid"))?),
+    };
+    opt_text("fact_entity", q.fact_entity.as_deref(), 256)?;
+    opt_text("fact_attribute", q.fact_attribute.as_deref(), 256)?;
+    if q.has_fact == Some(false) && (q.fact_entity.is_some() || q.fact_attribute.is_some()) {
+        return Err(err(
+            "has_fact",
+            "has_fact=false cannot be combined with fact filters",
+        ));
+    }
+    Ok(MemoryListQuery {
+        limit,
+        after,
+        memory_type: q.memory_type,
+        owner: q.owner,
+        has_fact: q.has_fact,
+        fact_entity: q.fact_entity.clone(),
+        fact_attribute: q.fact_attribute.clone(),
+    })
+}
+
+/// Validates `GET /v1/audit` parameters; returns the page size.
+pub fn validate_list_audit(q: &ListAuditParams) -> Result<u32, ValidationError> {
+    let limit = page_limit(q.limit)?;
+    if let Some(b) = q.before_id
+        && b < 1
+    {
+        return Err(err("before_id", "must be positive"));
+    }
+    if let Some(a) = q.action.as_deref() {
+        if a.is_empty() || a.len() > 64 {
+            return Err(err("action", "must be 1..=64 characters"));
+        }
+        if !a
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.'))
+        {
+            return Err(err(
+                "action",
+                "may contain only lowercase ASCII letters, digits, '_', '.'",
+            ));
+        }
+    }
+    Ok(limit)
+}
+
 pub fn validate_compile_context(r: &CompileContextRequest, limits: &Limits) -> VResult {
     if !(16..=limits.max_context_tokens).contains(&r.max_tokens) {
         return Err(err(
@@ -574,6 +646,100 @@ mod tests {
             content: "fact".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn memory_cursor_round_trips_and_rejects_garbage() {
+        let at = DateTime::<Utc>::from_timestamp_micros(1_764_700_000_123_456).unwrap();
+        let id = Uuid::from_u128(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef);
+        let c = crate::api::encode_memory_cursor(at, id);
+        assert_eq!(decode_memory_cursor(&c), Some((at, id)));
+        let parsed = parse_list_memories(&ListMemoriesParams {
+            cursor: Some(c),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(parsed.after, Some((at, id)));
+        assert_eq!(parsed.limit, 50);
+        for bad in [
+            "",
+            ".",
+            "x.y",
+            "1.not-a-uuid",
+            "99999999999999999999999.0123456789abcdef0123456789abcdef",
+            "1;DROP TABLE memories.0123456789abcdef0123456789abcdef",
+        ] {
+            let r = parse_list_memories(&ListMemoriesParams {
+                cursor: Some(bad.into()),
+                ..Default::default()
+            });
+            assert!(r.is_err(), "cursor {bad:?} must be rejected");
+        }
+    }
+
+    #[test]
+    fn list_and_audit_params_are_bounded() {
+        for limit in [0, 101] {
+            assert!(
+                parse_list_memories(&ListMemoriesParams {
+                    limit: Some(limit),
+                    ..Default::default()
+                })
+                .is_err()
+            );
+            assert!(
+                validate_list_audit(&ListAuditParams {
+                    limit: Some(limit),
+                    ..Default::default()
+                })
+                .is_err()
+            );
+        }
+        assert!(
+            parse_list_memories(&ListMemoriesParams {
+                has_fact: Some(false),
+                fact_entity: Some("user:1".into()),
+                ..Default::default()
+            })
+            .is_err()
+        );
+        assert!(
+            parse_list_memories(&ListMemoriesParams {
+                fact_entity: Some("x".repeat(257)),
+                ..Default::default()
+            })
+            .is_err()
+        );
+        for bad in [
+            "",
+            "Memory.Create",
+            "memory create",
+            "a';--",
+            &"a".repeat(65),
+        ] {
+            assert!(
+                validate_list_audit(&ListAuditParams {
+                    action: Some(bad.to_string()),
+                    ..Default::default()
+                })
+                .is_err(),
+                "action {bad:?} must be rejected"
+            );
+        }
+        assert!(
+            validate_list_audit(&ListAuditParams {
+                before_id: Some(0),
+                ..Default::default()
+            })
+            .is_err()
+        );
+        assert_eq!(
+            validate_list_audit(&ListAuditParams {
+                action: Some("memory.create".into()),
+                ..Default::default()
+            }),
+            Ok(50)
+        );
     }
 
     #[test]

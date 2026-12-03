@@ -13,7 +13,22 @@ db.memories.update(m["memory"]["id"], content="The user prefers light mode",
 history = db.memories.versions(m["memory"]["id"])
 ```
 
+Also covered: memory intelligence (`memories.detect_conflicts`, `memories.supersede`,
+`memories.relate`, `memories.relationships`, `compile_context`), listing
+(`memories.list` / `memories.iter_all`, newest first, keyset-paginated), `stats()`,
+audit (`audit` / `iter_audit`), agent governance (`agents.*`: create, list, update,
+disable/enable, keys, rotate, revoke) and the operator call `create_tenant`. Every call
+sees only what the key's agent may read. See `examples/integrations/offline_agent.py`.
+
 Errors raise `cognivex.CognivexError` with `.status`, `.code`, `.message`, `.request_id`.
 
 Run tests: `python -m unittest discover -s tests` (unit tests use a local mock HTTP
 server; set `COGNIVEX_TEST_URL` and `COGNIVEX_TEST_ADMIN_TOKEN` to also run live tests).
+
+## Packaging
+
+`pip install ./sdk/python` installs from a checkout. CI builds the sdist and wheel,
+runs `twine check --strict` and imports the installed wheel on every change (job
+`python sdk package`; artifact `python-sdk-dist`). The package is **not published**:
+publishing to PyPI is a maintainer decision (docs/RELEASE_PROCESS.md), ideally with
+PyPI trusted publishing from the tag-triggered release workflow.

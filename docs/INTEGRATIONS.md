@@ -1,0 +1,122 @@
+# Integrations
+
+Cognivex is a service that agents call; it does not embed an agent framework. Every
+integration below uses the public `/v1` API with an **agent API key** (one key per
+agent, so identity, visibility and audit are per agent). Nothing requires an external
+AI service.
+
+| Integration | What it is | Verified how |
+|---|---|---|
+| Offline agent loop (Python) | `examples/integrations/offline_agent.py`: conflict check before write, supersede own memories, leave cross-agent conflicts for review, answer from compiled context | Runs in CI against a real server (`live clients` job), asserts every outcome |
+| TypeScript agents | `@cognivex/sdk` (`sdk/typescript`), example `sdk/typescript/examples/agents-that-remember.mjs` | Unit + live tests and the example in CI |
+| Python agents | `cognivex` package (`sdk/python`, standard library only) | Unit tests; live tests in CI |
+| MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio server: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`, `memory_context`, `memory_conflicts`, `memory_supersede` (+ `memory_delete` when allowed) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
+| OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | Not exercised in CI (no provider tests yet; CI uses the offline `hash` provider). Configuration is validated at startup |
+| OpenAI-compatible chat models | Send compiled context to any `/v1/chat/completions` endpoint (recipe below) | Recipe only; not run in CI |
+| LangGraph | Use Cognivex from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
+
+## Offline agent (runs anywhere)
+
+```bash
+bash scripts/quickstart.sh --no-seed      # or any running server
+COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN="$(sed -n 's/^COGNIVEX_ADMIN_TOKEN=//p' .env)" \
+  python3 examples/integrations/offline_agent.py
+```
+
+It creates its own tenant and two agents, then shows the three outcomes an agent must
+handle: a duplicate is skipped, a change to the agent's own fact supersedes it
+(transactionally, history kept), and a contradiction with **another** agent's memory is
+left for an operator (Studio > Conflict Resolution) while both agents answer "unsure"
+instead of guessing.
+
+## MCP: Claude Desktop
+
+Build or install `cognivex-mcp` (`cargo install --path crates/cognivex-mcp`, or use the
+binary from the container image), create an agent for the assistant, then add to the
+client's MCP configuration (for Claude Desktop, `claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "cognivex": {
+    "command": "cognivex-mcp",
+    "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "<agent key>" } } } }
+```
+
+Use a dedicated `writer` agent (not the tenant admin) so the assistant's memories are
+attributable and its reach is limited. `memory_delete` is hidden unless
+`COGNIVEX_MCP_ALLOW_DELETE=true`. The key stays in the client's local configuration;
+treat that file as a secret.
+
+## Local models with Ollama (fully offline semantics)
+
+Embeddings (server side), in `.env` for Compose:
+
+```bash
+COGNIVEX_EMBEDDING_PROVIDER=openai
+COGNIVEX_EMBEDDING_URL=http://host.docker.internal:11434/v1
+COGNIVEX_EMBEDDING_MODEL=nomic-embed-text
+```
+
+Vectors are compared only within one embedding space (model, version, dimension);
+memories written with another provider stay searchable by keyword. Provider failures
+degrade to keyword search (docs/AI_PROVIDER_MODEL.md). This path is not tested in CI.
+
+Chat (agent side): compile context and send it to any OpenAI-compatible endpoint.
+
+```python
+import json, urllib.request
+from cognivex import Cognivex
+
+db = Cognivex("http://127.0.0.1:8080", api_key=AGENT_KEY)
+ctx = db.compile_context(800, "Which billing plan is Acme on?", entity="customer:acme")
+if ctx["conflicts"]:
+    answer = "My memory holds conflicting statements; escalating."   # never guess
+else:
+    req = urllib.request.Request(
+        "http://127.0.0.1:11434/v1/chat/completions",
+        data=json.dumps({"model": "llama3.2", "messages": [
+            {"role": "system", "content": "Answer only from this context:\n" + ctx["context"]},
+            {"role": "user", "content": "Which billing plan is Acme on?"}]}).encode(),
+        headers={"Content-Type": "application/json"})
+    answer = json.load(urllib.request.urlopen(req))["choices"][0]["message"]["content"]
+```
+
+Model output is an untrusted proposal: if the model extracts a new fact, run it through
+`db.memories.detect_conflicts(fact=...)` before storing it, exactly as the offline
+example does.
+
+## LangGraph (recipe, not CI-tested)
+
+Keep Cognivex calls in ordinary nodes so the graph stays framework-agnostic:
+
+```python
+from cognivex import Cognivex
+
+db = Cognivex("http://127.0.0.1:8080", api_key=AGENT_KEY)
+
+def recall(state):                       # node: before the model call
+    ctx = db.compile_context(800, state["question"], entity=state.get("entity"))
+    return {"context": ctx["context"], "memory_conflicts": ctx["conflicts"]}
+
+def remember(state):                     # node: after the model proposes a fact
+    fact = state.get("proposed_fact")
+    if not fact:
+        return {}
+    check = db.memories.detect_conflicts(fact=fact)
+    if any(c["recommended_resolution"] in ("review", "supersede_existing") for c in check["conflicts"]):
+        return {"needs_review": check["conflicts"]}   # route to a human-in-the-loop node
+    if not any(c["recommended_resolution"] == "skip_duplicate" for c in check["conflicts"]):
+        db.memories.create("semantic", state["proposed_text"], fact=fact, shared=True)
+    return {}
+```
+
+Route on `memory_conflicts` / `needs_review` with a conditional edge. Use one Cognivex
+agent key per LangGraph agent (not per graph run) so audit and visibility stay meaningful.
+
+## Rules for every integration
+
+- One agent key per agent; least privilege (`reader` for agents that only recall).
+- Never put keys in prompts, tool outputs, logs or URLs.
+- Treat model output as an untrusted proposal; conflicts are decided by Cognivex's rules,
+  and supersession of another agent's memory needs an operator or an agent with modify
+  rights.
+- Token counts are approximate (`approx_chars_div_4`); context never truncates a memory.

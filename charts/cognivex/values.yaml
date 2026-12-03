@@ -323,3 +323,67 @@ metrics:
 
 tests:
   enabled: true
+
+# ---------------------------------------------------------------- Studio (optional)
+# Cognivex Studio: the browser console (static files + nginx, which proxies /v1,
+# /health and /ready to the API Service so the browser talks to one origin). It holds
+# no secrets: operators sign in with an agent API key that stays in browser memory.
+# It is as public as you make its Ingress: restrict it (VPN, SSO proxy, allow-list).
+studio:
+  enabled: false
+  image:
+    registry: ghcr.io
+    repository: vsakati6691/cognivex-studio
+    # Defaults to the chart appVersion.
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  # API base URL for the nginx proxy. Default: this release's API Service.
+  apiUpstream: ""
+  podAnnotations: {}
+  podLabels: {}
+  # nginx-unprivileged runs as uid/gid 101.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  service:
+    type: ClusterIP
+    port: 8080
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    host: studio.example.com
+    # TLS uses an existing Secret (e.g. from cert-manager); the chart never creates one.
+    tls: []
+    #  - secretName: cognivex-studio-tls
+    #    hosts: [studio.example.com]
+  networkPolicy:
+    # Rendered when networkPolicy.enabled is true. Studio pods accept traffic only on
+    # their HTTP port and may only reach DNS and this release's API pods.
+    from: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

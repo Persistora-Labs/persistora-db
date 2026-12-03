@@ -1,4 +1,4 @@
-# Cognivex DB single-node deployment: PostgreSQL 18 + pgvector and the Cognivex server.
+# Cognivex DB single-node deployment: PostgreSQL 18 + pgvector, the Cognivex server and Studio.
 # Secrets come from .env (copy .env.example); there are no default credentials.
 name: cognivex
 
@@ -66,6 +66,28 @@ services:
       COGNIVEX_DB_CONNECT_RETRY_SECS: "60"
     ports:
       - "127.0.0.1:${COGNIVEX_PORT:-8080}:8080"
+
+  # Cognivex Studio (browser console). Serves static files and proxies /v1 to the API,
+  # so the browser talks to one origin. Holds no credentials: sign in with an agent key.
+  studio:
+    build:
+      context: .
+      dockerfile: studio/Dockerfile
+      args:
+        COGNIVEX_GIT_COMMIT: ${COGNIVEX_GIT_COMMIT:-unknown}
+    image: cognivex-studio:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      cognivex:
+        condition: service_started
+    environment:
+      COGNIVEX_API_UPSTREAM: http://cognivex:8080
+    ports:
+      - "127.0.0.1:${COGNIVEX_STUDIO_PORT:-3000}:8080"
 
 volumes:
   pgdata:

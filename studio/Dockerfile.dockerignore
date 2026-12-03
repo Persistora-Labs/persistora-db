@@ -1,0 +1,13 @@
+# Build context for studio/Dockerfile (repository root): only what the build needs.
+**
+!studio/package.json
+!studio/package-lock.json
+!studio/index.html
+!studio/vite.config.ts
+!studio/tsconfig*.json
+!studio/eslint.config.js
+!studio/src/**
+!studio/public/**
+!studio/scripts/**
+!studio/deploy/**
+!sdk/typescript/src/**

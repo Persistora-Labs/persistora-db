@@ -16,3 +16,10 @@ node_modules/
 .vscode/
 benchmarks/results/*.tmp
 .cognivex-demo-state.json
+sdk/typescript/dist/
+sdk/typescript/.generated-check.ts
+studio/dist/
+studio/test-results/
+studio/playwright-report/
+studio/e2e-screenshots/
+studio/node_modules/

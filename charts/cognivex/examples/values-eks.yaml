@@ -91,3 +91,25 @@ networkPolicy:
     database:
       ports: [5432]
       to: [{ ipBlock: { cidr: 10.0.64.0/20 } }]   # the RDS/Aurora database subnets only
+
+# Optional Studio console behind the same internal ALB, on its own host. TLS terminates
+# at the ALB (ACM certificate); Studio holds no credentials (operators sign in with an
+# agent key, kept in browser memory only). See docs/STUDIO.md.
+studio:
+  enabled: true
+  ingress:
+    enabled: true
+    className: alb
+    host: studio.internal.example.com
+    annotations:
+      alb.ingress.kubernetes.io/scheme: internal
+      alb.ingress.kubernetes.io/target-type: ip
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+      alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:REGION:ACCOUNT:certificate/ID
+      alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      alb.ingress.kubernetes.io/healthcheck-path: /healthz
+  networkPolicy:
+    from:
+      - { ipBlock: { cidr: 10.0.0.0/20 } }
+      - { ipBlock: { cidr: 10.0.16.0/20 } }
+      - { ipBlock: { cidr: 10.0.32.0/20 } }

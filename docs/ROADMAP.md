@@ -41,9 +41,21 @@ Remaining:
 - Freshness and confidence-decay *signals* kept separate from source confidence.
 - Evaluations: conflict precision/recall on a labeled set, temporal correctness,
   context token efficiency vs. naive top-k; 100K runs; clustered-vs-uniform recall gap.
-- v0.2 → v0.3 upgrade test on a populated database; TypeScript SDK.
+- ~~v0.2 → v0.3 upgrade test on a populated database~~ (release drills, PR #5);
+  ~~TypeScript SDK~~ (PR #6).
 - Optional model-assisted extraction server-side (proposals only), learned re-ranking
   behind the deterministic ranker, natural-language → structured filters.
+
+## Phase 4 — Studio and developer experience (PRs #6, #7; unreleased)
+
+Done (CI evidence in DEVELOPMENT_STATUS): TypeScript SDK; Cognivex Studio with
+Playwright security/accessibility/demo tests against its container; optional Helm
+component; five-minute Compose quickstart; Python SDK listing/stats/audit and packaging
+checks; offline agent integration; positioning and demo script.
+
+Next: publish the Studio image from `release.yml` (maintainer), Studio in the Kind e2e,
+CI-tested Ollama and LangGraph integrations, typed Python models, Studio editing of
+facts/validity in bulk, consolidation proposals reviewed in Studio.
 
 ## v0.4 — Query surface
 

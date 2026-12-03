@@ -121,3 +121,25 @@ password required; percent-encode it otherwise, or use the URL form).
 {{- define "cognivex.containerSecurityContext" -}}
 {{- toYaml .Values.securityContext }}
 {{- end }}
+
+{{/* Studio: selector labels, image and API upstream. */}}
+{{- define "cognivex.studioSelectorLabels" -}}
+{{ include "cognivex.selectorLabels" . }}
+app.kubernetes.io/component: studio
+{{- end }}
+
+{{- define "cognivex.studioImage" -}}
+{{- $s := .Values.studio.image -}}
+{{- $tag := $s.tag | default .Chart.AppVersion -}}
+{{- $repo := $s.repository -}}
+{{- if $s.registry }}{{ $repo = printf "%s/%s" $s.registry $s.repository }}{{ end -}}
+{{- if $s.digest -}}
+{{- printf "%s:%s@%s" $repo $tag $s.digest -}}
+{{- else -}}
+{{- printf "%s:%s" $repo $tag -}}
+{{- end -}}
+{{- end }}
+
+{{- define "cognivex.studioUpstream" -}}
+{{- .Values.studio.apiUpstream | default (printf "http://%s:%v" (include "cognivex.fullname" .) .Values.service.port) -}}
+{{- end }}

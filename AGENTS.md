@@ -17,6 +17,8 @@ Read it before changing code. If you change an invariant, change this file in th
 | `tests/` (`cognivex-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
 | `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
 | `sdk/python` | Python SDK (stdlib only) | HTTP |
+| `sdk/typescript` | TypeScript SDK (`@cognivex/sdk`); `src/generated/openapi.ts` is generated from `docs/api/openapi.json` (`npm run generate`, CI checks it) | HTTP |
+| `studio` | Cognivex Studio console (React, Vite, Tailwind, TanStack Query, React Flow) on the TypeScript SDK; nginx container and same-origin proxy in `studio/deploy`; Playwright in `studio/e2e` | HTTP |
 | `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts | — |
 | `charts/cognivex` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
 | `deploy/kubernetes`, `deploy/grafana`, `deploy/sql` | Demo PostgreSQL, CNPG example, dashboard, least-privilege roles | — |
@@ -109,7 +111,16 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                     # unit + property tests; DB tests are #[ignore]d
 python -m unittest discover -s sdk/python/tests -v
+(cd sdk/typescript && npm ci && npm run lint && npm run typecheck && npm test)
+(cd studio && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
 ```
+
+**Studio rules.** The agent key lives in React state only: never `localStorage`,
+`sessionStorage`, IndexedDB, cookies, URLs or console output (ESLint enforces the bans;
+`scripts/check-bundle.mjs` fails the build on key-shaped strings or source maps). Studio
+calls only the public `/v1` API through the TypeScript SDK and never simulates a
+successful operation; destructive actions need a confirmation. Playwright needs a live
+server: `COGNIVEX_TEST_URL` and `COGNIVEX_TEST_ADMIN_TOKEN`, then `npm run e2e`.
 
 **Database tests** need PostgreSQL ≥15 with pgvector and the least-privilege roles from
 `deploy/sql/roles.sql` (owner for migrations, DML-only runtime role; no superuser):

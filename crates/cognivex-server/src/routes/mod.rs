@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod agents;
 pub mod health;
+pub mod insights;
 pub mod intelligence;
 pub mod memories;
 
@@ -29,7 +30,10 @@ pub fn router(state: AppState) -> Router {
             "/v1/agents/{id}/keys/{key_id}",
             axum::routing::delete(agents::revoke_key),
         )
-        .route("/v1/memories", post(memories::create_memory))
+        .route(
+            "/v1/memories",
+            post(memories::create_memory).get(insights::list_memories),
+        )
         .route("/v1/memories/search", post(memories::search_memories))
         .route(
             "/v1/memories/{id}",
@@ -48,6 +52,8 @@ pub fn router(state: AppState) -> Router {
             get(intelligence::relationships).post(intelligence::create_relation),
         )
         .route("/v1/context/compile", post(intelligence::compile_context))
+        .route("/v1/stats", get(insights::stats))
+        .route("/v1/audit", get(insights::list_audit))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,

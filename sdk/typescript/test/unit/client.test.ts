@@ -1,0 +1,245 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  CognivexAbortError,
+  CognivexApiError,
+  CognivexClient,
+  CognivexError,
+  CognivexNetworkError,
+  CognivexTimeoutError,
+} from "../../src/index.js";
+
+type Call = { url: string; init: RequestInit };
+
+function mockFetch(...responses: Array<Response | Error | ((c: Call) => Response | Promise<Response>)>) {
+  const calls: Call[] = [];
+  const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const call = { url: String(url), init: init ?? {} };
+    calls.push(call);
+    const next = responses.length > 1 ? responses.shift() : responses[0];
+    if (next instanceof Error) throw next;
+    if (typeof next === "function") return next(call);
+    return (next as Response).clone();
+  });
+  return { fn: fn as unknown as typeof fetch, calls };
+}
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+const apiError = (status: number, code: string, message = code) =>
+  json(status, { error: { code, message, request_id: "req-1" } }, { "x-request-id": "req-1" });
+
+const KEY = "cvx_0123456789abcdef_secret";
+const client = (f: typeof fetch, extra: Partial<ConstructorParameters<typeof CognivexClient>[0]> = {}) =>
+  new CognivexClient({ baseUrl: "http://cvx.test/", apiKey: KEY, fetch: f, retryBaseDelayMs: 1, ...extra });
+
+describe("requests", () => {
+  it("sends the agent key as a bearer token and JSON bodies", async () => {
+    const m = mockFetch(json(201, { status: "created", memory: { id: "m1" } }));
+    const r = await client(m.fn).memories.create({ memory_type: "semantic", content: "x" });
+    expect(r.status).toBe("created");
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/memories");
+    const h = m.calls[0]!.init.headers as Record<string, string>;
+    expect(h.authorization).toBe(`Bearer ${KEY}`);
+    expect(h["content-type"]).toBe("application/json");
+    expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ memory_type: "semantic", content: "x" });
+  });
+
+  it("encodes path segments and query parameters", async () => {
+    const m = mockFetch(json(200, { id: "a/b" }));
+    await client(m.fn).memories.get("a/b", { asOf: new Date("2026-12-01T00:00:00Z"), includeEmbedding: true });
+    expect(m.calls[0]!.url).toBe(
+      "http://cvx.test/v1/memories/a%2Fb?as_of=2026-12-01T00%3A00%3A00.000Z&include_embedding=true",
+    );
+  });
+
+  it("joins relationship types and omits absent parameters", async () => {
+    const m = mockFetch(json(200, { root: "r", nodes: [], edges: [], truncated: false }));
+    await client(m.fn).memories.relationships("r", { types: ["supersedes", "supports"], depth: 2 });
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/memories/r/relationships?depth=2&types=supersedes%2Csupports");
+  });
+
+  it("lists memories with snake_case filters and follows cursors", async () => {
+    const m = mockFetch(
+      json(200, { memories: [{ id: "m2" }, { id: "m1" }], next_cursor: "c1" }),
+      json(200, { memories: [{ id: "m0" }], next_cursor: null }),
+    );
+    const ids: string[] = [];
+    for await (const mem of client(m.fn).memories.iterate({ memoryType: "semantic", hasFact: true, factEntity: "customer:acme", pageSize: 2 })) {
+      ids.push(mem.id);
+    }
+    expect(ids).toEqual(["m2", "m1", "m0"]);
+    expect(m.calls[0]!.url).toBe(
+      "http://cvx.test/v1/memories?limit=2&memory_type=semantic&has_fact=true&fact_entity=customer%3Aacme",
+    );
+    expect(m.calls[1]!.url).toContain("cursor=c1");
+  });
+
+  it("reads stats and pages the audit log by before_id", async () => {
+    const m = mockFetch(
+      json(200, { scope: "readable", generated_at: "2026-12-02T00:00:00Z" }),
+      json(200, { scope: "tenant", events: [{ id: 9 }, { id: 8 }], next_before_id: 8 }),
+      json(200, { scope: "tenant", events: [{ id: 7 }], next_before_id: null }),
+    );
+    const c = client(m.fn);
+    expect((await c.insights.stats()).scope).toBe("readable");
+    const ids: number[] = [];
+    for await (const e of c.insights.iterateAudit({ outcome: "denied", pageSize: 2 })) ids.push(e.id);
+    expect(ids).toEqual([9, 8, 7]);
+    expect(m.calls[1]!.url).toBe("http://cvx.test/v1/audit?limit=2&outcome=denied");
+    expect(m.calls[2]!.url).toBe("http://cvx.test/v1/audit?limit=2&before_id=8&outcome=denied");
+  });
+
+  it("uses the operator token only for admin calls", async () => {
+    const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
+    const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });
+    await c.admin.createTenant({ name: "acme" });
+    expect((m.calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer op-token-0123456789abcdef0123456789");
+    await expect(c.agents.me()).rejects.toMatchObject({ code: "missing_credentials" });
+  });
+
+  it("refuses credentials passed as plain headers", () => {
+    expect(() => new CognivexClient({ baseUrl: "http://x", headers: { Authorization: "Bearer k" } })).toThrow(CognivexError);
+  });
+
+  it("accepts 201 and 200 for idempotent relationship creation", async () => {
+    const m = mockFetch(json(200, { created: false, relation: { id: "r" } }));
+    const r = await client(m.fn).memories.relate("a", { target_id: "b", relation_type: "supports" });
+    expect(r.created).toBe(false);
+  });
+});
+
+describe("errors", () => {
+  it("maps ErrorBody to CognivexApiError with code, status and request id", async () => {
+    const m = mockFetch(apiError(409, "version_conflict", "expected version 1 but current version is 2"));
+    const e = await client(m.fn)
+      .memories.update("m", { content: "y", expected_version: 1 })
+      .catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(CognivexApiError);
+    expect(e).toMatchObject({ status: 409, code: "version_conflict", requestId: "req-1" });
+    expect((e as CognivexApiError).isConflict).toBe(true);
+  });
+
+  it("keeps non-JSON error pages as http_<status>", async () => {
+    const m = mockFetch(new Response("<html>bad gateway</html>", { status: 400 }));
+    await expect(client(m.fn).agents.me()).rejects.toMatchObject({ code: "http_400", status: 400 });
+  });
+
+  it("reports readiness 503 as false", async () => {
+    const m = mockFetch(apiError(503, "not_ready"));
+    expect(await client(m.fn).ready()).toBe(false);
+    expect(m.calls).toHaveLength(1);
+  });
+
+  it("wraps network failures", async () => {
+    const m = mockFetch(new TypeError("fetch failed"));
+    await expect(client(m.fn, { maxRetries: 0 }).health()).rejects.toBeInstanceOf(CognivexNetworkError);
+  });
+});
+
+describe("timeouts and cancellation", () => {
+  const hang = (c: Call) =>
+    new Promise<Response>((_, reject) => {
+      c.init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    });
+
+  it("times out and does not retry after a timeout", async () => {
+    const m = mockFetch(hang);
+    const e = await client(m.fn, { timeoutMs: 20 })
+      .memories.search({ query: "x" })
+      .catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(CognivexTimeoutError);
+    expect(m.calls).toHaveLength(1);
+  });
+
+  it("aborts through the caller's signal", async () => {
+    const m = mockFetch(hang);
+    const ac = new AbortController();
+    const p = client(m.fn).agents.me({ signal: ac.signal });
+    ac.abort();
+    await expect(p).rejects.toBeInstanceOf(CognivexAbortError);
+  });
+
+  it("rejects immediately with an already-aborted signal", async () => {
+    const m = mockFetch(json(200, {}));
+    const ac = new AbortController();
+    ac.abort();
+    await expect(client(m.fn).agents.me({ signal: ac.signal })).rejects.toBeInstanceOf(CognivexAbortError);
+    expect(m.calls).toHaveLength(0);
+  });
+});
+
+describe("retry policy", () => {
+  it("retries safe requests on 503 and network errors", async () => {
+    const m = mockFetch(apiError(503, "unavailable"), new TypeError("reset"), json(200, { id: "a" }));
+    const r = await client(m.fn).agents.me();
+    expect(r).toEqual({ id: "a" });
+    expect(m.calls).toHaveLength(3);
+  });
+
+  it("gives up after maxRetries and returns the last API error", async () => {
+    const m = mockFetch(apiError(503, "unavailable"));
+    await expect(client(m.fn, { maxRetries: 2 }).memories.search({ query: "q" })).rejects.toMatchObject({ status: 503 });
+    expect(m.calls).toHaveLength(3);
+  });
+
+  it("never retries a non-idempotent write", async () => {
+    for (const call of [
+      (c: CognivexClient) => c.memories.create({ memory_type: "semantic", content: "x" }),
+      (c: CognivexClient) => c.memories.update("m", { content: "x" }),
+      (c: CognivexClient) => c.memories.supersede("m", { superseded_by: "n" }),
+      (c: CognivexClient) => c.agents.rotateKey("a"),
+      (c: CognivexClient) => c.memories.delete("m"),
+    ]) {
+      const m = mockFetch(apiError(503, "unavailable"));
+      await expect(call(client(m.fn))).rejects.toMatchObject({ status: 503 });
+      expect(m.calls).toHaveLength(1);
+    }
+  });
+
+  it("retries a create only when it carries an idempotency key", async () => {
+    const m = mockFetch(new TypeError("reset"), json(200, { status: "idempotent_replay", memory: { id: "m" } }));
+    const r = await client(m.fn).memories.create({ memory_type: "semantic", content: "x", idempotency_key: "k1" });
+    expect(r.status).toBe("idempotent_replay");
+    expect(m.calls).toHaveLength(2);
+  });
+
+  it("does not retry 4xx answers", async () => {
+    const m = mockFetch(apiError(404, "not_found"));
+    await expect(client(m.fn).memories.get("m")).rejects.toMatchObject({ code: "not_found" });
+    expect(m.calls).toHaveLength(1);
+  });
+});
+
+describe("pagination", () => {
+  it("iterates every agent page", async () => {
+    const m = mockFetch(
+      json(200, { agents: [{ id: "a1" }, { id: "a2" }], next_after: "a2" }),
+      json(200, { agents: [{ id: "a3" }], next_after: null }),
+    );
+    const ids: string[] = [];
+    for await (const a of client(m.fn).agents.iterate({ pageSize: 2 })) ids.push(a.id);
+    expect(ids).toEqual(["a1", "a2", "a3"]);
+    expect(m.calls[1]!.url).toContain("after=a2");
+  });
+
+  it("iterates every version page", async () => {
+    const m = mockFetch(
+      json(200, { versions: [{ version: 1 }], next_after_version: 1 }),
+      json(200, { versions: [{ version: 2 }], next_after_version: null }),
+    );
+    const vs: number[] = [];
+    for await (const v of client(m.fn).memories.iterateVersions("m", { pageSize: 1 })) vs.push(v.version);
+    expect(vs).toEqual([1, 2]);
+  });
+});
+
+describe("credential hygiene", () => {
+  it("never exposes keys through enumeration, JSON or inspection", () => {
+    const c = new CognivexClient({ baseUrl: "http://x", apiKey: KEY, adminToken: "op-token-0123456789abcdef0123456789" });
+    const dumped = [JSON.stringify(c), JSON.stringify(Object.entries(c)), String(Object.keys(c))].join("\n");
+    expect(dumped).not.toContain(KEY);
+    expect(dumped).not.toContain("op-token");
+    expect(c.toJSON()).toEqual({ baseUrl: "http://x", hasApiKey: true, hasAdminToken: true });
+    expect(c.withApiKey("cvx_other").hasApiKey).toBe(true);
+  });
+});

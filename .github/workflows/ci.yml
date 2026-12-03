@@ -287,6 +287,274 @@ jobs:
       - name: Package chart
         run: helm package charts/cognivex -d dist && ls -l dist
 
+  typescript:
+    name: typescript sdk (lint, types, unit, package, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Generated types match docs/api/openapi.json
+        run: npm run check:generated
+      - run: npm test
+      - name: Package (build, publint, install the tarball and import it)
+        run: npm run pack:check
+      - name: Dependency audit (high and critical)
+        run: npm audit --audit-level=high
+
+  studio:
+    name: studio (lint, types, unit, build, bundle check, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build (fails if a key-shaped string, a known token or a source map ships)
+        env:
+          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+        run: npm run build
+      - name: Dependency audit (high and critical)
+        run: npm audit --audit-level=high
+
+  studio-container:
+    name: studio container (amd64 + arm64, read-only smoke, SBOM, scan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The build stage runs natively on the build platform; only the runtime stage's
+      # `apk upgrade` runs under emulation for arm64.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build linux/amd64 and linux/arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: studio/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: |
+            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            VERSION=ci
+          cache-from: type=gha,scope=studio
+          cache-to: type=gha,mode=max,scope=studio
+      - name: Load linux/amd64 for testing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: studio/Dockerfile
+          push: false
+          load: true
+          tags: cognivex-studio:ci
+          build-args: |
+            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            VERSION=ci
+          cache-from: type=gha,scope=studio
+      - name: Smoke-test image (non-root, read-only root FS, no capabilities, headers)
+        run: |
+          set -eux
+          test "$(docker inspect -f '{{.Config.User}}' cognivex-studio:ci)" = "101:101"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' cognivex-studio:ci)" = "${{ github.sha }}"
+          docker run -d --name studio --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            -e COGNIVEX_API_UPSTREAM=http://127.0.0.1:9 -p 8090:8080 cognivex-studio:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8090/healthz && break; sleep 1; done
+          curl -fsS -D headers.txt -o index.html http://127.0.0.1:8090/memories/some-client-route
+          grep -qi "^content-security-policy: default-src 'self'; script-src 'self'" headers.txt
+          grep -qi "connect-src 'self'" headers.txt
+          grep -qi '^x-frame-options: DENY' headers.txt
+          grep -qi '^referrer-policy: no-referrer' headers.txt
+          grep -qi '^cache-control: no-store' headers.txt
+          grep -q '<div id="root">' index.html
+          # API paths are proxied (the upstream here is unreachable on purpose: 502).
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/v1/agents/me)" = "502"
+          # Nothing secret-shaped in the shipped files.
+          if docker run --rm --entrypoint sh cognivex-studio:ci -c "grep -rEl 'cvx_[0-9a-f]{64}' /usr/share/nginx/html"; then
+            echo 'FAIL: key-shaped string in the image'; exit 1
+          fi
+          if docker run --rm --entrypoint sh cognivex-studio:ci -c "ls /usr/share/nginx/html/assets/*.map"; then
+            echo 'FAIL: source maps in the image'; exit 1
+          fi
+          docker logs studio
+          test "$(docker inspect -f '{{.State.Running}}' studio)" = "true"
+          docker image inspect cognivex-studio:ci --format 'size={{.Size}}'
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: cognivex-studio:ci
+          format: spdx-json
+          output-file: studio-sbom.spdx.json
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: cognivex-studio:ci
+          output-format: table
+          severity-cutoff: critical
+          only-fixed: true
+          fail-build: true
+
+  python-package:
+    name: python sdk package (build, metadata check, install; never published)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build sdist and wheel, check metadata, install and import the wheel
+        run: |
+          set -eux
+          python3 -m venv /tmp/pkg && . /tmp/pkg/bin/activate
+          pip install --quiet build==1.6.1 twine==7.0.0
+          python -m build sdk/python --outdir dist
+          twine check --strict dist/*
+          python -m venv /tmp/use && /tmp/use/bin/pip install --quiet dist/*.whl
+          cd /tmp && /tmp/use/bin/python -c "import cognivex, importlib.metadata as m; print(m.version('cognivex')); assert cognivex.Cognivex"
+          unzip -l "$GITHUB_WORKSPACE"/dist/*.whl | grep -q 'cognivex/py.typed'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-sdk-dist
+          path: dist/
+          retention-days: 14
+
+  live-clients:
+    name: live clients (TypeScript SDK against a real server)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      COGNIVEX_EMBEDDING_PROVIDER: hash
+      COGNIVEX_AUTO_MIGRATE: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            sdk/typescript/package-lock.json
+            studio/package-lock.json
+      - name: Create least-privilege roles
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - run: cargo build -p cognivex-server
+      - name: Migrate (owner) and start the server (runtime role)
+        run: |
+          COGNIVEX_DATABASE_URL=postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex ./target/debug/cognivex-server migrate
+          # 0.0.0.0 on this throwaway runner only, so the Studio container can reach it.
+          COGNIVEX_BIND=0.0.0.0:8080 ./target/debug/cognivex-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
+      - name: TypeScript SDK live tests and example
+        working-directory: sdk/typescript
+        env:
+          COGNIVEX_TEST_URL: http://127.0.0.1:8080
+          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          COGNIVEX_URL: http://127.0.0.1:8080
+        run: |
+          npm ci --no-audit --no-fund
+          npm run test:live
+          npm run build
+          node examples/agents-that-remember.mjs
+      - name: Python SDK live tests
+        env:
+          COGNIVEX_TEST_URL: http://127.0.0.1:8080
+          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+        run: python3 -m unittest discover -s sdk/python/tests -v
+      - name: Offline agent integration example (no external AI service)
+        env:
+          COGNIVEX_URL: http://127.0.0.1:8080
+          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+        run: python3 examples/integrations/offline_agent.py
+      - name: Build and start the Studio container against this server
+        run: |
+          set -eux
+          docker build -f studio/Dockerfile -t cognivex-studio:e2e .
+          docker run -d --name studio --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            --add-host host.docker.internal:host-gateway \
+            -e COGNIVEX_API_UPSTREAM=http://host.docker.internal:8080 -p 4180:8080 cognivex-studio:e2e
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4180/ready && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4180/ready
+      - name: Studio end-to-end (Playwright against the container; security, a11y, demo)
+        working-directory: studio
+        env:
+          COGNIVEX_TEST_URL: http://127.0.0.1:8080
+          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          STUDIO_BASE_URL: http://127.0.0.1:4180
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-e2e
+          path: |
+            studio/e2e-screenshots/
+            studio/playwright-report/
+            studio/test-results/
+          if-no-files-found: ignore
+          retention-days: 30
+      - if: failure()
+        run: |
+          tail -200 "$RUNNER_TEMP/server.log"
+          docker logs studio || true
+
+  quickstart:
+    name: quickstart (Compose + generated secrets + seed + Studio)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: scripts/quickstart.sh from a clean checkout (timed)
+        run: |
+          set -eux
+          test ! -f .env
+          bash scripts/quickstart.sh | tee quickstart.log
+          grep -q 'Ready in' quickstart.log
+          # Generated secrets, never the example placeholders; .env is private.
+          if grep -q change-me .env; then echo 'FAIL: placeholder secret in .env'; exit 1; fi
+          test "$(stat -c %a .env)" = "600"
+          # Studio serves the console and proxies the API on one origin.
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/agents/me)" = "401"
+          docker compose ps
+      - if: always()
+        run: docker compose logs --tail 200 || true
+      - if: always()
+        run: docker compose down -v || true
+
   release-drills:
     name: release readiness drills (upgrade, mixed versions, replicas, HTTPS, backup/restore, PG TLS)
     runs-on: ubuntu-latest

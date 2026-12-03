@@ -1,0 +1,44 @@
+# Rendered at start-up by the nginx image (envsubst of defined variables only).
+# COGNIVEX_API_UPSTREAM: the Cognivex API Service, e.g. http://cognivex:8080.
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Only the public API surface is proxied. /metrics is never routed (invariant 15).
+    location /v1/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        proxy_pass ${COGNIVEX_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 70s;
+        client_max_body_size 2m;
+    }
+    location ~ ^/(health|ready)$ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        proxy_pass ${COGNIVEX_API_UPSTREAM};
+        proxy_http_version 1.1;
+    }
+
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Single-page app: unknown paths serve index.html (never cached).
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        try_files $uri /index.html;
+    }
+}
