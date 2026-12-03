@@ -450,6 +450,12 @@ async fn retention_prunes_a_prefix_and_old_cursors_get_410() {
         .await
         .unwrap();
     assert_eq!(resumed.events.len(), 1);
+
+    // A cursor from another database (ahead of this one's transaction ids, as after a
+    // logical restore into a new cluster) is refused instead of waiting forever.
+    let foreign = format!("e1.{}.1", i64::MAX);
+    let e = admin.list_events(&after(Some(&foreign))).await.unwrap_err();
+    assert_eq!((e.status(), e.code()), (Some(410), Some("cursor_expired")));
 }
 
 /// Reads SSE messages (`id`, `event`, `data`) from a streaming response until `n`

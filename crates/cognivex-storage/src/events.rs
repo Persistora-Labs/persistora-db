@@ -61,6 +61,7 @@ impl Store {
         let (mut tx, _now) = self.begin_read(p, false).await?;
         let row = sqlx::query(
             "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin, \
+                    pg_snapshot_xmax(pg_current_snapshot())::text AS xmax, \
                     h.txid::text AS h_txid, h.seq AS h_seq \
              FROM (SELECT 1) one \
              LEFT JOIN memory_event_horizons h ON h.tenant_id = $1",
@@ -69,6 +70,7 @@ impl Store {
         .fetch_one(&mut *tx)
         .await?;
         let xmin: String = row.try_get("xmin")?;
+        let xmax = parse_txid(&row.try_get::<String, _>("xmax")?)?;
         let head = EventPosition {
             txid: parse_txid(&xmin)?,
             seq: 0,
@@ -99,6 +101,19 @@ impl Store {
                         code: "cursor_expired",
                         message: "events after this cursor were removed by retention; \
                                   resume with `after=now` or without a cursor"
+                            .into(),
+                    });
+                }
+                // Every cursor this database hands out is at or below its snapshot's
+                // xmin. One above xmax comes from another database (e.g. a cursor kept
+                // across a logical restore into a new cluster, whose transaction ids
+                // restart lower): it would wait for events that never come.
+                if pos.txid > xmax {
+                    return Err(StoreError::Gone {
+                        code: "cursor_expired",
+                        message: "this cursor does not belong to this database's feed \
+                                  (e.g. after a restore); resume with `after=now` or \
+                                  without a cursor"
                             .into(),
                     });
                 }

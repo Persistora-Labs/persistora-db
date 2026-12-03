@@ -80,6 +80,13 @@ SDKs reconnect); `cursor_expired` and `unauthorized` are not.
   affected. Monitor long transactions (`pg_stat_activity.xact_start`).
 - **Cursors contain transaction ids.** They reveal the database's aggregate transaction
   rate over time (not any tenant's data). Treat cursors as opaque.
+- **Logical restore into a new cluster.** Positions are PostgreSQL transaction ids,
+  which are preserved by physical backups, PITR, replicas (CloudNativePG) and
+  `pg_upgrade`, but restart in a new cluster restored with `pg_dump`/`pg_restore`. After
+  such a restore, run `TRUNCATE memory_events, memory_event_horizons;` as the owner
+  role before serving traffic: consumers then resynchronise. A cursor kept from before
+  the restore is answered with 410 `cursor_expired` rather than waiting for events that
+  never come (tested).
 - **No history before the feature.** The migration does not backfill events for
   existing memories.
 - **Per-replica stream limits** (like rate limits, AGENTS.md invariant 16).
