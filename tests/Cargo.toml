@@ -42,6 +42,10 @@ path = "integration/insights.rs"
 name = "retrieval"
 path = "integration/retrieval.rs"
 
+[[test]]
+name = "adversarial"
+path = "security/adversarial.rs"
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
@@ -52,6 +56,7 @@ cognivex-core.workspace = true
 cognivex-server.workspace = true
 cognivex-storage.workspace = true
 reqwest.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
