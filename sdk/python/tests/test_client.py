@@ -135,6 +135,11 @@ class MockTests(unittest.TestCase):
         body = _Handler.calls[-1][3]
         self.assertEqual((body["embedding_model"], body["embedding_model_version"]), ("m", "v2"))
 
+    def test_context_format(self):
+        self.db.compile_context(500, "q", format="messages", token_estimator="approx_utf8_bytes_div_3")
+        body = _Handler.calls[-1][3]
+        self.assertEqual((body["format"], body["token_estimator"]), ("messages", "approx_utf8_bytes_div_3"))
+
     def test_search_sends_vector_strategy(self):
         self.db.memories.search("q", vector_strategy="exact", ef_search=200)
         body = _Handler.calls[-1][3]
