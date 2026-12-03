@@ -218,8 +218,8 @@ were each run through CI.
 
 | Piece | CI | Notes |
 |---|---|---|
-| #23 search fix | 18/18 | DB test `search_statements_never_use_generic_plans` |
-| #24 batch | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 | Batch tests cover atomic and partial modes, limits, idempotency, dedup, cross-tenant and audit rows |
+| #23 search fix | 18/18 | DB test `search_statements_are_always_planned_for_their_parameters` |
+| #24 batch | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 | 5 DB tests in `tests/integration/batch.rs`: history and audit, idempotency, dedup, tenant isolation and roles, size and rate limits |
 | #25 segmentation | [47127794151](https://github.com/vsakati6691/COGNIVEX/actions/runs/47127794151) 18/18 | 97 DB tests passed, including 7 segment tests |
 | #26 reads | [47132666894](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132666894) pass | `async_read_audit_keeps_reads_audited_and_writes_synchronous` |
 | #27 evaluations | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass | — |
