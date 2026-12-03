@@ -330,6 +330,9 @@ if [ -n "${STUDIO_IMAGE:-}" ]; then
     --set config.clientIpHeader=x-forwarded-for --set 'config.trustedProxies={10.244.0.0/16}')
   helm_install "${STUDIO_ARGS[@]}"
   kubectl -n "$NS" rollout status "deploy/$REL-studio" --timeout=180s
+  # The new API settings roll the API pods, which ends the API port-forward: restart it.
+  kubectl -n "$NS" rollout status "deploy/$REL" --timeout=180s
+  pf_start
 
   # The rendered pod spec keeps the restricted profile, no API token and bounded resources.
   kubectl -n "$NS" get deploy "$REL-studio" -o json | python3 -c '
