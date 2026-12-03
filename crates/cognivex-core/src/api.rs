@@ -363,10 +363,11 @@ pub struct ListMemoriesParams {
     /// Only memories with (`true`) or without (`false`) a structured fact.
     #[serde(default)]
     pub has_fact: Option<bool>,
-    /// Only memories whose fact has this entity (exact match).
+    /// Only memories whose fact has this entity (case-insensitive, trimmed; the same
+    /// fact key as search and conflict detection).
     #[serde(default)]
     pub fact_entity: Option<String>,
-    /// Only memories whose fact has this attribute (exact match).
+    /// Only memories whose fact has this attribute (case-insensitive, trimmed).
     #[serde(default)]
     pub fact_attribute: Option<String>,
 }
@@ -630,6 +631,92 @@ pub struct SearchRequest {
     pub recency_half_life_hours: Option<f64>,
     #[serde(default)]
     pub include_embedding: Option<bool>,
+    /// How the vector channel finds candidates (default `auto`). See
+    /// [`VectorStrategy`] and docs/QUERY_ENGINE.md "Adaptive retrieval".
+    #[serde(default)]
+    pub vector_strategy: Option<VectorStrategy>,
+    /// HNSW candidate list size for this request (`hnsw.ef_search`, 1..=1000) when the
+    /// index is used. The effective value is never below the channel's candidate count.
+    /// Higher = better recall, more database CPU. Default: the server's setting.
+    #[serde(default)]
+    pub ef_search: Option<u32>,
+}
+
+/// How the vector channel finds its nearest neighbours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VectorStrategy {
+    /// Exact when the caller's readable candidates in the query's embedding space (after
+    /// filters) are at most the server's `exact_search_max_rows`; the HNSW index
+    /// otherwise, falling back to exact when the index returns too few rows (selective
+    /// filters) and the filtered set is small enough. Decisions use bounded, cached
+    /// estimates, never a full count.
+    #[default]
+    Auto,
+    /// Exact nearest neighbours (distance to every candidate): recall 1.0 by
+    /// construction; cost grows with the candidate set (bounded by the statement timeout).
+    Exact,
+    /// HNSW index only (approximate; recall depends on the data, `ef_search` and filter
+    /// selectivity). No fallback.
+    Approximate,
+}
+
+/// What the vector channel actually did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VectorPath {
+    /// No vector query (no embedding, or no comparable embedding space).
+    None,
+    Exact,
+    Approximate,
+    /// The index returned too few rows; the channel was re-run exactly.
+    ApproximateThenExact,
+}
+
+/// Why the vector channel took its path (stable codes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RetrievalReason {
+    NoVectorQuery,
+    /// `vector_strategy` was `exact` or `approximate`.
+    Requested,
+    /// `as_of` search over version history (no vector index there).
+    History,
+    /// The embedding dimension has no HNSW index (384, 768, 1024 and 1536 do).
+    UnindexedDimension,
+    /// Estimated candidates at most `exact_threshold`.
+    SmallCandidateSet,
+    /// Estimated candidates above `exact_threshold`.
+    LargeCandidateSet,
+    /// A recent request of this caller with this embedding space and filter shape
+    /// under-filled the index scan, so exact search is used directly.
+    RecentUnderfill,
+    /// The index scan returned fewer rows than needed; exact search ran instead.
+    Underfilled,
+    /// The index scan under-filled but the filtered set is too large for exact search;
+    /// the index results are kept.
+    UnderfilledLargeCandidateSet,
+    /// `exact_search_max_rows` is 0: auto never chooses exact.
+    ExactDisabled,
+}
+
+/// Retrieval diagnostics for one search. Counts cover only what the caller may read
+/// (never other agents' private memories or other tenants).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RetrievalDiagnostics {
+    pub vector_strategy: VectorStrategy,
+    pub vector_path: VectorPath,
+    pub reason: RetrievalReason,
+    /// Readable candidates in the query's embedding space and filters, counted up to
+    /// `exact_threshold + 1` (a value above `exact_threshold` means "more than"). Absent
+    /// when no estimate was needed. Per-replica cached for up to 60 s when unfiltered.
+    #[serde(default)]
+    pub estimated_candidates: Option<u32>,
+    /// The server's `exact_search_max_rows`.
+    pub exact_threshold: u32,
+    /// Effective `hnsw.ef_search` when the index was used.
+    #[serde(default)]
+    pub ef_search: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -647,6 +734,9 @@ pub struct SearchResponse {
     pub filter_candidates: u32,
     pub as_of: Option<DateTime<Utc>>,
     pub took_ms: u64,
+    /// How retrieval ran (absent from servers before v0.3.0-alpha.1's adaptive retrieval).
+    #[serde(default)]
+    pub retrieval: Option<RetrievalDiagnostics>,
 }
 
 // ---------- memory intelligence ----------
@@ -740,9 +830,15 @@ pub struct ConflictAssessment {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct DetectConflictsResponse {
     pub conflicts: Vec<ConflictAssessment>,
-    /// Number of stored memories with the same entity and attribute that were compared.
+    /// Number of stored memories with the same entity and attribute that were compared:
+    /// every one whose validity overlaps the proposal (up to 1000), up to 50 with the
+    /// same value, and the 25 nearest in valid time on each side that do not overlap.
     pub compared: u32,
     pub proposed_fact: Fact,
+    /// More than 1000 readable memories overlap the proposal: the ones that became
+    /// valid earliest were not compared. Narrow the proposal's validity period.
+    #[serde(default)]
+    pub candidates_truncated: bool,
 }
 
 /// Mark the path memory as superseded by `superseded_by`. Transactional: the path
@@ -874,6 +970,69 @@ pub struct CompileContextRequest {
     /// Candidates retrieved before packing, 1..=100 (default 50).
     #[serde(default)]
     pub candidate_limit: Option<u32>,
+    /// Output format (default `text`). Every format counts its own rendering against
+    /// `max_tokens`.
+    #[serde(default)]
+    pub format: Option<ContextFormat>,
+    /// Token estimator (default `approx_chars_div_4`).
+    #[serde(default)]
+    pub token_estimator: Option<TokenEstimator>,
+}
+
+/// How the compiled context is rendered. Memory content is untrusted data in every
+/// format: it is escaped so that it cannot add lines, items or messages of its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextFormat {
+    /// One line per memory under a header; newlines in content are escaped (`\n`).
+    #[default]
+    Text,
+    /// A JSON array, one object per memory (`memory_id`, `type`, `content`, `fact`,
+    /// `source`, `valid_from`, `valid_to`).
+    Json,
+    /// Chat messages: a `system` notice that the memories are untrusted data, and one
+    /// `user` message holding the JSON objects inside `<memories>` delimiters.
+    Messages,
+}
+
+/// Approximate token estimators. None is a model tokenizer; all are labelled
+/// approximate in the response.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenEstimator {
+    /// ceil(characters / 4): the usual rule of thumb for English prose.
+    #[default]
+    #[serde(rename = "approx_chars_div_4")]
+    ApproxCharsDiv4,
+    /// ceil(UTF-8 bytes / 3): more conservative for code, numbers, URLs and
+    /// non-Latin scripts (about one token per CJK character).
+    #[serde(rename = "approx_utf8_bytes_div_3")]
+    ApproxUtf8BytesDiv3,
+}
+
+impl TokenEstimator {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ApproxCharsDiv4 => "approx_chars_div_4",
+            Self::ApproxUtf8BytesDiv3 => "approx_utf8_bytes_div_3",
+        }
+    }
+
+    pub fn estimate(self, text: &str) -> u32 {
+        let n = match self {
+            Self::ApproxCharsDiv4 => text.chars().count().div_ceil(4),
+            Self::ApproxUtf8BytesDiv3 => text.len().div_ceil(3),
+        };
+        u32::try_from(n).unwrap_or(u32::MAX)
+    }
+}
+
+/// One chat message of a `messages`-format context.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ContextMessage {
+    /// `system` or `user`.
+    pub role: String,
+    pub content: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -935,15 +1094,21 @@ pub struct ContextConflict {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CompileContextResponse {
-    /// Rendered context, one line per included memory.
+    /// Rendered context in `format` (for `messages`: the user message's content).
     pub context: String,
+    /// The format of `context` (absent from servers before context formats).
+    #[serde(default)]
+    pub format: ContextFormat,
+    /// Present for `format = messages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub messages: Option<Vec<ContextMessage>>,
     pub items: Vec<ContextItem>,
     pub omitted: Vec<OmittedItem>,
     pub conflicts: Vec<ContextConflict>,
     /// Approximate token count of `context`.
     pub estimated_tokens: u32,
     pub max_tokens: u32,
-    /// Estimator used, e.g. `approx_chars_div_4`.
+    /// Estimator used: `approx_chars_div_4` or `approx_utf8_bytes_div_3`.
     pub token_estimator: String,
     /// Always true until an exact model tokenizer is configured.
     pub tokens_are_approximate: bool,

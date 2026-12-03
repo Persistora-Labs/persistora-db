@@ -22,8 +22,10 @@ limiter does not distort results) and a 60 s query timeout, then measures:
 |---|---|
 | Write throughput | `records / wall-clock seconds` for creates with client-supplied embeddings, `deduplicate=false`, `--concurrency` threads |
 | Write latency | p50/p95/p99 per create, client-side |
-| Vector search latency | p50/p95/p99, embedding only, weights `vector=1`, others 0 |
-| Recall@k | `|ANN top-k ∩ exact top-k| / k`, mean and min over queries; exact = brute-force cosine in Python over the same vectors |
+| Vector search latency | p50/p95/p99, embedding only, weights `vector=1`, others 0, **per `vector_strategy`** (`--strategies`, default `auto,approximate,exact`; `approximate` = the pre-0.3 behaviour) |
+| Recall@k | `|returned top-k ∩ exact top-k| / k`, mean, p05 and min over queries; exact = brute-force cosine in Python over the vectors the caller may read |
+| Retrieval paths | count of `retrieval.vector_path/reason` per strategy (what `auto` actually chose) |
+| Workloads | `all` (every record); with `--agents N > 1`, records belong privately to N agents and two more run: `own` (agent 0 searching among all rows, reading only its 1/N) and `filtered` (an admin with `agent_ids=[agent 0]`) |
 | Hybrid search latency | p50/p95/p99 for 3 random words + the query embedding, default weights |
 
 Data (seeded, deterministic) and 12-word synthetic texts; `--distribution`:
@@ -42,7 +44,9 @@ Data (seeded, deterministic) and 12-word synthetic texts; `--distribution`:
 
 Neither is a labeled retrieval-quality dataset; recall here is ANN-vs-exact agreement.
 
-Output JSON includes parameters, Python/OS/machine info and the server `/health` body.
+Output JSON includes parameters, Python/OS/machine info, the server `/health` body,
+`label` (`smoke` on GitHub Actions, else `local`) and `raw` per-query latencies and
+recalls for every workload and strategy.
 
 ## 2. Rules for publishing results
 
@@ -98,18 +102,51 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 | 100K and 1M records, dims 384/768/1536, documented dedicated hardware | Not run |
 | Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | Not run |
 | Qdrant on the same hardware with equivalent recall targets | Not run |
-| Filtered recall: one agent among many / tenant visibility filters | Not run |
+| Filtered recall: one agent among many / tenant visibility filters | Smoke only (2% selectivity, §5); more selective filters and > 10K rows not run |
 | Concurrent read/write mix, soak, history growth for `as_of` | Not run |
 | v0.3 memory-intelligence evaluations (conflict P/R, temporal correctness, context tokens) | Not run — no labeled dataset yet; correctness is covered by DB tests only |
 | Clustered vs. uniform recall gap investigation | Not run in v0.3 (see §3b for the observation) |
 
 ## 4. Known gaps in the harness
 
-- Only one host, one tenant, one agent; no multi-tenant or filtered workloads yet.
+- One host and one tenant per run; multi-agent and `agent_ids` workloads exist
+  (`--agents`), multi-tenant load does not.
 - No mixed read/write load, no long-running soak, no update/history workload.
 - Exact baseline is O(N) Python per query — slow above ~50k records.
 
 ## 5. Recorded runs
+
+### CI smoke — 2026-12-03, commit `5cf34ee` ([run 47007386550](https://github.com/vsakati6691/COGNIVEX/actions/runs/47007386550)) — adaptive retrieval
+
+**Not a benchmark result** (rule 4): one run on a shared GitHub runner, client and
+server on the same host, PostgreSQL 18 + pgvector 0.8.7 service container, 10,000
+records, 384-d, k = 10, seed 42, `ef_search` 100, exact threshold **10 000** (the
+default at that commit). `clustered`: 200 queries, `--agents 50` (200 private rows per
+agent); `uniform`: 100 queries, one agent. HTTP latency, ms.
+
+| Dataset / workload | Strategy | Path chosen | p50 | p95 | p99 | Recall@10 mean / p05 / min |
+|---|---|---|---|---|---|---|
+| clustered / all (10 000 rows) | approximate (pre-0.3) | index | 3.40 | 4.18 | 34.03 | 1.0 / 1.0 / 1.0 |
+| clustered / all | exact | exact | 13.48 | 15.93 | 21.69 | 1.0 / 1.0 / 1.0 |
+| clustered / all | auto | exact (`small_candidate_set`) | 13.71 | 17.18 | 30.24 | 1.0 / 1.0 / 1.0 |
+| clustered / own (agent reads 200 of 10 000) | approximate | index | 8.69 | 9.21 | 10.12 | 1.0 / 1.0 / 1.0 |
+| clustered / own | auto | exact | 8.28 | 8.88 | 9.90 | 1.0 / 1.0 / 1.0 |
+| clustered / filtered (`agent_ids`, 200 rows) | approximate | index | 3.16 | 3.45 | 5.04 | 1.0 / 1.0 / 1.0 |
+| clustered / filtered | auto | exact | 3.23 | 3.96 | 4.45 | 1.0 / 1.0 / 1.0 |
+| uniform / all (10 000 rows) | approximate (pre-0.3) | index | 6.68 | 8.44 | 10.36 | **0.356** / 0.1 / 0.0 |
+| uniform / all | exact | exact | 16.92 | 17.95 | 27.88 | 1.0 / 1.0 / 1.0 |
+| uniform / all | auto | exact | 13.97 | 20.72 | 28.48 | **1.0** / 1.0 / 1.0 |
+
+Writes: 903 /s (clustered), 504 /s (uniform). Hybrid p50 31.4 / 37.3 ms.
+
+Reading:
+
+- At 2% selectivity, HNSW with iterative scans already reached recall 1.0. The under-fill fallback was not exercised here; the DB tests cover it.
+- On `clustered` data, exact search at 10 000 rows cost about 4× the index latency for no recall gain. On `uniform` it raised recall@10 from 0.356 to 1.0 for about 7 ms more.
+- Exact latency grew with the rows scanned: about 2.8 ms at 200 rows and about 13.5 ms at 10 000.
+- **Decision:** the default threshold was lowered to 2 000 (QUERY_ENGINE.md §5). Small tenants and selective filters keep recall 1.0, and large unfiltered sets use the index again.
+- Expected effect, not yet measured: `auto` at 10 000 rows now matches `approximate`. The next run records it.
+
 
 ### CI smoke — 2026-12-02, commit `cc10389` ([run 46934544664](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934544664))
 

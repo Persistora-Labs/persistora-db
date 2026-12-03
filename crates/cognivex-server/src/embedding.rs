@@ -157,3 +157,121 @@ impl Embedder for OpenAiCompatibleEmbedder {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! The OpenAI-compatible provider against a local stub (the protocol Ollama, vLLM,
+    //! llama.cpp server and hosted APIs share). No network beyond 127.0.0.1.
+    use super::*;
+    use axum::{Json, Router, extract::State, http::HeaderMap, http::StatusCode, routing::post};
+    use std::sync::{Arc, Mutex};
+
+    type Seen = Arc<Mutex<Vec<(Option<String>, serde_json::Value)>>>;
+
+    /// Serves `POST /v1/embeddings` with a fixed status and body; records requests.
+    async fn stub(status: u16, body: serde_json::Value) -> (String, Seen) {
+        let seen: Seen = Arc::default();
+        let app = Router::new()
+            .route(
+                "/v1/embeddings",
+                post(
+                    move |State(seen): State<Seen>,
+                          h: HeaderMap,
+                          Json(req): Json<serde_json::Value>| {
+                        let body = body.clone();
+                        async move {
+                            let auth = h
+                                .get("authorization")
+                                .and_then(|v| v.to_str().ok())
+                                .map(str::to_owned);
+                            seen.lock().unwrap().push((auth, req));
+                            (StatusCode::from_u16(status).unwrap(), Json(body))
+                        }
+                    },
+                ),
+            )
+            .with_state(seen.clone());
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        (format!("http://{addr}/v1/"), seen)
+    }
+
+    fn vector(n: usize) -> serde_json::Value {
+        serde_json::json!({ "object": "list", "data": [{ "object": "embedding", "index": 0,
+            "embedding": (0..n).map(|i| i as f32 / n as f32 + 0.1).collect::<Vec<_>>() }],
+            "model": "nomic-embed-text" })
+    }
+
+    #[tokio::test]
+    async fn sends_the_openai_request_and_returns_the_vector() {
+        let (url, seen) = stub(200, vector(8)).await;
+        let e =
+            OpenAiCompatibleEmbedder::new(&url, "nomic-embed-text".into(), Some("sk-test".into()))
+                .unwrap()
+                .with_model_version(Some("v1.5".into()))
+                .with_expected_dim(Some(8));
+        let v = e.embed("Acme renewed annually").await.unwrap();
+        assert_eq!(v.len(), 8);
+        assert_eq!(
+            (e.model(), e.model_version()),
+            ("nomic-embed-text", Some("v1.5"))
+        );
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0.as_deref(), Some("Bearer sk-test"));
+        assert_eq!(
+            seen[0].1,
+            serde_json::json!({ "model": "nomic-embed-text", "input": "Acme renewed annually" })
+        );
+    }
+
+    #[tokio::test]
+    async fn no_key_means_no_authorization_header() {
+        // Ollama and most self-hosted servers need no key.
+        let (url, seen) = stub(200, vector(4)).await;
+        let e = OpenAiCompatibleEmbedder::new(&url, "m".into(), None).unwrap();
+        e.embed("x").await.unwrap();
+        assert_eq!(seen.lock().unwrap()[0].0, None);
+    }
+
+    #[tokio::test]
+    async fn untrusted_provider_output_is_rejected() {
+        // Wrong dimension (a model swapped behind the same name).
+        let (url, _) = stub(200, vector(6)).await;
+        let e = OpenAiCompatibleEmbedder::new(&url, "m".into(), None)
+            .unwrap()
+            .with_expected_dim(Some(8));
+        let err = e.embed("x").await.unwrap_err().to_string();
+        assert!(err.contains("6 dimensions, expected 8"), "{err}");
+        // Empty data, empty vector, over-long vector, malformed body.
+        for body in [
+            serde_json::json!({ "data": [] }),
+            serde_json::json!({ "data": [{ "embedding": [] }] }),
+            vector(4097),
+            serde_json::json!({ "error": "model not found" }),
+            serde_json::json!({ "data": [{ "embedding": ["a", "b"] }] }),
+        ] {
+            let (url, _) = stub(200, body.clone()).await;
+            let e = OpenAiCompatibleEmbedder::new(&url, "m".into(), None).unwrap();
+            assert!(
+                matches!(e.embed("x").await, Err(EmbedError::Provider(_))),
+                "accepted {body}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn provider_errors_do_not_leak_the_key_or_url() {
+        let (url, _) = stub(401, serde_json::json!({ "error": "bad key sk-secret-123" })).await;
+        let e =
+            OpenAiCompatibleEmbedder::new(&url, "m".into(), Some("sk-secret-123".into())).unwrap();
+        let err = e.embed("x").await.unwrap_err().to_string();
+        assert_eq!(err, "embedding provider error: HTTP 401 Unauthorized");
+        // Connection failure: the message omits the URL (which may carry credentials).
+        let e = OpenAiCompatibleEmbedder::new("http://user:pw@127.0.0.1:1/v1", "m".into(), None)
+            .unwrap();
+        let err = e.embed("x").await.unwrap_err().to_string();
+        assert!(!err.contains("pw") && !err.contains("127.0.0.1"), "{err}");
+    }
+}

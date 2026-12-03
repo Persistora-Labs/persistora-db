@@ -5,6 +5,53 @@ All notable changes to this project are documented here. Format follows
 
 ## [0.3.0-alpha.1] — Unreleased (merged to `main` as `1ce3f22`; not tagged)
 
+### Added (Phase 5, branch `perf/adaptive-retrieval`)
+- **Adaptive vector retrieval**: `SearchRequest.vector_strategy` (`auto` default,
+  `exact`, `approximate`) and `ef_search` (1..1000). `auto` runs exact nearest-neighbour
+  search when the caller's readable candidates (bounded estimate, no full count) are at
+  most `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (default 2000, Helm
+  `config.exactSearchMaxRows`), the HNSW index above it, and falls back to exact search
+  when a filtered index scan under-fills. Responses carry `retrieval` diagnostics
+  (path, reason, estimate of rows the caller can read); metric
+  `cognivex_search_vector_path_total{path,reason}`; audit `vector_path`.
+- Benchmark harness measures each strategy and multi-agent / selective-filter
+  workloads (`--strategies`, `--agents`), stores raw per-query results, labels CI runs
+  `smoke`.
+- `scripts/explain-plans.sh`: exact vector (E1), candidate estimate (E2) and conflict
+  candidate (C1, C2) plans.
+
+- **Context formats**: `POST /v1/context/compile` takes `format` (`text` default,
+  `json`, `messages`) and `token_estimator` (`approx_chars_div_4` default,
+  `approx_utf8_bytes_div_3`). `messages` returns a system notice plus one user message
+  with the memories as JSON inside `<memories>` (needs `max_tokens` >= 128). Studio's
+  Context Playground, the Python SDK and TS types expose both.
+- OpenAI-compatible embedding provider (Ollama, vLLM, hosted APIs): unit tests against a
+  local stub cover the request shape, the optional bearer key, dimension and value
+  validation of provider output, and error messages without the key or URL.
+- `docs/INTEGRATIONS.md`: the Ollama / OpenAI-compatible chat and LangGraph recipes use
+  `format="messages"`, so memories stay in a user turn instead of a system prompt.
+
+### Security
+- **Compiled context: memory content can no longer forge lines.** In the text format,
+  line breaks inside content, facts and sources are escaped (`\n`), so a stored memory
+  cannot start a line that reads as another memory or as an instruction header. The
+  header labels memories as untrusted data when the budget allows. JSON and messages
+  formats escape `</` so content cannot close the `</memories>` delimiter.
+
+### Fixed (Phase 5)
+- **Context compilation could drop content as a "duplicate" of a memory that was not in
+  the context.** With `deduplicate`, a higher-ranked copy that did not fit the budget
+  still suppressed a later identical copy that would have fit. Only packed items now
+  count as seen. Found by the synthetic context evaluation
+  (`benchmarks/evaluations`), regression test in `cognivex-core`.
+
+### Changed
+- **Conflict detection no longer reads only the newest 500 statements.** Candidates are
+  generated per validity class on the fact-key index: every overlapping statement (up
+  to 1000, `candidates_truncated` beyond), up to 50 same-value statements, and the 25
+  nearest non-overlapping statements on each side. An old but still valid
+  contradiction is found however many newer, closed statements exist.
+
 ### Fixed (release readiness, branch `fix/alpha-release-readiness`)
 - **P1 mixed-version fact-history loss**: during a v0.2 → v0.3 rolling update, v0.2 pods
   snapshot versions with a column list that predates the fact columns, so their

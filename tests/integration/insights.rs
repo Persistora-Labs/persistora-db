@@ -139,6 +139,18 @@ async fn memory_listing_paginates_within_what_the_caller_can_read() {
     .await;
     assert_eq!(with_fact.len(), 1);
     assert!(w1_tenant.contains(&with_fact[0]));
+    // The fact filter uses the same key as search and conflict detection:
+    // case-insensitive and trimmed (audit finding F3).
+    let mixed_case = list_all(
+        &w2,
+        ListMemoriesParams {
+            fact_entity: Some("  Project:APOLLO ".into()),
+            fact_attribute: Some("STATUS".into()),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(mixed_case, with_fact);
 
     // Another tenant sees nothing of this one.
     let other = new_tenant(&ts).await;

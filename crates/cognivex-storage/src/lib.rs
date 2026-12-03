@@ -27,7 +27,7 @@ pub use audit::AuditEvent;
 pub use identity::NewAgent;
 pub use intelligence::{ConflictOutcome, ConflictSubject, GraphOutcome, SupersedeOutcome};
 pub use memories::{MemoryPatch, NewMemory};
-pub use search::{SearchOutcome, SearchSpec};
+pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};
 
 use cognivex_core::Principal;
 use sqlx::postgres::{PgPool, PgPoolOptions};
@@ -218,6 +218,10 @@ pub struct StoreConfig {
     /// 1..=1000). The effective value is `max(this, candidate_k)`. Higher = better recall,
     /// more CPU per query.
     pub hnsw_ef_search: u32,
+    /// Auto vector retrieval computes exact nearest neighbours when the caller's
+    /// readable candidates (embedding space + filters) are at most this many; 0 = never
+    /// choose exact automatically (`vector_strategy: exact` still works).
+    pub exact_search_max_rows: u32,
 }
 
 /// Default `hnsw.ef_search`. pgvector's own default is 40; at 50 candidates the CI
@@ -233,6 +237,7 @@ impl Default for StoreConfig {
             max_statement_timeout_ms: 30_000,
             audit_reads: true,
             hnsw_ef_search: DEFAULT_HNSW_EF_SEARCH,
+            exact_search_max_rows: search::DEFAULT_EXACT_SEARCH_MAX_ROWS,
         }
     }
 }
@@ -246,6 +251,7 @@ pub struct Store {
     pool: PgPool,
     cfg: StoreConfig,
     acquire_observer: Option<AcquireObserver>,
+    retrieval: Arc<search::RetrievalState>,
 }
 
 impl Store {
@@ -264,6 +270,7 @@ impl Store {
             pool,
             cfg,
             acquire_observer: None,
+            retrieval: Arc::default(),
         }
     }
 
@@ -279,6 +286,15 @@ impl Store {
     /// Configured `hnsw.ef_search` floor for vector search.
     pub fn hnsw_ef_search(&self) -> u32 {
         self.cfg.hnsw_ef_search
+    }
+
+    /// Auto retrieval's exact-search threshold (readable candidates).
+    pub fn exact_search_max_rows(&self) -> u32 {
+        self.cfg.exact_search_max_rows
+    }
+
+    pub(crate) fn retrieval_state(&self) -> &search::RetrievalState {
+        &self.retrieval
     }
 
     async fn begin_tx(&self) -> Result<Transaction<'static, Postgres>> {

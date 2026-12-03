@@ -1002,7 +1002,7 @@
           {
             "name": "fact_entity",
             "in": "path",
-            "description": "Only memories whose fact has this entity (exact match).",
+            "description": "Only memories whose fact has this entity (case-insensitive, trimmed; the same\nfact key as search and conflict detection).",
             "required": true,
             "schema": {
               "type": [
@@ -1014,7 +1014,7 @@
           {
             "name": "fact_attribute",
             "in": "path",
-            "description": "Only memories whose fact has this attribute (exact match).",
+            "description": "Only memories whose fact has this attribute (case-insensitive, trimmed).",
             "required": true,
             "schema": {
               "type": [
@@ -2172,6 +2172,17 @@
             ],
             "description": "Only memories whose fact has this entity (case-insensitive)."
           },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContextFormat",
+                "description": "Output format (default `text`). Every format counts its own rendering against\n`max_tokens`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "include_provenance": {
             "type": [
               "boolean",
@@ -2223,6 +2234,17 @@
             "format": "double",
             "description": "Recency half-life in hours for ranking (default 168)."
           },
+          "token_estimator": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenEstimator",
+                "description": "Token estimator (default `approx_chars_div_4`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "valid_at": {
             "type": [
               "string",
@@ -2263,13 +2285,17 @@
           },
           "context": {
             "type": "string",
-            "description": "Rendered context, one line per included memory."
+            "description": "Rendered context in `format` (for `messages`: the user message's content)."
           },
           "estimated_tokens": {
             "type": "integer",
             "format": "int32",
             "description": "Approximate token count of `context`.",
             "minimum": 0
+          },
+          "format": {
+            "$ref": "#/components/schemas/ContextFormat",
+            "description": "The format of `context` (absent from servers before context formats)."
           },
           "items": {
             "type": "array",
@@ -2282,6 +2308,16 @@
             "format": "int32",
             "minimum": 0
           },
+          "messages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContextMessage"
+            },
+            "description": "Present for `format = messages`."
+          },
           "omitted": {
             "type": "array",
             "items": {
@@ -2290,7 +2326,7 @@
           },
           "token_estimator": {
             "type": "string",
-            "description": "Estimator used, e.g. `approx_chars_div_4`."
+            "description": "Estimator used: `approx_chars_div_4` or `approx_utf8_bytes_div_3`."
           },
           "tokens_are_approximate": {
             "type": "boolean",
@@ -2417,6 +2453,15 @@
           }
         }
       },
+      "ContextFormat": {
+        "type": "string",
+        "description": "How the compiled context is rendered. Memory content is untrusted data in every\nformat: it is escaped so that it cannot add lines, items or messages of its own.",
+        "enum": [
+          "text",
+          "json",
+          "messages"
+        ]
+      },
       "ContextItem": {
         "type": "object",
         "required": [
@@ -2513,6 +2558,23 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ContextMessage": {
+        "type": "object",
+        "description": "One chat message of a `messages`-format context.",
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "`system` or `user`."
           }
         }
       },
@@ -2888,10 +2950,14 @@
           "proposed_fact"
         ],
         "properties": {
+          "candidates_truncated": {
+            "type": "boolean",
+            "description": "More than 1000 readable memories overlap the proposal: the ones that became\nvalid earliest were not compared. Narrow the proposal's validity period."
+          },
           "compared": {
             "type": "integer",
             "format": "int32",
-            "description": "Number of stored memories with the same entity and attribute that were compared.",
+            "description": "Number of stored memories with the same entity and attribute that were compared:\nevery one whose validity overlaps the proposal (up to 1000), up to 50 with the\nsame value, and the 25 nearest in valid time on each side that do not overlap.",
             "minimum": 0
           },
           "conflicts": {
@@ -3694,6 +3760,67 @@
           "review"
         ]
       },
+      "RetrievalDiagnostics": {
+        "type": "object",
+        "description": "Retrieval diagnostics for one search. Counts cover only what the caller may read\n(never other agents' private memories or other tenants).",
+        "required": [
+          "vector_strategy",
+          "vector_path",
+          "reason",
+          "exact_threshold"
+        ],
+        "properties": {
+          "ef_search": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Effective `hnsw.ef_search` when the index was used.",
+            "minimum": 0
+          },
+          "estimated_candidates": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Readable candidates in the query's embedding space and filters, counted up to\n`exact_threshold + 1` (a value above `exact_threshold` means \"more than\"). Absent\nwhen no estimate was needed. Per-replica cached for up to 60 s when unfiltered.",
+            "minimum": 0
+          },
+          "exact_threshold": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The server's `exact_search_max_rows`.",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RetrievalReason"
+          },
+          "vector_path": {
+            "$ref": "#/components/schemas/VectorPath"
+          },
+          "vector_strategy": {
+            "$ref": "#/components/schemas/VectorStrategy"
+          }
+        }
+      },
+      "RetrievalReason": {
+        "type": "string",
+        "description": "Why the vector channel took its path (stable codes).",
+        "enum": [
+          "no_vector_query",
+          "requested",
+          "history",
+          "unindexed_dimension",
+          "small_candidate_set",
+          "large_candidate_set",
+          "recent_underfill",
+          "underfilled",
+          "underfilled_large_candidate_set",
+          "exact_disabled"
+        ]
+      },
       "Role": {
         "type": "string",
         "description": "Role of an authenticated agent identity within its tenant.",
@@ -3926,6 +4053,15 @@
             "format": "date-time",
             "description": "Transaction-time point-in-time search over version history."
           },
+          "ef_search": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "HNSW candidate list size for this request (`hnsw.ef_search`, 1..=1000) when the\nindex is used. The effective value is never below the channel's candidate count.\nHigher = better recall, more database CPU. Default: the server's setting.",
+            "minimum": 0
+          },
           "embedding": {
             "type": [
               "array",
@@ -4001,6 +4137,17 @@
             "format": "double",
             "description": "Recency half-life in hours (default 168 = 1 week)."
           },
+          "vector_strategy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VectorStrategy",
+                "description": "How the vector channel finds candidates (default `auto`). See\n[`VectorStrategy`] and docs/QUERY_ENGINE.md \"Adaptive retrieval\"."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "weights": {
             "oneOf": [
               {
@@ -4046,6 +4193,17 @@
             "items": {
               "$ref": "#/components/schemas/SearchHit"
             }
+          },
+          "retrieval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalDiagnostics",
+                "description": "How retrieval ran (absent from servers before v0.3.0-alpha.1's adaptive retrieval)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "took_ms": {
             "type": "integer",
@@ -4167,6 +4325,14 @@
         "enum": [
           "superseded",
           "already_applied"
+        ]
+      },
+      "TokenEstimator": {
+        "type": "string",
+        "description": "Approximate token estimators. None is a model tokenizer; all are labelled\napproximate in the response.",
+        "enum": [
+          "approx_chars_div_4",
+          "approx_utf8_bytes_div_3"
         ]
       },
       "UpdateAgentRequest": {
@@ -4342,6 +4508,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "VectorPath": {
+        "type": "string",
+        "description": "What the vector channel actually did.",
+        "enum": [
+          "none",
+          "exact",
+          "approximate",
+          "approximate_then_exact"
+        ]
+      },
+      "VectorStrategy": {
+        "type": "string",
+        "description": "How the vector channel finds its nearest neighbours.",
+        "enum": [
+          "auto",
+          "exact",
+          "approximate"
+        ]
       },
       "Visibility": {
         "type": "string",

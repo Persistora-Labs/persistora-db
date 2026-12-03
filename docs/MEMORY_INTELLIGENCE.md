@@ -36,8 +36,21 @@ reported as conflicting. This is a deliberate trade-off, covered in §6.
 Input is either a **proposed** fact (with optional validity period and confidence) or
 the id of a **stored** memory to check against the others. Cognivex compares it with
 the caller's *readable*, live (not deleted, not expired) memories about the same
-entity and attribute. It reads at most 500 candidates, newest first, in one
-REPEATABLE READ snapshot.
+entity and attribute, in one REPEATABLE READ snapshot, using the
+`(tenant_id, lower(fact_entity), lower(fact_attribute))` index. Candidates are generated
+per validity class instead of "newest N":
+
+| Class | Bound | Can be |
+|---|---|---|
+| validity overlaps the proposal's | all, up to 1000 (newest `valid_from` first) | contradiction, duplicate |
+| same value, any time | 50 | duplicate |
+| ends at or before the proposal starts, other value | the 25 that end last | temporal change |
+| starts at or after the proposal ends, other value | the 25 that start first | temporal change |
+
+So an old but still valid contradiction is found however many newer, closed statements
+exist (before v0.3.0-alpha.1 only the newest 500 were read). `compared` counts the
+distinct memories compared; `candidates_truncated: true` means more than 1000 readable
+memories overlap the proposal and the earliest-starting ones were not compared.
 
 | Same value? | Validity periods overlap? | Type | Base score | Recommended resolution |
 |---|---|---|---|---|
@@ -138,7 +151,9 @@ explicitly chooses to store it.
 - The conflict check is advisory and not atomic with a later write. Two agents can
   both check, both see no conflict, and both write. Supersession itself is atomic, and
   the context engine reports any remaining contradiction (§ CONTEXT_ENGINE).
-- Candidates are capped at 500 per subject (newest first).
+- At most 1000 overlapping candidates per check (`candidates_truncated` reports more);
+  temporal changes are limited to the 25 nearest on each side, so `compared` is not the
+  total number of statements about the subject.
 - Not yet built: reviewable consolidation proposals (merge duplicates under
   `derived_from` edges) and confidence decay or freshness scoring. See
   [ROADMAP.md](ROADMAP.md).

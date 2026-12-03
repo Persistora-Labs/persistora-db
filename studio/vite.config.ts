@@ -20,6 +20,6 @@ export default defineConfig({
   },
   server: { port: 5173, strictPort: true, proxy },
   preview: { port: 4173, strictPort: true, proxy },
-  build: { sourcemap: false, target: "es2022", chunkSizeWarningLimit: 1200 },
+  build: { sourcemap: false, target: "es2022", chunkSizeWarningLimit: 400 },
   test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });

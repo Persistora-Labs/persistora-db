@@ -108,11 +108,17 @@ impl Store {
             }
             None => {}
         }
+        // Case-insensitive and trimmed, like search and conflict detection (one fact key
+        // everywhere), which also lets the filter use `memories_fact_key`.
         if let Some(e) = &q.fact_entity {
-            qb.push(" AND m.fact_entity = ").push_bind(e.clone());
+            qb.push(" AND lower(m.fact_entity) = lower(")
+                .push_bind(e.trim().to_string())
+                .push(")");
         }
         if let Some(a) = &q.fact_attribute {
-            qb.push(" AND m.fact_attribute = ").push_bind(a.clone());
+            qb.push(" AND lower(m.fact_attribute) = lower(")
+                .push_bind(a.trim().to_string())
+                .push(")");
         }
         qb.push(" ORDER BY m.created_at DESC, m.id DESC LIMIT ")
             .push_bind(i64::from(q.limit) + 1);

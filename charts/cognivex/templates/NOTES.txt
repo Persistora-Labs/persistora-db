@@ -32,6 +32,17 @@ Notes:
 {{- if and (not .Values.networkPolicy.enabled) }}
 - NetworkPolicy is disabled; consider networkPolicy.enabled=true.
 {{- end }}
+{{- if .Values.studio.enabled }}
+- Studio: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cognivex.fullname" . }}-studio 3000:{{ .Values.studio.service.port }}
+  then open http://127.0.0.1:3000 and sign in with an agent API key (kept in memory only).
+{{- if and (gt (int .Values.config.authFailuresPerMinute) 0) (not .Values.config.clientIpHeader) }}
+- WARNING: Studio proxies browser requests to the API, which then sees every Studio user
+  as the Studio pod's address. One client sending invalid keys through Studio can use up
+  the pre-auth budget (config.authFailuresPerMinute) for ALL Studio users. Set
+  config.clientIpHeader=x-forwarded-for and config.trustedProxies to your pod network
+  CIDR(s) so the API limits each browser separately (docs/STUDIO.md, "Rate limits").
+{{- end }}
+{{- end }}
 {{- if eq .Values.config.embedding.provider "hash" }}
 - Embedding provider "hash" is lexical feature hashing for development and testing,
   not a semantic embedding model.

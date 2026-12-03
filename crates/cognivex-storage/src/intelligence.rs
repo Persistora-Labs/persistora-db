@@ -20,11 +20,17 @@ use cognivex_core::intelligence::{Proposal, assess_all};
 use cognivex_core::{ChangeKind, Fact, Memory, MemoryRelation, Principal, RelationType};
 use serde_json::json;
 use sqlx::{PgConnection, Postgres, QueryBuilder, Row};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
-/// Upper bound on stored memories compared in one conflict check.
-pub const MAX_CONFLICT_CANDIDATES: i64 = 500;
+/// Upper bound on stored memories whose validity overlaps the proposal (the only ones
+/// that can contradict it). Beyond it `candidates_truncated` is set.
+pub const MAX_CONFLICT_OVERLAP: i64 = 1000;
+/// Upper bound on same-value memories (duplicates) compared, whatever their validity.
+pub const MAX_CONFLICT_DUPLICATES: i64 = 50;
+/// Non-overlapping, different-value memories (temporal changes) compared on each side
+/// of the proposal's validity period: the nearest ones in valid time.
+pub const MAX_CONFLICT_NEIGHBOURS: i64 = 25;
 /// Upper bound on supersession/derivation chain length followed by the cycle check.
 pub const MAX_CHAIN_DEPTH: i32 = 256;
 /// Upper bound on traversal rows examined (before grouping by node).
@@ -51,6 +57,9 @@ pub struct ConflictOutcome {
     pub conflicts: Vec<ConflictAssessment>,
     pub compared: u32,
     pub proposed_fact: Fact,
+    /// More than [`MAX_CONFLICT_OVERLAP`] memories overlap the proposal; the oldest
+    /// (by `valid_from`) were not compared.
+    pub candidates_truncated: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -180,28 +189,84 @@ impl Store {
                 )
             }
         };
-        let mut qb = QueryBuilder::<Postgres>::new(format!(
-            "SELECT {MEM_COLS} FROM memories m WHERE m.tenant_id = "
-        ));
-        qb.push_bind(p.tenant_id)
-            .push(" AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ")
-            .push_bind(now)
-            .push(") AND m.fact_entity IS NOT NULL AND lower(m.fact_entity) = lower(")
-            .push_bind(proposal.fact.entity.clone())
-            .push(") AND lower(m.fact_attribute) = lower(")
-            .push_bind(proposal.fact.attribute.clone())
+        // Bounded candidate generation on the (tenant, lower(entity), lower(attribute))
+        // index, in one snapshot. The three validity classes partition the rows:
+        // overlapping (can contradict or duplicate), ending at or before the proposal
+        // starts, and starting at or after it ends (temporal changes or duplicates).
+        let from = proposal.valid_from;
+        let to = proposal.valid_to;
+        let value = proposal.fact.value.clone();
+        let base = |qb: &mut QueryBuilder<Postgres>| {
+            qb.push(" FROM memories m WHERE m.tenant_id = ")
+                .push_bind(p.tenant_id)
+                .push(" AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ")
+                .push_bind(now)
+                .push(") AND m.fact_entity IS NOT NULL AND lower(m.fact_entity) = lower(")
+                .push_bind(proposal.fact.entity.clone())
+                .push(") AND lower(m.fact_attribute) = lower(")
+                .push_bind(proposal.fact.attribute.clone())
+                .push(")");
+            if let Some(id) = exclude {
+                qb.push(" AND m.id <> ").push_bind(id);
+            }
+            push_readable(qb, p);
+        };
+        let mut by_id: BTreeMap<Uuid, Memory> = BTreeMap::new();
+        let mut fetch = async |qb: &mut QueryBuilder<Postgres>| -> Result<usize> {
+            let rows = qb.build().fetch_all(&mut *tx).await?;
+            let n = rows.len();
+            for row in &rows {
+                let m = memory_from_row(row)?;
+                by_id.entry(m.id).or_insert(m);
+            }
+            Ok(n)
+        };
+
+        // 1. Every overlapping memory (up to the cap): contradictions and duplicates.
+        let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS}"));
+        base(&mut qb);
+        qb.push(" AND (m.valid_to IS NULL OR m.valid_to > ")
+            .push_bind(from)
             .push(")");
-        if let Some(id) = exclude {
-            qb.push(" AND m.id <> ").push_bind(id);
+        if let Some(to) = to {
+            qb.push(" AND m.valid_from < ").push_bind(to);
         }
-        push_readable(&mut qb, p);
         qb.push(" ORDER BY m.valid_from DESC, m.id LIMIT ")
-            .push_bind(MAX_CONFLICT_CANDIDATES);
-        let rows = qb.build().fetch_all(&mut *tx).await?;
-        let candidates = rows
-            .iter()
-            .map(memory_from_row)
-            .collect::<Result<Vec<_>>>()?;
+            .push_bind(MAX_CONFLICT_OVERLAP + 1);
+        let overlapping = fetch(&mut qb).await?;
+        let candidates_truncated = overlapping as i64 > MAX_CONFLICT_OVERLAP;
+
+        // 2. Same value at any time: duplicates.
+        let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS}"));
+        base(&mut qb);
+        qb.push(" AND lower(m.fact_value) = lower(")
+            .push_bind(value.clone())
+            .push(") ORDER BY m.valid_from DESC, m.id LIMIT ")
+            .push_bind(MAX_CONFLICT_DUPLICATES);
+        fetch(&mut qb).await?;
+
+        // 3. Nearest different-value memories before and after: temporal changes.
+        let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS}"));
+        base(&mut qb);
+        qb.push(" AND lower(m.fact_value) <> lower(")
+            .push_bind(value.clone())
+            .push(") AND m.valid_to IS NOT NULL AND m.valid_to <= ")
+            .push_bind(from)
+            .push(" ORDER BY m.valid_to DESC, m.valid_from DESC, m.id LIMIT ")
+            .push_bind(MAX_CONFLICT_NEIGHBOURS);
+        fetch(&mut qb).await?;
+        if let Some(to) = to {
+            let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS}"));
+            base(&mut qb);
+            qb.push(" AND lower(m.fact_value) <> lower(")
+                .push_bind(value)
+                .push(") AND m.valid_from >= ")
+                .push_bind(to)
+                .push(" ORDER BY m.valid_from ASC, m.id LIMIT ")
+                .push_bind(MAX_CONFLICT_NEIGHBOURS);
+            fetch(&mut qb).await?;
+        }
+        let candidates: Vec<Memory> = by_id.into_values().collect();
         let conflicts = assess_all(&candidates, &proposal, limit as usize);
         if self.audit_reads() {
             audit::write(
@@ -209,6 +274,7 @@ impl Store {
                 &AuditEvent::success(ctx, "memory.conflicts", exclude).with_details(json!({
                     "compared": candidates.len(),
                     "returned": conflicts.len(),
+                    "candidates_truncated": candidates_truncated,
                 })),
             )
             .await?;
@@ -218,6 +284,7 @@ impl Store {
             conflicts,
             compared: candidates.len() as u32,
             proposed_fact: proposal.fact,
+            candidates_truncated,
         })
     }
 

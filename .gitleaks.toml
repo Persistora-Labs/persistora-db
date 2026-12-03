@@ -12,4 +12,6 @@ paths = [
   '''\.env\.example''',
   '''\.github/workflows/ci\.yml''',
   '''docs/''',
+  # Generated from docs/api/openapi.json (enum names such as TokenEstimator).
+  '''sdk/typescript/src/generated/openapi\.ts''',
 ]

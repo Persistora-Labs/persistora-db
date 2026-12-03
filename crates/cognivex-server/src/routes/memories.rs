@@ -254,6 +254,8 @@ pub async fn search_memories(
             .recency_half_life_hours
             .unwrap_or(DEFAULT_HALF_LIFE_HOURS),
         include_embedding: req.include_embedding.unwrap_or(false),
+        vector_strategy: req.vector_strategy.unwrap_or_default(),
+        ef_search: req.ef_search,
     };
     let out = st.store.search(&ctx, &spec).await?;
     let mode = match (spec.query.is_some(), spec.embedding.is_some()) {
@@ -279,6 +281,17 @@ pub async fn search_memories(
             .observe(f64::from(n));
     }
     m.memory_reads.with_label_values(&["search"]).inc();
+    if let (Ok(path), Ok(reason)) = (
+        serde_json::to_value(out.retrieval.vector_path),
+        serde_json::to_value(out.retrieval.reason),
+    ) {
+        m.search_vector_path
+            .with_label_values(&[
+                path.as_str().unwrap_or("unknown"),
+                reason.as_str().unwrap_or("unknown"),
+            ])
+            .inc();
+    }
     Ok(Json(SearchResponse {
         results: out.hits,
         keyword_candidates: out.keyword_candidates,
@@ -286,6 +299,7 @@ pub async fn search_memories(
         filter_candidates: out.filter_candidates,
         as_of: spec.as_of,
         took_ms: started.elapsed().as_millis() as u64,
+        retrieval: Some(out.retrieval),
     }))
 }
 

@@ -1,0 +1,395 @@
+//! Adaptive vector retrieval: exact search matches brute force, the planner picks exact
+//! search for small or selective candidate sets and falls back from an under-filled
+//! index scan, diagnostics count only what the caller may read, and the choice never
+//! changes authorization. Database-backed (PostgreSQL + pgvector).
+
+use chrono::Utc;
+use cognivex_client::Client;
+use cognivex_core::api::*;
+use cognivex_core::embedding::hash_embed;
+use cognivex_core::ranking::RankWeights;
+use cognivex_core::{MemoryType, Role, Visibility};
+use cognivex_storage::StoreConfig;
+use cognivex_tests::*;
+use std::collections::HashSet;
+use uuid::Uuid;
+
+const MODEL: &str = "cognivex-hash-v1";
+const WORDS: &[&str] = &[
+    "postgres",
+    "vector",
+    "billing",
+    "invoice",
+    "deploy",
+    "kubernetes",
+    "latency",
+    "memory",
+    "agent",
+    "customer",
+    "refund",
+    "schema",
+    "index",
+    "replica",
+    "backup",
+    "token",
+    "context",
+    "graph",
+    "audit",
+    "tenant",
+];
+
+/// Deterministic synthetic text number `i` (3 words, no randomness).
+fn text(i: usize) -> String {
+    let n = WORDS.len();
+    format!(
+        "{} {} {} note {i}",
+        WORDS[i % n],
+        WORDS[(i * 7 + 3) % n],
+        WORDS[(i * 13 + 5) % n]
+    )
+}
+
+fn note(content: String, vis: Visibility) -> CreateMemoryRequest {
+    CreateMemoryRequest {
+        memory_type: MemoryType::Semantic,
+        content,
+        visibility: Some(vis),
+        deduplicate: Some(false),
+        ..Default::default()
+    }
+}
+
+async fn seed(c: &Client, from: usize, n: usize, vis: Visibility) -> Vec<Uuid> {
+    let mut ids = Vec::with_capacity(n);
+    for i in from..from + n {
+        ids.push(
+            c.create_memory(&note(text(i), vis))
+                .await
+                .unwrap()
+                .memory
+                .id,
+        );
+    }
+    ids
+}
+
+fn vector_only() -> RankWeights {
+    RankWeights {
+        keyword: 0.0,
+        vector: 1.0,
+        recency: 0.0,
+        importance: 0.0,
+        confidence: 0.0,
+    }
+}
+
+fn probe(strategy: Option<VectorStrategy>, limit: u32) -> SearchRequest {
+    SearchRequest {
+        embedding: Some(hash_embed("postgres billing latency", 384).unwrap()),
+        embedding_model: Some(MODEL.into()),
+        limit: Some(limit),
+        weights: Some(vector_only()),
+        vector_strategy: strategy,
+        ..Default::default()
+    }
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f64 {
+    let dot: f64 = a
+        .iter()
+        .zip(b)
+        .map(|(x, y)| f64::from(*x) * f64::from(*y))
+        .sum();
+    let na: f64 = a.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
+    let nb: f64 = b.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
+    if na == 0.0 || nb == 0.0 {
+        0.0
+    } else {
+        (dot / (na * nb)).clamp(0.0, 1.0)
+    }
+}
+
+fn diag(r: &SearchResponse) -> &RetrievalDiagnostics {
+    r.retrieval.as_ref().expect("retrieval diagnostics")
+}
+
+fn ids(r: &SearchResponse) -> Vec<Uuid> {
+    r.results.iter().map(|h| h.memory.id).collect()
+}
+
+async fn server_with_threshold(rows: u32) -> TestServer {
+    let store = store_with(StoreConfig {
+        max_connections: 10,
+        exact_search_max_rows: rows,
+        ..StoreConfig::default()
+    })
+    .await;
+    start_with(Options {
+        store: Some(store),
+        ..Options::default()
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn exact_search_matches_brute_force() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let n = 80;
+    let created = seed(&c, 0, n, Visibility::Private).await;
+    let req = probe(Some(VectorStrategy::Exact), 10);
+    let q = req.embedding.clone().unwrap();
+    // Brute force over every stored memory (the server embeds the same text).
+    let mut expected: Vec<(f64, Uuid)> = (0..n)
+        .map(|i| (cosine(&q, &hash_embed(&text(i), 384).unwrap()), created[i]))
+        .collect();
+    expected.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+    let r = c.search(&req).await.unwrap();
+    let d = diag(&r);
+    assert_eq!(d.vector_strategy, VectorStrategy::Exact);
+    assert_eq!(d.vector_path, VectorPath::Exact);
+    assert_eq!(d.reason, RetrievalReason::Requested);
+    assert_eq!(d.ef_search, None);
+    assert_eq!(r.results.len(), 10);
+    // Same similarities, in the same order: recall@10 = 1.0 against brute force.
+    for (hit, (sim, _)) in r.results.iter().zip(&expected) {
+        let got = hit.breakdown.vector.unwrap();
+        assert!((got - sim).abs() < 1e-4, "got {got}, brute force {sim}");
+    }
+    // Where the brute-force similarity is not tied, the ids match too.
+    let cutoff = expected[9].0;
+    let strict: HashSet<Uuid> = expected
+        .iter()
+        .filter(|(s, _)| *s > cutoff + 1e-6)
+        .map(|(_, id)| *id)
+        .collect();
+    let got: HashSet<Uuid> = ids(&r).into_iter().collect();
+    assert!(strict.is_subset(&got));
+
+    // Auto on this small set takes the exact path and returns the same hits; the
+    // approximate path (HNSW, or a sequential scan if the planner prefers) agrees here.
+    let auto = c.search(&probe(None, 10)).await.unwrap();
+    assert_eq!(diag(&auto).vector_path, VectorPath::Exact);
+    assert_eq!(diag(&auto).reason, RetrievalReason::SmallCandidateSet);
+    assert_eq!(diag(&auto).estimated_candidates, Some(n as u32));
+    assert_eq!(diag(&auto).exact_threshold, 2_000);
+    assert_eq!(ids(&auto), ids(&r));
+    let approx = c
+        .search(&probe(Some(VectorStrategy::Approximate), 10))
+        .await
+        .unwrap();
+    assert_eq!(diag(&approx).vector_path, VectorPath::Approximate);
+    assert_eq!(diag(&approx).ef_search, Some(100));
+    let overlap = ids(&approx).iter().filter(|i| got.contains(i)).count();
+    assert!(
+        overlap >= 9,
+        "approximate recall@10 below 0.9 on 80 rows: {overlap}/10"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn diagnostics_and_paths_for_each_mode() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    seed(&c, 0, 5, Visibility::Private).await;
+    // No vector query: the vector channel does not run.
+    let r = c
+        .search(&SearchRequest {
+            filters: Some(SearchFilters {
+                memory_types: Some(vec![MemoryType::Semantic]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::None);
+    assert_eq!(diag(&r).reason, RetrievalReason::NoVectorQuery);
+    // History is always exact (no index over versions).
+    let mut hist = probe(None, 5);
+    hist.as_of = Some(Utc::now());
+    let r = c.search(&hist).await.unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::Exact);
+    assert_eq!(diag(&r).reason, RetrievalReason::History);
+    // Unindexed dimension: exact.
+    let r = c
+        .search(&SearchRequest {
+            embedding: Some(vec![0.25; 8]),
+            embedding_model: Some(MODEL.into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(diag(&r).reason, RetrievalReason::UnindexedDimension);
+    // ef_search is bounded and reported (never below the candidate count).
+    let mut req = probe(Some(VectorStrategy::Approximate), 10);
+    req.ef_search = Some(300);
+    assert_eq!(diag(&c.search(&req).await.unwrap()).ef_search, Some(300));
+    req.ef_search = Some(10);
+    assert_eq!(diag(&c.search(&req).await.unwrap()).ef_search, Some(50));
+    for bad in [0, 1001] {
+        req.ef_search = Some(bad);
+        assert_eq!(c.search(&req).await.unwrap_err().status(), Some(400));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn threshold_zero_always_uses_the_index() {
+    let ts = server_with_threshold(0).await;
+    let c = new_tenant(&ts).await;
+    seed(&c, 0, 10, Visibility::Private).await;
+    let r = c.search(&probe(None, 5)).await.unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::Approximate);
+    assert_eq!(diag(&r).reason, RetrievalReason::ExactDisabled);
+    assert_eq!(diag(&r).exact_threshold, 0);
+    assert_eq!(diag(&r).estimated_candidates, None);
+    // An explicit request still wins.
+    let r = c
+        .search(&probe(Some(VectorStrategy::Exact), 5))
+        .await
+        .unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::Exact);
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn large_sets_use_the_index_and_underfills_fall_back_to_exact() {
+    let ts = server_with_threshold(5).await;
+    let c = new_tenant(&ts).await;
+    // 20 readable rows > threshold 5, but fewer than the 50 candidates the channel
+    // asks for: the index scan under-fills, and exact search (cap 4 x 5 = 20) runs.
+    seed(&c, 0, 20, Visibility::Private).await;
+    let exact = c
+        .search(&probe(Some(VectorStrategy::Exact), 5))
+        .await
+        .unwrap();
+    let r = c.search(&probe(None, 5)).await.unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::ApproximateThenExact);
+    assert_eq!(diag(&r).reason, RetrievalReason::Underfilled);
+    assert_eq!(diag(&r).estimated_candidates, Some(20));
+    assert_eq!(ids(&r), ids(&exact));
+    // Remembered for this caller and space: the next request goes exact directly.
+    let r = c.search(&probe(None, 5)).await.unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::Exact);
+    assert_eq!(diag(&r).reason, RetrievalReason::RecentUnderfill);
+    assert_eq!(ids(&r), ids(&exact));
+
+    // Another tenant with more rows than the channel needs: the index result stands.
+    let big = new_tenant(&ts).await;
+    seed(&big, 0, 60, Visibility::Private).await;
+    let r = big.search(&probe(None, 5)).await.unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::Approximate);
+    // On a shared test database the HNSW scan is post-filtered by tenant and may
+    // under-fill; 60 rows exceed the exact cap (20) either way, so the index stands.
+    match diag(&r).reason {
+        RetrievalReason::LargeCandidateSet => {
+            assert_eq!(diag(&r).estimated_candidates, Some(6), "bounded: cap + 1")
+        }
+        RetrievalReason::UnderfilledLargeCandidateSet => {
+            assert_eq!(
+                diag(&r).estimated_candidates,
+                Some(21),
+                "bounded: 4 x cap + 1"
+            )
+        }
+        other => panic!("unexpected reason {other:?}"),
+    }
+    assert!(diag(&r).ef_search.is_some());
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn selective_filters_are_estimated_and_answered_exactly() {
+    let ts = server_with_threshold(5).await;
+    let admin = new_tenant(&ts).await;
+    let small = new_agent(&ts, &admin, Role::Writer, None).await;
+    let small_id = small.whoami().await.unwrap().id;
+    let mine = seed(&small, 1000, 3, Visibility::Tenant).await;
+    seed(&admin, 0, 40, Visibility::Tenant).await;
+    // One agent's 3 rows among 43: the filtered estimate is 3 <= 5, so exact search
+    // finds all of them (an HNSW scan followed by the filter could miss them).
+    let mut req = probe(None, 10);
+    req.filters = Some(SearchFilters {
+        agent_ids: Some(vec![small_id]),
+        ..Default::default()
+    });
+    let r = admin.search(&req).await.unwrap();
+    assert_eq!(diag(&r).vector_path, VectorPath::Exact);
+    assert_eq!(diag(&r).reason, RetrievalReason::SmallCandidateSet);
+    assert_eq!(diag(&r).estimated_candidates, Some(3));
+    let got: HashSet<Uuid> = ids(&r).into_iter().collect();
+    assert_eq!(got, mine.into_iter().collect());
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn estimates_and_results_cover_only_readable_memories() {
+    let ts = start().await;
+    let admin = new_tenant(&ts).await;
+    let a = new_agent(&ts, &admin, Role::Writer, None).await;
+    let b = new_agent(&ts, &admin, Role::Reader, None).await;
+    let private = seed(&a, 0, 12, Visibility::Private).await;
+    let shared = seed(&a, 100, 4, Visibility::Tenant).await;
+    // Another tenant's rows are never counted either.
+    let other = new_tenant(&ts).await;
+    seed(&other, 200, 30, Visibility::Tenant).await;
+
+    for strategy in [
+        None,
+        Some(VectorStrategy::Exact),
+        Some(VectorStrategy::Approximate),
+    ] {
+        let r = b.search(&probe(strategy, 50)).await.unwrap();
+        let got: HashSet<Uuid> = ids(&r).into_iter().collect();
+        let readable: HashSet<Uuid> = shared.iter().copied().collect();
+        if strategy == Some(VectorStrategy::Approximate) {
+            // Approximate may miss rows, never add unreadable ones.
+            assert!(got.is_subset(&readable), "{strategy:?}");
+        } else {
+            assert_eq!(got, readable, "{strategy:?}");
+        }
+        if strategy.is_none() {
+            assert_eq!(diag(&r).estimated_candidates, Some(4));
+        }
+    }
+    let r = a.search(&probe(None, 50)).await.unwrap();
+    assert_eq!(diag(&r).estimated_candidates, Some(16));
+    assert_eq!(r.results.len(), 16);
+    let r = admin.search(&probe(None, 50)).await.unwrap();
+    assert_eq!(diag(&r).estimated_candidates, Some(16));
+    assert!(ids(&r).iter().any(|i| private.contains(i)));
+    let r = other.search(&probe(None, 50)).await.unwrap();
+    assert_eq!(diag(&r).estimated_candidates, Some(30));
+    assert!(
+        ids(&r)
+            .iter()
+            .all(|i| !private.contains(i) && !shared.contains(i))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn concurrent_adaptive_searches_agree() {
+    let ts = server_with_threshold(5).await;
+    let c = new_tenant(&ts).await;
+    seed(&c, 0, 20, Visibility::Private).await;
+    let expected = ids(&c
+        .search(&probe(Some(VectorStrategy::Exact), 5))
+        .await
+        .unwrap());
+    let mut set = tokio::task::JoinSet::new();
+    for _ in 0..16 {
+        let c = c.clone();
+        set.spawn(async move { c.search(&probe(None, 5)).await });
+    }
+    while let Some(r) = set.join_next().await {
+        let r = r.unwrap().unwrap();
+        // Underfilled (first ones) or RecentUnderfill (later): both end in exact search.
+        assert_ne!(diag(&r).vector_path, VectorPath::Approximate);
+        assert_eq!(ids(&r), expected);
+    }
+}
