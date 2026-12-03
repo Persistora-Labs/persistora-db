@@ -136,6 +136,22 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### Phase 8 (2026-12-03): no new benchmark results
+
+Phase 8 added interfaces (SQL subset, change feed, lifecycle), not performance work.
+**No performance improvement is claimed**, and the brief's ≥30% target was not
+attempted. The `benchmark smoke (release build)` CI job passed on the per-piece heads
+(#31 [47208937406](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937406),
+#32 [47208860037](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860037)).
+It is a smoke run on a shared runner, so its numbers are not recorded as results.
+
+Costs the new features add (by design, not measured):
+- Every memory mutation inserts one `memory_events` row from a trigger.
+- Each open SSE stream runs one indexed poll per `COGNIVEX_EVENTS_POLL_MS` while idle.
+- Lifecycle preview runs one bounded query per policy.
+
+Measure these before making capacity claims.
+
 ### CI — 2026-12-03, 100K scale, same runner: Phase 7 reads (PR #29)
 
 Workflow `benchmarks-scale.yml` used the same data and harness as the PR #19 entry below:

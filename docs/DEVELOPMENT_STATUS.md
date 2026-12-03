@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-03 (Phase 7) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
+Last updated: 2026-12-03 (Phase 8) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
 or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -23,6 +23,7 @@ proves it.
 | [#8](https://github.com/vsakati6691/COGNIVEX/pull/8) | Public alpha release integration (Studio image, packaged-chart Kind + browser tests, release checklist) | `398f89c` | PR head `5b7a58a`: all jobs pass |
 | [#9](https://github.com/vsakati6691/COGNIVEX/pull/9) | Adaptive retrieval, conflict candidates, context formats | `a376629` | PR head `1a1b729`: all jobs pass |
 | [#11](https://github.com/vsakati6691/COGNIVEX/pull/11) | Competitive analysis §9, business docs | `68b7671` | push to `main` [47028940164](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028940164) |
+| [#29](https://github.com/vsakati6691/COGNIVEX/pull/29) | Phase 7 (one combined PR) | `79906f0` | push to `main` [47199393798](https://github.com/vsakati6691/COGNIVEX/actions/runs/47199393798): pass |
 | [#10](https://github.com/vsakati6691/COGNIVEX/pull/10), [#12](https://github.com/vsakati6691/COGNIVEX/pull/12) | Evaluations; consolidation proposals | merged into `perf/adaptive-retrieval` (`4782b9f`, `3f09b2b`) **after** #9 had merged that branch, so **not on `main` at `68b7671`**. Landed on `main` by the stabilization PR [#13](https://github.com/vsakati6691/COGNIVEX/pull/13) | see [TEST_REPORT.md](TEST_REPORT.md) |
 
 `main` was at `68b7671` (PRs #1–#12 merged on GitHub; #10 and #12 stranded on
@@ -32,6 +33,96 @@ sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alph
 "in progress") are historical: those PRs are merged. Nothing is
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
+
+## Phase 8 — SQL interface, change feed, lifecycle, Studio (2026-12-03; one combined PR)
+
+Baseline: `main` at `79906f0` (Phase 7, PR #29). CI there passed:
+[47199393798](https://github.com/vsakati6691/COGNIVEX/actions/runs/47199393798). The
+`v0.3.0-alpha.1` candidate is unchanged by this phase: nothing is tagged or published,
+and Phase 8 is v0.4 development on `phase8/combined`.
+
+All Phase 8 work is one PR from `phase8/combined`, with a merge commit per piece. The
+per-piece draft PRs were used for CI only and are superseded by it.
+
+| Piece | Branch (draft PR) | CI at the piece's head |
+|---|---|---|
+| Studio for Phase 7 (import, segments, retrieval diagnostics, consolidation) | `feat/studio-phase7` (#30) | [47200905756](https://github.com/vsakati6691/COGNIVEX/actions/runs/47200905756) 18/18 |
+| `POST /v1/query`: parsed, allowlisted SQL read interface (ADR 0012) | `feat/sql-query-interface` (#31) | [47208937406](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937406) 18/18 (105 DB tests incl. 6 query tests); release dry run [47208937303](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937303) 7/7 |
+| Transactional change feed `GET /v1/events` + SSE (ADR 0013) | `feat/memory-change-streams` (#32) | [47208860037](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860037) 18/18 (105 DB tests incl. 6 event tests; Playwright `events.spec`; two-agent demo); release dry run [47208860200](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860200) 7/7 |
+| Memory lifecycle: policies, preview, apply (ADR 0014) | `feat/autonomous-memory-lifecycle` (no draft PR: built on `phase8/combined` after the SQL and event milestones passed; CI on the combined PR) | see "Combined PR" below |
+
+Order followed the brief: lifecycle work started only after the SQL and event DB
+tests had passed in CI (runs above).
+
+### What each piece guarantees (tested)
+
+- **SQL interface.** Its own lexer and recursive-descent parser (`cognivex-core::query`, no new dependency) plus an allowlist: one `SELECT` over
+  virtual tables, rewritten into bound, tenant-filtered SQL. User SQL is never sent
+  to PostgreSQL. It applies the REST read rules, including `can_read_version` for
+  history and revocation. It is read-only with row, time and size limits. It is not
+  PostgreSQL wire-compatible. Tests: refused statements and injection attempts change
+  nothing; history follows revocation; pagination is total and stable.
+- **Change feed.**
+  - *Atomic:* events are written by triggers in the mutating transaction, so rollbacks
+    are never seen; binaries that predate the feed emit events too.
+  - *Commit-order safe:* reads return `txid < snapshot xmin`, ordered by
+    `(txid, seq)`. Tests: a held-open transaction is never skipped; 8 concurrent
+    writers are delivered exactly once, in order.
+  - *Authorization and content:* events are content-free and authorized per event
+    when delivered, so a revoked memory's history disappears.
+  - *Retention:* deletes a prefix; old cursors get 410.
+  - *SSE:* resume, backpressure, a stream cap, key re-validation every 10 s.
+- **Lifecycle.**
+  - *Policies:* admin-managed tenant configuration (403 for others, 404 across
+    tenants).
+  - *Preview:* read-only, single-snapshot and deterministic; one reason per criterion;
+    content-free; sees only readable memories and marks `can_apply`.
+  - *Apply:* a dry run unless `dry_run: false`. It re-checks each item under its row
+    lock (readable, modifiable, expected version, still matching, policy enabled). It
+    writes version, audit and event atomically.
+  - *Server-side automation:* none, by design (invariant 22).
+  - *Tests:* 4 DB tests, unit and property tests of `evaluate`, Playwright
+    `lifecycle.spec`, and `examples/use-cases/lifecycle_janitor.py` in CI.
+
+### Defects found and fixed during the phase
+
+| Severity | Defect | Fix |
+|---|---|---|
+| P2 | Event retention test assumed no concurrent transaction, which made it flaky under the shared CI database | Retry loop around prune; cursors checked against the recorded horizon |
+| P2 | A cursor from before a logical restore (new cluster, lower transaction ids) would have waited forever | Cursor `txid` above the snapshot `xmax` → 410 `cursor_expired`; restore runbook truncates the feed (tested) |
+| P3 | `events.stream` opened with `after=now` was not read-audited | Audited like other opens |
+| P3 | SQL DB test fixture produced a single segment, so the "several segments" assertion could not hold | Longer fixture |
+| P3 | Python SDK lifecycle paths: `urllib.parse.quote` leaves `/` unescaped (found by a new unit test) | `safe=""` for the new path segments. The same pattern in older memory/agent paths only receives server-generated UUIDs; left as is and noted |
+
+### Local verification on the combined tree
+
+- Passed: `cargo fmt --check`; `cargo clippy --workspace --all-targets -D warnings`;
+  `cargo test --workspace` without the DB crate (core 103, including the new lifecycle
+  tests); Python SDK (30 tests, 3 live-only skipped); TypeScript SDK (lint, types,
+  35 tests); Studio (lint, types, 15 tests, build and bundle check); OpenAPI
+  regenerated and in sync.
+- DB tests, Playwright and the demos need PostgreSQL + pgvector, which this Windows
+  workstation does not have (no Docker), so they are verified in CI only.
+- The workstation's disk filled up during linking (`ld` exit 1 with 84 KB free). That
+  was an environment failure, not a code defect; space was freed from `target/`.
+
+### Combined PR
+
+CI of the combined head is recorded in the PR and below once it has run. Until then,
+nothing in this section claims that the combined tree passes CI.
+
+### Not done in Phase 8 (lower priority in the brief)
+
+- **Snapshots.** Point-in-time restore of memory sets must never restore access that
+  was revoked later; design not started.
+- **Retrieval and performance:** no ≥30% improvement was attempted or claimed.
+- **Dedup across agents** (never across tenants).
+- **OIDC and MCP auth.** Remote MCP stays disabled by default; API keys are unchanged.
+- **K8s operations** additions.
+- **The flagship `examples/cognivex-agent-platform/`.**
+- **Native engine gate.** The Phase 7 feasibility note stands: stay on PostgreSQL.
+- **Events:** MCP tools for the feed, and LISTEN/NOTIFY wake-ups. **Lifecycle:** MCP
+  tools, a preview cursor, and access tracking (so "unused" means "unchanged").
 
 ## Phase 7 — performance, ingestion, segmentation, MCP over HTTP (2026-12-03; one combined PR)
 
@@ -620,13 +711,12 @@ Legend: ✅ yes · ⏳ pending (not yet run) · — not applicable. "CI" = passe
 
 The full prioritized launch backlog is [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
-1. Maintainer: review and merge the combined Phase 6 PR (#17–#21) **with a merge commit**, not squash, so GitHub marks #17–#21 as merged too.
-   Then follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) to tag `v0.3.0-alpha.1`.
-2. Diagnose and fix the filtered `auto` latency anomaly at 100K: EXPLAIN the bounded estimate query and re-run `benchmarks-scale.yml`.
-3. Evaluate BM25, `utility` and `compact` with a real embedding model, and over more LongMemEval questions. Decide whether to make them the defaults in a minor release.
-4. Reduce per-request overhead at scale (profile HTTP/auth/RLS/audit/ranking), and benchmark 100K–1M rows on dedicated hardware.
-5. Studio screen and MCP tool for consolidation proposals; shared (cross-replica) rate limiting in PostgreSQL.
-6. Bound or index `as_of` search; per-tenant text-search language.
+1. Maintainer: review the combined Phase 8 PR from `phase8/combined` and merge it **with a merge commit** (not squash). Decide separately whether to tag `v0.3.0-alpha.1` from `main` before it ([RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)); Phase 8 is v0.4 work.
+2. Snapshots that can never restore revoked access: a design and ADR first (copy-on-read views evaluated with *current* visibility, or snapshot rows that store ids only and re-check on read).
+3. MCP tools for the SQL interface, the change feed (poll with a cursor) and lifecycle preview/apply (dry run by default); OAuth resource-server metadata for MCP over HTTP (remote stays off by default).
+4. Concurrent-read QPS on one dedicated runner, and per-request overhead profiling, before claiming any ≥30% improvement.
+5. The flagship `examples/cognivex-agent-platform/` (intake → reviewer via the feed, janitor via lifecycle, analyst via SQL), run in CI.
+6. Earlier items still open: evaluate BM25/`utility`/`compact` with a real embedding model before changing defaults; shared (cross-replica) rate limiting; bound or index `as_of` search; per-tenant text-search language.
 
 See [ROADMAP.md](ROADMAP.md) for later milestones.
 

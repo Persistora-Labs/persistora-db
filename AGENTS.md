@@ -7,9 +7,9 @@ Read it before changing code. If you change an invariant, change this file in th
 
 | Path | Responsibility | I/O? |
 |---|---|---|
-| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`) | none |
+| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`) | none |
 | `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter | none |
-| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry | PostgreSQL |
+| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`) | PostgreSQL |
 | `crates/cognivex-server` | Axum HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary | HTTP, DB |
 | `crates/cognivex-client` | Rust HTTP client for `/v1` | HTTP |
 | `crates/cognivex-cli` | `cognivex` command-line client | HTTP |
@@ -100,6 +100,20 @@ Read it before changing code. If you change an invariant, change this file in th
 23. **Benchmarks label their conditions.** CI runs are `smoke`; results record warm-up
     and post-load ANALYZE; comparisons with other systems run on the same data and host
     and publish unfavorable results.
+24. **The SQL interface never executes user SQL.** `POST /v1/query` parses with
+    `cognivex-core::query`, accepts only the allowlisted `SELECT` subset over virtual
+    tables, and runs rewritten SQL with bound values, the tenant filter and the REST read
+    rules (`can_read_version` for history). Never pass user text to PostgreSQL, never
+    claim wire compatibility.
+25. **The change feed is written by triggers, read below the snapshot `xmin`, and
+    authorized per event at delivery.** Never order or page by `seq` alone (sequence
+    order is not commit order); events never carry content, facts, metadata or reasons;
+    revocation hides earlier events; no external broker.
+26. **Lifecycle never acts on its own.** Preview is read-only and deterministic; apply is
+    a dry run unless `dry_run: false`, re-checks every item under the row lock (readable,
+    modifiable, expected version, still matching, policy enabled) and changes memories
+    only through the versioned, audited path. No background auto-apply, no purge, no
+    content changes.
 
 ## 3. Task template (every change)
 
