@@ -94,6 +94,12 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 
 ## Progress log
 
+- **2026-12-03 (stabilization, PR #13):**
+  - PRs #8–#12 merged on GitHub; #10 and #12 had landed on `perf/adaptive-retrieval`
+    after it was merged, so they were missing from `main`. PR #13 lands them.
+  - Context dedup now keeps the original copy; Kind rollback race fixed.
+  - Length-normalized keyword rank tried and reverted (LoCoMo recall@10 0.588 → 0.386).
+  - Verification results: [TEST_REPORT.md](TEST_REPORT.md).
 - **2026-12-03:**
   - PRs #5, #6 and #7 merged by the maintainer (`main` at `02cbec7`, CI green).
   - Phase 5 PRs opened: #8 (release integration), #9 (adaptive retrieval, conflict

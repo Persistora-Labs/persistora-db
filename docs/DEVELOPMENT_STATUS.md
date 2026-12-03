@@ -20,16 +20,23 @@ proves it.
 | [#7](https://github.com/vsakati6691/COGNIVEX/pull/7) | Studio, quickstart, developer experience | `02cbec7` | push to `main` [47002554279](https://github.com/vsakati6691/COGNIVEX/actions/runs/47002554279): pass |
 | [#4](https://github.com/vsakati6691/COGNIVEX/pull/4) | v0.3 memory intelligence | `1ce3f22` | [46970575183](https://github.com/vsakati6691/COGNIVEX/actions/runs/46970575183) (push to `main`): **all 9 jobs pass** (fmt/clippy/unit, DB integration incl. 11 intelligence tests, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS feature, helm, benchmark smoke, Kind e2e) |
 
-`main` is at `02cbec7` (PRs #1–#7 merged by the maintainer). The branch names in older
+| [#8](https://github.com/vsakati6691/COGNIVEX/pull/8) | Public alpha release integration (Studio image, packaged-chart Kind + browser tests, release checklist) | `398f89c` | PR head `5b7a58a`: all jobs pass |
+| [#9](https://github.com/vsakati6691/COGNIVEX/pull/9) | Adaptive retrieval, conflict candidates, context formats | `a376629` | PR head `1a1b729`: all jobs pass |
+| [#11](https://github.com/vsakati6691/COGNIVEX/pull/11) | Competitive analysis §9, business docs | `68b7671` | push to `main` [47028940164](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028940164) |
+| [#10](https://github.com/vsakati6691/COGNIVEX/pull/10), [#12](https://github.com/vsakati6691/COGNIVEX/pull/12) | Evaluations; consolidation proposals | merged into `perf/adaptive-retrieval` (`4782b9f`, `3f09b2b`) **after** #9 had merged that branch, so **not on `main` at `68b7671`**. Landed on `main` by the stabilization PR [#13](https://github.com/vsakati6691/COGNIVEX/pull/13) | see [TEST_REPORT.md](TEST_REPORT.md) |
+
+`main` was at `68b7671` (PRs #1–#12 merged on GitHub; #10 and #12 stranded on
+`perf/adaptive-retrieval`, see above) when the stabilization PR #13 started. Its
+verification results are in [TEST_REPORT.md](TEST_REPORT.md). The branch names in older
 sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alpha-release-readiness`,
 "in progress") are historical: those PRs are merged. Nothing is
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
 
-## Phase 5 — performance, intelligence, evaluations (2026-12-03, open PRs)
+## Phase 5 — performance, intelligence, evaluations (2026-12-03)
 
-Nothing below is merged. Each row names the CI evidence for the PR head at the time
-of writing; check the PR for later runs.
+All five PRs are merged on GitHub; #10 and #12 reach `main` through PR #13 (see the
+table above). Each row names the CI evidence for the PR head at the time.
 
 | PR | Content | Evidence |
 |---|---|---|
@@ -50,6 +57,18 @@ Defects found in Phase 5 and fixed (each with a regression test):
 - **Conflict detection compared only the newest 500 statements** (PR #9).
 - **Kind e2e**: a stale API port-forward after the Studio install rolled the API pods,
   and a wrong JSON path for the memory id (PR #8).
+
+Found and fixed in the stabilization PR #13 ([TEST_REPORT.md](TEST_REPORT.md)):
+
+- **P1: PRs #10 and #12 were not on `main`** (merged into a base branch that had
+  already been merged). Landed by merging `perf/adaptive-retrieval` into `main`.
+- **P2: context deduplication kept a later re-import instead of the original
+  statement** (identical copies tie; the newer won the tie-break). The earliest copy
+  `(valid_from, created_at, id)` is now kept, at the best copy's position.
+- **P2: Kind e2e race after `helm rollback`**: `helm test` reached a terminating pod.
+- **Tried and reverted:** dividing the keyword rank by memory length packed all three
+  context facts but lowered LoCoMo recall@10 from 0.588 to 0.386. The context floor
+  stays 2 (BENCHMARKS.md §5).
 
 Evaluation results (synthetic, hand-labelled fixtures, deterministic, no LLM; one fresh
 tenant per evaluation; CI run [47014668602](https://github.com/vsakati6691/COGNIVEX/actions/runs/47014668602)).

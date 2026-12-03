@@ -49,6 +49,14 @@ All notable changes to this project are documented here. Format follows
   still suppressed a later identical copy that would have fit. Only packed items now
   count as seen. Found by the synthetic context evaluation
   (`benchmarks/evaluations`), regression test in `cognivex-core`.
+- **Context deduplication kept a later re-import instead of the original statement.**
+  Identical copies tie on relevance and the newer won the tie-break. Copies of one
+  content are now visited together at the best copy's position, earliest
+  `(valid_from, created_at, id)` first (the consolidation canonical rule); items keep
+  their own rank. Unit and DB regression tests (stabilization PR #13).
+- PRs #10 (evaluations) and #12 (consolidation proposals) were merged into
+  `perf/adaptive-retrieval` after it had been merged into `main`; PR #13 lands them.
+- Kind e2e: wait for terminating server pods before `helm test` after a rollback.
 
 ### Changed
 - **Conflict detection no longer reads only the newest 500 statements.** Candidates are

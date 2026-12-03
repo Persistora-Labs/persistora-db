@@ -136,6 +136,21 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 
 ## 5. Recorded runs
 
+### CI — 2026-12-03, LoCoMo with length-normalized keyword rank (reverted)
+
+Same data, embedder (`hash`) and harness as run 47016302750 below; the only change was
+`ts_rank_cd(..., 2)` (rank divided by memory length) in the keyword channel.
+
+| Run | Keyword rank | Recall@10 | Hit@10 | Context evidence coverage |
+|---|---|---|---|---|
+| [47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750) | `ts_rank_cd` (as on `main`) | 0.588 | 0.644 | 0.603 |
+| [47028718557](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028718557) | `ts_rank_cd`, flag 2 | **0.386** | **0.428** | **0.451** |
+| [47030713991](https://github.com/vsakati6691/COGNIVEX/actions/runs/47030713991) | reverted | 0.588 | 0.644 | 0.603 |
+
+Very short dialogue turns that share one word with a question outranked the evidence.
+The change made the synthetic context fixture pack all three required facts, but the
+regression on real conversations is larger, so it was reverted.
+
 ### CI — 2026-12-03, commit `fbd5331` ([run 47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750)) — LoCoMo, retrieval only
 
 This run measures retrieval only. There is no LLM reader or judge, so the numbers are
