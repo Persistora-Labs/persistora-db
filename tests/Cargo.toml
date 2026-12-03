@@ -38,6 +38,10 @@ path = "intelligence/memory_intelligence.rs"
 name = "insights"
 path = "integration/insights.rs"
 
+[[test]]
+name = "retrieval"
+path = "integration/retrieval.rs"
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true

@@ -186,6 +186,10 @@ config:
   # HNSW candidate list for vector search (pgvector hnsw.ef_search, 1-1000). Higher =
   # better recall, more database CPU. See docs/BENCHMARKS.md before tuning.
   hnswEfSearch: 100
+  # Auto vector retrieval: exact nearest neighbours (recall 1.0) when the caller's
+  # readable candidates (embedding space + filters) are at most this many, HNSW above
+  # it. 0 = HNSW unless a request asks for exact. See docs/QUERY_ENGINE.md.
+  exactSearchMaxRows: 10000
   # Failed authentications per client IP per minute before pre-auth rejection
   # (per replica; 0 disables). Behind an Ingress, set clientIpHeader too.
   authFailuresPerMinute: 120

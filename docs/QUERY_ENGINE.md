@@ -59,20 +59,83 @@ With `as_of`, all channels and the row load run against `memory_versions` with
 `as_of`. Keyword uses `to_tsvector` computed on the fly and vectors are compared exactly
 (no indexes on history) — cost grows with the tenant's history size.
 
-## 5. Known limitations
+## 5. Adaptive vector retrieval
 
-- **Filtered ANN recall.** HNSW is searched first and filters applied after; with
-  selective filters (one agent among many) pgvector may return fewer than k candidates.
-  `hnsw.iterative_scan = relaxed_order` (pgvector ≥0.8) continues scanning but is bounded
-  by pgvector's scan limits. Recall under filters has not yet been measured
-  (see [BENCHMARKS.md](BENCHMARKS.md); problem P1 in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md)).
+The vector channel runs one of two query shapes on the same filters and the same
+embedding space:
+
+- **exact**: distance to every readable candidate (`m.embedding <=> q`), recall 1.0;
+- **approximate**: the partial HNSW expression index for the dimension
+  (`(m.embedding::vector(dim)) <=> q`, dims 384/768/1024/1536) with
+  `hnsw.iterative_scan = relaxed_order`, `hnsw.ef_search = max(k, ef_search)` and an
+  exact re-sort of the candidates.
+
+`SearchRequest.vector_strategy` picks one: `auto` (default), `exact` or `approximate`;
+`ef_search` (1..1000) overrides the server default (`COGNIVEX_HNSW_EF_SEARCH`, 100) for
+approximate scans. `auto` decides in this order:
+
+| # | Condition | Path | `reason` |
+|---|---|---|---|
+| 1 | `as_of` (history has no vector index) | exact | `history` |
+| 2 | dimension without an HNSW index | exact | `unindexed_dimension` |
+| 3 | `vector_strategy` is `exact` / `approximate` | as requested | `requested` |
+| 4 | `COGNIVEX_EXACT_SEARCH_MAX_ROWS = 0` | approximate | `exact_disabled` |
+| 5 | this caller, space and filter set under-filled within 10 min | exact | `recent_underfill` |
+| 6 | readable candidates ≤ threshold (default 10 000) | exact | `small_candidate_set` |
+| 7 | index returned ≥ k rows | approximate | `large_candidate_set` |
+| 8 | index under-filled, filtered set ≤ 4 × threshold | approximate, then exact | `underfilled` |
+| 9 | index under-filled, filtered set larger | approximate (kept) | `underfilled_large_candidate_set` |
+
+**No full count per request.** The estimate is
+`SELECT count(*) FROM (SELECT 1 … LIMIT threshold + 1)` with the request's own tenant,
+visibility, liveness, space and filters, so it stops at the threshold. Requests without
+selective filters (`memory_types`, `agent_ids`, `user_id`, `source`, `metadata`,
+`entity`, `attribute`, `created_*`, `occurred_*`) share a cached estimate per caller and
+space for 60 s; filtered requests estimate their own filter set. Under-fills are
+remembered for 10 min per caller, space and filter-set digest. The caches are
+per replica, bounded (10 000 entries) and only change which correct path runs.
+
+**Authorization and diagnostics.** Both shapes apply the same predicates (tenant,
+visibility, liveness, filters, embedding space), so the strategy never changes what a
+caller can see. The estimate counts only rows the caller can read, so
+`estimated_candidates` reveals nothing about other agents' private memories or other
+tenants. Every response carries `retrieval`:
+
+```json
+"retrieval": {"vector_strategy": "auto", "vector_path": "exact", "reason": "small_candidate_set",
+              "estimated_candidates": 842, "exact_threshold": 10000, "ef_search": null}
+```
+
+The audit event records `vector_path`, and the Prometheus counter
+`cognivex_search_vector_path_total{path,reason}` counts decisions per replica.
+
+**Determinism.** Each path is deterministic (distance, then id). `auto` can choose
+differently over time (cache expiry, growth past the threshold, another replica), and
+approximate results can differ from exact ones; pass `"vector_strategy": "exact"` when a
+result must be reproducible. Ranking itself (§3) is unchanged.
+
+**Tuning.** `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (Helm `config.exactSearchMaxRows`,
+0..1 000 000): raise it when exact scans are cheap for your dimensions and hardware,
+lower it when p95 latency matters more than recall on large tenants, 0 restores the
+pre-adaptive behaviour (always the index). `scripts/explain-plans.sh` captures the exact
+(E1), estimate (E2) and index (V1–V4) plans and an ef_search recall sweep (R1).
+
+## 6. Known limitations
+
+- **Filtered ANN recall on large sets.** When more than 4 × threshold readable rows
+  match a selective filter and the HNSW scan under-fills, the index result is kept
+  (`underfilled_large_candidate_set`): fewer than k vector candidates. Raise
+  `ef_search`, narrow the filter, or request `exact`. Measured recall is in
+  [BENCHMARKS.md](BENCHMARKS.md) only where a run is recorded.
+- **Exact cost.** An exact scan reads every readable row in the space (up to the
+  threshold, or 4 × threshold after an under-fill): with 1536-d vectors and the default
+  threshold that is up to ~60 MB per query. Measure before raising the threshold.
 - **Filter-only retrieval** considers only the newest 400 matching memories, so an old
   but important memory can be missed when the filter matches more than 400 rows.
 - Keyword normalization is relative to the candidate set, so keyword scores are not
   comparable across queries.
-- If a client supplies an embedding without `embedding_model`, vectors of different
-  models with the same dimension are compared — meaningless similarities. Always pass
-  `embedding_model`.
+- A client-supplied embedding must name its `embedding_model` (400 otherwise);
+  vectors are compared only within one model, version and dimension.
 - The keyword channel matches documents containing ANY query term (lexemes from
   `plainto_tsquery`, OR-combined) and ranks them by `ts_rank_cd`, so documents covering
   more terms rank higher. No operator syntax (quotes, `-negation`, `OR`) is supported;

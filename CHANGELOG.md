@@ -5,6 +5,28 @@ All notable changes to this project are documented here. Format follows
 
 ## [0.3.0-alpha.1] — Unreleased (merged to `main` as `1ce3f22`; not tagged)
 
+### Added (Phase 5, branch `perf/adaptive-retrieval`)
+- **Adaptive vector retrieval**: `SearchRequest.vector_strategy` (`auto` default,
+  `exact`, `approximate`) and `ef_search` (1..1000). `auto` runs exact nearest-neighbour
+  search when the caller's readable candidates (bounded estimate, no full count) are at
+  most `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (default 10000, Helm
+  `config.exactSearchMaxRows`), the HNSW index above it, and falls back to exact search
+  when a filtered index scan under-fills. Responses carry `retrieval` diagnostics
+  (path, reason, estimate of rows the caller can read); metric
+  `cognivex_search_vector_path_total{path,reason}`; audit `vector_path`.
+- Benchmark harness measures each strategy and multi-agent / selective-filter
+  workloads (`--strategies`, `--agents`), stores raw per-query results, labels CI runs
+  `smoke`.
+- `scripts/explain-plans.sh`: exact vector (E1), candidate estimate (E2) and conflict
+  candidate (C1, C2) plans.
+
+### Changed
+- **Conflict detection no longer reads only the newest 500 statements.** Candidates are
+  generated per validity class on the fact-key index: every overlapping statement (up
+  to 1000, `candidates_truncated` beyond), up to 50 same-value statements, and the 25
+  nearest non-overlapping statements on each side. An old but still valid
+  contradiction is found however many newer, closed statements exist.
+
 ### Fixed (release readiness, branch `fix/alpha-release-readiness`)
 - **P1 mixed-version fact-history loss**: during a v0.2 → v0.3 rolling update, v0.2 pods
   snapshot versions with a column list that predates the fact columns, so their

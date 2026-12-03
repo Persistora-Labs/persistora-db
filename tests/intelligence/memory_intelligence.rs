@@ -915,3 +915,158 @@ async fn v02_writers_cannot_drop_fact_history() {
     assert_eq!(v.len(), 2);
     assert!(v.iter().all(|x| x.memory.fact.is_none()));
 }
+
+fn billing_at(
+    value: &str,
+    from: chrono::DateTime<Utc>,
+    to: Option<chrono::DateTime<Utc>>,
+    vis: Visibility,
+) -> CreateMemoryRequest {
+    CreateMemoryRequest {
+        valid_from: Some(from),
+        valid_to: to,
+        ..billing(value, vis)
+    }
+}
+
+/// Before v0.3.0-alpha.1 only the newest 500 memories (by `valid_from`) with the fact
+/// key were compared, so an old but still valid contradiction behind 500 newer, closed
+/// statements was missed. Candidates are now generated per validity class.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn conflict_candidates_are_not_limited_to_the_newest_500() {
+    let ts = start().await;
+    let admin = new_tenant(&ts).await;
+    let other = new_agent(&ts, &admin, Role::Writer, None).await;
+    let now = Utc::now();
+    let start_at = now - Duration::days(1000);
+    let old = admin
+        .create_memory(&billing_at("monthly", start_at, None, Visibility::Tenant))
+        .await
+        .unwrap()
+        .memory;
+    // 550 newer statements, each valid for one hour in the past (temporal changes),
+    // written by an agent whose rate limit allows the burst.
+    let bulk = new_agent(&ts, &admin, Role::Writer, Some(100_000)).await;
+    let mut set = tokio::task::JoinSet::new();
+    for chunk in 0..11 {
+        let c = bulk.clone();
+        set.spawn(async move {
+            for i in 0..50 {
+                let k = chunk * 50 + i;
+                let from = start_at + Duration::days(1) + Duration::hours(k);
+                c.create_memory(&billing_at(
+                    &format!("plan-{k}"),
+                    from,
+                    Some(from + Duration::hours(1)),
+                    Visibility::Tenant,
+                ))
+                .await
+                .unwrap();
+            }
+        });
+    }
+    while let Some(r) = set.join_next().await {
+        r.unwrap();
+    }
+    // An overlapping memory the caller cannot read is never compared.
+    other
+        .create_memory(&billing_at("weekly", start_at, None, Visibility::Private))
+        .await
+        .unwrap();
+
+    let r = admin.detect_conflicts(&proposed("annual")).await.unwrap();
+    assert!(!r.candidates_truncated);
+    // 1 overlapping + the 25 nearest earlier temporal changes.
+    assert_eq!(r.compared, 26);
+    let c = &r.conflicts[0];
+    assert_eq!(c.existing_memory_id, old.id);
+    assert_eq!(c.conflict_type, ConflictType::Contradiction);
+    assert_eq!(
+        r.conflicts
+            .iter()
+            .filter(|a| a.conflict_type == ConflictType::Contradiction)
+            .count(),
+        1
+    );
+    // A duplicate deep in history is still found (same value, any time).
+    let r = admin.detect_conflicts(&proposed("plan-3")).await.unwrap();
+    assert!(
+        r.conflicts
+            .iter()
+            .any(|a| a.conflict_type == ConflictType::Duplicate),
+        "old same-value statement not compared"
+    );
+    // The other agent sees its own private statement and the tenant-visible ones.
+    let r = other.detect_conflicts(&proposed("annual")).await.unwrap();
+    assert_eq!(
+        r.conflicts
+            .iter()
+            .filter(|a| a.conflict_type == ConflictType::Contradiction)
+            .count(),
+        2
+    );
+}
+
+/// Conflicts are decided on valid time, also for statements entirely in the past.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn conflict_candidates_respect_historical_validity() {
+    let ts = start().await;
+    let c = new_tenant(&ts).await;
+    let now = Utc::now();
+    let a = c
+        .create_memory(&billing_at(
+            "monthly",
+            now - Duration::days(10),
+            Some(now - Duration::days(5)),
+            Visibility::Tenant,
+        ))
+        .await
+        .unwrap()
+        .memory;
+    let b = c
+        .create_memory(&billing_at(
+            "annual",
+            now - Duration::days(7),
+            None,
+            Visibility::Tenant,
+        ))
+        .await
+        .unwrap()
+        .memory;
+    // A (closed, in the past) overlapped B for two days: a contradiction.
+    let r = c
+        .detect_conflicts(&DetectConflictsRequest {
+            memory_id: Some(a.id),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(r.compared, 1);
+    assert_eq!(r.conflicts[0].existing_memory_id, b.id);
+    assert_eq!(r.conflicts[0].conflict_type, ConflictType::Contradiction);
+    // A proposal for a period before both: temporal changes only, both compared.
+    let mut early = proposed("weekly");
+    let p = early.proposed.as_mut().unwrap();
+    p.valid_from = Some(now - Duration::days(30));
+    p.valid_to = Some(now - Duration::days(20));
+    let r = c.detect_conflicts(&early).await.unwrap();
+    assert_eq!(r.compared, 2);
+    assert!(
+        r.conflicts
+            .iter()
+            .all(|x| x.conflict_type == ConflictType::TemporalChange)
+    );
+    // A proposal ending exactly when A starts does not overlap it (half-open).
+    let mut adjacent = proposed("weekly");
+    let p = adjacent.proposed.as_mut().unwrap();
+    p.valid_from = Some(now - Duration::days(12));
+    p.valid_to = Some(a.valid_from);
+    let r = c.detect_conflicts(&adjacent).await.unwrap();
+    assert!(
+        r.conflicts
+            .iter()
+            .all(|x| x.conflict_type == ConflictType::TemporalChange)
+    );
+}

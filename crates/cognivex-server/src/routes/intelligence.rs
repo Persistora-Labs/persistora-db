@@ -64,6 +64,7 @@ pub async fn detect_conflicts(
         conflicts: out.conflicts,
         compared: out.compared,
         proposed_fact: out.proposed_fact,
+        candidates_truncated: out.candidates_truncated,
     }))
 }
 
@@ -222,6 +223,8 @@ pub async fn compile_context(
             .recency_half_life_hours
             .unwrap_or(DEFAULT_HALF_LIFE_HOURS),
         include_embedding: false,
+        vector_strategy: Default::default(),
+        ef_search: None,
     };
     let out = st.store.search(&ctx, &spec).await?;
     let candidates: Vec<PackCandidate> = out

@@ -85,6 +85,7 @@ async fn connect(db: &DbArgs, audit_reads: bool) -> anyhow::Result<Store> {
         acquire_timeout: Duration::from_millis(db.db_acquire_timeout_ms.max(100)),
         audit_reads,
         hnsw_ef_search: db.hnsw_ef_search,
+        exact_search_max_rows: db.exact_search_max_rows,
         ..StoreConfig::default()
     };
     let deadline = Instant::now() + Duration::from_secs(db.db_connect_retry_secs);

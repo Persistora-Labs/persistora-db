@@ -1,20 +1,114 @@
 //! Hybrid retrieval: keyword (PostgreSQL full-text) + vector (pgvector cosine) +
 //! structured filters, fused deterministically by `cognivex_core::ranking`.
+//!
+//! Adaptive vector retrieval (docs/QUERY_ENGINE.md): the vector channel computes exact
+//! nearest neighbours when the caller's readable candidate set (embedding space +
+//! filters) is small, and uses the HNSW index otherwise, falling back to exact when
+//! the index under-fills because filters are selective. Estimates are bounded
+//! (`LIMIT threshold + 1`) and cached per replica, so no request runs a full count.
 
 use crate::audit::{self, AuditEvent};
 use crate::rows::{MEM_COLS, VER_COLS, memory_from_row, strip_embedding};
 use crate::{Ctx, Isolation, Result, Store, with_retry};
 use chrono::{DateTime, Utc};
-use cognivex_core::api::{SearchFilters, SearchHit};
+use cognivex_core::api::{
+    RetrievalDiagnostics, RetrievalReason, SearchFilters, SearchHit, VectorPath, VectorStrategy,
+};
 use cognivex_core::ranking::{self, Candidate, Fusion, RankParams, RankWeights};
 use cognivex_core::{Memory, Principal};
 use serde_json::json;
 use sqlx::{PgConnection, Postgres, QueryBuilder, Row};
 use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// Dimensions that have a partial HNSW index (see the initial migration).
 pub const INDEXED_DIMS: [usize; 4] = [384, 768, 1024, 1536];
+
+/// Default `exact_search_max_rows`: auto uses exact search up to this many readable
+/// candidates. Exact distance computation over 10,000 384-d vectors is a few ms of
+/// database CPU; recall is 1.0 by construction (docs/BENCHMARKS.md).
+pub const DEFAULT_EXACT_SEARCH_MAX_ROWS: u32 = 10_000;
+/// After an index under-fill, exact search is used if the filtered set is at most this
+/// multiple of `exact_search_max_rows`.
+const UNDERFILL_EXACT_FACTOR: u32 = 4;
+/// Unfiltered candidate estimates are reused this long (per replica).
+const ESTIMATE_TTL: Duration = Duration::from_secs(60);
+/// After an under-fill fell back to exact, the same caller/space/filter shape goes exact
+/// directly for this long.
+const UNDERFILL_TTL: Duration = Duration::from_secs(600);
+/// Bound on cached entries per map (oldest-first eviction is not needed: stale entries
+/// are dropped, then the map is cleared if still full).
+const MAX_CACHE_ENTRIES: usize = 10_000;
+
+/// Readable candidates of one caller in one embedding space, and a digest of the
+/// request's selective filters (`None` without any). Admins share one key per tenant.
+/// The digest keeps an under-fill seen with one filter set from forcing exact search on
+/// other filter sets; a collision only changes which (correct) path is taken.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct SpaceKey {
+    tenant: Uuid,
+    agent: Option<Uuid>,
+    dim: usize,
+    model: String,
+    version: Option<String>,
+    filters: Option<u64>,
+}
+
+fn filters_digest(f: &SearchFilters) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    serde_json::to_string(f).unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+/// Per-replica retrieval statistics: bounded candidate estimates and recent under-fills.
+/// Losing them (restart, another replica) only costs one extra bounded estimate.
+#[derive(Debug, Default)]
+pub struct RetrievalState {
+    estimates: Mutex<HashMap<SpaceKey, (u32, Instant)>>,
+    underfills: Mutex<HashMap<SpaceKey, (u32, Instant)>>,
+}
+
+fn cache_get<K: Eq + Hash>(
+    m: &Mutex<HashMap<K, (u32, Instant)>>,
+    k: &K,
+    ttl: Duration,
+) -> Option<u32> {
+    let map = m.lock().unwrap_or_else(|p| p.into_inner());
+    map.get(k)
+        .filter(|(_, at)| at.elapsed() < ttl)
+        .map(|(v, _)| *v)
+}
+
+fn cache_put<K: Eq + Hash>(m: &Mutex<HashMap<K, (u32, Instant)>>, k: K, v: u32, ttl: Duration) {
+    let mut map = m.lock().unwrap_or_else(|p| p.into_inner());
+    if map.len() >= MAX_CACHE_ENTRIES && !map.contains_key(&k) {
+        map.retain(|_, (_, at)| at.elapsed() < ttl);
+        if map.len() >= MAX_CACHE_ENTRIES {
+            map.clear();
+        }
+    }
+    map.insert(k, (v, Instant::now()));
+}
+
+/// Filters that can shrink the candidate set a lot (and so starve a post-filtered index
+/// scan). `valid_at`, `min_confidence` and `min_importance` usually keep most rows.
+fn has_selective_filters(f: &SearchFilters) -> bool {
+    f.memory_types.is_some()
+        || f.agent_ids.is_some()
+        || f.user_id.is_some()
+        || f.source.is_some()
+        || f.metadata.is_some()
+        || f.entity.is_some()
+        || f.attribute.is_some()
+        || f.created_after.is_some()
+        || f.created_before.is_some()
+        || f.occurred_after.is_some()
+        || f.occurred_before.is_some()
+}
 
 /// Per-candidate (rank, score) in the keyword and vector channels.
 type ChannelHits = (Option<(usize, f64)>, Option<(usize, f64)>);
@@ -36,6 +130,9 @@ pub struct SearchSpec {
     pub weights: RankWeights,
     pub half_life_hours: f64,
     pub include_embedding: bool,
+    pub vector_strategy: VectorStrategy,
+    /// Per-request `hnsw.ef_search` (validated 1..=1000); `None` = server setting.
+    pub ef_search: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -44,6 +141,7 @@ pub struct SearchOutcome {
     pub keyword_candidates: u32,
     pub vector_candidates: u32,
     pub filter_candidates: u32,
+    pub retrieval: RetrievalDiagnostics,
 }
 
 impl SearchSpec {
@@ -188,30 +286,73 @@ async fn keyword_channel(
         .collect()
 }
 
-async fn vector_channel(
+/// Embedding-space predicate: same dimension, model and (when given) model version.
+fn push_space(qb: &mut QueryBuilder<Postgres>, s: &SearchSpec, model: &str, dim: usize) {
+    qb.push(" AND m.embedding_dim = ").push_bind(dim as i32);
+    qb.push(" AND m.embedding_model = ")
+        .push_bind(model.to_string());
+    if let Some(version) = &s.embedding_model_version {
+        qb.push(" AND m.embedding_model_version = ")
+            .push_bind(version.clone());
+    }
+}
+
+/// Readable live candidates of `s` (its filters, its embedding space), counted up to
+/// `cap + 1` rows: bounded work, and a result above `cap` means "more than `cap`".
+async fn estimate_candidates(
+    conn: &mut PgConnection,
+    p: &Principal,
+    s: &SearchSpec,
+    now: DateTime<Utc>,
+    model: &str,
+    dim: usize,
+    cap: u32,
+) -> Result<u32> {
+    let mut qb = QueryBuilder::<Postgres>::new("SELECT count(*) FROM (SELECT 1 FROM memories m");
+    push_filters(&mut qb, p, s, now);
+    push_space(&mut qb, s, model, dim);
+    qb.push(" LIMIT ").push_bind(i64::from(cap) + 1).push(") e");
+    let n: i64 = qb.build_query_scalar().fetch_one(conn).await?;
+    Ok(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// How one vector query runs.
+#[derive(Debug, Clone, Copy)]
+enum VectorMode {
+    /// Distance to every candidate (the expression matches no index).
+    Exact,
+    /// HNSW expression index with this `ef_search`.
+    Index(u32),
+}
+
+async fn vector_query(
     conn: &mut PgConnection,
     p: &Principal,
     s: &SearchSpec,
     now: DateTime<Utc>,
     v: &[f32],
-    ef_search: u32,
+    model: &str,
+    mode: VectorMode,
 ) -> Result<Vec<(Uuid, f64)>> {
     let (tbl, id) = table(s);
     let dim = v.len();
-    // `dim` is a validated integer (1..=max_embedding_dim), never user text.
-    let expr = if s.as_of.is_none() && INDEXED_DIMS.contains(&dim) {
-        format!("(m.embedding::vector({dim}))")
-    } else {
-        "m.embedding".to_string()
+    // `dim` is a validated integer (1..=max_embedding_dim), never user text. Only the
+    // `::vector(dim)` expression matches the partial HNSW indexes; the bare column
+    // forces exact distance computation.
+    let expr = match mode {
+        VectorMode::Index(ef) => {
+            // sqlx reuses prepared statements; after five executions PostgreSQL may
+            // switch to a generic plan that knows neither the query vector nor the LIMIT
+            // and can fall back to a sequential scan. Custom plans keep the HNSW plan
+            // shown by scripts/explain-plans.sh. Transaction-local settings.
+            sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true), set_config('plan_cache_mode', 'force_custom_plan', true)")
+                .bind(ef.to_string())
+                .execute(&mut *conn)
+                .await?;
+            format!("(m.embedding::vector({dim}))")
+        }
+        VectorMode::Exact => "m.embedding".to_string(),
     };
-    // sqlx reuses prepared statements; after five executions PostgreSQL may switch to a
-    // generic plan that knows neither the query vector nor the LIMIT and can fall back
-    // to a sequential scan (exact, but O(rows) per query). Custom plans keep the plan
-    // shown by scripts/explain-plans.sh (HNSW). Transaction-local, like the others.
-    sqlx::query("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), set_config('hnsw.ef_search', $1, true), set_config('plan_cache_mode', 'force_custom_plan', true)")
-        .bind(s.candidate_k().max(i64::from(ef_search)).clamp(1, 1000).to_string())
-        .execute(&mut *conn)
-        .await?;
     // `relaxed_order` iterative scans may return index candidates slightly out of
     // distance order, so the candidates are materialized and re-sorted exactly (the
     // pattern pgvector documents; `+ 0` keeps the planner from assuming the inner order).
@@ -222,19 +363,8 @@ async fn vector_channel(
     qb.push_bind(pgvector::Vector::from(v.to_vec()));
     qb.push(format!("::vector({dim})) AS dist FROM {tbl}"));
     push_filters(&mut qb, p, s, now);
-    qb.push(" AND m.embedding_dim = ").push_bind(dim as i32);
     // Never compare vectors from different embedding spaces.
-    match &s.embedding_model {
-        Some(model) => {
-            qb.push(" AND m.embedding_model = ")
-                .push_bind(model.clone());
-        }
-        None => return Ok(Vec::new()),
-    }
-    if let Some(version) = &s.embedding_model_version {
-        qb.push(" AND m.embedding_model_version = ")
-            .push_bind(version.clone());
-    }
+    push_space(&mut qb, s, model, dim);
     // `id` breaks distance ties so exact (non-indexed) scans pick deterministic rows.
     qb.push(" ORDER BY dist, id LIMIT ")
         .push_bind(s.candidate_k())
@@ -243,6 +373,130 @@ async fn vector_channel(
     rows.iter()
         .map(|r| Ok((r.try_get("id")?, r.try_get("sim")?)))
         .collect()
+}
+
+/// The vector channel with strategy selection (see the module docs).
+async fn vector_channel(
+    conn: &mut PgConnection,
+    store: &Store,
+    p: &Principal,
+    s: &SearchSpec,
+    now: DateTime<Utc>,
+    v: &[f32],
+) -> Result<(Vec<(Uuid, f64)>, RetrievalDiagnostics)> {
+    let threshold = store.exact_search_max_rows();
+    let mut d = RetrievalDiagnostics {
+        vector_strategy: s.vector_strategy,
+        vector_path: VectorPath::None,
+        reason: RetrievalReason::NoVectorQuery,
+        estimated_candidates: None,
+        exact_threshold: threshold,
+        ef_search: None,
+    };
+    let Some(model) = s.embedding_model.as_deref() else {
+        return Ok((Vec::new(), d));
+    };
+    let dim = v.len();
+    let ef = u32::try_from(
+        s.candidate_k()
+            .max(i64::from(s.ef_search.unwrap_or(store.hnsw_ef_search())))
+            .clamp(1, 1000),
+    )
+    .unwrap_or(1000);
+    let exact = VectorMode::Exact;
+    let index = VectorMode::Index(ef);
+
+    if s.as_of.is_some() || !INDEXED_DIMS.contains(&dim) {
+        d.reason = if s.as_of.is_some() {
+            RetrievalReason::History
+        } else {
+            RetrievalReason::UnindexedDimension
+        };
+        d.vector_path = VectorPath::Exact;
+        return Ok((vector_query(conn, p, s, now, v, model, exact).await?, d));
+    }
+    match s.vector_strategy {
+        VectorStrategy::Exact => {
+            d.reason = RetrievalReason::Requested;
+            d.vector_path = VectorPath::Exact;
+            return Ok((vector_query(conn, p, s, now, v, model, exact).await?, d));
+        }
+        VectorStrategy::Approximate => {
+            d.reason = RetrievalReason::Requested;
+            d.vector_path = VectorPath::Approximate;
+            d.ef_search = Some(ef);
+            return Ok((vector_query(conn, p, s, now, v, model, index).await?, d));
+        }
+        VectorStrategy::Auto => {}
+    }
+    if threshold == 0 {
+        d.reason = RetrievalReason::ExactDisabled;
+        d.vector_path = VectorPath::Approximate;
+        d.ef_search = Some(ef);
+        return Ok((vector_query(conn, p, s, now, v, model, index).await?, d));
+    }
+
+    let filtered = has_selective_filters(&s.filters);
+    let key = SpaceKey {
+        tenant: p.tenant_id,
+        agent: (!p.role.is_admin()).then_some(p.agent_id),
+        dim,
+        model: model.to_string(),
+        version: s.embedding_model_version.clone(),
+        filters: filtered.then(|| filters_digest(&s.filters)),
+    };
+    let state = store.retrieval_state();
+    if let Some(n) = cache_get(&state.underfills, &key, UNDERFILL_TTL) {
+        d.reason = RetrievalReason::RecentUnderfill;
+        d.estimated_candidates = Some(n);
+        d.vector_path = VectorPath::Exact;
+        return Ok((vector_query(conn, p, s, now, v, model, exact).await?, d));
+    }
+    // Unfiltered requests share a cached estimate of the caller's readable candidates in
+    // this embedding space; filtered ones are estimated with their filters (bounded).
+    let est = if filtered {
+        estimate_candidates(conn, p, s, now, model, dim, threshold).await?
+    } else if let Some(n) = cache_get(&state.estimates, &key, ESTIMATE_TTL) {
+        n
+    } else {
+        let base = SearchSpec {
+            filters: SearchFilters::default(),
+            ..s.clone()
+        };
+        let n = estimate_candidates(conn, p, &base, now, model, dim, threshold).await?;
+        cache_put(&state.estimates, key.clone(), n, ESTIMATE_TTL);
+        n
+    };
+    d.estimated_candidates = Some(est);
+    if est <= threshold {
+        d.reason = RetrievalReason::SmallCandidateSet;
+        d.vector_path = VectorPath::Exact;
+        return Ok((vector_query(conn, p, s, now, v, model, exact).await?, d));
+    }
+
+    d.ef_search = Some(ef);
+    let rows = vector_query(conn, p, s, now, v, model, index).await?;
+    if rows.len() as i64 >= s.candidate_k() {
+        d.reason = RetrievalReason::LargeCandidateSet;
+        d.vector_path = VectorPath::Approximate;
+        return Ok((rows, d));
+    }
+    // The index scan (iterative, bounded by hnsw.max_scan_tuples) found fewer rows than
+    // the channel asks for although more than `threshold` rows are readable in this
+    // space: the filters starve it. Exact search, if the filtered set is bounded.
+    let cap = threshold.saturating_mul(UNDERFILL_EXACT_FACTOR);
+    let filtered_est = estimate_candidates(conn, p, s, now, model, dim, cap).await?;
+    d.estimated_candidates = Some(filtered_est);
+    if filtered_est <= cap {
+        cache_put(&state.underfills, key, filtered_est, UNDERFILL_TTL);
+        d.reason = RetrievalReason::Underfilled;
+        d.vector_path = VectorPath::ApproximateThenExact;
+        d.ef_search = None;
+        return Ok((vector_query(conn, p, s, now, v, model, exact).await?, d));
+    }
+    d.reason = RetrievalReason::UnderfilledLargeCandidateSet;
+    d.vector_path = VectorPath::Approximate;
+    Ok((rows, d))
 }
 
 async fn filter_channel(
@@ -316,9 +570,19 @@ impl Store {
             Some(q) => keyword_channel(&mut tx, p, s, now, q).await?,
             None => Vec::new(),
         };
-        let vec = match &s.embedding {
-            Some(v) => vector_channel(&mut tx, p, s, now, v, self.hnsw_ef_search()).await?,
-            None => Vec::new(),
+        let (vec, retrieval) = match &s.embedding {
+            Some(v) => vector_channel(&mut tx, self, p, s, now, v).await?,
+            None => (
+                Vec::new(),
+                RetrievalDiagnostics {
+                    vector_strategy: s.vector_strategy,
+                    vector_path: VectorPath::None,
+                    reason: RetrievalReason::NoVectorQuery,
+                    estimated_candidates: None,
+                    exact_threshold: self.exact_search_max_rows(),
+                    ef_search: None,
+                },
+            ),
         };
         let filt = if s.query.is_none() && s.embedding.is_none() {
             filter_channel(&mut tx, p, s, now).await?
@@ -387,6 +651,7 @@ impl Store {
                     "returned_ids": returned,
                     "keyword": s.query.is_some(),
                     "vector": s.embedding.is_some(),
+                    "vector_path": retrieval.vector_path,
                     "as_of": s.as_of,
                 })),
             )
@@ -398,6 +663,7 @@ impl Store {
             keyword_candidates: kw.len() as u32,
             vector_candidates: vec.len() as u32,
             filter_candidates: filt.len() as u32,
+            retrieval,
         })
     }
 }

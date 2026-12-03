@@ -370,6 +370,11 @@ pub fn validate_search(r: &SearchRequest, limits: &Limits) -> VResult {
             format!("must be 1..={}", limits.max_search_limit),
         ));
     }
+    if let Some(ef) = r.ef_search
+        && !(1..=1000).contains(&ef)
+    {
+        return Err(err("ef_search", "must be 1..=1000"));
+    }
     if let Some(w) = &r.weights
         && !w
             .all()

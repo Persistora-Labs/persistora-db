@@ -4,7 +4,9 @@
 Measures, against a running server:
   * write throughput (memories/s) for N records with client-supplied embeddings,
   * search latency p50/p95/p99 for vector-only and hybrid queries,
-  * vector recall@k versus exact brute-force cosine search over the same vectors.
+  * vector recall@k versus exact brute-force cosine search over the same vectors,
+    per vector_strategy (auto / approximate / exact) and, with --agents > 1, for a
+    multi-agent tenant: all rows, one agent's private rows, and an agent_ids filter.
 
 Vectors are deterministic (seeded), so runs are repeatable. Two distributions:
 
@@ -75,6 +77,22 @@ def pct(values, p):
     return s[i]
 
 
+VECTOR_ONLY = {"keyword": 0, "vector": 1, "recency": 0, "importance": 0, "confidence": 0}
+
+
+def exact_top_k(q, corpus, subset, k):
+    """Indices of the exact top-k (cosine on unit vectors) among `subset`."""
+    return sorted(subset, key=lambda j: (-sum(a * b for a, b in zip(q, corpus[j][1])), j))[:k]
+
+
+def summarize(lat, recalls, paths):
+    ms = lambda xs: {f"p{p}": round(pct(xs, p) * 1000, 2) for p in (50, 95, 99)}  # noqa: E731
+    return {"queries": len(lat), "latency_ms": ms(lat),
+            "recall_at_k_mean": round(statistics.mean(recalls), 4),
+            "recall_at_k_min": min(recalls), "recall_at_k_p05": pct(recalls, 5),
+            "paths": dict(sorted(paths.items()))}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--records", type=int, default=2000)
@@ -88,16 +106,28 @@ def main():
     ap.add_argument("--clusters", type=int, default=50)
     ap.add_argument("--spread", type=float, default=0.5, help="cluster std-dev in latent space")
     ap.add_argument("--noise", type=float, default=0.5, help="isotropic noise per output dimension")
+    ap.add_argument("--strategies", default="auto,approximate,exact",
+                    help="comma-separated vector_strategy values to measure (approximate = pre-0.3 behaviour)")
+    ap.add_argument("--agents", type=int, default=1,
+                    help="writer agents; record i belongs (privately) to agent i %% agents. With >1, "
+                         "also measures 'own' (agent 0 searching its private records among all) and "
+                         "'filtered' (an admin filtering agent_ids=[agent 0])")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
+    strategies = [x for x in args.strategies.split(",") if x]
 
     url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
     op = Cognivex(url, admin_token=os.environ["COGNIVEX_ADMIN_TOKEN"], timeout=120)
     tenant = op.create_tenant(f"bench-{uuid.uuid4().hex[:8]}")
     admin = Cognivex(url, api_key=tenant["api_key"], timeout=120)
-    # A dedicated agent with a high rate limit so the limiter does not distort results.
-    agent = admin.agents.create("bench", role="writer", rate_limit_per_minute=1_000_000, query_timeout_ms=60000)
-    db = Cognivex(url, api_key=agent["api_key"], timeout=120)
+
+    # Dedicated agents with a high rate limit so the limiter does not distort results.
+    def agent(name, role):
+        a = admin.agents.create(name, role=role, rate_limit_per_minute=1_000_000, query_timeout_ms=60000)
+        return a["agent"]["id"], Cognivex(url, api_key=a["api_key"], timeout=120)
+
+    writers = [agent(f"bench-{i}", "writer") for i in range(max(1, args.agents))]
+    reader_admin = agent("bench-admin", "admin")[1] if args.agents > 1 else None
 
     rng = random.Random(args.seed)
     model = f"bench-{args.distribution}-{args.dim}"
@@ -107,51 +137,76 @@ def main():
         text = " ".join(rng.choice(WORDS) for _ in range(12)) + f" record {i}"
         corpus.append((text, sample()))
 
-    def write(item):
-        text, vec = item
+    def write(i):
+        text, vec = corpus[i]
+        db = writers[i % len(writers)][1]
         t = time.perf_counter()
         r = db.memories.create("semantic", text, embedding=vec, embedding_model=model, deduplicate=False)
         return r["memory"]["id"], time.perf_counter() - t
 
     t0 = time.perf_counter()
     with ThreadPoolExecutor(max_workers=args.concurrency) as ex:
-        written = list(ex.map(write, corpus))
+        written = list(ex.map(write, range(len(corpus))))
     write_secs = time.perf_counter() - t0
     ids = [w[0] for w in written]
     write_lat = [w[1] for w in written]
 
     queries = [sample() for _ in range(args.queries)]
-    vec_lat, hyb_lat, recalls = [], [], []
+    everything = range(len(corpus))
+    mine = [j for j in everything if j % len(writers) == 0]
+    # (name, client, subset the client should find, extra search kwargs)
+    if args.agents > 1:
+        workloads = [("all", reader_admin, everything, {}),
+                     ("own", writers[0][1], mine, {}),
+                     ("filtered", reader_admin, mine, {"agent_ids": [writers[0][0]]})]
+    else:
+        workloads = [("all", writers[0][1], everything, {})]
+
+    vector, raw = {}, {}
+    for name, client, subset, extra in workloads:
+        exact_sets = [{ids[j] for j in exact_top_k(q, corpus, subset, args.k)} for q in queries]
+        for strategy in strategies:
+            lat, recalls, paths = [], [], {}
+            for q, exact_ids in zip(queries, exact_sets):
+                t = time.perf_counter()
+                r = client.memories.search(embedding=q, embedding_model=model, limit=args.k,
+                                           weights=VECTOR_ONLY, vector_strategy=strategy, **extra)
+                lat.append(time.perf_counter() - t)
+                got = {h["memory"]["id"] for h in r["results"]}
+                recalls.append(len(got & exact_ids) / min(args.k, len(exact_ids)))
+                d = r.get("retrieval") or {}
+                key = f"{d.get('vector_path')}/{d.get('reason')}"
+                paths[key] = paths.get(key, 0) + 1
+            vector.setdefault(name, {})[strategy] = summarize(lat, recalls, paths)
+            raw.setdefault(name, {})[strategy] = {"latency_s": [round(x, 6) for x in lat],
+                                                  "recall_at_k": recalls}
+
+    hyb_lat = []
     for q in queries:
-        exact = sorted(range(len(corpus)), key=lambda j: -sum(a * b for a, b in zip(q, corpus[j][1])))[: args.k]
-        exact_ids = {ids[j] for j in exact}
         t = time.perf_counter()
-        r = db.memories.search(embedding=q, embedding_model=model, limit=args.k,
-                               weights={"keyword": 0, "vector": 1, "recency": 0, "importance": 0, "confidence": 0})
-        vec_lat.append(time.perf_counter() - t)
-        got = {h["memory"]["id"] for h in r["results"]}
-        recalls.append(len(got & exact_ids) / args.k)
-        t = time.perf_counter()
-        db.memories.search(" ".join(rng.choice(WORDS) for _ in range(3)), embedding=q,
-                           embedding_model=model, limit=args.k)
+        workloads[0][1].memories.search(" ".join(rng.choice(WORDS) for _ in range(3)), embedding=q,
+                                        embedding_model=model, limit=args.k)
         hyb_lat.append(time.perf_counter() - t)
 
     ms = lambda xs: {f"p{p}": round(pct(xs, p) * 1000, 2) for p in (50, 95, 99)}  # noqa: E731
     result = {
+        "label": "smoke" if os.environ.get("GITHUB_ACTIONS") == "true" else "local",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "params": vars(args),
         "environment": {"python": platform.python_version(), "machine": platform.machine(),
                         "system": platform.system(), "server": op.health()},
         "write": {"records": args.records, "seconds": round(write_secs, 3),
                   "throughput_per_s": round(args.records / write_secs, 1), "latency_ms": ms(write_lat)},
-        "search_vector": {"latency_ms": ms(vec_lat), "recall_at_k_mean": round(statistics.mean(recalls), 4),
-                          "recall_at_k_min": min(recalls),
-                          "recall_at_k_p05": pct(recalls, 5)},
+        "workload_rows": {name: len(subset) for name, _, subset, _ in workloads},
+        "search_vector": vector,
         "search_hybrid": {"latency_ms": ms(hyb_lat)},
+        "raw": raw,
         "notes": "Client-side wall-clock latencies over HTTP/1.1 from one host; includes JSON encoding. "
-                 "Exact baseline is brute-force cosine in Python over the same vectors.",
+                 "Exact baseline is brute-force cosine in Python over the vectors the caller may read. "
+                 "'approximate' is the pre-0.3 behaviour (always the HNSW index). Runs on shared CI "
+                 "runners are smoke tests, not comparable benchmarks.",
     }
-    print(json.dumps(result, indent=2))
+    print(json.dumps({k: v for k, v in result.items() if k != "raw"}, indent=2))
     if args.out:
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:

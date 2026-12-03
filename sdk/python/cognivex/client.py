@@ -149,7 +149,10 @@ class Memories:
                created_after: Optional[datetime] = None, created_before: Optional[datetime] = None,
                as_of: Optional[datetime] = None, fusion: Optional[str] = None,
                weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None,
-               entity: Optional[str] = None, attribute: Optional[str] = None) -> dict:
+               entity: Optional[str] = None, attribute: Optional[str] = None,
+               vector_strategy: Optional[str] = None, ef_search: Optional[int] = None) -> dict:
+        """Hybrid search. ``vector_strategy`` is ``auto`` (default), ``exact`` or
+        ``approximate``; the response's ``retrieval`` object reports the path taken."""
         filters = _clean(dict(
             memory_types=list(memory_types) if memory_types else None,
             agent_ids=list(agent_ids) if agent_ids else None, user_id=user_id, source=source,
@@ -162,6 +165,7 @@ class Memories:
             embedding_model_version=embedding_model_version, limit=limit,
             filters=filters or None, as_of=as_of, fusion=fusion, weights=weights,
             recency_half_life_hours=recency_half_life_hours,
+            vector_strategy=vector_strategy, ef_search=ef_search,
         ))
         return self._h.request("POST", "/v1/memories/search", body)
 

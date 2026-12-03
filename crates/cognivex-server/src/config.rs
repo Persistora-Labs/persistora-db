@@ -37,6 +37,13 @@ pub struct DbArgs {
     #[arg(long, env = "COGNIVEX_HNSW_EF_SEARCH", default_value_t = cognivex_storage::DEFAULT_HNSW_EF_SEARCH,
           value_parser = clap::value_parser!(u32).range(1..=1000))]
     pub hnsw_ef_search: u32,
+    /// Auto vector retrieval computes exact nearest neighbours (recall 1.0) when the
+    /// caller's readable candidates in the query's embedding space and filters are at
+    /// most this many, and uses the HNSW index above it. 0 = never choose exact
+    /// automatically. Estimates are bounded and cached per replica.
+    #[arg(long, env = "COGNIVEX_EXACT_SEARCH_MAX_ROWS", default_value_t = cognivex_storage::DEFAULT_EXACT_SEARCH_MAX_ROWS,
+          value_parser = clap::value_parser!(u32).range(0..=1_000_000))]
+    pub exact_search_max_rows: u32,
 }
 
 #[derive(Clone, Args)]

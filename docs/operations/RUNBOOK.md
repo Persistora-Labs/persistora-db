@@ -17,6 +17,7 @@ Empty values are treated as unset. Server binary: `cognivex-server serve`.
 | `COGNIVEX_DB_MAX_CONNECTIONS` | 20 | sqlx pool size (per replica) |
 | `COGNIVEX_DB_ACQUIRE_TIMEOUT_MS` | 5000 | Wait for a pooled connection |
 | `COGNIVEX_HNSW_EF_SEARCH` | 100 | pgvector `hnsw.ef_search` floor for vector search (1–1000); recall vs. CPU |
+| `COGNIVEX_EXACT_SEARCH_MAX_ROWS` | 10000 | Adaptive retrieval: exact vector search when the caller's readable candidates are at most this many (0 = always the HNSW index); see QUERY_ENGINE.md §5 |
 | `COGNIVEX_DB_CONNECT_RETRY_SECS` | 0 | Keep retrying the initial connection this long (containers starting before the database) |
 | `COGNIVEX_BIND` | `127.0.0.1:8080` | Use `0.0.0.0:8080` in containers |
 | `COGNIVEX_ADMIN_TOKEN` | unset | ≥32 chars; unset disables `/v1/admin/*` (404) |

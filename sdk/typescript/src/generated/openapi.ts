@@ -731,8 +731,15 @@ export interface components {
         };
         DetectConflictsResponse: {
             /**
+             * @description More than 1000 readable memories overlap the proposal: the ones that became
+             *     valid earliest were not compared. Narrow the proposal's validity period.
+             */
+            candidates_truncated?: boolean;
+            /**
              * Format: int32
-             * @description Number of stored memories with the same entity and attribute that were compared.
+             * @description Number of stored memories with the same entity and attribute that were compared:
+             *     every one whose validity overlaps the proposal (up to 1000), up to 50 with the
+             *     same value, and the 25 nearest in valid time on each side that do not overlap.
              */
             compared: number;
             conflicts: components["schemas"]["ConflictAssessment"][];
@@ -1062,6 +1069,37 @@ export interface components {
         /** @enum {string} */
         Resolution: "supersede_existing" | "skip_duplicate" | "keep_both" | "review";
         /**
+         * @description Retrieval diagnostics for one search. Counts cover only what the caller may read
+         *     (never other agents' private memories or other tenants).
+         */
+        RetrievalDiagnostics: {
+            /**
+             * Format: int32
+             * @description Effective `hnsw.ef_search` when the index was used.
+             */
+            ef_search?: number | null;
+            /**
+             * Format: int32
+             * @description Readable candidates in the query's embedding space and filters, counted up to
+             *     `exact_threshold + 1` (a value above `exact_threshold` means "more than"). Absent
+             *     when no estimate was needed. Per-replica cached for up to 60 s when unfiltered.
+             */
+            estimated_candidates?: number | null;
+            /**
+             * Format: int32
+             * @description The server's `exact_search_max_rows`.
+             */
+            exact_threshold: number;
+            reason: components["schemas"]["RetrievalReason"];
+            vector_path: components["schemas"]["VectorPath"];
+            vector_strategy: components["schemas"]["VectorStrategy"];
+        };
+        /**
+         * @description Why the vector channel took its path (stable codes).
+         * @enum {string}
+         */
+        RetrievalReason: "no_vector_query" | "requested" | "history" | "unindexed_dimension" | "small_candidate_set" | "large_candidate_set" | "recent_underfill" | "underfilled" | "underfilled_large_candidate_set" | "exact_disabled";
+        /**
          * @description Role of an authenticated agent identity within its tenant.
          * @enum {string}
          */
@@ -1150,6 +1188,13 @@ export interface components {
              * @description Transaction-time point-in-time search over version history.
              */
             as_of?: string | null;
+            /**
+             * Format: int32
+             * @description HNSW candidate list size for this request (`hnsw.ef_search`, 1..=1000) when the
+             *     index is used. The effective value is never below the channel's candidate count.
+             *     Higher = better recall, more database CPU. Default: the server's setting.
+             */
+            ef_search?: number | null;
             /** @description Query embedding for vector similarity. */
             embedding?: number[] | null;
             /**
@@ -1183,6 +1228,7 @@ export interface components {
              * @description Recency half-life in hours (default 168 = 1 week).
              */
             recency_half_life_hours?: number | null;
+            vector_strategy?: components["schemas"]["VectorStrategy"] | null;
             weights?: components["schemas"]["RankWeights"] | null;
         };
         SearchResponse: {
@@ -1193,6 +1239,7 @@ export interface components {
             /** Format: int32 */
             keyword_candidates: number;
             results: components["schemas"]["SearchHit"][];
+            retrieval?: components["schemas"]["RetrievalDiagnostics"] | null;
             /** Format: int64 */
             took_ms: number;
             /** Format: int32 */
@@ -1303,6 +1350,16 @@ export interface components {
             valid_to?: string | null;
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /**
+         * @description What the vector channel actually did.
+         * @enum {string}
+         */
+        VectorPath: "none" | "exact" | "approximate" | "approximate_then_exact";
+        /**
+         * @description How the vector channel finds its nearest neighbours.
+         * @enum {string}
+         */
+        VectorStrategy: "auto" | "exact" | "approximate";
         /**
          * @description Who may read a memory besides its owning agent and tenant admins.
          * @enum {string}

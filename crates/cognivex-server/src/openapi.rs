@@ -71,6 +71,7 @@ impl Modify for SecurityAddon {
         CompileContextResponse, ContextItem, OmittedItem, OmissionReason, ContextConflict,
         ListMemoriesResponse, StatsResponse, ReadScope, MemoryStats, MemoryTypeCounts,
         RelationCounts, AgentCounts, AuditCounts, AuditOutcome, AuditRecord, ListAuditResponse,
+        VectorStrategy, VectorPath, RetrievalReason, RetrievalDiagnostics,
     )),
     modifiers(&SecurityAddon),
     tags(

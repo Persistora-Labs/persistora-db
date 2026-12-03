@@ -28,6 +28,7 @@ data:
   COGNIVEX_REAPER_INTERVAL_SECS: {{ $c.reaperIntervalSecs | quote }}
   COGNIVEX_AUDIT_READS: {{ $c.auditReads | quote }}
   COGNIVEX_HNSW_EF_SEARCH: {{ $c.hnswEfSearch | quote }}
+  COGNIVEX_EXACT_SEARCH_MAX_ROWS: {{ $c.exactSearchMaxRows | int64 | quote }}
   COGNIVEX_AUTH_FAILURES_PER_MINUTE: {{ $c.authFailuresPerMinute | quote }}
   {{- if $c.clientIpHeader }}
   {{- if not $c.trustedProxies }}
