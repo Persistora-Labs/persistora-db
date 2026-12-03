@@ -20,6 +20,11 @@ SELECT tenant_id AS tenant, agent_id AS agent, embedding_model AS model,
 FROM memories WHERE embedding_dim = 384 AND deleted_at IS NULL
 ORDER BY created_at DESC LIMIT 1 \gset
 
+-- A fact key for the conflict-candidate plans (any tenant's; defaults if none exist).
+SELECT coalesce(min(fact_entity), 'customer:acme') AS fe,
+       coalesce(min(fact_attribute), 'billing_preference') AS fa
+FROM memories WHERE tenant_id = :'tenant' AND fact_entity IS NOT NULL \gset
+
 ANALYZE memories;
 SET ROLE cognivex;
 BEGIN;
@@ -68,6 +73,50 @@ EXPLAIN (ANALYZE, BUFFERS) EXECUTE v3(:'qv', :'tenant', :'agent', :'model', 50);
 SET LOCAL plan_cache_mode = force_custom_plan;
 EXPLAIN (ANALYZE, BUFFERS) EXECUTE v3(:'qv', :'tenant', :'agent', :'model', 50);
 DEALLOCATE v3;
+
+\echo '=== E1 exact vector channel (adaptive retrieval: bare column, no index expression) ==='
+EXPLAIN (ANALYZE, BUFFERS)
+WITH c AS MATERIALIZED (
+  SELECT m.id AS id, (m.embedding <=> :'qv'::vector(384)) AS dist
+  FROM memories m
+  WHERE m.tenant_id = :'tenant'
+    AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+    AND (m.agent_id = :'agent' OR m.visibility = 'tenant')
+    AND m.embedding_dim = 384 AND m.embedding_model = :'model'
+  ORDER BY dist, id LIMIT 50)
+SELECT id, (1 - dist)::float8 AS sim FROM c ORDER BY dist + 0, id;
+
+\echo '=== E2 bounded candidate estimate (threshold 10000 => LIMIT 10001) ==='
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT count(*) FROM (SELECT 1 FROM memories m
+  WHERE m.tenant_id = :'tenant'
+    AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+    AND (m.agent_id = :'agent' OR m.visibility = 'tenant')
+    AND m.embedding_dim = 384 AND m.embedding_model = :'model'
+  LIMIT 10001) e;
+
+\echo '=== C1 conflict candidates: overlapping validity (cap 1000 + 1) ==='
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT m.id FROM memories m
+WHERE m.tenant_id = :'tenant'
+  AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+  AND m.fact_entity IS NOT NULL AND lower(m.fact_entity) = lower(:'fe')
+  AND lower(m.fact_attribute) = lower(:'fa')
+  AND (m.agent_id = :'agent' OR m.visibility = 'tenant')
+  AND (m.valid_to IS NULL OR m.valid_to > now())
+ORDER BY m.valid_from DESC, m.id LIMIT 1001;
+
+\echo '=== C2 conflict candidates: nearest earlier different values (25) ==='
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT m.id FROM memories m
+WHERE m.tenant_id = :'tenant'
+  AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > now())
+  AND m.fact_entity IS NOT NULL AND lower(m.fact_entity) = lower(:'fe')
+  AND lower(m.fact_attribute) = lower(:'fa')
+  AND (m.agent_id = :'agent' OR m.visibility = 'tenant')
+  AND lower(m.fact_value) <> lower('annual')
+  AND m.valid_to IS NOT NULL AND m.valid_to <= now()
+ORDER BY m.valid_to DESC, m.valid_from DESC, m.id LIMIT 25;
 
 \echo '=== K1 keyword channel (any-term full text) ==='
 EXPLAIN (ANALYZE, BUFFERS)

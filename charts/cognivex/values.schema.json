@@ -497,6 +497,11 @@
           "minimum": 1,
           "maximum": 1000
         },
+        "exactSearchMaxRows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
         "trustedProxies": {
           "type": "array",
           "items": {

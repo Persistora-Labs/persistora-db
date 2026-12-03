@@ -32,6 +32,13 @@ export type ListVersionsResponse = S["ListVersionsResponse"];
 export type SearchRequest = S["SearchRequest"];
 export type SearchFilters = S["SearchFilters"];
 export type SearchResponse = S["SearchResponse"];
+export type RetrievalDiagnostics = S["RetrievalDiagnostics"];
+export type VectorStrategy = S["VectorStrategy"];
+export type VectorPath = S["VectorPath"];
+export type RetrievalReason = S["RetrievalReason"];
+export type ContextFormat = S["ContextFormat"];
+export type TokenEstimator = S["TokenEstimator"];
+export type ContextMessage = S["ContextMessage"];
 export type SearchHit = S["SearchHit"];
 export type ScoreBreakdown = S["ScoreBreakdown"];
 

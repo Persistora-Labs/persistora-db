@@ -54,6 +54,7 @@ tests:
       - equal: { path: "data.COGNIVEX_AUTO_MIGRATE", value: "false" }
       - equal: { path: "data.COGNIVEX_METRICS_BIND", value: "0.0.0.0:9090" }
       - equal: { path: "data.COGNIVEX_HNSW_EF_SEARCH", value: "100" }
+      - equal: { path: "data.COGNIVEX_EXACT_SEARCH_MAX_ROWS", value: "2000" }
 
   - it: uses a full database URL Secret when given
     template: templates/deployment.yaml

@@ -297,6 +297,9 @@ echo "migration network policy enforced"
 
 step "13. helm rollback to revision 2"
 helm rollback "$REL" 2 -n "$NS" --wait --timeout 10m
+# Until the old pods are gone the Service can still route the test to one that is
+# shutting down (seen in CI: /health with ready=false right after the rollback).
+kubectl -n "$NS" rollout status "deploy/$REL" --timeout=180s
 wait_ready_replicas 2 180
 helm test "$REL" -n "$NS" --timeout 3m
 

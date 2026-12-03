@@ -1,4 +1,4 @@
-import type { CompileContextRequest, MemoryType } from "@cognivex/sdk";
+import type { CompileContextRequest, ContextFormat, MemoryType, TokenEstimator } from "@cognivex/sdk";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
@@ -24,6 +24,8 @@ export function ContextPlayground() {
       memory_types: type ? [type as MemoryType] : undefined,
       valid_at: fromLocalInput(String(f.get("valid_at") ?? "")),
       include_provenance: f.get("include_provenance") === "on",
+      format: String(f.get("format") ?? "text") as ContextFormat,
+      token_estimator: String(f.get("token_estimator") ?? "approx_chars_div_4") as TokenEstimator,
     });
   }
   const r = compile.data;
@@ -56,8 +58,25 @@ export function ContextPlayground() {
               <label className="flex items-end gap-2 pb-1.5 text-sm">
                 <input type="checkbox" name="include_provenance" /> Include provenance
               </label>
+              <Field label="Format">
+                {(id) => (
+                  <Select id={id} name="format" defaultValue="text">
+                    <option value="text">text</option>
+                    <option value="json">json</option>
+                    <option value="messages">messages (budget ≥ 128)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Token estimator">
+                {(id) => (
+                  <Select id={id} name="token_estimator" defaultValue="approx_chars_div_4">
+                    <option value="approx_chars_div_4">characters ÷ 4</option>
+                    <option value="approx_utf8_bytes_div_3">UTF-8 bytes ÷ 3 (conservative)</option>
+                  </Select>
+                )}
+              </Field>
             </div>
-            <Field label={`Token budget: ${maxTokens}`} hint="Estimator: characters ÷ 4 (approximate, model-independent).">
+            <Field label={`Token budget: ${maxTokens}`} hint="Approximate and model-independent; memory content is untrusted data in every format.">
               {(id) => <input id={id} type="range" min={50} max={4000} step={50} value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} className="w-full" />}
             </Field>
             <Button type="submit" variant="primary" disabled={compile.isPending}>
@@ -101,7 +120,7 @@ export function ContextPlayground() {
               )}
               <Card title="Compiled context">
                 <pre tabIndex={0} aria-label="Compiled context" className="max-h-80 overflow-auto rounded bg-zinc-100 p-3 text-xs whitespace-pre-wrap dark:bg-zinc-950" data-testid="compiled-context">
-                  {r.context || "(empty)"}
+                  {r.messages ? JSON.stringify(r.messages, null, 2) : r.context || "(empty)"}
                 </pre>
               </Card>
               <Card title="Included, in rank order">

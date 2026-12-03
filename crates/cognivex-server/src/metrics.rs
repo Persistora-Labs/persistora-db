@@ -22,6 +22,7 @@ pub struct Metrics {
     pub search_results: HistogramVec,
     pub search_duration: HistogramVec,
     pub search_candidates: HistogramVec,
+    pub search_vector_path: IntCounterVec,
     pub expired: IntCounter,
     pub reaper_runs: IntCounterVec,
     pub reaper_duration: Histogram,
@@ -95,6 +96,13 @@ impl Metrics {
                 .buckets(vec![0.0, 1.0, 10.0, 50.0, 100.0, 200.0, 400.0]),
             &["channel"],
         )?;
+        let search_vector_path = IntCounterVec::new(
+            Opts::new(
+                "search_vector_path_total",
+                "Vector channel path and reason per search (adaptive retrieval)",
+            ),
+            &["path", "reason"],
+        )?;
         let expired = IntCounter::new(
             "memories_expired_total",
             "Memories tombstoned by the reaper",
@@ -153,6 +161,7 @@ impl Metrics {
             Box::new(search_results.clone()),
             Box::new(search_duration.clone()),
             Box::new(search_candidates.clone()),
+            Box::new(search_vector_path.clone()),
             Box::new(expired.clone()),
             Box::new(reaper_runs.clone()),
             Box::new(reaper_duration.clone()),
@@ -186,6 +195,7 @@ impl Metrics {
             search_results,
             search_duration,
             search_candidates,
+            search_vector_path,
             expired,
             reaper_runs,
             reaper_duration,

@@ -100,6 +100,17 @@ impl Default for Options {
     }
 }
 
+/// A runtime-role store with `config` (after migrating like [`connect_store`]), e.g. a
+/// small adaptive-retrieval threshold.
+pub async fn store_with(config: StoreConfig) -> Store {
+    let _ = connect_store().await;
+    let store = Store::connect(&database_url(), config)
+        .await
+        .expect("connect to test database");
+    assert!(!store.role_bypasses_rls().await.expect("role check"));
+    store
+}
+
 /// A runtime-role store whose connections carry `application_name` (so a test can
 /// find, or terminate, exactly its own backends) and at most `max` connections.
 pub async fn tagged_store(application_name: &str, max: u32) -> Store {
