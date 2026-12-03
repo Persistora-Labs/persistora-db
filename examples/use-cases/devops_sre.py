@@ -38,6 +38,8 @@ from cognivex import Cognivex, CognivexError  # noqa: E402
 
 URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
 RUNBOOK = "runbook:checkout-api/db-pool-exhaustion"
+# The more conservative of the two approximate estimators (UTF-8 bytes / 3).
+CONSERVATIVE_ESTIMATOR = "approx_utf8_bytes_div_3"
 ALERT = "ALERT checkout-api p99 latency above 2s for 5 minutes (pager rule checkout-latency-p99)."
 
 
@@ -283,8 +285,8 @@ def main(argv=None):
     check(all(i["content"] in small["context"] for i in small["items"]), "included memories are never truncated")
     check(small["estimated_tokens"] < big["estimated_tokens"],
           f"the small context is smaller (~{small['estimated_tokens']} vs ~{big['estimated_tokens']} tokens)")
-    cons = plat.compile_context(small_budget, question, token_estimator="approx_utf8_bytes_div_3")
-    check(cons["token_estimator"] == "approx_utf8_bytes_div_3" and cons["estimated_tokens"] <= small_budget,
+    cons = plat.compile_context(small_budget, question, token_estimator=CONSERVATIVE_ESTIMATOR)
+    check(cons["token_estimator"] == CONSERVATIVE_ESTIMATOR and cons["estimated_tokens"] <= small_budget,
           f"the conservative estimator also fits the budget ({len(cons['items'])} items, "
           f"~{cons['estimated_tokens']} tokens by bytes/3)")
 
