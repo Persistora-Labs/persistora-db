@@ -419,15 +419,24 @@ async fn retention_prunes_a_prefix_and_old_cursors_get_410() {
     assert_eq!(before.len(), 5);
     let first_cursor = before[0].cursor.clone();
 
-    let pruned = ts
-        .store
-        .prune_tenant_events(
-            tenant_id,
-            chrono::Utc::now() + chrono::Duration::minutes(1),
-            1000,
-        )
-        .await
-        .unwrap();
+    // Only events of finished transactions are pruned; other tests' in-flight
+    // transactions can hold the horizon back for a moment, so prune until all five go.
+    let mut pruned = 0;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while pruned < 5 && Instant::now() < deadline {
+        pruned += ts
+            .store
+            .prune_tenant_events(
+                tenant_id,
+                chrono::Utc::now() + chrono::Duration::minutes(1),
+                1000,
+            )
+            .await
+            .unwrap();
+        if pruned < 5 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
     assert_eq!(pruned, 5);
 
     let e = admin

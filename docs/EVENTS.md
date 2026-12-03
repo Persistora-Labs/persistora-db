@@ -89,7 +89,14 @@ SDKs reconnect); `cursor_expired` and `unauthorized` are not.
   never come (tested).
 - **No history before the feature.** The migration does not backfill events for
   existing memories.
-- **Per-replica stream limits** (like rate limits, AGENTS.md invariant 16).
+- **Per-replica stream limits** (like rate limits, AGENTS.md invariant 16). Opening a
+  stream counts as one request against the agent's rate limit; its polls do not.
+- **`memory_id` filter** scans the tenant's feed from the cursor (there is no index on
+  the relationship target); very large feeds may hit the agent's statement timeout —
+  page with a cursor.
+- **Audit.** `GET /v1/events` writes `events.list` and opening a stream writes
+  `events.stream` (when read auditing is on), with the number of events delivered; the
+  stream's later polls are not audited individually.
 - **Polling, not LISTEN/NOTIFY.** Each open stream polls once per interval while idle.
   Scale streams with replicas or the interval; consider `GET /v1/events` polling from
   batch consumers.

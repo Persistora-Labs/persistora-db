@@ -86,6 +86,17 @@ impl Store {
         let after = match q.start {
             EventStart::Beginning => horizon.unwrap_or(EventPosition::START),
             EventStart::Now => {
+                if let Some(action) = audit_action
+                    && self.audit_reads()
+                {
+                    audit::write(
+                        &mut tx,
+                        &AuditEvent::success(ctx, action, None)
+                            .resource("events")
+                            .with_details(json!({ "count": 0 })),
+                    )
+                    .await?;
+                }
                 tx.commit().await?;
                 return Ok(EventPage {
                     events: Vec::new(),
