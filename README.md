@@ -1,6 +1,6 @@
 # Cognivex DB
 
-**Open-source memory infrastructure for autonomous AI agents.**
+**Open-source, governed memory infrastructure for autonomous AI agents.**
 
 Cognivex DB is open-source (Apache-2.0) memory infrastructure for autonomous AI agents.
 It is a **persistent agent-memory service** written in Rust and built on top of
@@ -210,6 +210,7 @@ provides and what the test suite verifies.
 [Development status](docs/DEVELOPMENT_STATUS.md) · [ADRs](docs/adr/) ·
 [Studio](docs/STUDIO.md) · [TypeScript SDK](docs/SDK_TYPESCRIPT.md) · [Integrations](docs/INTEGRATIONS.md) ·
 [Demo](docs/DEMO.md) · [Positioning](docs/business/PRODUCT_POSITIONING.md) ·
+[Competitive positioning](docs/business/COMPETITIVE_POSITIONING.md) ·
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [AGENTS.md](AGENTS.md)
 
 ## License

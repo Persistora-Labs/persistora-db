@@ -2,7 +2,7 @@
 
 Status: research document, not a marketing document.
 Research date: 2026-12-02. Every URL in [Sources](#sources) was accessed on 2026-12-02 unless noted.
-Scope: Cognivex v0.1, a single-node persistent AI-agent memory service on PostgreSQL + pgvector, compared with general-purpose databases, vector databases and agent-memory layers.
+Scope: §§1–7 were written against Cognivex v0.1, a single-node persistent AI-agent memory service on PostgreSQL + pgvector, compared with general-purpose databases, vector databases and agent-memory layers. §8 covers the v0.3 memory-intelligence features. **§9 is the launch refresh for `v0.3.0-alpha.1`** (memory-layer competitors, three defensible reasons to choose Cognivex with their caveats, and where competitors are stronger). Read §9 first for positioning; the business documents in [business/](business/COMPETITIVE_POSITIONING.md) take their competitor facts from it.
 
 ---
 
@@ -17,7 +17,7 @@ Scope: Cognivex v0.1, a single-node persistent AI-agent memory service on Postgr
 | **[U]** | **Unverified.** Conflicting sources, only third-party or vendor sources, or not found. Do not repeat it externally without checking. |
 | **[VC]** | Vendor claim. The vendor said it; nobody independently reproduced it. |
 
-This document contains no benchmark numbers produced by Cognivex. The few numbers it does contain are configuration defaults or limits taken from official docs. Where it mentions vendor benchmark results, it does not repeat their figures.
+This document contains no benchmark results produced by Cognivex. §9.6 quotes one Cognivex **CI smoke** run (a shared runner, explicitly not a benchmark, [BENCHMARKS.md](BENCHMARKS.md) rule 4) only to show an unfavorable worst case. §§1–8 repeat no vendor benchmark figures. §9.3 does, so that readers can see what competitors publish: every such figure is labelled **[VC]**, comes with its source, and is not comparable with any other figure in this document.
 
 ### 0.2 What Cognivex v0.1 actually is (and is not)
 
@@ -55,8 +55,8 @@ A fair comparison has to start from what we ship:
 | Pinecone | Managed vector DB | Proprietary serverless on object storage [B] | REST/gRPC | Eventually consistent writes [B][U] | Managed | Proprietary service |
 | Milvus 2.6 / 3.0 | Distributed vector DB | Object storage + Woodpecker WAL; Storage V3 opt-in in 3.0 [V] | SDK APIs, filter expressions | Tunable (Strong/Bounded/Session/Eventually) [B] | Disaggregated nodes [V][B] | Apache-2.0 [V] |
 | Neon | Serverless Postgres | Postgres compute + pageserver + safekeepers (Paxos WAL) [V] | SQL (Postgres) | Postgres ACID; WAL quorum on safekeepers [V] | Storage-layer redundancy; read replicas [B] | Apache-2.0 [V]; service owned by Databricks [V] |
-| Mem0 (OSS) | Memory layer | Delegates: vector store + optional graph store + SQLite history [V] | Python/TS SDK, REST, MCP | Inherits stores; **no cross-store transaction** [V-third-party][U] | Inherits stores | Apache-2.0 [V] |
-| Zep / Graphiti | Temporal KG memory | Neo4j / FalkorDB (Kuzu deprecated) [V] | Python SDK, MCP server | Inherits graph DB | Inherits graph DB | Graphiti: Apache-2.0 [V]; Zep Cloud: proprietary; Zep CE deprecated [V] |
+| Mem0 (OSS) | Memory layer | Delegates: vector store (default local Qdrant) + SQLite history; graph store removed from OSS in v3; server mode on PostgreSQL + pgvector [V, §9.2] | Python/TS SDK, REST, MCP | Inherits stores; **no cross-store transaction** [V-third-party][U] | Inherits stores | Apache-2.0 [V] |
+| Zep / Graphiti | Temporal KG memory | Neo4j 5.26 / FalkorDB / Neptune (+OpenSearch) (Kuzu deprecated) [V, §9.2] | Python SDK, MCP server | Inherits graph DB | Inherits graph DB | Graphiti: Apache-2.0 [V]; Zep Cloud: proprietary; Zep Community Edition discontinued (announced 2025-04-02) [V] |
 | Letta | Agent runtime + memory | Postgres + pgvector (self-hosted); Turbopuffer (cloud); SQLite (desktop) [V] | REST/SDK, agent tools | Inherits Postgres | Inherits Postgres | Apache-2.0 [V] |
 | LangGraph / LangMem | Framework + store | `PostgresStore` / `InMemoryStore` [V] | Python/JS `BaseStore` API | Inherits Postgres | Inherits Postgres | MIT (both) [V] |
 
@@ -214,7 +214,7 @@ Each profile covers storage, query model, consistency, replication, vector index
 - **Filterable HNSW:** adds extra graph edges between points sharing a value of an indexed payload field. Payload indexes must exist before the graph is built, or the HNSW index must be rebuilt [V]. Multitenancy uses an `is_tenant` keyword index (1.11+) to co-locate tenant data; `m: 0` with `payload_m > 0` builds per-tenant graphs only [V].
 - **This is the strongest incumbent answer to filtered recall under tenant filters.** Cognivex on pgvector **cannot** replicate filter-aware graph edges in v0.1. It can only partition.
 - **MCP:** `mcp-server-qdrant` (Apache-2.0) [V].
-- **Limitations for memory-of-record:** no SQL, no multi-record transactions, no built-in bitemporal history [B]. Auth is API-key / JWT with collection-level RBAC [B][U].
+- **Limitations for memory-of-record:** no SQL, no multi-record transactions, no built-in bitemporal history [B]. Auth is admin / read-only API keys plus JWT RBAC per collection (`r`/`rw`); TLS and audit logging are opt-in; an official Helm chart exists [V, §9.2].
 
 ### 2.16 Pinecone
 
@@ -250,7 +250,7 @@ Each profile covers storage, query model, consistency, replication, vector index
 
 ### 2.20 Zep and Graphiti
 
-- **Zep Community Edition is deprecated**: no further updates, code moved to `legacy/`, users pointed to Zep Cloud or Graphiti [V]. Zep Cloud is proprietary [V].
+- **Zep Community Edition is discontinued** (announced 2025-04-02): no further updates, code moved to `legacy/`, users pointed to Zep Cloud or Graphiti [V]. Zep Cloud is proprietary [V]. Its governance features (RBAC, ABAC, audit logs) are in §9.2.
 - Graphiti (Apache-2.0) is a **temporal knowledge graph**. Edges carry `valid_at`/`invalid_at` (event time) and `created_at`/`expired_at` (system time), i.e. **bi-temporal** [V]. On contradiction, the older edge is invalidated rather than deleted [V-third-party].
 - Caveats: event-time values are **extracted by an LLM** [V], and point-in-time ("as of T") queries are not packaged; callers supply filters [V-third-party]. Backends are Neo4j and FalkorDB; Kuzu is deprecated [V]. An MCP server is released [V].
 - **This is the most direct incumbent for "bitemporal agent memory".** Cognivex's claim must be framed against Graphiti specifically, not against plain vector DBs.
@@ -758,6 +758,212 @@ For the authorization part, use one Graphiti `group_id` holding mixed-visibility
 - **Letta:** the default block `limit` in the current API, and conflict handling for concurrent MemFS worktrees. Not documented in the pages read.
 - **LangMem:** the "versioned history" claim is unsupported by any documented mechanism. The package has not been released since Oct 2025.
 - **Absence claims** ("no conflict API", "no token budget") are marked [U]. Re-check vendor changelogs immediately before publishing.
+
+---
+
+## 9. Launch refresh for `v0.3.0-alpha.1` (2026-12-02)
+
+Purpose: the one place the launch material takes competitor facts from
+([business/COMPETITIVE_POSITIONING.md](business/COMPETITIVE_POSITIONING.md),
+[business/PITCH_DECK.md](business/PITCH_DECK.md),
+[business/LAUNCH_ANNOUNCEMENT.md](business/LAUNCH_ANNOUNCEMENT.md)).
+
+Rules for this section:
+
+- Every competitor claim names its official source. All sources were checked on **2026-12-02** (§9.8).
+- Labels are those of §0.1. Competitor benchmark figures are **[VC]**: the vendor published them and we did not reproduce them.
+- "Not found" means absence of evidence, so it is **[U]**. Re-check before citing it externally.
+- Cognivex facts come from this repository. Each is marked **main** (merged) or **in review** (draft PR, not merged, may change).
+
+### 9.1 What changed since §§2 and 8
+
+| Change | Effect on positioning | Label |
+|---|---|---|
+| Zep Community Edition was discontinued (announcement 2025-04-02). Zep is now Zep Cloud (proprietary) plus Graphiti (Apache-2.0). | "Self-hosted Zep" is not an option. Compare with Zep Cloud as a managed service, and with Graphiti as the open-source engine. | [V] |
+| The Mem0 README says OSS Mem0 needs an LLM to work. `infer=False` stores raw text without extraction. | "Works without a model" is a real difference from Mem0 OSS's default pipeline. It is not a difference from Mem0 used with `infer=False`. | [V] |
+| Mem0 OSS rejects temporal parameters with an error. The Platform accepts `timestamp` / `reference_date`. | Temporal features are Platform-only at Mem0. | [V] |
+| Mem0 governance (orgs, projects, roles, audit logs) is documented for the Platform, not for OSS. | Governance at Mem0 is a hosted product feature. | [V] |
+| Letta's V1 server is archived; development moved to `letta-ai/letta-code`. The self-hosted App Server uses a single token that has shell and filesystem access. | Letta's self-hosting docs describe one shared token, not per-agent data authorization. | [V] for the token; [U] for the absence |
+| Cognee (Apache-2.0) documents dataset ACLs with users, tenants and roles in its open-source edition, behind `ENABLE_BACKEND_ACCESS_CONTROL`. | Cognivex is **not** the only open-source memory layer with access control. Never say "only". | [V] |
+| **Cognivex, in review (PR #9):** adaptive vector retrieval. `vector_strategy` is `auto` (default), `exact` or `approximate`. `auto` runs exact search when the caller's readable candidates are ≤ 2,000 (configurable, `COGNIVEX_EXACT_SEARCH_MAX_ROWS`) and the HNSW index above that. Every search response carries a `retrieval` diagnostics object. Conflict detection is no longer limited to the newest 500 statements. | Addresses the recall gap in §9.6 row 4 for small and medium agent memories. Not merged, and measured only by a CI smoke run. | in review |
+| **Cognivex, in review (PR #10):** labelled synthetic evaluations (conflicts, temporal chains, access probes, context) and **retrieval-only** LoCoMo / LongMemEval runs. | No results yet. Even when results exist, they are retrieval metrics, not QA accuracy, so they are not comparable with §9.3. | in review |
+
+### 9.2 Memory-layer comparison (as of 2026-12-02)
+
+"LLM required" means "required to store memories with the default pipeline".
+
+| System | License; how you run it | LLM required? | Time model | Contradictions | Access control and audit | Kubernetes packaging | Sources (§9.8) |
+|---|---|---|---|---|---|---|---|
+| **Cognivex `v0.3.0-alpha.1`** (untagged alpha) | Apache-2.0. Self-hosted service on PostgreSQL ≥15 + pgvector. No managed offering. | **No.** Works with `embedding_provider=none` (AGENTS.md invariant 10). | Bitemporal per memory: valid time (`valid_from`/`valid_to`) and transaction time (versions); `as_of` reads and searches (main) | Deterministic rules on **writer-supplied** structured facts. Supersession runs in one transaction with a version row, a `supersedes` edge and an audit event (main). | Identity from the API key; roles admin/writer/reader; private/tenant visibility; FORCEd PostgreSQL RLS **plus** an explicit tenant filter; 404 for unreadable; audit events without content (main) | Helm chart (migration Job, restricted PSS, NetworkPolicy); Kind e2e in CI (main) | [README](../README.md), [MEMORY_INTELLIGENCE.md](MEMORY_INTELLIGENCE.md), [SECURITY_MODEL.md](SECURITY_MODEL.md) |
+| **Mem0 OSS** | Apache-2.0. Python/TS library; server mode on PostgreSQL + pgvector; Docker Compose. | **Yes** (README). `infer=False` stores raw text. | Temporal parameters raise an error in OSS [V]. | April 2026 algorithm: single-pass, ADD-only extraction (one LLM call, no UPDATE/DELETE). Old and new facts coexist (§8.1). | Scoping by `user_id`/`agent_id`/`run_id`; no RBAC [V] | Docker Compose; no Helm chart found [U] | S1, S2, S3 |
+| **Mem0 Platform** | Proprietary, managed. | Yes | `timestamp` / `reference_date` [V] | "Supersede" feature; detection method undocumented (§8.1.2) | Orgs, projects and roles. The docs say audit logs and workspace governance are on by default [V]. | Managed | S3, S4 |
+| **Zep Cloud** | Proprietary, managed. Community Edition discontinued 2025-04-02. | Yes: the paper builds the graph with an LLM [V] | Temporal context graphs (bi-temporal, as in Graphiti) | LLM-judged (Graphiti engine, §8.2.1) | RBAC + ABAC, audit logs [V] | Managed | S5, S6, S7, S8 |
+| **Graphiti** | Apache-2.0. Python library on Neo4j 5.26, FalkorDB or Neptune (+OpenSearch). | **Yes**, for extraction | **Bi-temporal**: `t_valid`/`t_invalid` plus `t'_created`/`t'_expired`. Invalidated facts are kept, not deleted. | An LLM compares a new edge with related edges. Temporally overlapping contradictions are invalidated, and the new edge wins. | `group_id` partitioning. The README says the servers have no authentication, authorization or tenant isolation [V]. | MCP reference server, described as not for production. No Helm chart, audit log or token budget found [U]. | S9 |
+| **Letta** | Apache-2.0. Development in `letta-code`; V1 server archived. Self-host with Docker Compose, Railway or Fly. | Needs a model provider [V] | MemFS (git-backed memory) history. No validity intervals found [U]. | No conflict rules found [U]; LLM "Dreaming" consolidation | The self-hosted App Server uses a single token with shell and filesystem access [V] | No Helm chart (self-hosting docs) [V] | S10, S11 |
+| **LangMem** | MIT. Library on the LangGraph `BaseStore`. | Yes (an LLM memory manager) | No validity intervals found [U] | `enable_updates` defaults to True (the LLM updates contradicted memories); `enable_deletes` defaults to False [V] | Namespaces; no permissions or audit found [U] | Library | S12 |
+| **Cognee** | Apache-2.0. v1.6.1 (2026-09-24). Graph + vector. | **Not mandatory**: local extraction with GLiNER is an option [V] | `Timestamp` nodes in the graph [V] | Not researched [U] | **Dataset ACLs with users, tenants and roles** when `ENABLE_BACKEND_ACCESS_CONTROL` is set (open source) [V] | MCP server; Python/TS/Rust SDKs [V]. PostgreSQL as graph store is described as demo-grade [U: page not recorded]. | S13, S14, S15 |
+| **Memori** | Apache-2.0 | Not verified [U] | Not verified [U] | Not verified [U] | Not verified [U] | Not verified [U] | S16 |
+| **Qdrant** (vector DB, not a memory layer) | Apache-2.0; v1.20.3 | No | None | None | Admin and read-only API keys; JWT RBAC per collection (`r`/`rw`) with a `value_exists` claim; TLS and audit opt-in. Multitenancy via a payload `group_id` indexed with `is_tenant`. [V] | **Official Helm chart** [V] | S17, S18, S19 |
+| **pgvector** (extension) | PostgreSQL License; 0.8.7 | No | None | None | Whatever PostgreSQL roles and RLS you configure | Any PostgreSQL distribution | S20 |
+
+Not in the table: **token-budget context compilation.** No competitor above documents a
+compiler that packs whole memories into a token budget. Zep caps items per template
+variable (max 1000), not tokens [V]. That is an absence claim, so it is [U]. It is a useful
+detail, not one of the three reasons in §9.5.
+
+### 9.3 Published memory-benchmark claims (all [VC])
+
+Each vendor below used its own answer model, judge, dataset variant and configuration.
+**These figures are not comparable with one another**, and Cognivex has no figure to put
+next to them.
+
+| Vendor | Claim (vendor's own) | Stated setup | Source |
+|---|---|---|---|
+| Mem0 (paper, 2025-04-28) | LoCoMo: 26% relative improvement over OpenAI's memory; 91% lower p95 latency; >90% token savings | LLM judge | S21 |
+| Mem0 (README, 2026, **Platform**) | LoCoMo 92.5, LongMemEval 94.4, BEAM-1M 64.1, about 7K tokens | The README says these results use proprietary optimizations that are not in the open-source SDK | S1 |
+| Letta (2025-08-12) | Disputes Mem0's LoCoMo numbers; reports LoCoMo 74.0% | gpt-4o-mini | S22 |
+| Zep (paper, 2025-01-20) | DMR 94.8% vs MemGPT 93.4%; LongMemEval_s 60.2% → 71.2%; latency 28.9 s → 2.58 s; about 1.6K vs 115K tokens | gpt-4o; GPT-4o judge | S8 |
+| Memori | LoCoMo 87%, about 721 tokens | Not verified [U] | S16 |
+| Cognee | Publishes BEAM results with caveats (figures not repeated here) | — | S13 |
+| **Cognivex** | **None.** No LoCoMo, LongMemEval or BEAM QA score exists. | PR #10 (in review) adds retrieval-only runs: recall@k, hit@k, evidence coverage, no LLM. No results yet. | [PR #10](https://github.com/vsakati6691/COGNIVEX/pull/10) |
+
+### 9.4 The public benchmarks and their licenses
+
+| Benchmark | What it is | License and handling | Source |
+|---|---|---|---|
+| LongMemEval (ICLR 2025) | 500 questions covering 5 abilities: information extraction, multi-session reasoning, knowledge updates, temporal reasoning, abstention. `_S` is about 115K tokens over about 40 sessions; `_M` is about 500 sessions. Files total 3.03 GB. Scored by an LLM judge (GPT-4o). A successor, LongMemEval-V2, appeared in 2026-05. | Code MIT. The cleaned Hugging Face dataset (`xiaowu0162/longmemeval-cleaned`) is labelled `mit`. | S23, S24 |
+| LoCoMo (ACL 2024) | The paper describes 50 conversations of about 300 turns and 9.2K tokens each; the released `data/locomo10.json` has 10. QA categories: single-hop, multi-hop, temporal, open-domain, adversarial. Original metric: partial-match F1, no LLM needed to score. | **CC BY-NC 4.0 (non-commercial).** Do not vendor it into this Apache-2.0 repository; download it at run time (PR #10 does this from a pinned commit with a sha256). | S25, S26 |
+| MemoryAgentBench | Includes a conflict-resolution task. | Code MIT; data license not verified [U] | S27 |
+
+### 9.5 Three defensible reasons to choose Cognivex
+
+Use exactly these three, each **with its caveats**. Each is something a reader can check in
+this repository. None says "only", "first", "best" or "fastest".
+
+#### R1. Contradictions are decided without a model and resolved in one audited transaction
+
+**Claim.** When two memories carry structured facts about the same entity and attribute,
+Cognivex decides with explicit, deterministic rules and no LLM call. An authorized
+supersession commits the version row, the `supersedes` edge and the audit event in
+one PostgreSQL transaction.
+
+**Evidence (main).** [MEMORY_INTELLIGENCE.md](MEMORY_INTELLIGENCE.md) §2; DB intelligence tests, including 8-way concurrent supersession with exactly one winner and 403 for non-owners. They pass in CI runs 46949372692 and 46981212908 ([DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)).
+
+**Contrast, with sources.**
+- Unlike Graphiti, where an LLM judges whether two edges contradict (S9; §8.2.1).
+- Unlike Mem0 OSS, whose April 2026 algorithm is ADD-only and keeps both facts (S1; §8.1).
+- Mem0 Platform's Supersede does not document how it detects a contradiction (§8.1.2).
+
+**Caveats (always state them).**
+- The rules only see facts the **writer supplies**. Cognivex misses free-text contradictions, paraphrased attributes and unresolved entity aliases, which LLM-based systems can catch (§8.7).
+- No precision/recall evaluation has been run. PR #10 (in review) adds a labelled synthetic set; no results yet.
+- On main, a conflict check reads at most the newest 500 candidates. PR #9 (in review) removes that limit.
+- "Deterministic" describes the decision. It says nothing about the quality of the fact that went in.
+
+#### R2. Bitemporal facts without a graph database or a mandatory LLM
+
+**Claim.** Every memory has valid time and transaction time. "What was true at T" and
+"what did we know at T" both stay answerable after corrections and supersessions. This
+runs on PostgreSQL alone and works with no AI provider configured.
+
+**Evidence (main).** `as_of` reads and searches, the version chain and the supersession tests ([TRANSACTION_MODEL.md](TRANSACTION_MODEL.md) §3, [MEMORY_INTELLIGENCE.md](MEMORY_INTELLIGENCE.md)); the offline demo in CI ([DEMO.md](DEMO.md)).
+
+**Contrast, with sources.**
+- Graphiti is the open-source memory layer with bitemporal edges that this research found. It needs Neo4j, FalkorDB or Neptune, plus an LLM for extraction (S9).
+- Mem0 OSS rejects temporal parameters; they are Platform-only (S3).
+- Cognee models time as `Timestamp` nodes (S15).
+
+**Caveats.**
+- Bitemporality is not new: XTDB and Oracle are built around it (§2.2, §2.23).
+- "Graphiti is the only other open-source bitemporal memory layer" is absence of evidence [U]. Do not say it.
+- Cognivex does not extract valid times from text; the writer supplies them. Graphiti does extract them.
+- `as_of` search over history is not indexed yet ([ROADMAP.md](ROADMAP.md)).
+- No temporal-correctness evaluation has been published. PR #10 includes temporal chains, with no results yet.
+
+#### R3. Self-hosted, database-enforced per-agent access control and audit, packaged for Kubernetes, in the open-source edition
+
+**Claim.** In the Apache-2.0 edition you run yourself:
+- each agent has its own key and role;
+- every read path (search, context, graph traversal per hop, listings, statistics) is limited to what that agent may read, enforced by the server and by PostgreSQL row-level security;
+- every change is audited without content;
+- the Helm chart ships NetworkPolicy and restricted pod security.
+
+**Evidence (main).** [SECURITY_MODEL.md](SECURITY_MODEL.md); negative DB tests in `tests/security/` (cross-tenant, role, 404-not-403, privilege checks); the Kind e2e with NetworkPolicy probes ([DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)).
+
+**Contrast, with sources.**
+- Unlike Mem0 OSS, where `user_id`/`agent_id`/`run_id` are scoping filters with no RBAC, and governance is documented for the Platform (S3, S4).
+- Unlike Graphiti, whose README says its servers do not authenticate or isolate tenants (S9).
+- Unlike Letta self-hosting, with one token that has shell and filesystem access (S11).
+- Unlike LangMem, where no permission or audit model was found [U] (S12).
+
+**Caveats.**
+- **Cognee's open-source edition has dataset ACLs** with users, tenants and roles (S14). Never claim Cognivex is the only open-source option with access control.
+- Zep Cloud (RBAC, ABAC, audit) and Mem0 Platform (roles, audit) offer governance as managed services (S4, S7).
+- Qdrant has collection-level JWT RBAC, opt-in audit and an official Helm chart (S17, S19). That is vector-collection security, not memory semantics, but it is real.
+- A careful team can build PostgreSQL RLS + pgaudit themselves (§4 P4).
+- Cognivex itself:
+  - has had no external security audit;
+  - its audit log is not tamper-evident against the owner role or a superuser ([SECURITY_MODEL.md](SECURITY_MODEL.md));
+  - its rate limits are per replica;
+  - it has no OIDC/SSO for operators yet.
+
+### 9.6 Where competitors are stronger (be candid)
+
+| # | Area | Stronger today | Evidence | What it means for Cognivex |
+|---|---|---|---|---|
+| 1 | **Published end-to-end memory QA results** | Mem0, Zep, Letta, Memori | §9.3 [VC] | Cognivex has **no** LoCoMo or LongMemEval QA score. PR #10's retrieval-only runs will not change that. Do not enter a score comparison without a run that includes an answer model, and publish it with its setup. |
+| 2 | **Extraction from unstructured conversation** | Mem0 (LLM extraction), Graphiti (entities, edges, valid times), LangMem (LLM manager), Letta (Dreaming), Cognee (including local GLiNER) | S1, S9, S12, S10, S13 | Cognivex extracts nothing. Facts come from the writer. [`llm_extract.py`](../examples/intelligent-agent-memory/llm_extract.py) shows a client-side proposal pattern (not run in CI). |
+| 3 | **Free-text contradictions, paraphrase, entity resolution** | Graphiti; Mem0 Platform (Supersede, Merge) | §8.7 | Cognivex is a deterministic store for facts that are already structured. That is a trade-off, not a superiority. |
+| 4 | **Vector scale and filtered ANN** | Qdrant: filter-aware HNSW, `is_tenant`, per-query `hnsw_ef`, exact mode, official Helm chart | S17–S19; §2.15 | Cognivex inherits pgvector post-filtering: at 10% selectivity, `ef_search` 40 yields about 4 rows (S20). PR #9 CI **smoke** run [47007386550](https://github.com/vsakati6691/COGNIVEX/actions/runs/47007386550) (shared runner, **not a benchmark**): on the worst-case `uniform` 10K-row 384-d set, HNSW recall@10 was **0.356** and exact search 1.0; on `clustered` data both were 1.0. No 100K or 1M runs, and no Qdrant or plain-pgvector baseline ([BENCHMARKS.md](BENCHMARKS.md) §3c). |
+| 5 | **Managed service** | Mem0 Platform, Zep Cloud | S4, S7 | Cognivex has none. A hosted cloud is an explicit non-goal for now ([ROADMAP.md](ROADMAP.md)). |
+| 6 | **Knowledge-graph modelling from text** | Graphiti / Zep, Cognee | S9, S13 | Cognivex has 6 typed relations between memories, asserted by callers. It does not build an entity graph. |
+| 7 | **SDK breadth and distribution** | Zep (Py/TS/Go SDKs), Cognee (Py/TS/Rust), Mem0 (Py/TS + OpenMemory MCP) | S6, S13, S1 | Cognivex has Python, TypeScript and Rust clients, a CLI and MCP, **none published to a package registry yet**. Its LangGraph and Ollama integrations are recipes, not CI-tested ([INTEGRATIONS.md](INTEGRATIONS.md)). |
+| 8 | **Maturity** | Every system above has shipped tagged releases | — | Cognivex is an **untagged alpha** with no external users, deployments or security audit to point to. |
+| 9 | **Agent runtime** | Letta (MemFS, compaction, subagents) | S10 | Cognivex is only a memory service. It is a backend that runtimes call, not a runtime. |
+
+### 9.7 Wording rules for launch material
+
+| Say | Do not say |
+|---|---|
+| "Open-source, governed memory infrastructure for autonomous AI agents." | "The only…", "the first…", "the best…", "AI-native database" |
+| "Decides conflicts between structured facts with deterministic rules; no LLM call." | "Detects all contradictions", "more accurate than Mem0/Zep" |
+| "Bitemporal history on PostgreSQL alone." | "The only bitemporal memory", "no graph database needed for anything" |
+| "Per-agent access control enforced by PostgreSQL RLS and the server, tested with negative tests in CI." | "Unbreakable", "enterprise-grade", "compliant", "SOC 2" |
+| "Unlike Graphiti, where an LLM decides whether facts contradict (source)…" | Any comparison without a source and date |
+| "No published QA benchmark yet." | Any Cognivex benchmark number other than CI smoke runs labelled as such |
+| "Alpha. Not production-ready." | "Production-ready", "zero data loss", "ACID" beyond [TRANSACTION_MODEL.md](TRANSACTION_MODEL.md) |
+
+### 9.8 Sources for §9 (all checked 2026-12-02)
+
+| Id | Source |
+|---|---|
+| S1 | Mem0 repository and README (license, algorithm, defaults, 2026 benchmark claims): https://github.com/mem0ai/mem0 |
+| S2 | Mem0, how it works (`infer=False`): https://docs.mem0.ai/core-concepts/how-it-works |
+| S3 | Mem0, Platform vs OSS (temporal parameters): https://docs.mem0.ai/platform/platform-vs-oss |
+| S4 | Mem0 Platform overview (orgs, projects, roles, audit logs): https://docs.mem0.ai/platform/overview |
+| S5 | Zep, new open-source direction (Community Edition discontinued, 2025-04-02): https://getzep.com/blog/announcing-a-new-direction-for-zeps-open-source-strategy |
+| S6 | Zep context templates (per-variable limit, max 1000): https://help.getzep.com/context-templates |
+| S7 | Zep governance (RBAC, ABAC, audit logs): https://help.getzep.com/governance |
+| S8 | Zep paper, arXiv 2501.13956 (2025-01-20): https://arxiv.org/abs/2501.13956 |
+| S9 | Graphiti repository and README (license, bi-temporal model, backends, no auth in servers, MCP server): https://github.com/getzep/graphiti |
+| S10 | Letta repository (development moved to letta-code): https://github.com/letta-ai/letta |
+| S11 | Letta self-hosting docs: https://docs.letta.com/self-hosting |
+| S12 | LangMem memory reference (`enable_updates`, `enable_deletes`): https://langchain-ai.github.io/langmem/reference/memory |
+| S13 | Cognee repository (license, v1.6.1, SDKs, MCP, BEAM claims): https://github.com/topoteretes/cognee |
+| S14 | Cognee permissions system (dataset ACLs): https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/overview |
+| S15 | Cognee time awareness (`Timestamp` nodes): https://docs.cognee.ai/guides/time-awareness |
+| S16 | Memori repository (license, LoCoMo claim): https://github.com/MemoriLabs/Memori |
+| S17 | Qdrant security (API keys, JWT RBAC, TLS, audit): https://qdrant.tech/documentation/security |
+| S18 | Qdrant multitenancy (`group_id`, `is_tenant`): https://qdrant.tech/documentation/manage-data/multitenancy |
+| S19 | Qdrant Helm chart: https://github.com/qdrant/qdrant-helm |
+| S20 | pgvector README (0.8.7, iterative scans, filtering): https://github.com/pgvector/pgvector |
+| S21 | Mem0 paper, arXiv 2504.19413 (2025-04-28): https://arxiv.org/abs/2504.19413 |
+| S22 | Letta, benchmarking AI agent memory (2025-08-12): https://letta.com/blog/benchmarking-ai-agent-memory |
+| S23 | LongMemEval repository: https://github.com/xiaowu0162/LongMemEval |
+| S24 | LongMemEval paper, arXiv 2410.10813: https://arxiv.org/abs/2410.10813 |
+| S25 | LoCoMo repository (CC BY-NC 4.0, `data/locomo10.json`): https://github.com/snap-research/locomo |
+| S26 | LoCoMo paper, arXiv 2402.17753: https://arxiv.org/abs/2402.17753 |
+| S27 | MemoryAgentBench repository: https://github.com/HUST-AI-HYZ/MemoryAgentBench |
 
 ## Sources
 

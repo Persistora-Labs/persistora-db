@@ -1,0 +1,103 @@
+# DRAFT: launch announcement for `v0.3.0-alpha.1`
+
+> **DRAFT. DO NOT PUBLISH.**
+>
+> - Publishing needs the maintainer to tag `v0.3.0-alpha.1`, `release.yml` to succeed, and the maintainer's explicit approval of this text. Agents never post it.
+> - On publication day, re-check every link, every "available" statement and every competitor reference against [COMPETITIVE_ANALYSIS.md §9](../COMPETITIVE_ANALYSIS.md#9-launch-refresh-for-v030-alpha1-2026-12-02). Then delete this box and the checklist at the end.
+
+---
+
+## Cognivex `v0.3.0-alpha.1`: open-source, governed memory infrastructure for autonomous AI agents
+
+*An alpha release. Not production-ready.*
+
+Agents that run for weeks don't only need to remember. They need to remember
+**correctly**:
+- facts change, and two agents can disagree about the same fact;
+- some agents must not see what others wrote;
+- when something goes wrong, someone has to answer "what did the agent believe on
+  Tuesday, and who told it?".
+
+Today we are releasing the first public alpha of **Cognivex**. It is an Apache-2.0 memory
+service for AI agents, built on PostgreSQL and pgvector.
+
+### What it does
+
+- **Every agent has its own identity.** Agents authenticate with their own API keys and roles (admin, writer, reader). Every read path returns only what that agent may read. This is enforced by the server *and* by PostgreSQL row-level security. Unreadable records return 404, so their existence does not leak.
+- **Facts with time.** A memory can carry a structured fact (entity, attribute, value) with a validity period. History is bitemporal: you can ask what was true at a point in time, and what was known at a point in time.
+- **Conflicts are decided by rules, not by a model.** When two statements about the same entity and attribute disagree, Cognivex reports a conflict with the rule that fired and a recommended resolution. Resolving it (supersession) needs modify rights. It is one transaction: a version row, a `supersedes` relationship and an audit event, with nothing deleted.
+- **Context within a budget.** `POST /v1/context/compile` packs whole, currently valid, readable memories into an approximate token budget. It lists what it left out and any unresolved contradictions.
+- **Audited.** Every change writes an audit event with ids and outcomes, never memory content.
+- **Works offline.** No external AI service is required. Embeddings are optional and can come from a local model.
+- **Ways in:** REST `/v1` with OpenAPI, Python and TypeScript SDKs, a Rust client, a CLI, an MCP server, and **Studio**, a browser console for operators.
+- **Ways to run it:** Docker Compose (a five-minute quickstart, CI-tested), a Helm chart (migration Job, NetworkPolicy, restricted pod security), and runbooks for backup, upgrade and scaling.
+
+### Try it
+
+```bash
+git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+bash scripts/quickstart.sh     # PostgreSQL + Cognivex + Studio, seeded with a demo conflict
+```
+
+Open http://127.0.0.1:3000 and follow the demo:
+[docs/DEMO.md](../DEMO.md). The same 11 steps run as an automated test in CI.
+
+Kubernetes:
+`helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1`
+([guide](../deployment/KUBERNETES.md)).
+**[Checklist: keep this line only if the chart and image were published by `release.yml`.]**
+
+### What "alpha" means here
+
+We would rather you hear the limits from us:
+
+- **No benchmarks yet.** Only CI smoke runs exist, on shared runners, and they are labelled as such ([BENCHMARKS.md](../BENCHMARKS.md)). We have **no** LoCoMo or LongMemEval scores. Other memory projects publish such scores; ours will come with their setup, including unfavorable results.
+- **No extraction.** Cognivex does not turn conversations into facts. Your agent, your app or a reviewed model proposal supplies them. The conflict rules only see structured facts, so contradictions in free text are invisible to them.
+- **Scale is PostgreSQL's.** Vector search is pgvector. Purpose-built vector databases are stronger at large-scale filtered search.
+- **Not audited, not certified.** No external security audit. The audit log is not tamper-evident against a database superuser. Rate limits are per replica. There is no SSO for operators yet.
+- **Durability is PostgreSQL's.** We make no claims beyond [TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md).
+
+The full verification record, including what has *not* been run, is in
+[DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md).
+
+### How it relates to other memory projects
+
+Projects like Mem0, Zep/Graphiti, Letta, LangMem and Cognee lead on extracting memories
+from conversations, and several publish benchmark results. Cognivex makes a different
+trade-off. It is a deterministic, auditable store for facts that are already structured,
+with access control enforced in the database, in the edition you run yourself. Our
+sourced comparison, including where others are stronger, is in
+[COMPETITIVE_ANALYSIS.md §9](../COMPETITIVE_ANALYSIS.md#9-launch-refresh-for-v030-alpha1-2026-12-02).
+
+### What's next
+
+- Evaluations with published results: conflict precision/recall on labelled data, temporal correctness, context efficiency, retrieval-only runs on public datasets.
+- Adaptive exact/approximate vector retrieval with diagnostics in every search response.
+- 100K-scale benchmarks with a plain-pgvector baseline.
+- Consolidation proposals, CI-tested framework integrations, OIDC for operators.
+
+See the [roadmap](../ROADMAP.md).
+**[Checklist: if PR #9 or #10 merged before the tag, move the item to "What it does" and link its evidence.]**
+
+### Help us
+
+- Try the quickstart and [open an issue](https://github.com/vsakati6691/COGNIVEX/issues) when something breaks.
+- If you run multi-agent systems and care about governance, we are looking for design partners ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)). **[Checklist: only if the maintainer has opened the program.]**
+- Security reports go through [GitHub Security Advisories](https://github.com/vsakati6691/COGNIVEX/security/advisories/new), never public issues.
+
+*Cognivex is licensed under Apache-2.0.*
+
+---
+
+## Pre-publication checklist (delete before publishing)
+
+| Check | Done |
+|---|---|
+| `v0.3.0-alpha.1` tagged by the maintainer; `release.yml` green; image and chart pullable anonymously | ☐ |
+| The Kubernetes line kept only if the chart is published; Studio image availability stated correctly | ☐ |
+| Every link resolves on `main` at the tag | ☐ |
+| Competitor sentence re-checked against vendor pages on the day (they change) | ☐ |
+| "What's next" matches the merged state of PRs #9 and #10 | ☐ |
+| No number appears that is not in BENCHMARKS.md or DEVELOPMENT_STATUS.md | ☐ |
+| No customers, users, partners, stars or downloads mentioned | ☐ |
+| Maintainer approved the final text | ☐ |

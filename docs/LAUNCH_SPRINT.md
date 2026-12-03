@@ -82,9 +82,9 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 | # | Item | Status |
 |---|---|---|
 | 5.1 | 100K benchmarks on documented hardware; plain pgvector baseline; unfavorable results included | open |
-| 5.2 | Competitive analysis refresh, sourced and dated | done (PR #4) |
+| 5.2 | Competitive analysis refresh, sourced and dated | done (PR #4); launch refresh §9 (memory-layer table, three reasons with caveats, where competitors are stronger) in review on `docs/competitive-launch` |
 | 5.3 | Static site (deploying it needs maintainer approval) | open |
-| 5.4 | `docs/business/*` drafts with no invented figures | partly done: PRODUCT_POSITIONING.md, DEMO_SCRIPT.md (PR #7) |
+| 5.4 | `docs/business/*` drafts with no invented figures | in review (branch `docs/competitive-launch`): COMPETITIVE_POSITIONING, BUSINESS_MODEL, GO_TO_MARKET, PRICING_HYPOTHESES, DESIGN_PARTNER_PROGRAM, PITCH_DECK, LAUNCH_ANNOUNCEMENT (draft), 3-minute demo tracks A/B; earlier: PRODUCT_POSITIONING.md, DEMO_SCRIPT.md (PR #7) |
 | 5.5 | README refresh for launch with real screenshots | done in PR #7 (positioning, Studio screenshot from the CI demo run) |
 
 ## Progress log
