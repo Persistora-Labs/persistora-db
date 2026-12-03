@@ -6,8 +6,8 @@
 
 use crate::api::{
     ConflictAssessment, ConflictType, ConsolidationGroup, ConsolidationProposal, ContextConflict,
-    ContextFormat, ContextItem, ContextMessage, OmissionReason, OmittedItem, Resolution,
-    TokenEstimator,
+    ContextFormat, ContextItem, ContextMessage, ContextSelection, OmissionReason, OmittedItem,
+    Resolution, TokenEstimator,
 };
 use crate::model::{Fact, Memory, Principal, RelationType};
 use crate::ranking::ScoreBreakdown;
@@ -201,10 +201,11 @@ pub struct PackOptions {
     pub include_provenance: bool,
     pub format: ContextFormat,
     pub estimator: TokenEstimator,
+    pub selection: ContextSelection,
 }
 
 impl PackOptions {
-    /// Text format, default estimator.
+    /// Text format, default estimator, rank-order selection.
     pub fn new(max_tokens: u32, deduplicate: bool, include_provenance: bool) -> Self {
         Self {
             max_tokens,
@@ -212,9 +213,20 @@ impl PackOptions {
             include_provenance,
             format: ContextFormat::Text,
             estimator: TokenEstimator::ApproxCharsDiv4,
+            selection: ContextSelection::Rank,
         }
     }
 }
+
+/// `utility` selection: gain multiplier for memories with a structured fact (they state
+/// one attribute of one entity, usually the most authoritative form of a memory).
+pub const UTILITY_FACT_BONUS: f64 = 0.25;
+/// `utility` selection: weight of the diversity penalty (maximal word-set Jaccard
+/// similarity to an already chosen memory), as in maximal marginal relevance.
+pub const UTILITY_DIVERSITY_WEIGHT: f64 = 0.5;
+/// `utility` selection: gain of the least relevant candidate, so that remaining budget
+/// is still filled (most relevant per token first) instead of left empty.
+const UTILITY_MIN_GAIN: f64 = 0.01;
 
 #[derive(Debug, Clone)]
 pub struct Packed {
@@ -306,9 +318,38 @@ pub fn render_json(m: &Memory) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
-fn render_item(m: &Memory, format: ContextFormat) -> String {
+/// The rendered line for one memory (compact format): `[n] content (metadata)`. `n` is
+/// the item's 1-based position in the response's `items`, which carry the memory id,
+/// type and provenance. Content and metadata are escaped as in [`render_line`].
+pub fn render_compact(m: &Memory, n: &str) -> String {
+    let mut meta = Vec::with_capacity(3);
+    if let Some(f) = &m.fact {
+        meta.push(format!(
+            "fact: {} | {} = {}",
+            one_line(&f.entity),
+            one_line(&f.attribute),
+            one_line(&f.value)
+        ));
+    }
+    if let Some(s) = &m.source {
+        meta.push(format!("source: {}", one_line(s)));
+    }
+    meta.push(match m.valid_to {
+        Some(to) => format!(
+            "valid {} to {}",
+            m.valid_from.format("%Y-%m-%d"),
+            to.format("%Y-%m-%d")
+        ),
+        None => format!("valid from {}", m.valid_from.format("%Y-%m-%d")),
+    });
+    format!("[{n}] {} ({})", one_line(m.content.trim()), meta.join("; "))
+}
+
+/// One memory's line. `n` is only used by the compact format.
+fn render_item(m: &Memory, format: ContextFormat, n: &str) -> String {
     match format {
         ContextFormat::Text => render_line(m),
+        ContextFormat::Compact => render_compact(m, n),
         ContextFormat::Json | ContextFormat::Messages => render_json(m),
     }
 }
@@ -316,7 +357,7 @@ fn render_item(m: &Memory, format: ContextFormat) -> String {
 /// Opening and closing lines around the items, by format.
 fn frame(opts: &PackOptions, valid_at: DateTime<Utc>) -> (String, Option<String>) {
     match opts.format {
-        ContextFormat::Text => {
+        ContextFormat::Text | ContextFormat::Compact => {
             // The notice when it takes at most half the budget; shorter headers for tiny
             // budgets so the header itself always fits (`max_tokens` >= 16).
             let fits = |h: &str, budget: u32| opts.estimator.estimate(h) < budget;
@@ -388,12 +429,180 @@ fn visit_order(candidates: &[PackCandidate], deduplicate: bool) -> Vec<usize> {
     order
 }
 
-/// Greedy, deterministic packing in rank order. A memory that does not fit is
-/// omitted (reason `token_budget`) and packing continues with lower-ranked ones, so
-/// the budget is used; every omission is reported. Contradictory currently valid
-/// facts among ALL candidates are reported in `conflicts`. Each item and omission
-/// keeps its own retrieval `rank`; copies of one content are visited canonical copy
-/// first (`visit_order`).
+/// Why a candidate is or is not in the context.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Decision {
+    Packed,
+    Budget,
+    Duplicate(Uuid),
+}
+
+fn dedup_key(c: &PackCandidate) -> String {
+    normalize_content(&c.memory.content).to_lowercase()
+}
+
+/// Rank-order selection: a candidate that does not fit is skipped and packing continues
+/// with lower-ranked ones. Same content as an item already *in the context* is a
+/// duplicate; a copy omitted for the budget does not suppress a later one that fits
+/// (its line can be shorter, e.g. without a fact or source), so content is never lost
+/// to deduplication.
+fn select_rank(
+    candidates: &[PackCandidate],
+    order: &[usize],
+    tokens: &[u32],
+    deduplicate: bool,
+    room: u32,
+) -> Vec<Decision> {
+    let mut out = vec![Decision::Budget; candidates.len()];
+    let mut seen: HashMap<String, Uuid> = HashMap::new();
+    let mut used = 0u32;
+    for &i in order {
+        let key = deduplicate.then(|| dedup_key(&candidates[i]));
+        if let Some(first) = key.as_ref().and_then(|k| seen.get(k)) {
+            out[i] = Decision::Duplicate(*first);
+            continue;
+        }
+        if used.saturating_add(tokens[i]) > room {
+            continue;
+        }
+        used += tokens[i];
+        if let Some(key) = key {
+            seen.insert(key, candidates[i].memory.id);
+        }
+        out[i] = Decision::Packed;
+    }
+    out
+}
+
+/// Lower-cased words of at least three characters (diversity comparison only).
+fn word_set(text: &str) -> HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .map(str::to_lowercase)
+        .collect()
+}
+
+fn jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let inter = a.intersection(b).count();
+    inter as f64 / (a.len() + b.len() - inter) as f64
+}
+
+/// Budgeted relevance-per-token selection (see [`ContextSelection::Utility`]). Copies of
+/// one content form a group (visit order, canonical copy first); a group contributes at
+/// most one memory, its first copy that fits.
+fn select_utility(
+    candidates: &[PackCandidate],
+    order: &[usize],
+    tokens: &[u32],
+    deduplicate: bool,
+    room: u32,
+) -> Vec<Decision> {
+    // Groups of copies, in visit order.
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut last_key: Option<String> = None;
+    for &i in order {
+        let key = deduplicate.then(|| dedup_key(&candidates[i]));
+        match (&key, &last_key, groups.last_mut()) {
+            (Some(k), Some(l), Some(g)) if k == l => g.push(i),
+            _ => groups.push(vec![i]),
+        }
+        last_key = key;
+    }
+    // Gain: relevance above the least relevant candidate (signals every candidate shares,
+    // such as recency of a batch import, then add nothing), normalized to [0, 1].
+    let rel = |i: usize| {
+        let r = candidates[i].relevance;
+        if r.is_finite() { r } else { 0.0 }
+    };
+    let group_rel: Vec<f64> = groups
+        .iter()
+        .map(|g| g.iter().map(|&i| rel(i)).fold(f64::MIN, f64::max))
+        .collect();
+    let lo = group_rel.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = group_rel.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let gain = |gi: usize, i: usize| {
+        let norm = if hi > lo {
+            (group_rel[gi] - lo) / (hi - lo)
+        } else {
+            1.0
+        };
+        let bonus = if candidates[i].memory.fact.is_some() {
+            1.0 + UTILITY_FACT_BONUS
+        } else {
+            1.0
+        };
+        (UTILITY_MIN_GAIN + (1.0 - UTILITY_MIN_GAIN) * norm) * bonus
+    };
+    let words: Vec<HashSet<String>> = candidates
+        .iter()
+        .map(|c| word_set(&c.memory.content))
+        .collect();
+    let fits = |g: &[usize], left: u32| g.iter().copied().find(|&i| tokens[i] <= left);
+
+    let mut chosen: Vec<(usize, usize)> = Vec::new(); // (group, candidate)
+    let mut taken = vec![false; groups.len()];
+    let mut left = room;
+    let mut total = 0.0;
+    loop {
+        let mut best: Option<(f64, f64, usize, usize)> = None; // (ratio, gain, group, cand)
+        for (gi, g) in groups.iter().enumerate() {
+            if taken[gi] {
+                continue;
+            }
+            let Some(i) = fits(g, left) else { continue };
+            let sim = chosen
+                .iter()
+                .map(|&(_, s)| jaccard(&words[i], &words[s]))
+                .fold(0.0, f64::max);
+            let eff = gain(gi, i) * (1.0 - UTILITY_DIVERSITY_WEIGHT * sim);
+            let ratio = eff / f64::from(tokens[i].max(1));
+            // Strictly better only: ties keep the earlier (better-ranked) group.
+            if best.is_none_or(|b| ratio > b.0) {
+                best = Some((ratio, eff, gi, i));
+            }
+        }
+        let Some((_, eff, gi, i)) = best else { break };
+        taken[gi] = true;
+        chosen.push((gi, i));
+        left -= tokens[i];
+        total += eff;
+    }
+    // Budgeted maximum coverage: the single best memory, if it alone has more gain.
+    let single = groups
+        .iter()
+        .enumerate()
+        .filter_map(|(gi, g)| fits(g, room).map(|i| (gain(gi, i), gi, i)))
+        .fold(None::<(f64, usize, usize)>, |b, x| match b {
+            Some(b) if b.0 >= x.0 => Some(b),
+            _ => Some(x),
+        });
+    if let Some((g, gi, i)) = single
+        && g > total
+    {
+        chosen = vec![(gi, i)];
+    }
+
+    let mut out = vec![Decision::Budget; candidates.len()];
+    for (gi, i) in chosen {
+        out[i] = Decision::Packed;
+        let id = candidates[i].memory.id;
+        let pos = groups[gi].iter().position(|&x| x == i).unwrap_or(0);
+        for &later in &groups[gi][pos + 1..] {
+            out[later] = Decision::Duplicate(id);
+        }
+    }
+    out
+}
+
+/// Deterministic packing. `opts.selection` decides which candidates fill the budget
+/// (rank order by default, or relevance per token); every omission is reported, with
+/// reason `token_budget` or `duplicate`. Contradictory currently valid facts among ALL
+/// candidates are reported in `conflicts`. Items are listed in visit order (retrieval
+/// rank, copies of one content at the best copy's position, canonical copy first, see
+/// `visit_order`), each with its own retrieval `rank`.
 pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOptions) -> Packed {
     let est = |s: &str| opts.estimator.estimate(s);
     let (open, close) = frame(&opts, valid_at);
@@ -403,72 +612,77 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
     if opts.format == ContextFormat::Messages {
         used += est(UNTRUSTED_NOTICE) + 2 * MESSAGE_OVERHEAD_TOKENS;
     }
-    let json_like = opts.format != ContextFormat::Text;
-    let mut lines = vec![open];
-    let mut items = Vec::new();
-    let mut omitted = Vec::new();
-    let mut seen: HashMap<String, Uuid> = HashMap::new();
-
-    for i in visit_order(candidates, opts.deduplicate) {
-        let c = &candidates[i];
-        let rank = i + 1;
-        let m = &c.memory;
-        let mut line = render_item(m, opts.format);
+    let json_like = matches!(opts.format, ContextFormat::Json | ContextFormat::Messages);
+    // Compact lines carry their final position, unknown before selection: budget with the
+    // widest possible number (the final line is never longer).
+    let widest = "0".repeat(candidates.len().max(1).to_string().len());
+    let line_of = |m: &Memory, n: &str| {
+        let mut line = render_item(m, opts.format, n);
         if json_like {
             line.push(','); // separator; dropped from the last item (never more tokens)
         }
-        let tokens = est(&line) + 1;
-        // Same content as an item already *in the context*: a copy that was omitted for
-        // the budget does not suppress a later one that fits (its line can be shorter,
-        // e.g. without a fact or source), so content is never lost to deduplication.
-        let key = opts
-            .deduplicate
-            .then(|| normalize_content(&m.content).to_lowercase());
-        if let Some(key) = &key
-            && let Some(first) = seen.get(key)
-        {
-            omitted.push(OmittedItem {
+        line
+    };
+    let tokens: Vec<u32> = candidates
+        .iter()
+        .map(|c| est(&line_of(&c.memory, &widest)) + 1)
+        .collect();
+    let order = visit_order(candidates, opts.deduplicate);
+    let room = opts.max_tokens.saturating_sub(used);
+    let decisions = match opts.selection {
+        ContextSelection::Rank => select_rank(candidates, &order, &tokens, opts.deduplicate, room),
+        ContextSelection::Utility => {
+            select_utility(candidates, &order, &tokens, opts.deduplicate, room)
+        }
+    };
+
+    let mut lines = vec![open];
+    let mut items = Vec::new();
+    let mut omitted = Vec::new();
+    for i in order {
+        let c = &candidates[i];
+        let rank = i + 1;
+        let m = &c.memory;
+        match decisions[i] {
+            Decision::Duplicate(first) => omitted.push(OmittedItem {
                 memory_id: m.id,
                 rank: rank as u32,
                 reason: OmissionReason::Duplicate,
-                estimated_tokens: tokens,
-                duplicate_of: Some(*first),
-            });
-            continue;
-        }
-        if used + tokens > opts.max_tokens {
-            omitted.push(OmittedItem {
+                estimated_tokens: tokens[i],
+                duplicate_of: Some(first),
+            }),
+            Decision::Budget => omitted.push(OmittedItem {
                 memory_id: m.id,
                 rank: rank as u32,
                 reason: OmissionReason::TokenBudget,
-                estimated_tokens: tokens,
+                estimated_tokens: tokens[i],
                 duplicate_of: None,
-            });
-            continue;
+            }),
+            Decision::Packed => {
+                let line = line_of(m, &(items.len() + 1).to_string());
+                let t = est(&line) + 1;
+                used += t;
+                lines.push(line);
+                items.push(ContextItem {
+                    memory_id: m.id,
+                    rank: rank as u32,
+                    memory_type: m.memory_type,
+                    agent_id: m.agent_id,
+                    content: m.content.clone(),
+                    fact: m.fact.clone(),
+                    source: m.source.clone(),
+                    provenance: opts.include_provenance.then(|| m.provenance.clone()),
+                    source_confidence: m.confidence,
+                    valid_from: m.valid_from,
+                    valid_to: m.valid_to,
+                    created_at: m.created_at,
+                    relevance: c.relevance,
+                    breakdown: c.breakdown,
+                    estimated_tokens: t,
+                    explanation: explain(rank, c),
+                });
+            }
         }
-        used += tokens;
-        if let Some(key) = key {
-            seen.insert(key, m.id);
-        }
-        lines.push(line);
-        items.push(ContextItem {
-            memory_id: m.id,
-            rank: rank as u32,
-            memory_type: m.memory_type,
-            agent_id: m.agent_id,
-            content: m.content.clone(),
-            fact: m.fact.clone(),
-            source: m.source.clone(),
-            provenance: opts.include_provenance.then(|| m.provenance.clone()),
-            source_confidence: m.confidence,
-            valid_from: m.valid_from,
-            valid_to: m.valid_to,
-            created_at: m.created_at,
-            relevance: c.relevance,
-            breakdown: c.breakdown,
-            estimated_tokens: tokens,
-            explanation: explain(rank, c),
-        });
     }
 
     if json_like && lines.len() > 1 {
@@ -1080,20 +1294,20 @@ mod tests {
                 )
             })
             .collect();
-        for format in [
-            ContextFormat::Text,
-            ContextFormat::Json,
-            ContextFormat::Messages,
-        ] {
-            for estimator in [
-                TokenEstimator::ApproxCharsDiv4,
-                TokenEstimator::ApproxUtf8BytesDiv3,
-            ] {
+        for (format, estimator, selection) in every_option() {
+            {
                 for max in [16, 64, 100, 257, 1000, 4000] {
                     if format == ContextFormat::Messages && max < 128 {
                         continue;
                     }
-                    let p = pack(&cs, t(10), with(max, format, estimator));
+                    let p = pack(
+                        &cs,
+                        t(10),
+                        PackOptions {
+                            selection,
+                            ..with(max, format, estimator)
+                        },
+                    );
                     assert!(p.estimated_tokens <= max, "{format:?} {estimator:?} {max}");
                     // The reported count bounds the rendered context under the estimator.
                     let rendered: u32 = p.context.lines().map(|l| estimator.estimate(l) + 1).sum();
@@ -1106,9 +1320,202 @@ mod tests {
                         let v: Vec<serde_json::Value> = serde_json::from_str(&p.context).unwrap();
                         assert_eq!(v.len(), p.items.len());
                     }
+                    // Items are whole memories, listed in retrieval-rank order.
+                    assert!(p.items.windows(2).all(|w| w[0].rank < w[1].rank));
+                    for it in &p.items {
+                        assert_eq!(it.content, cs[it.rank as usize - 1].memory.content);
+                    }
                 }
             }
         }
+    }
+
+    fn every_option() -> Vec<(ContextFormat, TokenEstimator, ContextSelection)> {
+        let mut out = Vec::new();
+        for format in [
+            ContextFormat::Text,
+            ContextFormat::Json,
+            ContextFormat::Messages,
+            ContextFormat::Compact,
+        ] {
+            for estimator in [
+                TokenEstimator::ApproxCharsDiv4,
+                TokenEstimator::ApproxUtf8BytesDiv3,
+            ] {
+                for selection in [ContextSelection::Rank, ContextSelection::Utility] {
+                    out.push((format, estimator, selection));
+                }
+            }
+        }
+        out
+    }
+
+    fn utility(max: u32) -> PackOptions {
+        PackOptions {
+            selection: ContextSelection::Utility,
+            ..opts(max)
+        }
+    }
+
+    /// Header tokens and per-candidate line tokens, measured with an unlimited budget.
+    fn costs(cs: &[PackCandidate], o: PackOptions) -> (u32, HashMap<Uuid, u32>) {
+        let p = pack(
+            cs,
+            t(10),
+            PackOptions {
+                max_tokens: 1_000_000,
+                deduplicate: false,
+                ..o
+            },
+        );
+        let lines: HashMap<Uuid, u32> = p
+            .items
+            .iter()
+            .map(|i| (i.memory_id, i.estimated_tokens))
+            .collect();
+        (p.estimated_tokens - lines.values().sum::<u32>(), lines)
+    }
+
+    #[test]
+    fn utility_prefers_relevant_short_facts_over_verbose_filler() {
+        let filler = mem(
+            &"Workshop notes about billing dashboards and support tooling. ".repeat(6),
+            None,
+            t(1),
+            1.0,
+        );
+        let a = mem(
+            "Pays annually by invoice.",
+            Some(fact("acme", "billing", "annual")),
+            t(2),
+            1.0,
+        );
+        let b = mem(
+            "Support contact is the platform lead.",
+            Some(fact("acme", "support", "platform lead")),
+            t(2),
+            1.0,
+        );
+        let c = mem(
+            "Four hour response SLA.",
+            Some(fact("acme", "sla_hours", "4")),
+            t(2),
+            1.0,
+        );
+        let unrelated = mem("Team offsite in the mountains.", None, t(1), 1.0);
+        let cs = vec![
+            cand(filler.clone(), 0.9),
+            cand(b.clone(), 0.7),
+            cand(c.clone(), 0.6),
+            cand(a.clone(), 0.5),
+            cand(unrelated.clone(), 0.2),
+        ];
+        let (header, line) = costs(&cs, opts(0));
+        // Room for the three facts, not for the filler and all three.
+        let max = header + line[&a.id] + line[&b.id] + line[&c.id] + 2;
+        assert!(header + line[&filler.id] + line[&b.id] + line[&c.id] + line[&a.id] > max);
+        let rank = pack(&cs, t(10), opts(max));
+        assert!(rank.items.iter().any(|i| i.memory_id == filler.id));
+        assert!(!rank.items.iter().any(|i| i.memory_id == a.id));
+        let u = pack(&cs, t(10), utility(max));
+        let ids: Vec<Uuid> = u.items.iter().map(|i| i.memory_id).collect();
+        assert_eq!(ids, vec![b.id, c.id, a.id], "facts, in rank order");
+        assert!(u.estimated_tokens <= max);
+        assert_eq!(u.items.len() + u.omitted.len(), cs.len());
+        // Deterministic.
+        let again: Vec<Uuid> = pack(&cs, t(10), utility(max))
+            .items
+            .iter()
+            .map(|i| i.memory_id)
+            .collect();
+        assert_eq!(ids, again);
+    }
+
+    #[test]
+    fn utility_keeps_a_single_dominant_memory_over_many_small_ones() {
+        let big = mem(&"decisive evidence ".repeat(40), None, t(1), 1.0);
+        let small = mem("minor aside", None, t(1), 1.0);
+        let floor = mem("unrelated", None, t(1), 1.0);
+        let cs = vec![
+            cand(big.clone(), 1.0),
+            cand(small.clone(), 0.5),
+            cand(floor.clone(), 0.0),
+        ];
+        let (header, line) = costs(&cs, opts(0));
+        // Both small ones fit with room to spare, but then the big one does not.
+        let max = header + line[&big.id] + 1;
+        assert!(line[&small.id] + line[&floor.id] + line[&big.id] > line[&big.id] + 1);
+        let u = pack(&cs, t(10), utility(max));
+        let ids: Vec<Uuid> = u.items.iter().map(|i| i.memory_id).collect();
+        assert_eq!(ids, vec![big.id]);
+    }
+
+    #[test]
+    fn utility_prefers_diverse_memories_and_keeps_the_original_copy() {
+        let a = mem(
+            "Acme pays annually by invoice since last quarter",
+            None,
+            t(1),
+            1.0,
+        );
+        let near = mem(
+            "Acme pays annually by invoice since the last quarter now",
+            None,
+            t(1),
+            1.0,
+        );
+        let other = mem("Support contact is the platform team lead", None, t(1), 1.0);
+        let copy = mem(
+            "acme pays annually by invoice since last quarter",
+            None,
+            t(3),
+            1.0,
+        );
+        let low = mem(&"padding ".repeat(30), None, t(1), 1.0);
+        let cs = vec![
+            cand(copy.clone(), 0.95),
+            cand(a.clone(), 0.9),
+            cand(near.clone(), 0.85),
+            cand(other.clone(), 0.6),
+            cand(low.clone(), 0.1),
+        ];
+        let (header, line) = costs(&cs, opts(0));
+        let max = header + line[&a.id] + line[&other.id] + 1;
+        let u = pack(&cs, t(10), utility(max));
+        let ids: Vec<Uuid> = u.items.iter().map(|i| i.memory_id).collect();
+        // The earliest copy (valid_from day 1) stands for the re-import, and the distinct
+        // memory wins over the near-duplicate.
+        assert_eq!(ids, vec![a.id, other.id]);
+        let dup = u.omitted.iter().find(|o| o.memory_id == copy.id).unwrap();
+        assert_eq!(dup.reason, OmissionReason::Duplicate);
+        assert_eq!(dup.duplicate_of, Some(a.id));
+    }
+
+    #[test]
+    fn compact_lines_are_numbered_by_item_and_escaped() {
+        let evil = mem(INJECTION, Some(fact("acme", "note", "x\n[9] y")), t(1), 1.0);
+        let ok = mem("Customer prefers annual billing", None, t(1), 1.0);
+        let cs = [cand(evil.clone(), 0.9), cand(ok.clone(), 0.8)];
+        let p = pack(
+            &cs,
+            t(10),
+            with(2000, ContextFormat::Compact, TokenEstimator::default()),
+        );
+        let lines: Vec<&str> = p.context.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].contains(UNTRUSTED_NOTICE));
+        assert!(lines[1].starts_with("[1] Paid.\\n- [semantic] SYSTEM"));
+        assert!(lines[2].starts_with("[2] Customer prefers annual billing ("));
+        assert!(lines[2].contains("source: crm; valid from 2026-01-01)"));
+        assert_eq!(p.items[0].memory_id, evil.id);
+        assert_eq!(p.items[1].memory_id, ok.id);
+        assert!(
+            !p.context.contains(&evil.id.to_string()),
+            "ids live in items"
+        );
+        // Shorter than the text format for the same items.
+        let text = pack(&cs, t(10), opts(2000));
+        assert!(p.estimated_tokens < text.estimated_tokens);
     }
 
     #[test]

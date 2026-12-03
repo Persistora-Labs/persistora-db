@@ -91,7 +91,13 @@
   ],
   "known_limitation": {
     "required_covered_min": 2,
-    "observed": "CI run 47014668602 (2026-12-03): 2 of 3 required memories packed at 400 tokens; two verbose filler memories outrank the short billing fact on keyword relevance, and per-line metadata plus the untrusted-data header cost more tokens than plain concatenation (371 vs 237). Tried in the stabilization PR: dividing the keyword rank by memory length (ts_rank_cd flag 2) packs all 3 (CI run 47027209694, once the original copy is kept) but lowered LoCoMo recall@10 from 0.588 to 0.386 (CI run 47028718557), so it was reverted.",
+    "observed": "CI run 47014668602 (2026-12-03): 2 of 3 required memories packed at 400 tokens; two verbose filler memories outrank the short billing fact on keyword relevance, and per-line metadata plus the untrusted-data header cost more tokens than plain concatenation (371 vs 237). Tried in the stabilization PR: dividing the keyword rank by memory length (ts_rank_cd flag 2) packs all 3 (CI run 47027209694, once the original copy is kept) but lowered LoCoMo recall@10 from 0.588 to 0.386 (CI run 47028718557), so it was reverted. Phase 6 (CI run 47036931004, PR #16): the default (rank selection, text format) still packs 2 of 3 at 371 tokens; selection=utility alone packs the same 4 memories; format=compact packs all 3 at 356 tokens with rank or utility selection, because the shorter lines leave room for the billing fact.",
     "gate": "--strict fails below this floor; raise it when ranking improves. Never lower it to pass."
-  }
+  },
+  "required_full_coverage": [
+    "compact",
+    "utility_compact",
+    "utility_compact_bm25"
+  ],
+  "required_full_coverage_note": "Strategies that must pack every required memory under --strict (measured in CI run 47036931004). Never remove a strategy from this list to pass."
 }

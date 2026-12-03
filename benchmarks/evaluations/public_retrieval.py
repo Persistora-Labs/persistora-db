@@ -14,8 +14,14 @@ end-to-end QA scores (which use an LLM reader and an LLM or F1 judge).
 Each conversation / question gets a fresh tenant. Turns (LoCoMo) or sessions
 (LongMemEval) become memories; each question is a hybrid search with the server's own
 embedding provider (declare it with --embedding-provider; the default `hash` embedder
-is a lexical baseline, not a semantic model). Metrics: recall@k of evidence ids (mean), hit@k (any
-evidence retrieved), and evidence coverage of a compiled context at --context-tokens.
+is a lexical baseline, not a semantic model). Metrics per retrieval configuration
+(SEARCH_CONFIGS / CONTEXT_CONFIGS, all on the same ingested data): recall@5/@k/@deep-k of
+evidence ids (mean), hit@k (any evidence retrieved), MRR@k, nDCG@k (binary relevance),
+client-side latency percentiles, and evidence coverage and approximate tokens of a
+compiled context at --context-tokens. Results are reported overall and for a fixed
+development / held-out split (LoCoMo: first / second half of the conversations;
+LongMemEval: question-id hash parity), so that a strategy chosen on dev is confirmed on
+data it was not tuned on.
 
 Usage:
   COGNIVEX_URL=... COGNIVEX_ADMIN_TOKEN=... python benchmarks/evaluations/public_retrieval.py \\
@@ -25,8 +31,10 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
+import time
 import urllib.request
 import uuid
 from collections import defaultdict
@@ -88,20 +96,75 @@ def tenant(url, op):
     return Cognivex(url, api_key=a["api_key"], timeout=120)
 
 
-def score(db, question, evidence, key_of, k, context_tokens):
+# Retrieval strategies compared on the same ingested data. "default" is the server
+# default; the others are opt-in request parameters (docs/QUERY_ENGINE.md).
+SEARCH_CONFIGS = {
+    "default": {},
+    "bm25": {"keyword_ranking": "bm25"},
+    "rrf": {"fusion": "rrf"},
+    "bm25_rrf": {"keyword_ranking": "bm25", "fusion": "rrf"},
+}
+CONTEXT_CONFIGS = {
+    "default": {},
+    "utility": {"selection": "utility"},
+    "compact": {"format": "compact"},
+    "utility_compact": {"selection": "utility", "format": "compact"},
+    "utility_compact_bm25": {"selection": "utility", "format": "compact", "keyword_ranking": "bm25"},
+}
+
+
+def ranked_metrics(ranked, ev, k):
+    """`ranked`: evidence ids (or None) in result order. Binary relevance."""
+    top = ranked[:k]
+    hits = [i for i, e in enumerate(top) if e in ev]
+    first = min(hits) if hits else None
+    dcg = sum(1 / math.log2(i + 2) for i in hits)
+    idcg = sum(1 / math.log2(i + 2) for i in range(min(len(ev), k)))
+    return {"recall@5": len(ev & set(ranked[:5])) / len(ev),
+            f"recall@{k}": len(ev & set(top)) / len(ev),
+            f"hit@{k}": bool(ev & set(top)),
+            f"mrr@{k}": 0.0 if first is None else 1 / (first + 1),
+            f"ndcg@{k}": dcg / idcg if idcg else 0.0}
+
+
+def score(db, question, evidence, key_of, args):
     """`key_of` maps memory id -> evidence id (dia_id / session_id), recorded at ingest."""
-    r = db.memories.search(question, limit=k)
-    got = {key_of.get(h["memory"]["id"]) for h in r["results"]}
-    ctx = db.compile_context(context_tokens, question)
-    packed = {key_of.get(i["memory_id"]) for i in ctx["items"]}
     ev = set(evidence)
-    return {"recall": len(ev & got) / len(ev), "hit": bool(ev & got),
-            "context_coverage": len(ev & packed) / len(ev), "context_tokens": ctx["estimated_tokens"]}
+    out = {}
+    for name in args.search_configs:
+        opts = SEARCH_CONFIGS[name]
+        t0 = time.perf_counter()
+        r = db.memories.search(question, limit=args.k, **opts)
+        ms = (time.perf_counter() - t0) * 1000
+        ranked = [key_of.get(h["memory"]["id"]) for h in r["results"]]
+        m = ranked_metrics(ranked, ev, args.k)
+        if args.deep_k:
+            deep = db.memories.search(question, limit=args.deep_k, **opts)
+            m[f"recall@{args.deep_k}"] = len(ev & {key_of.get(h["memory"]["id"]) for h in deep["results"]}) / len(ev)
+        out[f"search:{name}"] = {**m, "latency_ms": round(ms, 2)}
+    for name in args.context_configs:
+        t0 = time.perf_counter()
+        ctx = db.compile_context(args.context_tokens, question, **CONTEXT_CONFIGS[name])
+        ms = (time.perf_counter() - t0) * 1000
+        packed = {key_of.get(i["memory_id"]) for i in ctx["items"]}
+        out[f"context:{name}"] = {"coverage": len(ev & packed) / len(ev), "tokens": ctx["estimated_tokens"],
+                                  "items": len(ctx["items"]), "latency_ms": round(ms, 2)}
+    d = out.get("search:default") or next(v for k, v in out.items() if k.startswith("search:"))
+    c = out.get("context:default") or next((v for k, v in out.items() if k.startswith("context:")), None)
+    # Backward-compatible fields (the default configuration), as reported before.
+    legacy = {"recall": d[f"recall@{args.k}"], "hit": d[f"hit@{args.k}"]}
+    if c:
+        legacy.update(context_coverage=c["coverage"], context_tokens=c["tokens"])
+    return {**legacy, "configs": out}
 
 
 def run_locomo(data, url, op, args):
     rows = []
-    for conv in data[: args.limit or None]:
+    convs = data[: args.limit or None]
+    for idx, conv in enumerate(convs):
+        # Fixed split, decided before any tuning: the first half of the conversations is
+        # the development set, the second half is held out.
+        split = "dev" if idx < (len(data) + 1) // 2 else "heldout"
         db = tenant(url, op)
         key_of = {}
         c = conv["conversation"]
@@ -117,8 +180,9 @@ def run_locomo(data, url, op, args):
             ev = [e for e in qa.get("evidence") or [] if isinstance(e, str)]
             if not ev or "question" not in qa:
                 continue
-            s = score(db, qa["question"], ev, key_of, args.k, args.context_tokens)
-            rows.append({"sample": conv.get("sample_id"), "category": str(qa.get("category")), **s})
+            s = score(db, qa["question"], ev, key_of, args)
+            rows.append({"sample": conv.get("sample_id"), "split": split,
+                         "category": str(qa.get("category")), **s})
     return rows
 
 
@@ -133,9 +197,17 @@ def run_longmemeval(data, url, op, args):
             m = db.memories.create("episodic", clip(text), metadata={"session_id": sid},
                                    source="longmemeval", deduplicate=False)
             key_of[m["memory"]["id"]] = sid
-        s = score(db, q["question"], q["answer_session_ids"], key_of, args.k, args.context_tokens)
-        rows.append({"question_id": q["question_id"], "category": q.get("question_type"), **s})
+        s = score(db, q["question"], q["answer_session_ids"], key_of, args)
+        # Fixed split by question id (hash parity), independent of --limit order.
+        split = "dev" if int(hashlib.sha256(q["question_id"].encode()).hexdigest(), 16) % 2 == 0 else "heldout"
+        rows.append({"question_id": q["question_id"], "split": split,
+                     "category": q.get("question_type"), **s})
     return rows
+
+
+def pct(values, q):
+    v = sorted(values)
+    return round(v[min(len(v) - 1, int(q * len(v)))], 2) if v else None
 
 
 def summarize(rows):
@@ -144,12 +216,33 @@ def summarize(rows):
         return {"questions": n,
                 "recall_at_k": round(sum(r["recall"] for r in rs) / n, 4) if n else None,
                 "hit_at_k": round(sum(r["hit"] for r in rs) / n, 4) if n else None,
-                "context_evidence_coverage": round(sum(r["context_coverage"] for r in rs) / n, 4) if n else None,
-                "context_tokens_mean": round(sum(r["context_tokens"] for r in rs) / n, 1) if n else None}
+                "context_evidence_coverage": round(sum(r.get("context_coverage", 0) for r in rs) / n, 4) if n else None,
+                "context_tokens_mean": round(sum(r.get("context_tokens", 0) for r in rs) / n, 1) if n else None}
     by = defaultdict(list)
     for r in rows:
         by[r["category"]].append(r)
     return {"overall": agg(rows), "by_category": {k: agg(v) for k, v in sorted(by.items())}}
+
+
+def summarize_configs(rows):
+    """Per configuration: mean of every metric, overall and per split, plus latency
+    percentiles (client-side, includes HTTP)."""
+    names = sorted({k for r in rows for k in r["configs"]})
+    out = {}
+    for name in names:
+        per = {}
+        for split in ("all", "dev", "heldout"):
+            rs = [r["configs"][name] for r in rows if name in r["configs"] and split in ("all", r.get("split"))]
+            if not rs:
+                continue
+            keys = [k for k in rs[0] if k != "latency_ms"]
+            m = {k: round(sum(float(x[k]) for x in rs) / len(rs), 4) for k in keys}
+            lat = [x["latency_ms"] for x in rs]
+            m.update(questions=len(rs), latency_ms_p50=pct(lat, 0.5), latency_ms_p95=pct(lat, 0.95),
+                     latency_ms_p99=pct(lat, 0.99))
+            per[split] = m
+        out[name] = per
+    return out
 
 
 def main():
@@ -158,23 +251,43 @@ def main():
     ap.add_argument("--data-dir", default=os.path.join(os.path.expanduser("~"), ".cache", "cognivex-evals"))
     ap.add_argument("--limit", type=int, default=0, help="conversations (locomo) / questions (longmemeval); 0 = all")
     ap.add_argument("--k", type=int, default=10)
+    ap.add_argument("--deep-k", type=int, default=20, help="also report recall at this depth (0 = off)")
     ap.add_argument("--context-tokens", type=int, default=1000)
+    ap.add_argument("--search-configs", default=",".join(SEARCH_CONFIGS),
+                    help="comma-separated: " + ", ".join(SEARCH_CONFIGS))
+    ap.add_argument("--context-configs", default=",".join(CONTEXT_CONFIGS),
+                    help="comma-separated: " + ", ".join(CONTEXT_CONFIGS))
+    ap.add_argument("--min-recall", type=float, default=None,
+                    help="fail if the default configuration's recall@k is below this (regression gate)")
     ap.add_argument("--embedding-provider", default="hash",
                     help="the server's COGNIVEX_EMBEDDING_PROVIDER/model, recorded in the output "
                          "(the server does not report it)")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
+    args.search_configs = [c for c in args.search_configs.split(",") if c]
+    args.context_configs = [c for c in args.context_configs.split(",") if c]
+    unknown = [c for c in args.search_configs if c not in SEARCH_CONFIGS] + \
+        [c for c in args.context_configs if c not in CONTEXT_CONFIGS]
+    if unknown or not args.search_configs:
+        sys.exit(f"unknown or empty configurations: {unknown}")
     url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
     op = Cognivex(url, admin_token=os.environ["COGNIVEX_ADMIN_TOKEN"], timeout=120)
     data, digest = fetch(args.dataset, args.data_dir)
     rows = (run_locomo if args.dataset == "locomo" else run_longmemeval)(data, url, op, args)
     result = {"label": "retrieval-only (no LLM)", "dataset": args.dataset, "source": SOURCES[args.dataset]["url"],
               "license": SOURCES[args.dataset]["license"], "sha256": digest, "params": vars(args),
-              "server": op.health(), "summary": summarize(rows), "rows": rows}
+              "server": op.health(), "summary": summarize(rows), "configs": summarize_configs(rows),
+              "configurations": {"search": {c: SEARCH_CONFIGS[c] for c in args.search_configs},
+                                 "context": {c: CONTEXT_CONFIGS[c] for c in args.context_configs}},
+              "rows": rows}
     print(json.dumps({k: v for k, v in result.items() if k != "rows"}, indent=2))
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
-            json.dump(result, f, indent=2)
+            json.dump(result, f)
+    if args.min_recall is not None:
+        got = result["summary"]["overall"]["recall_at_k"]
+        if got is None or got < args.min_recall:
+            sys.exit(f"REGRESSION: default recall@{args.k} {got} < {args.min_recall}")
 
 
 if __name__ == "__main__":

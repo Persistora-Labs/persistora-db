@@ -655,3 +655,146 @@ async fn selective_vector_searches_never_cross_tenants_or_private_memories() {
         }
     }
 }
+
+fn keyword_probe(q: &str, ranking: KeywordRanking) -> SearchRequest {
+    SearchRequest {
+        query: Some(q.into()),
+        limit: Some(20),
+        keyword_ranking: Some(ranking),
+        // Keyword signal only, so scores do not move with the clock.
+        weights: Some(RankWeights {
+            keyword: 1.0,
+            vector: 0.0,
+            recency: 0.0,
+            importance: 0.0,
+            confidence: 0.0,
+        }),
+        ..Default::default()
+    }
+}
+
+fn keyword_scores(r: &SearchResponse) -> Vec<(Uuid, f64)> {
+    r.results
+        .iter()
+        .map(|h| (h.memory.id, h.breakdown.keyword.unwrap_or(-1.0)))
+        .collect()
+}
+
+/// BM25 weighs rare terms (IDF) where cover density counts occurrences, and its document
+/// frequencies come only from memories the caller can read: another agent's private
+/// memories and another tenant's memories never change a caller's scores.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn bm25_uses_only_readable_memories_for_term_statistics() {
+    // No server embedder: the keyword channel alone decides which memories match.
+    let ts = start_with(Options {
+        embedder: None,
+        ..Default::default()
+    })
+    .await;
+    let admin = new_tenant(&ts).await;
+    let owner = new_agent(&ts, &admin, Role::Writer, None).await;
+    let reader = new_agent(&ts, &admin, Role::Reader, None).await;
+    let mut shared = Vec::new();
+    for content in [
+        "kraken sighting near the harbour",
+        "invoice invoice invoice reminder",
+        "invoice for the ledger",
+        "invoice archive memo",
+        "invoice approval flow",
+        "weekly harbour report",
+    ] {
+        let m = owner
+            .create_memory(&note(content.into(), Visibility::Tenant))
+            .await
+            .unwrap();
+        shared.push(m.memory.id);
+    }
+    let q = "kraken invoice";
+
+    // Cover density counts occurrences: the triple "invoice" wins. BM25: "kraken" is
+    // rare among the readable memories, so the single kraken sighting wins.
+    let cd = reader
+        .search(&keyword_probe(q, KeywordRanking::CoverDensity))
+        .await
+        .unwrap();
+    assert_eq!(ids(&cd)[0], shared[1]);
+    let before = reader
+        .search(&keyword_probe(q, KeywordRanking::Bm25))
+        .await
+        .unwrap();
+    assert_eq!(ids(&before)[0], shared[0]);
+    let got: HashSet<Uuid> = ids(&before).into_iter().collect();
+    let expected: HashSet<Uuid> = shared[..5].iter().copied().collect();
+    assert_eq!(got, expected, "same matches as cover density, other order");
+
+    // Make "kraken" common in memories the reader cannot read.
+    for i in 0..40 {
+        owner
+            .create_memory(&note(
+                format!("kraken kraken private note {i}"),
+                Visibility::Private,
+            ))
+            .await
+            .unwrap();
+    }
+    let other = new_tenant(&ts).await;
+    for i in 0..40 {
+        other
+            .create_memory(&note(format!("kraken tenant two {i}"), Visibility::Tenant))
+            .await
+            .unwrap();
+    }
+    let after = reader
+        .search(&keyword_probe(q, KeywordRanking::Bm25))
+        .await
+        .unwrap();
+    let (b, a) = (keyword_scores(&before), keyword_scores(&after));
+    assert_eq!(b.len(), a.len());
+    for ((ib, sb), (ia, sa)) in b.iter().zip(&a) {
+        assert_eq!(ib, ia);
+        assert!(
+            (sb - sa).abs() < 1e-9,
+            "{sb} vs {sa}: unreadable rows changed a score"
+        );
+    }
+
+    // The owner reads its private notes: for it, "kraken" is now common.
+    let mine = owner
+        .search(&keyword_probe(q, KeywordRanking::Bm25))
+        .await
+        .unwrap();
+    assert_ne!(ids(&mine)[0], shared[0]);
+
+    // History search (memory_versions) supports BM25 with the same readable set.
+    let hist = reader
+        .search(&SearchRequest {
+            as_of: Some(Utc::now()),
+            ..keyword_probe(q, KeywordRanking::Bm25)
+        })
+        .await
+        .unwrap();
+    assert_eq!(ids(&hist)[0], shared[0]);
+    let hist_set: HashSet<Uuid> = ids(&hist).into_iter().collect();
+    assert_eq!(hist_set, expected);
+
+    // Context compilation with BM25 candidates, utility selection and compact lines.
+    let ctx = reader
+        .compile_context(&CompileContextRequest {
+            query: Some(q.into()),
+            max_tokens: 400,
+            keyword_ranking: Some(KeywordRanking::Bm25),
+            selection: Some(ContextSelection::Utility),
+            format: Some(ContextFormat::Compact),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(ctx.estimated_tokens <= 400);
+    assert!(!ctx.items.is_empty());
+    for (n, item) in ctx.items.iter().enumerate() {
+        assert!(shared.contains(&item.memory_id), "only readable memories");
+        let line = ctx.context.lines().nth(n + 1).unwrap();
+        assert!(line.starts_with(&format!("[{}] ", n + 1)), "{line}");
+    }
+}
