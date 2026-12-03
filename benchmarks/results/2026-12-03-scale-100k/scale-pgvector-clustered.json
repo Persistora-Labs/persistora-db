@@ -1,0 +1,1410 @@
+{
+  "label": "smoke",
+  "conditions": "shared GitHub runner (ubuntu-latest), not authoritative",
+  "system": "pgvector",
+  "timestamp": "2026-12-03T05:08:45.471550+00:00",
+  "commit": "12a6d017ff30081b2802f1560b09cc3d23bf4711",
+  "params": {
+    "records": 100000,
+    "dim": 384,
+    "queries": 200,
+    "warmup": 20,
+    "k": 10,
+    "seed": 42,
+    "distribution": "clustered",
+    "latent_dim": 24,
+    "clusters": 50,
+    "spread": 0.5,
+    "noise": 0.5,
+    "agents": 50,
+    "repeats": 3,
+    "load_workers": 8,
+    "concurrency": 8,
+    "concurrent_queries": 2000,
+    "ef": 100,
+    "history_records": 1000,
+    "history_rounds": 5,
+    "cache_dir": "/home/runner/work/_temp/bench-cache",
+    "container": [
+      "postgres"
+    ],
+    "pid": [],
+    "sample_interval": 1.0,
+    "out": "results/scale-pgvector-clustered.json"
+  },
+  "runner": {
+    "label": "shared GitHub runner (ubuntu-latest), not authoritative",
+    "nproc": 4,
+    "system": "Linux",
+    "kernel": "7.0.0-1020-azure",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "runner": {
+      "RUNNER_NAME": "GitHub Actions 1000002072",
+      "RUNNER_OS": "Linux",
+      "RUNNER_ARCH": "X64",
+      "ImageOS": "ubuntu26",
+      "ImageVersion": "20261122.9.1"
+    },
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V74 80-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "Virtualization type": "full",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "memory_mib": {
+      "total": 15983,
+      "used": 2801,
+      "free": 6793,
+      "available": 13181
+    },
+    "disk_root_mib": {
+      "size": 147814,
+      "avail": 83811
+    }
+  },
+  "dataset": {
+    "cache": "dataset-clustered-100000-4cf66f58e6dcd8b8.npz",
+    "generated_s": null,
+    "load_s": 0.1,
+    "ground_truth_s": 0.6,
+    "dtype": "float32"
+  },
+  "system_info": {
+    "postgres": "PostgreSQL 18.7 (Debian 18.7-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+    "pgvector": "0.8.7",
+    "settings": {
+      "shared_buffers": "2GB",
+      "work_mem": "4MB",
+      "maintenance_work_mem": "512MB",
+      "effective_cache_size": "6GB",
+      "max_parallel_workers": "8",
+      "max_parallel_workers_per_gather": "2",
+      "max_connections": "100",
+      "hnsw.ef_search": "100",
+      "hnsw.iterative_scan": "relaxed_order",
+      "plan_cache_mode": "force_custom_plan",
+      "synchronous_commit": "on"
+    },
+    "table": "bench_items",
+    "hnsw": {
+      "m": 16,
+      "ef_construction": 64,
+      "ops": "vector_cosine_ops"
+    },
+    "insert": "one INSERT per record, autocommit",
+    "client": "psycopg 3.2.10"
+  },
+  "workload_rows": {
+    "all": 100000,
+    "filtered": 2000
+  },
+  "write": {
+    "records": 100000.0,
+    "seconds": 77.33,
+    "throughput_per_s": 1296.7667,
+    "latency_ms": {
+      "p50": 4.7947,
+      "p95": 8.832,
+      "p99": 47.114
+    }
+  },
+  "search_vector": {
+    "all": {
+      "approximate": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 1.371,
+          "p95": 1.5333,
+          "p99": 1.647
+        },
+        "recall_at_k_mean": 0.9907,
+        "recall_at_k_min": 0.3,
+        "recall_at_k_p05": 0.9667
+      },
+      "exact": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 40.686,
+          "p95": 42.3137,
+          "p99": 45.6287
+        },
+        "recall_at_k_mean": 1.0,
+        "recall_at_k_min": 1.0,
+        "recall_at_k_p05": 1.0
+      }
+    },
+    "filtered": {
+      "approximate": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 2.8743,
+          "p95": 3.6037,
+          "p99": 3.9603
+        },
+        "recall_at_k_mean": 0.9918,
+        "recall_at_k_min": 0.5,
+        "recall_at_k_p05": 0.9333
+      },
+      "exact": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 1.548,
+          "p95": 1.5913,
+          "p99": 1.665
+        },
+        "recall_at_k_mean": 1.0,
+        "recall_at_k_min": 1.0,
+        "recall_at_k_p05": 1.0
+      }
+    }
+  },
+  "concurrent": {
+    "processes": 8.0,
+    "queries": 2000.0,
+    "seconds": 1.0053,
+    "qps": 1989.7667,
+    "latency_ms": {
+      "p50": 3.6627,
+      "p95": 6.7373,
+      "p99": 8.6147
+    }
+  },
+  "aggregate": {
+    "write": {
+      "records": {
+        "n": 3,
+        "mean": 100000.0,
+        "min": 100000,
+        "max": 100000,
+        "cv": 0.0,
+        "values": [
+          100000,
+          100000,
+          100000
+        ]
+      },
+      "seconds": {
+        "n": 3,
+        "mean": 77.33,
+        "min": 72.775,
+        "max": 82.751,
+        "cv": 0.0652,
+        "values": [
+          76.464,
+          72.775,
+          82.751
+        ]
+      },
+      "throughput_per_s": {
+        "n": 3,
+        "mean": 1296.7667,
+        "min": 1208.4,
+        "max": 1374.1,
+        "cv": 0.0643,
+        "values": [
+          1307.8,
+          1374.1,
+          1208.4
+        ]
+      },
+      "latency_ms": {
+        "p50": {
+          "n": 3,
+          "mean": 4.7947,
+          "min": 4.78,
+          "max": 4.822,
+          "cv": 0.0049,
+          "values": [
+            4.822,
+            4.78,
+            4.782
+          ]
+        },
+        "p95": {
+          "n": 3,
+          "mean": 8.832,
+          "min": 8.627,
+          "max": 8.982,
+          "cv": 0.0208,
+          "values": [
+            8.982,
+            8.627,
+            8.887
+          ]
+        },
+        "p99": {
+          "n": 3,
+          "mean": 47.114,
+          "min": 27.692,
+          "max": 64.277,
+          "cv": 0.3905,
+          "values": [
+            49.373,
+            27.692,
+            64.277
+          ]
+        }
+      }
+    },
+    "search_vector": {
+      "all": {
+        "approximate": {
+          "queries": {
+            "n": 3,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200,
+              200,
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 3,
+              "mean": 1.371,
+              "min": 1.367,
+              "max": 1.375,
+              "cv": 0.0029,
+              "values": [
+                1.375,
+                1.367,
+                1.371
+              ]
+            },
+            "p95": {
+              "n": 3,
+              "mean": 1.5333,
+              "min": 1.457,
+              "max": 1.658,
+              "cv": 0.071,
+              "values": [
+                1.658,
+                1.457,
+                1.485
+              ]
+            },
+            "p99": {
+              "n": 3,
+              "mean": 1.647,
+              "min": 1.574,
+              "max": 1.789,
+              "cv": 0.0747,
+              "values": [
+                1.789,
+                1.574,
+                1.578
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 3,
+            "mean": 0.9907,
+            "min": 0.986,
+            "max": 0.9965,
+            "cv": 0.0054,
+            "values": [
+              0.9895,
+              0.9965,
+              0.986
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 3,
+            "mean": 0.3,
+            "min": 0.0,
+            "max": 0.9,
+            "cv": 1.7321,
+            "values": [
+              0.0,
+              0.9,
+              0.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 3,
+            "mean": 0.9667,
+            "min": 0.9,
+            "max": 1.0,
+            "cv": 0.0597,
+            "values": [
+              1.0,
+              1.0,
+              0.9
+            ]
+          }
+        },
+        "exact": {
+          "queries": {
+            "n": 3,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200,
+              200,
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 3,
+              "mean": 40.686,
+              "min": 40.045,
+              "max": 41.128,
+              "cv": 0.014,
+              "values": [
+                40.045,
+                40.885,
+                41.128
+              ]
+            },
+            "p95": {
+              "n": 3,
+              "mean": 42.3137,
+              "min": 40.84,
+              "max": 43.266,
+              "cv": 0.0306,
+              "values": [
+                40.84,
+                42.835,
+                43.266
+              ]
+            },
+            "p99": {
+              "n": 3,
+              "mean": 45.6287,
+              "min": 43.779,
+              "max": 47.233,
+              "cv": 0.0381,
+              "values": [
+                43.779,
+                45.874,
+                47.233
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 3,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 3,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 3,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "filtered": {
+        "approximate": {
+          "queries": {
+            "n": 3,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200,
+              200,
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 3,
+              "mean": 2.8743,
+              "min": 2.86,
+              "max": 2.883,
+              "cv": 0.0043,
+              "values": [
+                2.883,
+                2.86,
+                2.88
+              ]
+            },
+            "p95": {
+              "n": 3,
+              "mean": 3.6037,
+              "min": 3.593,
+              "max": 3.624,
+              "cv": 0.0049,
+              "values": [
+                3.593,
+                3.624,
+                3.594
+              ]
+            },
+            "p99": {
+              "n": 3,
+              "mean": 3.9603,
+              "min": 3.916,
+              "max": 4.048,
+              "cv": 0.0192,
+              "values": [
+                3.916,
+                3.917,
+                4.048
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 3,
+            "mean": 0.9918,
+            "min": 0.9855,
+            "max": 0.997,
+            "cv": 0.0059,
+            "values": [
+              0.993,
+              0.997,
+              0.9855
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 3,
+            "mean": 0.5,
+            "min": 0.0,
+            "max": 0.9,
+            "cv": 0.9165,
+            "values": [
+              0.6,
+              0.9,
+              0.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 3,
+            "mean": 0.9333,
+            "min": 0.9,
+            "max": 1.0,
+            "cv": 0.0619,
+            "values": [
+              0.9,
+              1.0,
+              0.9
+            ]
+          }
+        },
+        "exact": {
+          "queries": {
+            "n": 3,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200,
+              200,
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 3,
+              "mean": 1.548,
+              "min": 1.527,
+              "max": 1.562,
+              "cv": 0.012,
+              "values": [
+                1.527,
+                1.555,
+                1.562
+              ]
+            },
+            "p95": {
+              "n": 3,
+              "mean": 1.5913,
+              "min": 1.583,
+              "max": 1.597,
+              "cv": 0.0046,
+              "values": [
+                1.594,
+                1.583,
+                1.597
+              ]
+            },
+            "p99": {
+              "n": 3,
+              "mean": 1.665,
+              "min": 1.634,
+              "max": 1.723,
+              "cv": 0.0302,
+              "values": [
+                1.638,
+                1.634,
+                1.723
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 3,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 3,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 3,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "concurrent": {
+      "processes": {
+        "n": 3,
+        "mean": 8.0,
+        "min": 8,
+        "max": 8,
+        "cv": 0.0,
+        "values": [
+          8,
+          8,
+          8
+        ]
+      },
+      "queries": {
+        "n": 3,
+        "mean": 2000.0,
+        "min": 2000,
+        "max": 2000,
+        "cv": 0.0,
+        "values": [
+          2000,
+          2000,
+          2000
+        ]
+      },
+      "seconds": {
+        "n": 3,
+        "mean": 1.0053,
+        "min": 0.989,
+        "max": 1.025,
+        "cv": 0.0181,
+        "values": [
+          1.025,
+          0.989,
+          1.002
+        ]
+      },
+      "qps": {
+        "n": 3,
+        "mean": 1989.7667,
+        "min": 1950.5,
+        "max": 2021.9,
+        "cv": 0.0182,
+        "values": [
+          1950.5,
+          2021.9,
+          1996.9
+        ]
+      },
+      "latency_ms": {
+        "p50": {
+          "n": 3,
+          "mean": 3.6627,
+          "min": 3.626,
+          "max": 3.703,
+          "cv": 0.0105,
+          "values": [
+            3.703,
+            3.626,
+            3.659
+          ]
+        },
+        "p95": {
+          "n": 3,
+          "mean": 6.7373,
+          "min": 6.602,
+          "max": 6.98,
+          "cv": 0.0313,
+          "values": [
+            6.98,
+            6.63,
+            6.602
+          ]
+        },
+        "p99": {
+          "n": 3,
+          "mean": 8.6147,
+          "min": 8.098,
+          "max": 9.613,
+          "cv": 0.1004,
+          "values": [
+            9.613,
+            8.133,
+            8.098
+          ]
+        }
+      }
+    },
+    "sizes": {
+      "total_bytes": {
+        "n": 3,
+        "mean": 413496661.3333,
+        "min": 413425664,
+        "max": 413548544,
+        "cv": 0.0002,
+        "values": [
+          413548544,
+          413515776,
+          413425664
+        ]
+      },
+      "table_bytes": {
+        "n": 3,
+        "mean": 204870997.3333,
+        "min": 204857344,
+        "max": 204898304,
+        "cv": 0.0001,
+        "values": [
+          204898304,
+          204857344,
+          204857344
+        ]
+      },
+      "indexes_bytes": {
+        "n": 3,
+        "mean": 208535552.0,
+        "min": 208478208,
+        "max": 208568320,
+        "cv": 0.0002,
+        "values": [
+          208560128,
+          208568320,
+          208478208
+        ]
+      },
+      "hnsw_bytes": {
+        "n": 3,
+        "mean": 204808192.0,
+        "min": 204808192,
+        "max": 204808192,
+        "cv": 0.0,
+        "values": [
+          204808192,
+          204808192,
+          204808192
+        ]
+      },
+      "toast_bytes": {
+        "n": 3,
+        "mean": 90112.0,
+        "min": 90112,
+        "max": 90112,
+        "cv": 0.0,
+        "values": [
+          90112,
+          90112,
+          90112
+        ]
+      }
+    },
+    "resources_load": {
+      "host": {
+        "samples": {
+          "n": 3,
+          "mean": 76.6667,
+          "min": 72,
+          "max": 82,
+          "cv": 0.0657,
+          "values": [
+            76,
+            72,
+            82
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 3,
+          "mean": 306.8333,
+          "min": 285.3,
+          "max": 323.0,
+          "cv": 0.0633,
+          "values": [
+            312.2,
+            323.0,
+            285.3
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 3,
+          "mean": 382.6667,
+          "min": 381.6,
+          "max": 383.7,
+          "cv": 0.0027,
+          "values": [
+            383.7,
+            382.7,
+            381.6
+          ]
+        },
+        "mem_mib_mean": null,
+        "mem_mib_max": null
+      },
+      "postgres": {
+        "samples": {
+          "n": 3,
+          "mean": 38.3333,
+          "min": 36,
+          "max": 41,
+          "cv": 0.0657,
+          "values": [
+            38,
+            36,
+            41
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 3,
+          "mean": 239.2,
+          "min": 221.0,
+          "max": 248.7,
+          "cv": 0.0659,
+          "values": [
+            247.9,
+            248.7,
+            221.0
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 3,
+          "mean": 313.7333,
+          "min": 309.5,
+          "max": 319.3,
+          "cv": 0.016,
+          "values": [
+            319.3,
+            309.5,
+            312.4
+          ]
+        },
+        "mem_mib_mean": {
+          "n": 3,
+          "mean": 466.6667,
+          "min": 339.7,
+          "max": 531.8,
+          "cv": 0.2356,
+          "values": [
+            339.7,
+            531.8,
+            528.5
+          ]
+        },
+        "mem_mib_max": {
+          "n": 3,
+          "mean": 538.2667,
+          "min": 533.5,
+          "max": 541.5,
+          "cv": 0.0078,
+          "values": [
+            533.5,
+            541.5,
+            539.8
+          ]
+        }
+      }
+    },
+    "resources_query": {
+      "host": {
+        "samples": {
+          "n": 3,
+          "mean": 11.0,
+          "min": 11,
+          "max": 11,
+          "cv": 0.0,
+          "values": [
+            11,
+            11,
+            11
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 3,
+          "mean": 264.5667,
+          "min": 263.1,
+          "max": 266.3,
+          "cv": 0.0061,
+          "values": [
+            266.3,
+            264.3,
+            263.1
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 3,
+          "mean": 309.2667,
+          "min": 290.1,
+          "max": 344.2,
+          "cv": 0.098,
+          "values": [
+            344.2,
+            290.1,
+            293.5
+          ]
+        },
+        "mem_mib_mean": null,
+        "mem_mib_max": null
+      },
+      "postgres": {
+        "samples": {
+          "n": 3,
+          "mean": 6.0,
+          "min": 6,
+          "max": 6,
+          "cv": 0.0,
+          "values": [
+            6,
+            6,
+            6
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 3,
+          "mean": 250.3,
+          "min": 240.7,
+          "max": 262.6,
+          "cv": 0.0447,
+          "values": [
+            262.6,
+            240.7,
+            247.6
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 3,
+          "mean": 275.6333,
+          "min": 274.2,
+          "max": 277.0,
+          "cv": 0.0051,
+          "values": [
+            277.0,
+            274.2,
+            275.7
+          ]
+        },
+        "mem_mib_mean": {
+          "n": 3,
+          "mean": 521.6333,
+          "min": 519.6,
+          "max": 523.7,
+          "cv": 0.0039,
+          "values": [
+            523.7,
+            519.6,
+            521.6
+          ]
+        },
+        "mem_mib_max": {
+          "n": 3,
+          "mean": 525.7,
+          "min": 523.5,
+          "max": 528.3,
+          "cv": 0.0046,
+          "values": [
+            528.3,
+            523.5,
+            525.3
+          ]
+        }
+      }
+    }
+  },
+  "repeats": [
+    {
+      "repeat": 1,
+      "reset_s": 0.037,
+      "resources_load": {
+        "host": {
+          "samples": 76,
+          "cpu_pct_mean": 312.2,
+          "cpu_pct_max": 383.7,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "postgres": {
+          "samples": 38,
+          "cpu_pct_mean": 247.9,
+          "cpu_pct_max": 319.3,
+          "mem_mib_mean": 339.7,
+          "mem_mib_max": 533.5
+        }
+      },
+      "write": {
+        "records": 100000,
+        "seconds": 76.464,
+        "throughput_per_s": 1307.8,
+        "latency_ms": {
+          "p50": 4.822,
+          "p95": 8.982,
+          "p99": 49.373
+        }
+      },
+      "after_load": {
+        "seconds": 0.175,
+        "what": "ANALYZE bench_items"
+      },
+      "rows_after_load": 100000,
+      "search_vector": {
+        "all": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.375,
+              "p95": 1.658,
+              "p99": 1.789
+            },
+            "recall_at_k_mean": 0.9895,
+            "recall_at_k_min": 0.0,
+            "recall_at_k_p05": 1.0
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 40.045,
+              "p95": 40.84,
+              "p99": 43.779
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        },
+        "filtered": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 2.883,
+              "p95": 3.593,
+              "p99": 3.916
+            },
+            "recall_at_k_mean": 0.993,
+            "recall_at_k_min": 0.6,
+            "recall_at_k_p05": 0.9
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.527,
+              "p95": 1.594,
+              "p99": 1.638
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        }
+      },
+      "resources_query": {
+        "host": {
+          "samples": 11,
+          "cpu_pct_mean": 266.3,
+          "cpu_pct_max": 344.2,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "postgres": {
+          "samples": 6,
+          "cpu_pct_mean": 262.6,
+          "cpu_pct_max": 277.0,
+          "mem_mib_mean": 523.7,
+          "mem_mib_max": 528.3
+        }
+      },
+      "concurrent": {
+        "processes": 8,
+        "queries": 2000,
+        "seconds": 1.025,
+        "qps": 1950.5,
+        "latency_ms": {
+          "p50": 3.703,
+          "p95": 6.98,
+          "p99": 9.613
+        }
+      },
+      "sizes": {
+        "total_bytes": 413548544,
+        "table_bytes": 204898304,
+        "indexes_bytes": 208560128,
+        "hnsw_bytes": 204808192,
+        "toast_bytes": 90112
+      },
+      "seconds": 88.3
+    },
+    {
+      "repeat": 2,
+      "reset_s": 0.073,
+      "resources_load": {
+        "host": {
+          "samples": 72,
+          "cpu_pct_mean": 323.0,
+          "cpu_pct_max": 382.7,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "postgres": {
+          "samples": 36,
+          "cpu_pct_mean": 248.7,
+          "cpu_pct_max": 309.5,
+          "mem_mib_mean": 531.8,
+          "mem_mib_max": 541.5
+        }
+      },
+      "write": {
+        "records": 100000,
+        "seconds": 72.775,
+        "throughput_per_s": 1374.1,
+        "latency_ms": {
+          "p50": 4.78,
+          "p95": 8.627,
+          "p99": 27.692
+        }
+      },
+      "after_load": {
+        "seconds": 0.151,
+        "what": "ANALYZE bench_items"
+      },
+      "rows_after_load": 100000,
+      "search_vector": {
+        "all": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.367,
+              "p95": 1.457,
+              "p99": 1.574
+            },
+            "recall_at_k_mean": 0.9965,
+            "recall_at_k_min": 0.9,
+            "recall_at_k_p05": 1.0
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 40.885,
+              "p95": 42.835,
+              "p99": 45.874
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        },
+        "filtered": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 2.86,
+              "p95": 3.624,
+              "p99": 3.917
+            },
+            "recall_at_k_mean": 0.997,
+            "recall_at_k_min": 0.9,
+            "recall_at_k_p05": 1.0
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.555,
+              "p95": 1.583,
+              "p99": 1.634
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        }
+      },
+      "resources_query": {
+        "host": {
+          "samples": 11,
+          "cpu_pct_mean": 264.3,
+          "cpu_pct_max": 290.1,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "postgres": {
+          "samples": 6,
+          "cpu_pct_mean": 240.7,
+          "cpu_pct_max": 274.2,
+          "mem_mib_mean": 519.6,
+          "mem_mib_max": 523.5
+        }
+      },
+      "concurrent": {
+        "processes": 8,
+        "queries": 2000,
+        "seconds": 0.989,
+        "qps": 2021.9,
+        "latency_ms": {
+          "p50": 3.626,
+          "p95": 6.63,
+          "p99": 8.133
+        }
+      },
+      "sizes": {
+        "total_bytes": 413515776,
+        "table_bytes": 204857344,
+        "indexes_bytes": 208568320,
+        "hnsw_bytes": 204808192,
+        "toast_bytes": 90112
+      },
+      "seconds": 85.2
+    },
+    {
+      "repeat": 3,
+      "reset_s": 0.074,
+      "resources_load": {
+        "host": {
+          "samples": 82,
+          "cpu_pct_mean": 285.3,
+          "cpu_pct_max": 381.6,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "postgres": {
+          "samples": 41,
+          "cpu_pct_mean": 221.0,
+          "cpu_pct_max": 312.4,
+          "mem_mib_mean": 528.5,
+          "mem_mib_max": 539.8
+        }
+      },
+      "write": {
+        "records": 100000,
+        "seconds": 82.751,
+        "throughput_per_s": 1208.4,
+        "latency_ms": {
+          "p50": 4.782,
+          "p95": 8.887,
+          "p99": 64.277
+        }
+      },
+      "after_load": {
+        "seconds": 0.152,
+        "what": "ANALYZE bench_items"
+      },
+      "rows_after_load": 100000,
+      "search_vector": {
+        "all": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.371,
+              "p95": 1.485,
+              "p99": 1.578
+            },
+            "recall_at_k_mean": 0.986,
+            "recall_at_k_min": 0.0,
+            "recall_at_k_p05": 0.9
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 41.128,
+              "p95": 43.266,
+              "p99": 47.233
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        },
+        "filtered": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 2.88,
+              "p95": 3.594,
+              "p99": 4.048
+            },
+            "recall_at_k_mean": 0.9855,
+            "recall_at_k_min": 0.0,
+            "recall_at_k_p05": 0.9
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.562,
+              "p95": 1.597,
+              "p99": 1.723
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        }
+      },
+      "resources_query": {
+        "host": {
+          "samples": 11,
+          "cpu_pct_mean": 263.1,
+          "cpu_pct_max": 293.5,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "postgres": {
+          "samples": 6,
+          "cpu_pct_mean": 247.6,
+          "cpu_pct_max": 275.7,
+          "mem_mib_mean": 521.6,
+          "mem_mib_max": 525.3
+        }
+      },
+      "concurrent": {
+        "processes": 8,
+        "queries": 2000,
+        "seconds": 1.002,
+        "qps": 1996.9,
+        "latency_ms": {
+          "p50": 3.659,
+          "p95": 6.602,
+          "p99": 8.098
+        }
+      },
+      "sizes": {
+        "total_bytes": 413425664,
+        "table_bytes": 204857344,
+        "indexes_bytes": 208478208,
+        "hnsw_bytes": 204808192,
+        "toast_bytes": 90112
+      },
+      "seconds": 95.3
+    }
+  ],
+  "plans": {
+    "all/approximate": [
+      "Limit",
+      "Index Scan using bench_items_hnsw"
+    ],
+    "all/exact": [
+      "Limit",
+      "Gather Merge",
+      "Sort",
+      "Seq Scan"
+    ],
+    "filtered/approximate": [
+      "Limit",
+      "Index Scan using bench_items_hnsw"
+    ],
+    "filtered/exact": [
+      "Limit",
+      "Sort",
+      "Bitmap Heap Scan",
+      "Bitmap Index Scan using bench_items_agent"
+    ]
+  },
+  "updates": {
+    "kind": "plain UPDATE of content + same embedding (no history kept)",
+    "records": 1000,
+    "rounds": 5,
+    "updates": 5000,
+    "seconds": 2.815,
+    "updates_per_s": 1776.0,
+    "latency_ms": {
+      "p50": 2.23,
+      "p95": 6.438,
+      "p99": 59.933
+    },
+    "table_growth_bytes": 4554752,
+    "growth_bytes_per_update": 911.0,
+    "per_round": [
+      {
+        "round": 1,
+        "growth_bytes": 1261568
+      },
+      {
+        "round": 2,
+        "growth_bytes": 974848
+      },
+      {
+        "round": 3,
+        "growth_bytes": 778240
+      },
+      {
+        "round": 4,
+        "growth_bytes": 696320
+      },
+      {
+        "round": 5,
+        "growth_bytes": 843776
+      }
+    ],
+    "note": "Growth is dead tuples and index entries until VACUUM; nothing is retained as history.",
+    "resources": {
+      "host": {
+        "samples": 2,
+        "cpu_pct_mean": 198.4,
+        "cpu_pct_max": 248.2,
+        "mem_mib_mean": null,
+        "mem_mib_max": null
+      },
+      "postgres": {
+        "samples": 1,
+        "cpu_pct_mean": 81.1,
+        "cpu_pct_max": 81.1,
+        "mem_mib_mean": 536.8,
+        "mem_mib_max": 536.8
+      }
+    }
+  },
+  "notes": "Top-level write/search_vector/concurrent are means over repeats; aggregate has mean/min/max/cv (sample stdev / mean). Each repeat starts from an empty store. Client and servers share one runner; latencies are client-side wall clock. Plain pgvector table over psycopg (one connection per process, prepared statements, force_custom_plan); no HTTP, auth, RLS, audit, history or ranking."
+}

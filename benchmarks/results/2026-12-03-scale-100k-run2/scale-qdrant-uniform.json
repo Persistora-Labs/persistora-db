@@ -1,0 +1,963 @@
+{
+  "label": "smoke",
+  "conditions": "shared GitHub runner (ubuntu-latest), not authoritative",
+  "system": "qdrant",
+  "timestamp": "2026-12-03T06:11:37.208632+00:00",
+  "commit": "83283fd68f63a57f4447d4881bace8cd1aa3ba9d",
+  "params": {
+    "records": 100000,
+    "dim": 384,
+    "queries": 200,
+    "warmup": 20,
+    "k": 10,
+    "seed": 42,
+    "distribution": "uniform",
+    "latent_dim": 24,
+    "clusters": 50,
+    "spread": 0.5,
+    "noise": 0.5,
+    "agents": 50,
+    "repeats": 1,
+    "load_workers": 8,
+    "concurrency": 8,
+    "concurrent_queries": 2000,
+    "ef": 100,
+    "history_records": 0,
+    "history_rounds": 5,
+    "cache_dir": "/home/runner/work/_temp/bench-cache",
+    "container": [
+      "qdrant"
+    ],
+    "pid": [],
+    "sample_interval": 1.0,
+    "out": "results/scale-qdrant-uniform.json",
+    "full_scan_kb": 1000
+  },
+  "runner": {
+    "label": "shared GitHub runner (ubuntu-latest), not authoritative",
+    "nproc": 4,
+    "system": "Linux",
+    "kernel": "7.0.0-1020-azure",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "runner": {
+      "RUNNER_NAME": "GitHub Actions 1000002219",
+      "RUNNER_OS": "Linux",
+      "RUNNER_ARCH": "X64",
+      "ImageOS": "ubuntu26",
+      "ImageVersion": "20261129.15.1"
+    },
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 7763 64-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "Virtualization type": "full",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "memory_mib": {
+      "total": 15983,
+      "used": 2841,
+      "free": 6362,
+      "available": 13141
+    },
+    "disk_root_mib": {
+      "size": 147814,
+      "avail": 83214
+    }
+  },
+  "dataset": {
+    "cache": "dataset-uniform-100000-90dbd85032b6954f.npz",
+    "generated_s": null,
+    "load_s": 0.2,
+    "ground_truth_s": 0.6,
+    "dtype": "float32"
+  },
+  "system_info": {
+    "qdrant": {
+      "version": "1.20.3",
+      "commit": "0e7061a7ad2e0660ca7507ad154eb2e95e6f51c6"
+    },
+    "collection": "cognivex_scale",
+    "hnsw": {
+      "m": 16,
+      "ef_construct": 64,
+      "full_scan_threshold_kb": 1000,
+      "indexing_threshold_kb": 1000
+    },
+    "insert": "PUT points?wait=true, one point per request",
+    "client": "http.client keep-alive, one connection per process"
+  },
+  "workload_rows": {
+    "all": 100000,
+    "filtered": 2000
+  },
+  "write": {
+    "records": 100000.0,
+    "seconds": 83.284,
+    "throughput_per_s": 1200.7,
+    "latency_ms": {
+      "p50": 4.95,
+      "p95": 15.829,
+      "p99": 21.592
+    }
+  },
+  "search_vector": {
+    "all": {
+      "approximate": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 1.598,
+          "p95": 1.756,
+          "p99": 1.832
+        },
+        "recall_at_k_mean": 0.1445,
+        "recall_at_k_min": 0.0,
+        "recall_at_k_p05": 0.0
+      },
+      "exact": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 8.969,
+          "p95": 9.486,
+          "p99": 10.461
+        },
+        "recall_at_k_mean": 1.0,
+        "recall_at_k_min": 1.0,
+        "recall_at_k_p05": 1.0
+      }
+    },
+    "filtered": {
+      "approximate": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 1.11,
+          "p95": 1.237,
+          "p99": 1.561
+        },
+        "recall_at_k_mean": 0.9435,
+        "recall_at_k_min": 0.7,
+        "recall_at_k_p05": 0.8
+      },
+      "exact": {
+        "queries": 200.0,
+        "latency_ms": {
+          "p50": 0.937,
+          "p95": 0.986,
+          "p99": 1.002
+        },
+        "recall_at_k_mean": 1.0,
+        "recall_at_k_min": 1.0,
+        "recall_at_k_p05": 1.0
+      }
+    }
+  },
+  "concurrent": {
+    "processes": 8.0,
+    "queries": 2000.0,
+    "seconds": 1.389,
+    "qps": 1440.1,
+    "latency_ms": {
+      "p50": 5.072,
+      "p95": 8.99,
+      "p99": 11.052
+    }
+  },
+  "aggregate": {
+    "write": {
+      "records": {
+        "n": 1,
+        "mean": 100000.0,
+        "min": 100000,
+        "max": 100000,
+        "cv": 0.0,
+        "values": [
+          100000
+        ]
+      },
+      "seconds": {
+        "n": 1,
+        "mean": 83.284,
+        "min": 83.284,
+        "max": 83.284,
+        "cv": 0.0,
+        "values": [
+          83.284
+        ]
+      },
+      "throughput_per_s": {
+        "n": 1,
+        "mean": 1200.7,
+        "min": 1200.7,
+        "max": 1200.7,
+        "cv": 0.0,
+        "values": [
+          1200.7
+        ]
+      },
+      "latency_ms": {
+        "p50": {
+          "n": 1,
+          "mean": 4.95,
+          "min": 4.95,
+          "max": 4.95,
+          "cv": 0.0,
+          "values": [
+            4.95
+          ]
+        },
+        "p95": {
+          "n": 1,
+          "mean": 15.829,
+          "min": 15.829,
+          "max": 15.829,
+          "cv": 0.0,
+          "values": [
+            15.829
+          ]
+        },
+        "p99": {
+          "n": 1,
+          "mean": 21.592,
+          "min": 21.592,
+          "max": 21.592,
+          "cv": 0.0,
+          "values": [
+            21.592
+          ]
+        }
+      }
+    },
+    "search_vector": {
+      "all": {
+        "approximate": {
+          "queries": {
+            "n": 1,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 1,
+              "mean": 1.598,
+              "min": 1.598,
+              "max": 1.598,
+              "cv": 0.0,
+              "values": [
+                1.598
+              ]
+            },
+            "p95": {
+              "n": 1,
+              "mean": 1.756,
+              "min": 1.756,
+              "max": 1.756,
+              "cv": 0.0,
+              "values": [
+                1.756
+              ]
+            },
+            "p99": {
+              "n": 1,
+              "mean": 1.832,
+              "min": 1.832,
+              "max": 1.832,
+              "cv": 0.0,
+              "values": [
+                1.832
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 1,
+            "mean": 0.1445,
+            "min": 0.1445,
+            "max": 0.1445,
+            "cv": 0.0,
+            "values": [
+              0.1445
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 1,
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "cv": 0.0,
+            "values": [
+              0.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 1,
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "cv": 0.0,
+            "values": [
+              0.0
+            ]
+          }
+        },
+        "exact": {
+          "queries": {
+            "n": 1,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 1,
+              "mean": 8.969,
+              "min": 8.969,
+              "max": 8.969,
+              "cv": 0.0,
+              "values": [
+                8.969
+              ]
+            },
+            "p95": {
+              "n": 1,
+              "mean": 9.486,
+              "min": 9.486,
+              "max": 9.486,
+              "cv": 0.0,
+              "values": [
+                9.486
+              ]
+            },
+            "p99": {
+              "n": 1,
+              "mean": 10.461,
+              "min": 10.461,
+              "max": 10.461,
+              "cv": 0.0,
+              "values": [
+                10.461
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 1,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 1,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 1,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0
+            ]
+          }
+        }
+      },
+      "filtered": {
+        "approximate": {
+          "queries": {
+            "n": 1,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 1,
+              "mean": 1.11,
+              "min": 1.11,
+              "max": 1.11,
+              "cv": 0.0,
+              "values": [
+                1.11
+              ]
+            },
+            "p95": {
+              "n": 1,
+              "mean": 1.237,
+              "min": 1.237,
+              "max": 1.237,
+              "cv": 0.0,
+              "values": [
+                1.237
+              ]
+            },
+            "p99": {
+              "n": 1,
+              "mean": 1.561,
+              "min": 1.561,
+              "max": 1.561,
+              "cv": 0.0,
+              "values": [
+                1.561
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 1,
+            "mean": 0.9435,
+            "min": 0.9435,
+            "max": 0.9435,
+            "cv": 0.0,
+            "values": [
+              0.9435
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 1,
+            "mean": 0.7,
+            "min": 0.7,
+            "max": 0.7,
+            "cv": 0.0,
+            "values": [
+              0.7
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 1,
+            "mean": 0.8,
+            "min": 0.8,
+            "max": 0.8,
+            "cv": 0.0,
+            "values": [
+              0.8
+            ]
+          }
+        },
+        "exact": {
+          "queries": {
+            "n": 1,
+            "mean": 200.0,
+            "min": 200,
+            "max": 200,
+            "cv": 0.0,
+            "values": [
+              200
+            ]
+          },
+          "latency_ms": {
+            "p50": {
+              "n": 1,
+              "mean": 0.937,
+              "min": 0.937,
+              "max": 0.937,
+              "cv": 0.0,
+              "values": [
+                0.937
+              ]
+            },
+            "p95": {
+              "n": 1,
+              "mean": 0.986,
+              "min": 0.986,
+              "max": 0.986,
+              "cv": 0.0,
+              "values": [
+                0.986
+              ]
+            },
+            "p99": {
+              "n": 1,
+              "mean": 1.002,
+              "min": 1.002,
+              "max": 1.002,
+              "cv": 0.0,
+              "values": [
+                1.002
+              ]
+            }
+          },
+          "recall_at_k_mean": {
+            "n": 1,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0
+            ]
+          },
+          "recall_at_k_min": {
+            "n": 1,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0
+            ]
+          },
+          "recall_at_k_p05": {
+            "n": 1,
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "cv": 0.0,
+            "values": [
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "concurrent": {
+      "processes": {
+        "n": 1,
+        "mean": 8.0,
+        "min": 8,
+        "max": 8,
+        "cv": 0.0,
+        "values": [
+          8
+        ]
+      },
+      "queries": {
+        "n": 1,
+        "mean": 2000.0,
+        "min": 2000,
+        "max": 2000,
+        "cv": 0.0,
+        "values": [
+          2000
+        ]
+      },
+      "seconds": {
+        "n": 1,
+        "mean": 1.389,
+        "min": 1.389,
+        "max": 1.389,
+        "cv": 0.0,
+        "values": [
+          1.389
+        ]
+      },
+      "qps": {
+        "n": 1,
+        "mean": 1440.1,
+        "min": 1440.1,
+        "max": 1440.1,
+        "cv": 0.0,
+        "values": [
+          1440.1
+        ]
+      },
+      "latency_ms": {
+        "p50": {
+          "n": 1,
+          "mean": 5.072,
+          "min": 5.072,
+          "max": 5.072,
+          "cv": 0.0,
+          "values": [
+            5.072
+          ]
+        },
+        "p95": {
+          "n": 1,
+          "mean": 8.99,
+          "min": 8.99,
+          "max": 8.99,
+          "cv": 0.0,
+          "values": [
+            8.99
+          ]
+        },
+        "p99": {
+          "n": 1,
+          "mean": 11.052,
+          "min": 11.052,
+          "max": 11.052,
+          "cv": 0.0,
+          "values": [
+            11.052
+          ]
+        }
+      }
+    },
+    "sizes": {
+      "points": {
+        "n": 1,
+        "mean": 100000.0,
+        "min": 100000,
+        "max": 100000,
+        "cv": 0.0,
+        "values": [
+          100000
+        ]
+      },
+      "indexed_vectors": {
+        "n": 1,
+        "mean": 100000.0,
+        "min": 100000,
+        "max": 100000,
+        "cv": 0.0,
+        "values": [
+          100000
+        ]
+      },
+      "segments": {
+        "n": 1,
+        "mean": 2.0,
+        "min": 2,
+        "max": 2,
+        "cv": 0.0,
+        "values": [
+          2
+        ]
+      },
+      "index_wait_s": {
+        "n": 1,
+        "mean": 15.025,
+        "min": 15.025,
+        "max": 15.025,
+        "cv": 0.0,
+        "values": [
+          15.025
+        ]
+      },
+      "total_bytes": {
+        "n": 1,
+        "mean": 352696221.0,
+        "min": 352696221,
+        "max": 352696221,
+        "cv": 0.0,
+        "values": [
+          352696221
+        ]
+      }
+    },
+    "resources_load": {
+      "host": {
+        "samples": {
+          "n": 1,
+          "mean": 83.0,
+          "min": 83,
+          "max": 83,
+          "cv": 0.0,
+          "values": [
+            83
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 1,
+          "mean": 365.2,
+          "min": 365.2,
+          "max": 365.2,
+          "cv": 0.0,
+          "values": [
+            365.2
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 1,
+          "mean": 387.8,
+          "min": 387.8,
+          "max": 387.8,
+          "cv": 0.0,
+          "values": [
+            387.8
+          ]
+        },
+        "mem_mib_mean": null,
+        "mem_mib_max": null
+      },
+      "qdrant": {
+        "samples": {
+          "n": 1,
+          "mean": 41.0,
+          "min": 41,
+          "max": 41,
+          "cv": 0.0,
+          "values": [
+            41
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 1,
+          "mean": 251.1,
+          "min": 251.1,
+          "max": 251.1,
+          "cv": 0.0,
+          "values": [
+            251.1
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 1,
+          "mean": 316.1,
+          "min": 316.1,
+          "max": 316.1,
+          "cv": 0.0,
+          "values": [
+            316.1
+          ]
+        },
+        "mem_mib_mean": {
+          "n": 1,
+          "mean": 207.5,
+          "min": 207.5,
+          "max": 207.5,
+          "cv": 0.0,
+          "values": [
+            207.5
+          ]
+        },
+        "mem_mib_max": {
+          "n": 1,
+          "mean": 299.0,
+          "min": 299.0,
+          "max": 299.0,
+          "cv": 0.0,
+          "values": [
+            299.0
+          ]
+        }
+      }
+    },
+    "resources_query": {
+      "host": {
+        "samples": {
+          "n": 1,
+          "mean": 4.0,
+          "min": 4,
+          "max": 4,
+          "cv": 0.0,
+          "values": [
+            4
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 1,
+          "mean": 186.2,
+          "min": 186.2,
+          "max": 186.2,
+          "cv": 0.0,
+          "values": [
+            186.2
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 1,
+          "mean": 354.6,
+          "min": 354.6,
+          "max": 354.6,
+          "cv": 0.0,
+          "values": [
+            354.6
+          ]
+        },
+        "mem_mib_mean": null,
+        "mem_mib_max": null
+      },
+      "qdrant": {
+        "samples": {
+          "n": 1,
+          "mean": 3.0,
+          "min": 3,
+          "max": 3,
+          "cv": 0.0,
+          "values": [
+            3
+          ]
+        },
+        "cpu_pct_mean": {
+          "n": 1,
+          "mean": 81.5,
+          "min": 81.5,
+          "max": 81.5,
+          "cv": 0.0,
+          "values": [
+            81.5
+          ]
+        },
+        "cpu_pct_max": {
+          "n": 1,
+          "mean": 100.5,
+          "min": 100.5,
+          "max": 100.5,
+          "cv": 0.0,
+          "values": [
+            100.5
+          ]
+        },
+        "mem_mib_mean": {
+          "n": 1,
+          "mean": 168.8,
+          "min": 168.8,
+          "max": 168.8,
+          "cv": 0.0,
+          "values": [
+            168.8
+          ]
+        },
+        "mem_mib_max": {
+          "n": 1,
+          "mean": 185.2,
+          "min": 185.2,
+          "max": 185.2,
+          "cv": 0.0,
+          "values": [
+            185.2
+          ]
+        }
+      }
+    }
+  },
+  "repeats": [
+    {
+      "repeat": 1,
+      "reset_s": 0.1,
+      "resources_load": {
+        "host": {
+          "samples": 83,
+          "cpu_pct_mean": 365.2,
+          "cpu_pct_max": 387.8,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "qdrant": {
+          "samples": 41,
+          "cpu_pct_mean": 251.1,
+          "cpu_pct_max": 316.1,
+          "mem_mib_mean": 207.5,
+          "mem_mib_max": 299.0
+        }
+      },
+      "write": {
+        "records": 100000,
+        "seconds": 83.284,
+        "throughput_per_s": 1200.7,
+        "latency_ms": {
+          "p50": 4.95,
+          "p95": 15.829,
+          "p99": 21.592
+        }
+      },
+      "after_load": {
+        "seconds": 15.025,
+        "what": "wait for status green / optimizer ok (15.025 s)"
+      },
+      "rows_after_load": 100000,
+      "search_vector": {
+        "all": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.598,
+              "p95": 1.756,
+              "p99": 1.832
+            },
+            "recall_at_k_mean": 0.1445,
+            "recall_at_k_min": 0.0,
+            "recall_at_k_p05": 0.0
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 8.969,
+              "p95": 9.486,
+              "p99": 10.461
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        },
+        "filtered": {
+          "approximate": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 1.11,
+              "p95": 1.237,
+              "p99": 1.561
+            },
+            "recall_at_k_mean": 0.9435,
+            "recall_at_k_min": 0.7,
+            "recall_at_k_p05": 0.8
+          },
+          "exact": {
+            "queries": 200,
+            "latency_ms": {
+              "p50": 0.937,
+              "p95": 0.986,
+              "p99": 1.002
+            },
+            "recall_at_k_mean": 1.0,
+            "recall_at_k_min": 1.0,
+            "recall_at_k_p05": 1.0
+          }
+        }
+      },
+      "resources_query": {
+        "host": {
+          "samples": 4,
+          "cpu_pct_mean": 186.2,
+          "cpu_pct_max": 354.6,
+          "mem_mib_mean": null,
+          "mem_mib_max": null
+        },
+        "qdrant": {
+          "samples": 3,
+          "cpu_pct_mean": 81.5,
+          "cpu_pct_max": 100.5,
+          "mem_mib_mean": 168.8,
+          "mem_mib_max": 185.2
+        }
+      },
+      "concurrent": {
+        "processes": 8,
+        "queries": 2000,
+        "seconds": 1.389,
+        "qps": 1440.1,
+        "latency_ms": {
+          "p50": 5.072,
+          "p95": 8.99,
+          "p99": 11.052
+        }
+      },
+      "sizes": {
+        "points": 100000,
+        "indexed_vectors": 100000,
+        "segments": 2,
+        "index_wait_s": 15.025,
+        "total_bytes": 352696221
+      },
+      "seconds": 103.7
+    }
+  ],
+  "plans": null,
+  "updates": null,
+  "notes": "Top-level write/search_vector/concurrent are means over repeats; aggregate has mean/min/max/cv (sample stdev / mean). Each repeat starts from an empty store. Client and servers share one runner; latencies are client-side wall clock. Qdrant REST without auth/TLS/audit/history/ranking; one point per upsert request."
+}
