@@ -79,6 +79,7 @@ impl From<StoreError> for ApiError {
                 Self::new(StatusCode::CONFLICT, code, message)
             }
             StoreError::Invalid(m) => Self::bad_request(m),
+            StoreError::Gone { code, message } => Self::new(StatusCode::GONE, code, message),
             StoreError::Timeout => Self::new(
                 StatusCode::GATEWAY_TIMEOUT,
                 "query_timeout",

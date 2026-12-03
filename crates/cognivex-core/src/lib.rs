@@ -12,6 +12,7 @@
 pub mod api;
 pub mod embedding;
 pub mod error;
+pub mod events;
 pub mod intelligence;
 pub mod model;
 pub mod ranking;

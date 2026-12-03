@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod agents;
+pub mod events;
 pub mod health;
 pub mod insights;
 pub mod intelligence;
@@ -64,6 +65,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/context/compile", post(intelligence::compile_context))
         .route("/v1/stats", get(insights::stats))
         .route("/v1/audit", get(insights::list_audit))
+        .route("/v1/events", get(events::list_events))
+        .route("/v1/events/stream", get(events::stream_events))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,

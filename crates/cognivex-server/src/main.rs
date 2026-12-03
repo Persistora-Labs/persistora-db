@@ -283,6 +283,11 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         );
     }
     settings.metrics_on_main_listener = args.metrics_bind.is_none();
+    settings.events_poll_interval = Duration::from_millis(args.events_poll_ms);
+    settings.events_max_stream = Duration::from_secs(args.events_max_stream_secs);
+    settings.events_max_streams = args.events_max_streams as usize;
+    settings.event_retention = (args.event_retention_hours > 0)
+        .then(|| Duration::from_secs(args.event_retention_hours.saturating_mul(3600)));
     let state = AppState::new(store, embedder, settings)?;
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);

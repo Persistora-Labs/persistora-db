@@ -48,6 +48,26 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         if self.headers.get("Authorization") != "Bearer cvx_test":
             return self._reply(401, {"error": {"code": "unauthorized", "message": "no", "request_id": "r1"}})
+        if self.path.startswith("/v1/events/stream"):
+            n = sum(1 for c in _Handler.calls if c[1].startswith("/v1/events/stream"))
+            ev = {"id": n, "cursor": f"e1.9.{n}", "event_type": "memory.created", "memory_id": f"m{n}",
+                  "occurred_at": "2026-12-03T00:00:00Z"}
+            nl = chr(10)
+            text = (": keep-alive" + nl + nl + f"id: e1.9.{n}" + nl + "event: memory.created" + nl
+                    + "data: " + json.dumps(ev) + nl + nl)
+            if n == 1:
+                text += "id: e1.20.0" + nl + nl  # checkpoint: resume position past skipped events
+            if n == 3:
+                text = "event: error" + nl + 'data: {"code":"cursor_expired"}' + nl + nl
+            data = text.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return None
+        if self.path.startswith("/v1/events"):
+            return self._reply(200, {"events": [{"id": 1}], "next_cursor": "e1.4.0", "has_more": False})
         self._reply(200, {"id": "m1", "path": self.path})
 
     def do_POST(self):
@@ -247,6 +267,29 @@ class MockTests(unittest.TestCase):
         self.db.audit(limit=5, before_id=10, action="memory.create", outcome="denied")
         self.assertEqual(_Handler.calls[-1][:2],
                          ("GET", "/v1/audit?limit=5&before_id=10&action=memory.create&outcome=denied"))
+
+    def test_event_feed_requests(self):
+        page = self.db.events.list(after="now", limit=10, types=["memory.created", "relation.created"])
+        self.assertEqual(page["next_cursor"], "e1.4.0")
+        self.assertEqual(_Handler.calls[-1][:2],
+                         ("GET", "/v1/events?after=now&limit=10&types=memory.created%2Crelation.created"))
+        self.assertEqual([e["id"] for e in self.db.events.iter()], [1])
+
+    def test_event_stream_resumes_with_last_event_id(self):
+        got = []
+        with self.assertRaises(CognivexError) as cm:
+            for ev in self.db.events.stream(after="now"):
+                got.append(ev["memory_id"])
+        self.assertEqual(cm.exception.code, "cursor_expired")
+        self.assertEqual(cm.exception.status, 410)
+        self.assertEqual(got, ["m1", "m2"])
+        streams = [(c[1], {k.lower(): v for k, v in c[2].items()})
+                   for c in _Handler.calls if c[1].startswith("/v1/events/stream")]
+        self.assertEqual(streams[0][0], "/v1/events/stream?after=now")
+        self.assertNotIn("last-event-id", streams[0][1])
+        # The checkpoint moved the resume position past the first event.
+        self.assertEqual(streams[1][1].get("last-event-id"), "e1.20.0")
+        self.assertEqual(streams[2][1].get("last-event-id"), "e1.9.2")
 
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).

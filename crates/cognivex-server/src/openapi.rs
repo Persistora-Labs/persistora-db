@@ -1,4 +1,4 @@
-use crate::routes::{admin, agents, health, insights, intelligence, memories};
+use crate::routes::{admin, agents, events, health, insights, intelligence, memories};
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
 use cognivex_core::segmentation::{SegmentationConfig, SegmentationStrategy};
@@ -57,6 +57,7 @@ impl Modify for SecurityAddon {
         intelligence::detect_conflicts, intelligence::consolidation, intelligence::supersede, intelligence::create_relation,
         intelligence::relationships, intelligence::compile_context,
         insights::list_memories, insights::stats, insights::list_audit,
+        events::list_events, events::stream_events,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -78,13 +79,14 @@ impl Modify for SecurityAddon {
         VectorStrategy, VectorPath, RetrievalReason, RetrievalDiagnostics,
         ContextFormat, TokenEstimator, ContextMessage, Granularity, SegmentMatch,
         MemorySegment, ListSegmentsResponse, ContextExcerpt, SegmentationConfig,
-        SegmentationStrategy,
+        SegmentationStrategy, MemoryEvent, ListEventsResponse,
     )),
     modifiers(&SecurityAddon),
     tags(
         (name = "memories", description = "Agent memory CRUD, search and history"),
         (name = "intelligence", description = "Conflict detection, supersession, relationships and context compilation"),
         (name = "agents", description = "Agent identities, permissions, budgets and API keys"),
+        (name = "events", description = "Change feed: committed, content-free memory and relationship events (pages and Server-Sent Events)"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),
     )

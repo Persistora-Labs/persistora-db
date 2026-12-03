@@ -216,6 +216,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of committed events this agent may read, oldest first. */
+        get: operations["list_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Server-Sent Events: each event's `id` is its cursor, `event` its type and `data`
+         *     the JSON `MemoryEvent`. Reconnect with `Last-Event-ID` (or `after`) to resume. The
+         *     stream ends after `COGNIVEX_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is
+         *     revoked; an `error` event with a JSON `{code}` precedes an end caused by an error.
+         */
+        get: operations["stream_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/memories": {
         parameters: {
             query?: never;
@@ -1039,6 +1078,16 @@ export interface components {
             /** @description `tenant` for admins, `own_agent` otherwise. */
             scope: components["schemas"]["ReadScope"];
         };
+        ListEventsResponse: {
+            events: components["schemas"]["MemoryEvent"][];
+            /** @description More events are already available after `next_cursor`. */
+            has_more: boolean;
+            /**
+             * @description Where to resume. Always present: it advances past events this agent may not
+             *     read, so polling with it never rescans them.
+             */
+            next_cursor: string;
+        };
         ListMemoriesResponse: {
             /** @description Ordered by `created_at` descending, then `id` descending. Embeddings omitted. */
             memories: components["schemas"]["Memory"][];
@@ -1131,6 +1180,53 @@ export interface components {
             /** Format: int32 */
             version: number;
             visibility: components["schemas"]["Visibility"];
+        };
+        /**
+         * @description One change, committed. Content-free: identifiers, version, owner, visibility and
+         *     relation type only. Delivered at least once, in commit-safe order; `id` is stable,
+         *     so consumers deduplicate on it.
+         */
+        MemoryEvent: {
+            /**
+             * Format: uuid
+             * @description The agent that made the change; absent for expiry and purge.
+             */
+            actor_id?: string | null;
+            /** @description Opaque position of this event; pass it as `after` to resume after it. */
+            cursor: string;
+            /**
+             * @description `memory.created`, `memory.updated`, `memory.deleted`, `memory.expired`,
+             *     `memory.purged` or `relation.created`.
+             */
+            event_type: string;
+            /**
+             * Format: int64
+             * @description Stable, unique per event (not commit-ordered: order by the feed, not by id).
+             */
+            id: number;
+            /** Format: uuid */
+            memory_id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            /**
+             * Format: uuid
+             * @description The memory's owning agent (memory events).
+             */
+            owner_id?: string | null;
+            /**
+             * Format: uuid
+             * @description `relation.created`: the target memory (`memory_id` is the source).
+             */
+            related_id?: string | null;
+            /** Format: uuid */
+            relation_id?: string | null;
+            relation_type?: components["schemas"]["RelationType"] | null;
+            /**
+             * Format: int32
+             * @description The memory version this change produced (memory events).
+             */
+            version?: number | null;
+            visibility?: components["schemas"]["Visibility"] | null;
         };
         /** @description A stored relationship between two memories. */
         MemoryRelation: {
@@ -2325,6 +2421,149 @@ export interface operations {
                 };
             };
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Resume after this cursor (`next_cursor` of the previous page, or an event's
+                 *     `cursor`). `now` starts at the current end of the feed; omitted = the oldest
+                 *     retained event. On the stream, the `Last-Event-ID` header takes precedence.
+                 */
+                after: string | null;
+                /** @description Page size, 1..=500 (default 100). */
+                limit: number | null;
+                /** @description Only events about this memory (as source or target of a relationship). */
+                memory_id: string | null;
+                /** @description Comma-separated event types, e.g. `memory.created,memory.updated`. */
+                types: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEventsResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `cursor_expired`: events after the cursor were removed by retention */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stream_events: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Resume after this cursor (overrides `after`) */
+                "Last-Event-ID"?: string | null;
+            };
+            path: {
+                /**
+                 * @description Resume after this cursor (`next_cursor` of the previous page, or an event's
+                 *     `cursor`). `now` starts at the current end of the feed; omitted = the oldest
+                 *     retained event. On the stream, the `Last-Event-ID` header takes precedence.
+                 */
+                after: string | null;
+                /** @description Page size, 1..=500 (default 100). */
+                limit: number | null;
+                /** @description Only events about this memory (as source or target of a relationship). */
+                memory_id: string | null;
+                /** @description Comma-separated event types, e.g. `memory.created,memory.updated`. */
+                types: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `text/event-stream` of `MemoryEvent`s */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `cursor_expired` */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `too_many_streams` on this replica */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

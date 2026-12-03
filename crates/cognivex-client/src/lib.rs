@@ -368,6 +368,12 @@ impl Client {
         Self::send(self.req(Method::GET, "/v1/audit")?.query(params)).await
     }
 
+    /// One page of the change feed (committed, content-free events this agent may
+    /// read). Resume with `next_cursor` as `after`; `after = "now"` starts at the end.
+    pub async fn list_events(&self, params: &ListEventsParams) -> Result<ListEventsResponse> {
+        Self::send(self.req(Method::GET, "/v1/events")?.query(params)).await
+    }
+
     /// The current segments of a memory stored with `segmentation`.
     pub async fn list_segments(&self, id: Uuid) -> Result<ListSegmentsResponse> {
         Self::send(self.req(Method::GET, &format!("/v1/memories/{id}/segments"))?).await

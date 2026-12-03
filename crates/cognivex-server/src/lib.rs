@@ -49,6 +49,14 @@ pub struct Settings {
     /// Serve `/metrics` on the main listener. False when a separate metrics listener
     /// is configured, so the API port (and any Ingress) never exposes metrics.
     pub metrics_on_main_listener: bool,
+    /// How often an open event stream polls for new events when idle.
+    pub events_poll_interval: Duration,
+    /// Longest life of one event stream; clients reconnect with `Last-Event-ID`.
+    pub events_max_stream: Duration,
+    /// Event streams open at once on this replica (per replica, not global).
+    pub events_max_streams: usize,
+    /// Delete change-feed events older than this (`None` = keep forever).
+    pub event_retention: Option<Duration>,
 }
 
 impl Settings {
@@ -66,6 +74,10 @@ impl Settings {
             client_ip_header: None,
             trusted_proxies: Vec::new(),
             metrics_on_main_listener: true,
+            events_poll_interval: Duration::from_secs(1),
+            events_max_stream: Duration::from_secs(300),
+            events_max_streams: 100,
+            event_retention: Some(Duration::from_secs(7 * 24 * 3600)),
         }
     }
 }
@@ -81,6 +93,8 @@ pub struct AppState {
     /// Set when shutdown begins: readiness then fails so load balancers stop routing
     /// new requests here while in-flight requests drain.
     pub draining: Arc<std::sync::atomic::AtomicBool>,
+    /// Permits for open event streams (`Settings::events_max_streams`).
+    pub event_streams: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {
@@ -99,6 +113,7 @@ impl AppState {
             preauth: Arc::new(PreAuthLimiter::new(settings.auth_failures_per_minute)),
             metrics,
             embedder,
+            event_streams: Arc::new(tokio::sync::Semaphore::new(settings.events_max_streams)),
             settings: Arc::new(settings),
             draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         })

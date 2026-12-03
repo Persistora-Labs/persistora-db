@@ -89,6 +89,8 @@ export type AuditCounts = S["AuditCounts"];
 export type AuditOutcome = S["AuditOutcome"];
 export type AuditRecord = S["AuditRecord"];
 export type ListAuditResponse = S["ListAuditResponse"];
+export type MemoryEvent = S["MemoryEvent"];
+export type ListEventsResponse = S["ListEventsResponse"];
 
 export type ErrorBody = S["ErrorBody"];
 export type HealthResponse = S["HealthResponse"];
