@@ -38,11 +38,6 @@ All notable changes to this project are documented here. Format follows
   header labels memories as untrusted data when the budget allows. JSON and messages
   formats escape `</` so content cannot close the `</memories>` delimiter.
 
-### Fixed
-- `token_estimator` request values now match the documented names
-  (`approx_chars_div_4`, `approx_utf8_bytes_div_3`); the first build of the field
-  expected `approx_chars_div4`, so Studio and SDK requests naming an estimator got 400.
-
 ### Changed
 - **Conflict detection no longer reads only the newest 500 statements.** Candidates are
   generated per validity class on the fact-key index: every overlapping statement (up
