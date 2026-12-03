@@ -18,7 +18,7 @@ db.query_objects("SELECT content FROM memories WHERE entity = $1", ["customer-12
 await client.query.objects("SELECT content FROM memories WHERE entity = $1", ["customer-123"]);
 ```
 
-Studio has a SQL playground (query history kept only in the page's memory).
+Design and alternatives: [ADR 0012](adr/0012-sql-read-interface.md). Studio has a SQL playground (query history kept only in the page's memory).
 
 ## How it is safe
 
