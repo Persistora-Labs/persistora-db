@@ -111,11 +111,29 @@ jobs:
             exit 0
           fi
           git worktree add "$RUNNER_TEMP/baseline" FETCH_HEAD
-          (cd "$RUNNER_TEMP/baseline" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release -p cognivex-server)
-          cp target/release/cognivex-server "$RUNNER_TEMP/cognivex-server-baseline"
+          # Its own target dir, seeded with the restored dependency cache. Building the
+          # baseline in the workspace target dir made the candidate build "fresh" (same
+          # package ids, older baseline sources in the dep-info), so the candidate binary
+          # WAS the baseline binary and every comparison measured one binary twice.
+          cp -a target "$RUNNER_TEMP/baseline-target" 2>/dev/null || mkdir -p "$RUNNER_TEMP/baseline-target"
+          (cd "$RUNNER_TEMP/baseline" && CARGO_TARGET_DIR="$RUNNER_TEMP/baseline-target" cargo build --release -p cognivex-server)
+          cp "$RUNNER_TEMP/baseline-target/release/cognivex-server" "$RUNNER_TEMP/cognivex-server-baseline"
+          rm -rf "$RUNNER_TEMP/baseline-target"
           mkdir -p results/baseline
           git -C "$RUNNER_TEMP/baseline" rev-parse HEAD | tee results/baseline/commit.txt
-      - run: cargo build --release -p cognivex-server
+      - name: Build the candidate server
+        run: |
+          cargo build --release -p cognivex-server
+          git rev-parse HEAD | tee results/candidate-commit.txt
+          if [ "$BASELINE" = "true" ]; then
+            sha256sum target/release/cognivex-server "$RUNNER_TEMP/cognivex-server-baseline" | tee results/binaries-sha256.txt
+            # Different source trees must give different binaries; identical ones mean the
+            # comparison would measure one build twice.
+            if ! git diff --quiet "$(cat results/baseline/commit.txt)" HEAD -- crates Cargo.lock                && cmp -s target/release/cognivex-server "$RUNNER_TEMP/cognivex-server-baseline"; then
+              echo "::error::candidate and baseline binaries are identical although their sources differ"
+              exit 1
+            fi
+          fi
       - name: Python client environment (numpy, psycopg; CI only)
         run: |
           python3 -m venv .venv
@@ -231,11 +249,13 @@ jobs:
           df -h / | tee -a results/runner.txt
       - name: Baseline comparison and filtered-auto gate
         run: |
+          # The gate's exit status must survive the tee.
+          set -o pipefail
           base=results/baseline/scale-cognivex-clustered.json
           [ -f "$base" ] || base=results/scale-cognivex-clustered.json
           .venv/bin/python benchmarks/scale/compare_runs.py "$base" results/scale-cognivex-clustered.json \
             --label-a "baseline ($(cat results/baseline/commit.txt 2>/dev/null || echo none))" \
-            --label-b "candidate${CANDIDATE_ENV:+ ($CANDIDATE_ENV)}" --check-auto | tee results/baseline-vs-candidate.md
+            --label-b "candidate $(cat results/candidate-commit.txt)${CANDIDATE_ENV:+ ($CANDIDATE_ENV)}" --check-auto | tee results/baseline-vs-candidate.md
       - name: Summary
         if: always()
         run: |
