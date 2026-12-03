@@ -10,7 +10,8 @@
 # hybrid search, app restart, database restart, persistence, upgrade (migration re-run),
 # rollback, schema readiness metric, scale-out, database outage without restart storms,
 # NetworkPolicy enforcement, metrics isolation, helm test, uninstall preserving data,
-# re-install against existing data.
+# re-install against existing data; with STUDIO_IMAGE set, Studio from the chart (pod
+# security, same-origin proxy, NetworkPolicy) and, with STUDIO_PLAYWRIGHT=1, the browser suite.
 set -euo pipefail
 
 CLUSTER="${CLUSTER:-cognivex-e2e}"
@@ -41,6 +42,7 @@ cleanup() {
   rc=$?
   [ -n "$PF_PID" ] && kill "$PF_PID" 2>/dev/null || true
   [ -n "${MPF_PID:-}" ] && kill "$MPF_PID" 2>/dev/null || true
+  [ -n "${SPF_PID:-}" ] && kill "$SPF_PID" 2>/dev/null || true
   [ "$rc" -ne 0 ] && diag
   if [ -z "${KEEP_CLUSTER:-}" ] && [ -n "${CREATED_CLUSTER:-}" ]; then kind delete cluster --name "$CLUSTER" || true; fi
   exit "$rc"
@@ -313,5 +315,107 @@ api GET "/v1/memories/$MID" "$WKEY" >/dev/null || die "data not preserved across
 SEARCH=$(api POST /v1/memories/search "$WKEY" '{"query":"pgvector extension","limit":5}')
 echo "$SEARCH" | json "[h['memory']['id'] for h in d['results']]" | grep -q "$MID" || die "search after re-install failed"
 helm test "$REL" -n "$NS" --timeout 3m
+
+# ---- 15. Studio (optional component) ---------------------------------------------------
+# Runs when STUDIO_IMAGE is set (e.g. cognivex-studio:e2e). STUDIO_PLAYWRIGHT=1 also runs
+# the browser suite (studio/e2e) against the Studio Service through a port-forward.
+if [ -n "${STUDIO_IMAGE:-}" ]; then
+  step "15. Studio from the chart: pod security, same-origin proxy, browser tests, NetworkPolicy"
+  if [ -z "${SKIP_BUILD:-}" ]; then
+    docker build -f studio/Dockerfile -t "$STUDIO_IMAGE" --build-arg "COGNIVEX_GIT_COMMIT=$(git rev-parse HEAD)" .
+  fi
+  kind load docker-image "$STUDIO_IMAGE" --name "$CLUSTER"
+  # The API trusts x-forwarded-for from the pod network (Kind: 10.244.0.0/16) so it sees
+  # each browser behind Studio's proxy separately (docs/STUDIO.md, "Rate limits").
+  STUDIO_ARGS=(--set studio.enabled=true --set studio.image.registry= \
+    --set "studio.image.repository=${STUDIO_IMAGE%:*}" --set "studio.image.tag=${STUDIO_IMAGE##*:}" \
+    --set studio.image.pullPolicy=Never \
+    --set config.clientIpHeader=x-forwarded-for --set 'config.trustedProxies={10.244.0.0/16}')
+  helm_install "${STUDIO_ARGS[@]}"
+  kubectl -n "$NS" rollout status "deploy/$REL-studio" --timeout=180s
+  # The new API settings roll the API pods, which ends the API port-forward: restart it.
+  kubectl -n "$NS" rollout status "deploy/$REL" --timeout=180s
+  pf_start
+
+  # The rendered pod spec keeps the restricted profile, no API token and bounded resources.
+  kubectl -n "$NS" get deploy "$REL-studio" -o json | python3 -c '
+import json, sys
+spec = json.load(sys.stdin)["spec"]["template"]["spec"]
+c = spec["containers"][0]
+sc, psc, r = c["securityContext"], spec["securityContext"], c["resources"]
+assert spec["automountServiceAccountToken"] is False, "service-account token mounted"
+assert psc["runAsNonRoot"] is True and sc["runAsNonRoot"] is True, "may run as root"
+assert sc["readOnlyRootFilesystem"] is True, "writable root filesystem"
+assert sc["allowPrivilegeEscalation"] is False, "privilege escalation allowed"
+assert sc["capabilities"]["drop"] == ["ALL"], "capabilities not dropped"
+assert psc["seccompProfile"]["type"] == "RuntimeDefault", "no seccomp profile"
+for k in ("cpu", "memory"):
+    assert r["requests"][k] and r["limits"][k], f"no {k} request/limit"
+assert not any(e.get("valueFrom") for e in c.get("env", [])), "Studio reads a Secret"
+print("studio pod spec ok:", c["image"], r)'
+  [ "$(kubectl -n "$NS" exec "deploy/$REL-studio" -- id -u)" = "101" ] || die "Studio does not run as uid 101"
+  if kubectl -n "$NS" exec "deploy/$REL-studio" -- touch /usr/share/nginx/html/x 2>/dev/null; then
+    die "Studio root filesystem is writable"
+  fi
+
+  STUDIO_PORT=18081
+  kubectl -n "$NS" port-forward "svc/$REL-studio" "$STUDIO_PORT:8080" >/tmp/spf.log 2>&1 &
+  SPF_PID=$!
+  for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$STUDIO_PORT/healthz" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS "http://127.0.0.1:$STUDIO_PORT/healthz" >/dev/null || { cat /tmp/spf.log; die "Studio not reachable"; }
+  HDRS=$(curl -fsS -D - -o /dev/null "http://127.0.0.1:$STUDIO_PORT/")
+  echo "$HDRS" | grep -i '^content-security-policy:' | grep -q "connect-src 'self'" || die "Studio CSP missing: $HDRS"
+  echo "$HDRS" | grep -qi '^x-frame-options: DENY' || die "Studio X-Frame-Options missing"
+  # Same-origin proxy: Studio pod -> API Service, a pod-to-pod hop subject to NetworkPolicy.
+  curl -fsS -H "Authorization: Bearer $WKEY" "http://127.0.0.1:$STUDIO_PORT/v1/memories/$MID" | json "d['id']" \
+    | grep -qx "$MID" || die "Studio proxy did not return the memory"
+  # Anything outside the proxied paths is the SPA, never the API (e.g. /metrics, /admin).
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$STUDIO_PORT/metrics")
+  body=$(curl -s "http://127.0.0.1:$STUDIO_PORT/metrics")
+  echo "$body" | grep -q 'cognivex_' && die "Studio proxies /metrics (HTTP $code)"
+  echo "studio proxy ok"
+
+  if [ -n "${STUDIO_PLAYWRIGHT:-}" ]; then
+    (cd studio && COGNIVEX_TEST_URL="http://127.0.0.1:$PF_PORT" COGNIVEX_TEST_ADMIN_TOKEN="$ADMIN_TOKEN" \
+      STUDIO_BASE_URL="http://127.0.0.1:$STUDIO_PORT" CI=1 npx playwright test) || die "Studio browser tests failed"
+    echo "studio browser tests passed against the Kubernetes deployment"
+  fi
+  kill "$SPF_PID" 2>/dev/null || true
+
+  # Pre-auth limiter behind Studio: a client that exhausts its invalid-key budget through
+  # the proxy is rejected (429) while another client behind the same Studio is not.
+  helm_install "${STUDIO_ARGS[@]}" --set config.authFailuresPerMinute=10
+  kubectl -n "$NS" rollout status "deploy/$REL" --timeout=180s
+  kubectl -n "$NS" rollout status "deploy/$REL-studio" --timeout=180s
+  SURL="http://$REL-studio.$NS.svc:8080"
+  # busybox wget in the Studio image; -S prints the status line to stderr.
+  HIT="wget -q -S -O /dev/null --header 'Authorization: Bearer not-a-key' $SURL/v1/agents/me 2>&1"
+  rc=$(probe_pod np-limit-a '{ app: np-limit-a }' "$STUDIO_IMAGE" sh -c \
+    "for i in \$(seq 1 15); do $HIT >/dev/null; done; $HIT | grep -q ' 429 '")
+  [ "$rc" = "0" ] || die "abusive client behind Studio was not rate-limited (rc=$rc)"
+  rc=$(probe_pod np-limit-b '{ app: np-limit-b }' "$STUDIO_IMAGE" sh -c "$HIT | grep -q ' 401 '")
+  [ "$rc" = "0" ] || die "another client behind Studio was locked out by the first one (rc=$rc)"
+  kubectl -n "$NS" delete pod np-limit-a np-limit-b --ignore-not-found >/dev/null
+  echo "pre-auth limiter separates clients behind Studio"
+
+  # Restrict both ingresses: API to labelled clients (+ this release's Studio, which the
+  # chart adds), Studio to labelled clients. The CLI's `health` goes to /health, which
+  # Studio proxies to the API, so a success crosses BOTH policies.
+  helm_install "${STUDIO_ARGS[@]}" \
+    --set-string 'networkPolicy.ingress.from[0].podSelector.matchLabels.cognivex-client=true' \
+    --set-string 'studio.networkPolicy.from[0].podSelector.matchLabels.studio-client=true'
+  kubectl -n "$NS" rollout status "deploy/$REL-studio" --timeout=180s
+  SURL="http://$REL-studio.$NS.svc:8080"
+  rc=$(probe_pod np-studio-allowed '{ studio-client: "true" }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$SURL" health)
+  [ "$rc" = "0" ] || die "allowed client could not reach the API through Studio (rc=$rc)"
+  rc=$(probe_pod np-studio-denied '{ app: np-probe }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$SURL" health)
+  [ "$rc" != "0" ] || die "non-allowed client reached Studio"
+  # Studio's egress is DNS + API pods only: a pod with Studio's labels cannot reach PostgreSQL.
+  STUDIO_LABELS="{ app.kubernetes.io/name: cognivex, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: studio }"
+  rc=$(probe_pod np-studio-db "$STUDIO_LABELS" "$PG_IMAGE" "${PG_PROBE[@]}")
+  [ "$rc" = "2" ] || die "Studio-labelled pod: expected no response from PostgreSQL (2), got rc=$rc"
+  kubectl -n "$NS" delete pod np-studio-allowed np-studio-denied np-studio-db --ignore-not-found >/dev/null
+  echo "studio network policies enforced"
+fi
 
 step "ALL KUBERNETES E2E CHECKS PASSED"

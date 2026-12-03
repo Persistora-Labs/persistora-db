@@ -211,7 +211,15 @@ export class CognivexClient {
 
     let res: Response;
     try {
-      const init: RequestInit = { method: req.method, headers, signal: controller.signal, credentials: "same-origin" };
+      // The API never redirects; refusing redirects keeps the key from being re-sent to
+      // whatever host a redirect names (the Python SDK does the same).
+      const init: RequestInit = {
+        method: req.method,
+        headers,
+        signal: controller.signal,
+        credentials: "same-origin",
+        redirect: "error",
+      };
       if (body !== undefined) init.body = body;
       res = await this.#fetch(url.toString(), init);
     } catch (e) {

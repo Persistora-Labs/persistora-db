@@ -2135,9 +2135,12 @@ export interface operations {
                 owner: string | null;
                 /** @description Only memories with (`true`) or without (`false`) a structured fact. */
                 has_fact: boolean | null;
-                /** @description Only memories whose fact has this entity (exact match). */
+                /**
+                 * @description Only memories whose fact has this entity (case-insensitive, trimmed; the same
+                 *     fact key as search and conflict detection).
+                 */
                 fact_entity: string | null;
-                /** @description Only memories whose fact has this attribute (exact match). */
+                /** @description Only memories whose fact has this attribute (case-insensitive, trimmed). */
                 fact_attribute: string | null;
             };
             cookie?: never;

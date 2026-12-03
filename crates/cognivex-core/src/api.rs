@@ -363,10 +363,11 @@ pub struct ListMemoriesParams {
     /// Only memories with (`true`) or without (`false`) a structured fact.
     #[serde(default)]
     pub has_fact: Option<bool>,
-    /// Only memories whose fact has this entity (exact match).
+    /// Only memories whose fact has this entity (case-insensitive, trimmed; the same
+    /// fact key as search and conflict detection).
     #[serde(default)]
     pub fact_entity: Option<String>,
-    /// Only memories whose fact has this attribute (exact match).
+    /// Only memories whose fact has this attribute (case-insensitive, trimmed).
     #[serde(default)]
     pub fact_attribute: Option<String>,
 }

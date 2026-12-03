@@ -123,7 +123,13 @@ export function Memories() {
                 {(id) => <Input id={id} value={entity} onChange={(e) => setEntity(e.target.value)} placeholder="customer:acme" />}
               </Field>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={factOnly} onChange={(e) => setFactOnly(e.target.checked)} /> Only memories with a structured fact
+                <input
+                  type="checkbox"
+                  checked={factOnly}
+                  disabled={Boolean(submittedQuery)}
+                  onChange={(e) => setFactOnly(e.target.checked)}
+                />{" "}
+                Only memories with a structured fact{submittedQuery ? " (list mode only; clear the search to use it)" : ""}
               </label>
             </form>
           </Card>

@@ -1,17 +1,21 @@
+import { lazy, Suspense } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router";
 import { Button, cx } from "./components/ui";
 import { shortId } from "./lib/format";
 import { useClient, useSession } from "./lib/session";
 import { useTheme } from "./lib/theme";
-import { Agents } from "./screens/Agents";
-import { Audit } from "./screens/Audit";
-import { Conflicts } from "./screens/Conflicts";
-import { ContextPlayground } from "./screens/ContextPlayground";
 import { Dashboard } from "./screens/Dashboard";
-import { Graph } from "./screens/Graph";
-import { Memories } from "./screens/Memories";
 import { SignIn } from "./screens/SignIn";
-import { Temporal } from "./screens/Temporal";
+
+// Route-based code splitting: sign-in and the dashboard load with the app; each other
+// screen (the graph pulls in React Flow) is fetched from this origin on first visit.
+const Agents = lazy(() => import("./screens/Agents").then((m) => ({ default: m.Agents })));
+const Audit = lazy(() => import("./screens/Audit").then((m) => ({ default: m.Audit })));
+const Conflicts = lazy(() => import("./screens/Conflicts").then((m) => ({ default: m.Conflicts })));
+const ContextPlayground = lazy(() => import("./screens/ContextPlayground").then((m) => ({ default: m.ContextPlayground })));
+const Graph = lazy(() => import("./screens/Graph").then((m) => ({ default: m.Graph })));
+const Memories = lazy(() => import("./screens/Memories").then((m) => ({ default: m.Memories })));
+const Temporal = lazy(() => import("./screens/Temporal").then((m) => ({ default: m.Temporal })));
 
 const NAV = [
   { to: "/", label: "Dashboard", end: true },
@@ -85,20 +89,22 @@ function Shell() {
           <Button onClick={() => lock("signed_out")}>Lock</Button>
         </header>
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/memories" element={<Memories />} />
-            <Route path="/memories/:id" element={<Memories />} />
-            <Route path="/temporal" element={<Temporal />} />
-            <Route path="/temporal/:id" element={<Temporal />} />
-            <Route path="/conflicts" element={<Conflicts />} />
-            <Route path="/context" element={<ContextPlayground />} />
-            <Route path="/graph" element={<Graph />} />
-            <Route path="/graph/:id" element={<Graph />} />
-            <Route path="/agents" element={<Agents />} />
-            <Route path="/audit" element={<Audit />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <Suspense fallback={<p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">Loading…</p>}>
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/memories" element={<Memories />} />
+              <Route path="/memories/:id" element={<Memories />} />
+              <Route path="/temporal" element={<Temporal />} />
+              <Route path="/temporal/:id" element={<Temporal />} />
+              <Route path="/conflicts" element={<Conflicts />} />
+              <Route path="/context" element={<ContextPlayground />} />
+              <Route path="/graph" element={<Graph />} />
+              <Route path="/graph/:id" element={<Graph />} />
+              <Route path="/agents" element={<Agents />} />
+              <Route path="/audit" element={<Audit />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
     </div>
