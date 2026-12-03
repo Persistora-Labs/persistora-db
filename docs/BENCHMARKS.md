@@ -54,6 +54,10 @@ recalls for every workload and strategy.
    (`shared_buffers`, `maintenance_work_mem`, `max_parallel_workers`), Cognivex commit.
 2. Client and server on the same host must be stated; latencies include HTTP and JSON.
 3. Report warm-up policy and run at least 3 times; report the median run and spread.
+   The harness runs `--warmup` untimed queries (default 20, drawn from the same
+   distribution but not the measured ones) for every workload and strategy, on both
+   Cognivex and Qdrant. CI runs `ANALYZE memories` after loading (`--after-load`,
+   recorded as `after_load` in the JSON), so plans do not race autovacuum.
 4. **CI numbers are not comparable**: shared GitHub runners are noisy. CI may run the
    harness as a smoke test only.
 5. Do not compare against other systems unless they ran on the same hardware with
@@ -100,12 +104,28 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 | Run | Status |
 |---|---|
 | 100K and 1M records, dims 384/768/1536, documented dedicated hardware | Not run |
-| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | Not run |
-| Qdrant on the same hardware with equivalent recall targets | Not run |
+| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | SQL-side only: `scripts/explain-plans.sh` R1 reports ms/query and recall of the raw HNSW query on the benchmark data; no HTTP-equivalent raw client yet |
+| Qdrant on the same hardware with equivalent recall targets | Smoke harness ready (`benchmarks/compare_qdrant.py`, CI job `benchmark comparison smoke`): same seeded vectors, same runner, HNSW m=16/ef_construct=64, `hnsw_ef` 100 and `exact`; no dedicated-hardware run |
 | Filtered recall: one agent among many / tenant visibility filters | Smoke only (2% selectivity, §5); more selective filters and > 10K rows not run |
 | Concurrent read/write mix, soak, history growth for `as_of` | Not run |
 | v0.3 memory-intelligence evaluations (conflict P/R, temporal correctness, context tokens) | Not run — no labeled dataset yet; correctness is covered by DB tests only |
 | Clustered vs. uniform recall gap investigation | Not run in v0.3 (see §3b for the observation) |
+| Multi-tenant HNSW cost (one global index, tenant predicate in the iterative scan) | Observed in the smoke above (uniform after clustered); not isolated |
+
+## 3d. Memory-system comparisons (Mem0, Zep / Graphiti)
+
+| System | Status | Why |
+|---|---|---|
+| Qdrant (vector DB) | Smoke harness (§3c) | Same vectors, run in CI; measures engine + API overhead, not memory semantics |
+| pgvector (raw SQL) | SQL-level only (R1) | Cognivex is built on it; the difference is the API, auth, RLS, audit and ranking layer |
+| Mem0 OSS | Not run | Requires an LLM for every add (README: "Mem0 requires an LLM to function"; `infer=False` stores raw text). An LLM-free comparison would measure only its vector store (Qdrant by default), and an LLM run is not reproducible offline |
+| Zep | Not run | Community Edition discontinued 2025-04-02; Zep Cloud is a hosted service (cannot be run on the same hardware) |
+| Graphiti | Not run | Needs Neo4j / FalkorDB / Neptune plus an LLM for extraction; a fair run needs the same LLM and a labelled task |
+
+The comparable axis across memory systems is task quality on public datasets. Those vendors publish
+end-to-end QA scores with an LLM reader and judge (LoCoMo, LongMemEval); Cognivex
+publishes none. `benchmarks/evaluations/public_retrieval.py` measures only evidence
+retrieval, which is a necessary input to QA and not comparable with those scores.
 
 ## 4. Known gaps in the harness
 
@@ -115,6 +135,128 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 - Exact baseline is O(N) Python per query — slow above ~50k records.
 
 ## 5. Recorded runs
+
+### CI — 2026-12-03, commit `fbd5331` ([run 47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750)) — LoCoMo, retrieval only
+
+This run measures retrieval only. There is no LLM reader or judge, so the numbers are
+**not comparable** with published LoCoMo QA scores (COMPETITIVE_ANALYSIS.md §9.3).
+
+Setup:
+- data: `locomo10.json` from a pinned commit (sha256 `79fa87e9…`, CC BY-NC 4.0),
+  downloaded at run time and never committed;
+- one fresh tenant per conversation;
+- embedder: the offline `hash` provider, which is lexical feature hashing and not a
+  semantic model, combined with keyword search;
+- top 10 for recall and hit; a 1,000-token compiled context for evidence coverage.
+
+| Category (LoCoMo numbering) | Questions | Recall@10 | Hit@10 | Context evidence coverage |
+|---|---|---|---|---|
+| all | 1982 | 0.588 | 0.644 | 0.603 |
+| 1 | 282 | 0.327 | 0.592 | 0.342 |
+| 2 | 321 | 0.671 | 0.704 | 0.689 |
+| 3 | 92 | 0.305 | 0.413 | 0.310 |
+| 4 | 841 | 0.671 | 0.687 | 0.685 |
+| 5 | 446 | 0.595 | 0.601 | 0.611 |
+
+Reading:
+- About 4 in 10 questions do not get all their evidence turns into the top 10 with a
+  lexical embedder. Categories 1 and 3 are the weakest, at about 0.3 recall. The
+  dataset numbers its categories; this table does not map them to question types.
+- The compiled context (mean 980 approximate tokens) covers slightly more evidence
+  than the top 10, because it packs whole turns up to the budget.
+- A semantic embedding model is expected to change these numbers; this has not been
+  run (`--embedding-provider`).
+- LongMemEval has not been run in CI: its 277 MB download is too large for every PR.
+
+### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
+
+This is the same setup as the run below (10,000 records, 384-d, k = 10, seed 42, one
+shared runner, Cognivex `exact_threshold` 2000, Qdrant HNSW m 16, ef_construct 64,
+`hnsw_ef` 100). Two steps were added:
+- 20 untimed warm-up queries per workload and strategy, for both systems;
+- `ANALYZE memories` after each Cognivex load (`after_load` in the JSON).
+
+Smoke numbers, not a benchmark (rule 4).
+
+| Dataset / workload (rows) | System, strategy (path) | p50 ms | p95 ms | Recall@10 mean / min |
+|---|---|---|---|---|
+| clustered / all (10000) | Cognivex auto (approximate, large set) | 2.90 | 3.30 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex approximate | 2.78 | 3.44 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex exact | 12.78 | 14.82 | 1.0 / 1.0 |
+| clustered / all (10000) | Qdrant approximate / exact | 0.86 / 1.33 | 0.94 / 1.43 | 1.0 / 1.0 |
+| clustered / own 200 among 10000 (writer) | Cognivex auto (exact, small set) / approximate / exact | 4.10 / 4.69 / 3.95 | 7.17 / 6.75 / 7.00 | 1.0 / 1.0 |
+| clustered / one agent's 200 (admin filter) | Cognivex auto (exact, small set) / approximate / exact | 2.60 / 2.81 / 2.66 | 3.19 / 3.14 / 2.90 | 1.0 / 1.0 |
+| clustered / one agent's 200 (filter) | Qdrant approximate / exact | 0.76 / 0.73 | 0.82 / 0.79 | 1.0 / 1.0 |
+| uniform / all (10000) | Cognivex auto (approximate, large set) | 5.61 | 6.80 | **0.388 / 0.1** |
+| uniform / all (10000) | Cognivex approximate / exact | 5.60 / 14.41 | 6.91 / 17.65 | 0.388 / 0.1 and 1.0 / 1.0 |
+| uniform / all (10000) | Qdrant approximate / exact | 0.94 / 1.00 | 1.02 / 1.08 | 0.568 / 0.2 and 1.0 / 1.0 |
+
+Client-observed writes per second: Cognivex 884.7 (clustered) and 657.3 (uniform), one
+memory per request, 8 concurrent. Qdrant 4878.4 and 4651.5, batched upserts of 256.
+These do not measure the same operation.
+
+What this run settles:
+- **The `auto` anomaly below was a harness artifact.** With warm-up and ANALYZE, `auto`
+  costs the same as `approximate` on the same path (2.90 vs 2.78 ms). On the
+  small-candidate workloads it picks exact search, at the latency of the other
+  strategies, with recall 1.0.
+- **Exact versus HNSW at 10,000 rows:** exact is about 4.6× slower on clustered data
+  (12.8 vs 2.8 ms) at equal recall. This supports keeping the threshold at 2000, not
+  10,000.
+- **Unfavorable for Cognivex:**
+  - Qdrant was faster at p50 on every workload here: 3.2–6.0× for approximate search
+    and 3.6–14× for exact search.
+  - On uniform random data, `auto` returns HNSW results with recall@10 0.388 (Qdrant:
+    0.568 at `hnsw_ef` 100). Cognivex used its default `ef_search`, so the two systems
+    are not at equal effort. Pass `vector_strategy: "exact"` or a higher `ef_search`
+    when recall matters more than latency.
+  - Uniform 384-d data is a worst case for HNSW; the clustered data is closer to real
+    embeddings (§3b).
+- These are smoke figures from one shared runner, not a ranking of the engines.
+
+
+### CI smoke — 2026-12-03, merge `ca71f64` ([run 47010965927](https://github.com/vsakati6691/COGNIVEX/actions/runs/47010965927), job "benchmark comparison smoke") — Cognivex vs Qdrant, same runner
+
+These are smoke numbers, not a benchmark (rule 4). The setup was 10,000 records,
+384-d, k = 10, seed 42, one shared runner, run one after the other. Cognivex ran with
+`exact_threshold` 2000. Qdrant v1.20.3 ran with HNSW m 16 and ef_construct 64,
+`hnsw_ef` 100, and full-scan and indexing thresholds of 1000 KB. This run predates
+the warm-up and ANALYZE steps (rule 3): see the caveats.
+
+| Dataset / workload (rows) | System, strategy | p50 ms | p95 ms | Recall@10 mean / min |
+|---|---|---|---|---|
+| clustered / all (10000) | Cognivex auto (path: approximate) | 19.10 | 22.14 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex approximate | 4.43 | 5.16 | 1.0 / 1.0 |
+| clustered / all (10000) | Cognivex exact | 13.47 | 14.59 | 1.0 / 1.0 |
+| clustered / all (10000) | Qdrant approximate | 1.19 | 1.31 | 1.0 / 1.0 |
+| clustered / all (10000) | Qdrant exact | 1.75 | 2.00 | 1.0 / 1.0 |
+| clustered / one agent's 200 (filter) | Cognivex auto / approximate / exact | 4.65 / 4.17 / 3.78 | 5.63 / 4.90 / 4.13 | 1.0 / 1.0 |
+| clustered / one agent's 200 (filter) | Qdrant approximate / exact | 1.14 / 1.13 | 1.21 / 1.21 | 1.0 / 1.0 |
+| uniform / all (10000) | Cognivex auto / approximate / exact | 17.23 / 18.54 / 15.86 | 19.85 / 20.76 / 19.76 | 1.0 / 1.0 |
+| uniform / all (10000) | Qdrant approximate | 1.51 | 1.70 | 0.59 / 0.10 |
+| uniform / all (10000) | Qdrant exact | 1.76 | 2.04 | 1.0 / 1.0 |
+
+Writes per second (client-observed, 8 concurrent): Cognivex 627.5 (clustered) and
+384.7 (uniform); Qdrant 3650.3 and 3219.9 (batched upserts of 256, so the two
+figures do not measure the same thing).
+
+What it shows, and what it does not:
+- On this runner Qdrant answered vector queries about 3.7–16× faster (p50) than Cognivex's HTTP API.
+  Cognivex does authentication, RLS, readability predicates, ranking, audit and JSON
+  memory objects on every query. The smoke does not separate those costs from
+  PostgreSQL's. It does not show which engine is faster on dedicated hardware.
+- **Anomaly: `auto` cost about 4× `approximate` on the same path** (clustered/all, both
+  `approximate/large_candidate_set`). `auto` was measured first, straight after the
+  bulk load, with no warm-up and before any explicit ANALYZE. **Resolved:** the run
+  above, with warm-up and ANALYZE, shows no gap, so this was a harness artifact.
+- **The uniform run shares the database with the clustered tenant** (20,000 rows in one
+  global HNSW index; the tenant predicate filters during the iterative scan). Cognivex
+  `approximate` then reached recall 1.0 at 18.5 ms, an exact-scan profile. With
+  warm-up and ANALYZE (run above, same shared database) it was 0.388 at 5.6 ms, which
+  matches the single-tenant run 47007386550 (0.356 at 6.7 ms). The likely cause is
+  stale statistics right after the bulk load; no plan was captured. Qdrant's single-collection HNSW reached 0.59 mean recall on
+  uniform data, while its exact search gave 1.0.
+
 
 ### CI smoke — 2026-12-03, commit `5cf34ee` ([run 47007386550](https://github.com/vsakati6691/COGNIVEX/actions/runs/47007386550)) — adaptive retrieval
 

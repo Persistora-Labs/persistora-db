@@ -1,0 +1,18 @@
+{
+  "description": "Value chains over valid time. Each statement is stored with its validity; `queries` ask for the value valid at a day offset. `supersede: true` chains are stored open-ended and then superseded through the API (which closes the older statement). Synthetic data only.",
+  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "chains": [
+    {"id": "t01", "entity": "user:sam", "attribute": "city", "supersede": false,
+     "values": [["Lisbon", -400, -200], ["Porto", -200, -30], ["Berlin", -30, null]],
+     "queries": [[-300, "Lisbon"], [-200, "Porto"], [-31, "Porto"], [-30, "Berlin"], [0, "Berlin"], [-500, null]]},
+    {"id": "t02", "entity": "customer:acme", "attribute": "plan", "supersede": true,
+     "values": [["starter", -300, null], ["growth", -120, null], ["enterprise", -7, null]],
+     "queries": [[-200, "starter"], [-120, "growth"], [-8, "growth"], [0, "enterprise"]]},
+    {"id": "t03", "entity": "service:api", "attribute": "on_call", "supersede": true,
+     "values": [["dana", -60, null], ["eli", -30, null], ["fay", -1, null]],
+     "queries": [[-45, "dana"], [-15, "eli"], [0, "fay"]]},
+    {"id": "t04", "entity": "contract:42", "attribute": "price_eur", "supersede": false,
+     "values": [["100", -365, 0], ["120", 0, 365]],
+     "queries": [[-1, "100"], [0, "120"], [400, null]]}
+  ]
+}

@@ -23,3 +23,6 @@ studio/test-results/
 studio/playwright-report/
 studio/e2e-screenshots/
 studio/node_modules/
+# Public evaluation datasets are downloaded at run time, never committed (LoCoMo is CC BY-NC).
+locomo10.json
+longmemeval_*.json

@@ -138,6 +138,14 @@ UPDATE api_keys SET revoked_at = now() WHERE key_prefix = 'cvx_1a2b3c4d';
 
 Run these as the application role (identity tables are not under RLS) or an operator role.
 
+After a bulk import (thousands of memories in minutes), run `ANALYZE memories` as the owner
+role, or wait for autovacuum to do it. Until the statistics are current, the planner may
+choose a different plan than the HNSW index scan. In two CI smoke runs on the same data,
+`approximate` search took 18.5 ms p50 (recall 1.0, an exact-scan profile) when measured
+right after the load, and 5.6 ms (recall 0.39, the index profile) after ANALYZE and a
+warm-up (docs/BENCHMARKS.md §5, runs 47010965927 and 47013000215; no plan was captured,
+so the cause is inferred).
+
 ## 8. Troubleshooting
 
 | Symptom | Likely cause |
