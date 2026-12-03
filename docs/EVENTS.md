@@ -17,7 +17,7 @@ for ev in db.events.stream(after="now"):      # Server-Sent Events, reconnects i
 for await (const ev of client.events.stream({ after: "now" })) console.log(ev.event_type, ev.memory_id);
 ```
 
-Studio has an **Event Monitor** screen. `examples/use-cases/event_feed_two_agents.py`
+Design and alternatives: [ADR 0013](adr/0013-transactional-change-feed.md). Studio has an **Event Monitor** screen. `examples/use-cases/event_feed_two_agents.py`
 shows two agents coordinating through the feed (and runs in CI).
 
 ## Events
