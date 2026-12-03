@@ -302,7 +302,10 @@ async fn keyword_channel(
 
 /// Okapi BM25 over the caller's readable memories (see [`KeywordRanking::Bm25`]).
 ///
-/// One statement: `d` is every readable memory matching ANY query lexeme (the same set
+/// Step 1 parses the query once (OR-ed tsquery text and its lexemes). Step 2 is one
+/// statement where both are bound parameters, so the planner sees constants and can
+/// use the tenant and GIN indexes (a CTE-held tsquery hid them and cost ~200 ms on
+/// LoCoMo). `d` is every readable memory matching ANY query lexeme (the same set
 /// `ts_rank_cd` ranks); `tf` unnests their lexemes that occur in the query; the document
 /// frequency of a lexeme is then exact over the readable set, because every readable
 /// memory containing it matches. `n` counts readable memories (bounded). Unreadable
@@ -314,30 +317,42 @@ async fn keyword_channel_bm25(
     now: DateTime<Utc>,
     q: &str,
 ) -> Result<Vec<(Uuid, f64)>> {
+    let (tsquery, terms): (String, Vec<String>) = sqlx::query_as(
+        "SELECT replace(CAST(plainto_tsquery('english', $1) AS text), ' & ', ' | '),                 tsvector_to_array(to_tsvector('english', $1))",
+    )
+    .bind(q)
+    .fetch_one(&mut *conn)
+    .await?;
+    if terms.is_empty() {
+        return Ok(Vec::new()); // only stop words: nothing can match
+    }
+    // Custom plans (see `vector_query`): a generic plan knows neither the query nor the
+    // tenant. Transaction-local.
+    sqlx::query("SELECT set_config('plan_cache_mode', 'force_custom_plan', true)")
+        .execute(&mut *conn)
+        .await?;
     let (tbl, id) = table(s);
     let tsv = if s.as_of.is_some() {
         "to_tsvector('english', m.content)"
     } else {
         "m.search_tsv"
     };
-    let mut qb = QueryBuilder::<Postgres>::new(
-        "WITH q AS (SELECT CAST(replace(CAST(plainto_tsquery('english', ",
-    );
-    qb.push_bind(q.to_string()).push(
-        ") AS text), ' & ', ' | ') AS tsquery) AS q,          tsvector_to_array(to_tsvector('english', ",
-    );
-    qb.push_bind(q.to_string()).push(")) AS terms), ");
-    qb.push(format!(
-        "d AS MATERIALIZED (SELECT {id} AS id, {tsv} AS tsv FROM {tbl}, q"
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "WITH d AS MATERIALIZED (SELECT {id} AS id, {tsv} AS tsv FROM {tbl}"
     ));
     push_filters(&mut qb, p, s, now);
-    qb.push(format!(" AND {tsv} @@ q.q), "));
+    qb.push(format!(" AND {tsv} @@ CAST("))
+        .push_bind(tsquery)
+        .push(" AS tsquery)), ");
     qb.push("n AS (SELECT count(*)::float8 AS n FROM (SELECT 1 FROM ");
     qb.push(tbl);
     push_filters(&mut qb, p, s, now);
     qb.push(" LIMIT ").push_bind(BM25_MAX_CORPUS_COUNT);
     qb.push(
-        ") c),          avgdl AS (SELECT greatest(avg(length(d.tsv)), 1)::float8 AS a FROM d),          tf AS (SELECT d.id, u.lexeme, coalesce(array_length(u.positions, 1), 1)::float8 AS tf,                        length(d.tsv)::float8 AS dl                 FROM d, q, unnest(d.tsv) AS u(lexeme, positions, weights)                 WHERE u.lexeme = ANY(q.terms)),          df AS (SELECT lexeme, count(*)::float8 AS df FROM tf GROUP BY lexeme)          SELECT tf.id, round(sum(ln(1 + (greatest(n.n, df.df) - df.df + 0.5) / (df.df + 0.5))                 * tf.tf * ",
+        ") c),          avgdl AS (SELECT greatest(avg(length(d.tsv)), 1)::float8 AS a FROM d),          tf AS (SELECT d.id, u.lexeme, coalesce(array_length(u.positions, 1), 1)::float8 AS tf,                        length(d.tsv)::float8 AS dl                 FROM d, unnest(d.tsv) AS u(lexeme, positions, weights)                 WHERE u.lexeme = ANY(",
+    );
+    qb.push_bind(terms).push(
+        ")),          df AS (SELECT lexeme, count(*)::float8 AS df FROM tf GROUP BY lexeme)          SELECT tf.id, round(sum(ln(1 + (greatest(n.n, df.df) - df.df + 0.5) / (df.df + 0.5))                 * tf.tf * ",
     );
     qb.push(format!(
         "{k1_1} / (tf.tf + {k1} * (1 - {b} + {b} * tf.dl / avgdl.a)))::numeric, 9)::float8 AS score          FROM tf JOIN df USING (lexeme), n, avgdl          GROUP BY tf.id ORDER BY score DESC, tf.id LIMIT ",
