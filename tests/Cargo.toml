@@ -47,6 +47,10 @@ name = "batch"
 path = "integration/batch.rs"
 
 [[test]]
+name = "segments"
+path = "integration/segments.rs"
+
+[[test]]
 name = "adversarial"
 path = "security/adversarial.rs"
 

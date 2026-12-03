@@ -147,7 +147,7 @@ pub struct SearchOutcome {
 }
 
 impl SearchSpec {
-    fn candidate_k(&self) -> i64 {
+    pub(crate) fn candidate_k(&self) -> i64 {
         i64::from(self.limit.saturating_mul(4)).clamp(50, 400)
     }
 }
@@ -155,7 +155,7 @@ impl SearchSpec {
 /// Appends `WHERE ...` with tenant, liveness, visibility and user filters. The table alias
 /// is `m`; `s.as_of` selects `memory_versions` semantics. `now` is the single reference
 /// time of the search, so every channel and the final load agree on what has expired.
-fn push_filters(
+pub(crate) fn push_filters(
     qb: &mut QueryBuilder<Postgres>,
     p: &Principal,
     s: &SearchSpec,
@@ -720,6 +720,7 @@ impl Store {
                     memory: strip_embedding(m, s.include_embedding),
                     score: r.score,
                     breakdown: r.breakdown,
+                    segment: None,
                 })
             })
             .collect();

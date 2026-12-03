@@ -368,6 +368,11 @@ impl Client {
         Self::send(self.req(Method::GET, "/v1/audit")?.query(params)).await
     }
 
+    /// The current segments of a memory stored with `segmentation`.
+    pub async fn list_segments(&self, id: Uuid) -> Result<ListSegmentsResponse> {
+        Self::send(self.req(Method::GET, &format!("/v1/memories/{id}/segments"))?).await
+    }
+
     pub async fn list_versions(
         &self,
         id: Uuid,

@@ -397,6 +397,20 @@ export class MemoriesApi {
     }
   }
 
+  /**
+   * The current segments of a memory stored with `segmentation`, in order (404 if the
+   * memory is not readable). `current` is false when its segments were cut from older
+   * content; such segments are never retrieved.
+   */
+  listSegments(memoryId: string, opts?: RequestOptions): Promise<T.ListSegmentsResponse> {
+    return this.c.request({
+      ...opts,
+      method: "GET",
+      path: `/v1/memories/${id(memoryId)}/segments`,
+      retry: true,
+    });
+  }
+
   /** One page of the version history (ascending). */
   listVersions(
     memoryId: string,

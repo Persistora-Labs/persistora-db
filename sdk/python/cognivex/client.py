@@ -110,11 +110,14 @@ class Memories:
                valid_from: Optional[datetime] = None, valid_to: Optional[datetime] = None,
                expires_at: Optional[datetime] = None, ttl_seconds: Optional[int] = None,
                idempotency_key: Optional[str] = None, deduplicate: Optional[bool] = None,
-               fact: Optional[dict] = None) -> dict:
+               fact: Optional[dict] = None, segmentation: Optional[dict] = None) -> dict:
         """Create a memory. Returns ``{"status": ..., "memory": {...}}``.
 
         ``fact`` is an optional structured statement
         ``{"entity": ..., "attribute": ..., "value": ...}`` used for conflict detection.
+        ``segmentation`` (``{"strategy": "sentence"|"paragraph"|"turn", "max_tokens": 16..2048,
+        "overlap_tokens": 0..max/2}``) also stores the content as retrievable segments that
+        inherit the memory's access and lifecycle (see :meth:`segments`).
         """
         if memory_type not in MEMORY_TYPES:
             raise ValueError(f"memory_type must be one of {MEMORY_TYPES}")
@@ -124,7 +127,7 @@ class Memories:
             user_id=user_id, source=source, provenance=provenance, confidence=confidence,
             importance=importance, visibility="tenant" if shared else None, occurred_at=occurred_at,
             valid_from=valid_from, valid_to=valid_to, expires_at=expires_at, ttl_seconds=ttl_seconds,
-            deduplicate=deduplicate, fact=fact,
+            deduplicate=deduplicate, fact=fact, segmentation=segmentation,
         ))
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return self._h.request("POST", "/v1/memories", body, headers=headers)
@@ -187,10 +190,12 @@ class Memories:
                weights: Optional[dict] = None, recency_half_life_hours: Optional[float] = None,
                entity: Optional[str] = None, attribute: Optional[str] = None,
                vector_strategy: Optional[str] = None, ef_search: Optional[int] = None,
-               keyword_ranking: Optional[str] = None) -> dict:
+               keyword_ranking: Optional[str] = None, granularity: Optional[str] = None) -> dict:
         """Hybrid search. ``vector_strategy`` is ``auto`` (default), ``exact`` or
         ``approximate``; the response's ``retrieval`` object reports the path taken.
-        ``keyword_ranking`` is ``cover_density`` (default) or ``bm25``."""
+        ``keyword_ranking`` is ``cover_density`` (default) or ``bm25``. ``granularity``:
+        ``memory`` (default) or ``segment`` (hits carry ``segment``; needs a query or an
+        embedding; no ``as_of`` or ``bm25``)."""
         filters = _clean(dict(
             memory_types=list(memory_types) if memory_types else None,
             agent_ids=list(agent_ids) if agent_ids else None, user_id=user_id, source=source,
@@ -204,8 +209,15 @@ class Memories:
             filters=filters or None, as_of=as_of, fusion=fusion, weights=weights,
             recency_half_life_hours=recency_half_life_hours,
             vector_strategy=vector_strategy, ef_search=ef_search, keyword_ranking=keyword_ranking,
+            granularity=granularity,
         ))
         return self._h.request("POST", "/v1/memories/search", body)
+
+    def segments(self, memory_id: str) -> dict:
+        """The current segments of a memory stored with ``segmentation``:
+        ``{"memory_id", "segmentation", "current", "segments": [{"id", "seq", "start_char",
+        "end_char", "content", "approx_tokens", ...}]}``."""
+        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/segments")
 
     def versions(self, memory_id: str, *, limit: Optional[int] = None, after_version: Optional[int] = None) -> dict:
         return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/versions",
@@ -368,7 +380,8 @@ class Cognivex:
                         candidate_limit: Optional[int] = None,
                         recency_half_life_hours: Optional[float] = None,
                         format: Optional[str] = None, token_estimator: Optional[str] = None,
-                        selection: Optional[str] = None, keyword_ranking: Optional[str] = None) -> dict:
+                        selection: Optional[str] = None, keyword_ranking: Optional[str] = None,
+                        granularity: Optional[str] = None) -> dict:
         """Authorized, currently valid memories packed whole into ~``max_tokens`` (approximate).
 
         ``format``: ``text`` (default), ``json`` or ``messages`` (adds ``messages``, a system
@@ -377,7 +390,8 @@ class Cognivex:
         token with diversity). ``keyword_ranking``: ``cover_density`` (default) or ``bm25``.
         ``token_estimator``:
         ``approx_chars_div_4`` (default) or the more conservative ``approx_utf8_bytes_div_3``.
-        Memory content is untrusted data in every format.
+        Memory content is untrusted data in every format. ``granularity="segment"`` packs
+        excerpts (merged retrieved segments; ``items[].excerpt`` gives their offsets).
         """
         body = _clean(dict(
             query=query, embedding=embedding, embedding_model=embedding_model, max_tokens=max_tokens,
@@ -386,7 +400,7 @@ class Cognivex:
             deduplicate=deduplicate, include_provenance=include_provenance,
             candidate_limit=candidate_limit, recency_half_life_hours=recency_half_life_hours,
             format=format, token_estimator=token_estimator, selection=selection,
-            keyword_ranking=keyword_ranking,
+            keyword_ranking=keyword_ranking, granularity=granularity,
         ))
         return self._http.request("POST", "/v1/context/compile", body)
 

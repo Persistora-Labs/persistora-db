@@ -2,6 +2,7 @@ use crate::audit::{self, AuditEvent};
 use crate::rows::{
     MEM_COLS, SNAPSHOT_SQL, VER_COLS, memory_from_row, strip_embedding, version_from_row,
 };
+use crate::segments::{SegmentEmbeddings, insert_segments, replace_segments, segment_rows};
 use crate::{Ctx, Isolation, Result, Store, StoreError, with_retry};
 use chrono::{DateTime, Duration, Utc};
 use cognivex_core::api::{
@@ -21,6 +22,8 @@ pub struct NewMemory {
     pub request_hash: Vec<u8>,
     /// TTL applied when the request has no expiry and the memory type is `working`.
     pub default_working_ttl_seconds: Option<i64>,
+    /// Embeddings of the segments of `req.segmentation` (server provider), if any.
+    pub segment_embeddings: Option<SegmentEmbeddings>,
 }
 
 /// A validated patch. Embedding staleness has already been resolved by the caller.
@@ -259,6 +262,14 @@ impl Store {
         };
         let memory = memory_from_row(&row)?;
         snapshot(&mut tx, id, ChangeKind::Create, Some(p.agent_id), None, ts).await?;
+        let segments = match &r.segmentation {
+            Some(cfg) => {
+                let rows = segment_rows(id, &r.content, cfg, new.segment_embeddings.as_ref());
+                insert_segments(&mut tx, p.tenant_id, &rows, ts).await?;
+                Some(rows.len())
+            }
+            None => None,
+        };
         audit::write(
             &mut tx,
             &AuditEvent::success(ctx, "memory.create", Some(id)).with_details(json!({
@@ -266,6 +277,7 @@ impl Store {
                 "memory_type": r.memory_type.as_str(),
                 "has_embedding": r.embedding.is_some(),
                 "has_fact": fact.is_some(),
+                "segments": segments,
             })),
         )
         .await?;
@@ -351,6 +363,19 @@ impl Store {
     }
 
     pub async fn update_memory(&self, ctx: &Ctx, id: Uuid, patch: &MemoryPatch) -> Result<Memory> {
+        self.update_memory_with_segments(ctx, id, patch, None).await
+    }
+
+    /// [`Store::update_memory`]; when the content changes, a segmented memory's segments
+    /// are re-cut from the new content in the same transaction, with `segment_embeddings`
+    /// if they match the new segmentation (otherwise without embeddings).
+    pub async fn update_memory_with_segments(
+        &self,
+        ctx: &Ctx,
+        id: Uuid,
+        patch: &MemoryPatch,
+        segment_embeddings: Option<&SegmentEmbeddings>,
+    ) -> Result<Memory> {
         let p = &ctx.principal;
         let mut tx = self.begin_scoped(p).await?;
         let row = sqlx::query(sql!(
@@ -491,11 +516,17 @@ impl Store {
             ts,
         )
         .await?;
+        let segments = if content_changed {
+            replace_segments(&mut tx, p.tenant_id, id, &content, segment_embeddings, ts).await?
+        } else {
+            None
+        };
         audit::write(
             &mut tx,
             &AuditEvent::success(ctx, "memory.update", Some(id)).with_details(json!({
                 "version": updated.version,
                 "content_changed": patch.content.is_some(),
+                "segments": segments,
             })),
         )
         .await?;

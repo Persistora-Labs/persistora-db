@@ -23,6 +23,7 @@ mod intelligence;
 mod memories;
 mod rows;
 mod search;
+mod segments;
 
 pub use audit::AuditEvent;
 pub use batch::{BatchOutcome, BatchWrite};
@@ -32,6 +33,7 @@ pub use intelligence::{
 };
 pub use memories::{MemoryPatch, NewMemory};
 pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};
+pub use segments::SegmentEmbeddings;
 
 use cognivex_core::Principal;
 use sqlx::postgres::{PgPool, PgPoolOptions};

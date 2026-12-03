@@ -79,6 +79,25 @@ provided it is live (`create`/`update`) and not expired at `T`. Combining `as_of
 - `supersedes`, `derived_from`, `duplicate_of` are kept acyclic by the application
   (advisory lock + bounded recursive check). Details: [MEMORY_GRAPH.md](MEMORY_GRAPH.md).
 
+## 4b. `memory_segments` — derived segments of a memory (Phase 7, ADR 0010)
+
+`id`, `tenant_id`, `memory_id`, `parent_content_sha256`, `seq`, `start_char`, `end_char`
+(Unicode scalar offsets, `[start, end)`), `content`, `approx_tokens`, `strategy`
+(`sentence` · `paragraph` · `turn`), `max_tokens`, `overlap_tokens`, `embedding` /
+`embedding_dim` / `embedding_model` / `embedding_model_version` (optional), `search_tsv`
+(generated), `created_at`.
+
+- Composite FK to `memories (tenant_id, id)` `ON DELETE CASCADE` (purge removes them);
+  `UNIQUE (tenant_id, memory_id, parent_content_sha256, seq)`; GIN on `search_tsv`;
+  HNSW partial indexes per dimension (384/768/1024/1536) as on `memories`.
+- No authorization columns: reads join the parent and apply its predicates.
+- `memories.content_sha256` (nullable, trigger-maintained on insert and on updates that
+  set `content`) is the SHA-256 of the exact content. Readers use only segments with
+  `parent_content_sha256 = m.content_sha256`, so content written by any binary never
+  exposes stale segments.
+- Runtime role: SELECT, INSERT, DELETE (replace on content update); no UPDATE or
+  TRUNCATE. FORCEd RLS.
+
 ## 5. `audit_events`
 
 `tenant_id`, `agent_id`, `action` (`tenant.create`, `agent.create`, `memory.create|read|update|delete|purge|expire|search|versions`,
@@ -88,7 +107,7 @@ v0.3: `memory.conflicts|supersede|relate|relationships`),
 
 ## 6. Row-level security
 
-`memories`, `memory_versions` and `memory_relations` have FORCEd RLS: rows are visible/writable only when
+`memories`, `memory_versions`, `memory_relations` and `memory_segments` have FORCEd RLS: rows are visible/writable only when
 `tenant_id = current_setting('cognivex.tenant_id')`; there is no bypass (removed in
 migration `20261202000002`). Without a tenant setting no rows are visible. Identity tables and the audit table are not under RLS in v0.1; all
 queries on them filter explicitly.

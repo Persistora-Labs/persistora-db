@@ -32,6 +32,13 @@ export type WriteStatus = S["WriteStatus"];
 export type UpdateMemoryRequest = S["UpdateMemoryRequest"];
 export type DeleteMemoryResponse = S["DeleteMemoryResponse"];
 export type ListVersionsResponse = S["ListVersionsResponse"];
+export type SegmentationConfig = S["SegmentationConfig"];
+export type SegmentationStrategy = S["SegmentationStrategy"];
+export type MemorySegment = S["MemorySegment"];
+export type ListSegmentsResponse = S["ListSegmentsResponse"];
+export type SegmentMatch = S["SegmentMatch"];
+export type Granularity = S["Granularity"];
+export type ContextExcerpt = S["ContextExcerpt"];
 
 export type SearchRequest = S["SearchRequest"];
 export type SearchFilters = S["SearchFilters"];

@@ -189,6 +189,19 @@ class MockTests(unittest.TestCase):
         self.db.memories.search("q")
         self.assertNotIn("vector_strategy", _Handler.calls[-1][3])
 
+    def test_segmentation_requests(self):
+        cfg = {"strategy": "turn", "max_tokens": 128, "overlap_tokens": 16}
+        self.db.memories.create("episodic", "User: hi\nAssistant: hello", segmentation=cfg)
+        self.assertEqual(_Handler.calls[-1][3]["segmentation"], cfg)
+        self.db.memories.search("hi", granularity="segment")
+        self.assertEqual(_Handler.calls[-1][3]["granularity"], "segment")
+        self.db.compile_context(500, "hi", granularity="segment")
+        self.assertEqual(_Handler.calls[-1][3]["granularity"], "segment")
+        self.db.memories.segments("abc")
+        self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/memories/abc/segments"))
+        self.db.memories.create("episodic", "plain")
+        self.assertNotIn("segmentation", _Handler.calls[-1][3])
+
     def test_intelligence_requests(self):
         fact = {"entity": "customer:acme", "attribute": "billing", "value": "annual"}
         self.db.memories.detect_conflicts(fact=fact, limit=5)

@@ -20,6 +20,7 @@
 use crate::audit::{self, AuditEvent};
 use crate::memories::{NewMemory, db_now, empty_object};
 use crate::rows::SNAPSHOT_MANY_SQL;
+use crate::segments::{SegmentRow, insert_segments, segment_rows};
 use crate::{Ctx, Result, Store, StoreError, with_retry};
 use chrono::{DateTime, Duration, Utc};
 use cognivex_core::api::WriteStatus;
@@ -242,6 +243,7 @@ impl Store {
         let mut in_batch: HashMap<(MemoryType, Vec<u8>), Uuid> = HashMap::new();
         let mut to_insert: Vec<(usize, Uuid, Option<DateTime<Utc>>)> = Vec::new();
         let mut events: Vec<AuditEvent> = Vec::new();
+        let mut segments: Vec<SegmentRow> = Vec::new();
         for (i, n) in items.iter().enumerate() {
             if outcomes[i].is_some() {
                 continue;
@@ -270,12 +272,19 @@ impl Store {
                 id,
             });
             to_insert.push((i, id, expires_at));
+            let segment_count = n.req.segmentation.as_ref().map(|cfg| {
+                let rows = segment_rows(id, &n.req.content, cfg, n.segment_embeddings.as_ref());
+                let k = rows.len();
+                segments.extend(rows);
+                k
+            });
             events.push(
                 AuditEvent::success(ctx, "memory.create", Some(id)).with_details(json!({
                     "status": "created",
                     "memory_type": n.req.memory_type.as_str(),
                     "has_embedding": n.req.embedding.is_some(),
                     "has_fact": n.req.fact.is_some(),
+                    "segments": segment_count,
                     "batch": true,
                 })),
             );
@@ -338,6 +347,7 @@ impl Store {
                 .bind(p.tenant_id)
                 .execute(&mut *tx)
                 .await?;
+            insert_segments(&mut tx, p.tenant_id, &segments, ts).await?;
         }
         audit::write_many(&mut tx, &events).await?;
         tx.commit().await?;
