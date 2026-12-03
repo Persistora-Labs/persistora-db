@@ -1,10 +1,11 @@
-//! A Model Context Protocol server (JSON-RPC 2.0 over stdio, newline-delimited) that
-//! exposes Cognivex agent memory as tools.
+//! A Model Context Protocol server that exposes Cognivex agent memory as tools, over
+//! stdio (JSON-RPC 2.0, newline-delimited) or Streamable HTTP ([`http`]).
 //!
 //! Security model:
-//! - The MCP process authenticates to Cognivex with ONE agent API key
-//!   (`COGNIVEX_API_KEY`); every tool call carries that agent's permissions, rate limit
-//!   and audit identity. The model cannot choose a tenant or agent id.
+//! - Over stdio the MCP process authenticates to Cognivex with ONE agent API key
+//!   (`COGNIVEX_API_KEY`); over HTTP every request carries the caller's own key. Every
+//!   tool call carries that agent's permissions, rate limit and audit identity. The
+//!   model cannot choose a tenant or agent id.
 //! - No raw SQL, no purge, no admin operations are exposed. Soft delete is exposed only
 //!   when `COGNIVEX_MCP_ALLOW_DELETE=true`.
 //! - Tool results mark stored content as untrusted data so hosts and models do not treat
@@ -20,6 +21,8 @@ use cognivex_core::{Fact, MemoryType, Visibility};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
+
+pub mod http;
 
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
     &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
