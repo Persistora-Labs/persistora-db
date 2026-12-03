@@ -121,6 +121,52 @@ only memories it may modify (its own); an *admin* may supersede any memory in it
 tenant; a *reader* may not supersede. The recommendation `supersede_existing` is not
 a permission. It is advice that an authorized caller may act on.
 
+## 4a. Consolidation proposals — `POST /v1/memories/consolidation`
+
+Read-only. It finds live memories **the caller can read** that state the same fact
+(entity, attribute and value, case-insensitive) during **overlapping** validity
+periods, and proposes linking them with `duplicate_of`. Nothing is changed, merged or
+deleted. A proposal takes effect only when an authorized agent creates the relationship
+itself, with `POST /v1/memories/{source_id}/relationships` and
+`{"target_id": ..., "relation_type": "duplicate_of"}`. That call is audited, versioned
+and cycle-checked like any other relationship.
+
+```json
+{ "entity": "customer:acme", "attribute": "billing_preference", "limit": 50 }
+```
+
+All fields are optional. `limit` is the number of groups, 1–200 (default 50).
+
+The rule is `same_fact_overlapping_validity`. It is deterministic, and the same data
+always gives the same groups:
+
+1. Group memories by fact key and value, case-insensitive.
+2. Sort each group by `valid_from`, then `created_at`, then `id`.
+3. The canonical memory is the first one that is not already `duplicate_of` another
+   member. Every member whose validity overlaps it forms the group.
+4. Repeat with the members that are left.
+
+Consequences:
+
+- **The same value in separate periods is not a duplicate.** "Annual" in 2024 and
+  "annual" again in 2026, after a monthly period, are distinct facts. Half-open
+  periods that only touch, `[a, b)` and `[b, c)`, do not overlap.
+- **Existing links are respected.** Members already `duplicate_of` another member are
+  listed in `already_linked`. Fully linked groups are not returned.
+- **No access is widened.** Only readable memories are examined, and only
+  `duplicate_of` edges between them are consulted. A private memory of another agent
+  never appears, not even as the reason a proposal is missing.
+- `can_apply` says whether *this caller* may create the link: an admin, or a writer
+  that owns the source memory. Otherwise that memory's owner, or an admin, has to
+  approve it.
+- The scan is bounded: 500 fact keys and 100 memories per key, earliest valid first.
+  Beyond that, `truncated` is set; narrow the request with `entity` or `attribute`.
+- Free-text memories without a fact are not considered. Near-duplicate *wording* is
+  a semantic judgement, and this endpoint does not make it.
+
+The audit event `memory.consolidation` records only counts: examined, groups,
+proposals, truncated.
+
 ## 5. Scores and confidence: four separate quantities
 
 | Quantity | Where | Meaning |

@@ -44,6 +44,10 @@ export type ScoreBreakdown = S["ScoreBreakdown"];
 
 export type DetectConflictsRequest = S["DetectConflictsRequest"];
 export type DetectConflictsResponse = S["DetectConflictsResponse"];
+export type ConsolidationRequest = S["ConsolidationRequest"];
+export type ConsolidationResponse = S["ConsolidationResponse"];
+export type ConsolidationGroup = S["ConsolidationGroup"];
+export type ConsolidationProposal = S["ConsolidationProposal"];
 export type ConflictAssessment = S["ConflictAssessment"];
 export type ConflictType = S["ConflictType"];
 export type Resolution = S["Resolution"];

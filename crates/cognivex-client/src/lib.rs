@@ -259,6 +259,12 @@ impl Client {
         self.json(Method::POST, "/v1/memories/conflicts", req).await
     }
 
+    /// Read-only consolidation proposals (same fact, overlapping validity). Never writes.
+    pub async fn consolidation(&self, req: &ConsolidationRequest) -> Result<ConsolidationResponse> {
+        self.json(Method::POST, "/v1/memories/consolidation", req)
+            .await
+    }
+
     /// Supersede memory `id` by `req.superseded_by` (transactional).
     pub async fn supersede(&self, id: Uuid, req: &SupersedeRequest) -> Result<SupersedeResponse> {
         self.json(Method::POST, &format!("/v1/memories/{id}/supersede"), req)

@@ -25,6 +25,11 @@ All notable changes to this project are documented here. Format follows
   `approx_utf8_bytes_div_3`). `messages` returns a system notice plus one user message
   with the memories as JSON inside `<memories>` (needs `max_tokens` >= 128). Studio's
   Context Playground, the Python SDK and TS types expose both.
+- **Consolidation proposals** (`POST /v1/memories/consolidation`, read-only): groups
+  readable memories that state the same fact with overlapping validity and proposes
+  `duplicate_of` links to a canonical memory, with `can_apply` per caller. Nothing is
+  written; an authorized agent applies a proposal by creating the relationship. Rust
+  client, Python `memories.consolidation()`, TypeScript `memories.consolidation()`.
 - OpenAI-compatible embedding provider (Ollama, vLLM, hosted APIs): unit tests against a
   local stub cover the request shape, the optional bearer key, dimension and value
   validation of provider output, and error messages without the key or URL.

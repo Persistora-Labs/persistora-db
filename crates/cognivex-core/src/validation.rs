@@ -2,10 +2,10 @@
 //! reaches storage. Limits are explicit so resource usage per request is bounded.
 
 use crate::api::{
-    CompileContextRequest, CreateAgentRequest, CreateMemoryRequest, CreateRelationRequest,
-    CreateTenantRequest, DetectConflictsRequest, ListAuditParams, ListMemoriesParams,
-    RelationshipsParams, SearchFilters, SearchRequest, SupersedeRequest, UpdateAgentRequest,
-    UpdateMemoryRequest, decode_memory_cursor,
+    CompileContextRequest, ConsolidationRequest, CreateAgentRequest, CreateMemoryRequest,
+    CreateRelationRequest, CreateTenantRequest, DetectConflictsRequest, ListAuditParams,
+    ListMemoriesParams, RelationshipsParams, SearchFilters, SearchRequest, SupersedeRequest,
+    UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
 };
 use crate::error::ValidationError;
 use crate::model::{Fact, MemoryType, RelationType};
@@ -579,6 +579,17 @@ pub fn validate_list_audit(q: &ListAuditParams) -> Result<u32, ValidationError> 
     Ok(limit)
 }
 
+pub fn validate_consolidation(r: &ConsolidationRequest) -> VResult {
+    opt_text("entity", r.entity.as_deref(), 256)?;
+    opt_text("attribute", r.attribute.as_deref(), 256)?;
+    if let Some(l) = r.limit
+        && !(1..=200).contains(&l)
+    {
+        return Err(err("limit", "must be 1..=200"));
+    }
+    Ok(())
+}
+
 pub fn validate_compile_context(r: &CompileContextRequest, limits: &Limits) -> VResult {
     if r.format == Some(crate::api::ContextFormat::Messages) && r.max_tokens < 128 {
         return Err(err(
@@ -927,6 +938,40 @@ mod tests {
             },
         ] {
             assert!(validate_update_agent(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn consolidation_request_bounds() {
+        let ok = ConsolidationRequest {
+            entity: Some("customer:acme".into()),
+            attribute: None,
+            limit: Some(200),
+        };
+        assert!(validate_consolidation(&ok).is_ok());
+        for bad in [
+            ConsolidationRequest {
+                limit: Some(0),
+                ..Default::default()
+            },
+            ConsolidationRequest {
+                limit: Some(201),
+                ..Default::default()
+            },
+            ConsolidationRequest {
+                entity: Some(String::new()),
+                ..Default::default()
+            },
+            ConsolidationRequest {
+                attribute: Some("x".repeat(257)),
+                ..Default::default()
+            },
+            ConsolidationRequest {
+                entity: Some("a\0b".into()),
+                ..Default::default()
+            },
+        ] {
+            assert!(validate_consolidation(&bad).is_err(), "{bad:?}");
         }
     }
 }

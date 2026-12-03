@@ -25,7 +25,9 @@ mod search;
 
 pub use audit::AuditEvent;
 pub use identity::NewAgent;
-pub use intelligence::{ConflictOutcome, ConflictSubject, GraphOutcome, SupersedeOutcome};
+pub use intelligence::{
+    ConflictOutcome, ConflictSubject, ConsolidationOutcome, GraphOutcome, SupersedeOutcome,
+};
 pub use memories::{MemoryPatch, NewMemory};
 pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};
 
