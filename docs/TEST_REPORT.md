@@ -178,7 +178,7 @@ The PRs were tested separately. Their combination has not been run on one commit
 | G1 | P2 | BM25 keyword ranking ran at p50 216 ms (p95 699 ms) on LoCoMo. The tsquery was computed inside a CTE, so the planner had no constants | Fixed in `1f36369`: p50 6.4 ms, recall identical |
 | G2 | P3 | A terminated database backend surfaced as HTTP 500 | Fixed in PR #20: 503, with a DB test |
 | G3 | P3 | VT/FF/FS/GS/RS and U+0085/U+2028/U+2029 in memory content were not escaped in compiled context | Fixed in PR #20 (`56daf68`): `context_framing_escapes_every_unicode_line_break` |
-| G4 | P2 | Filtered `auto` vector search at 100K rows took 58 ms p50, against 4.3 ms for `exact` on the same filter | **Open.** Results are correct; cause not diagnosed |
+| G4 | P2 | Filtered `auto` vector search at 100K rows took 58 ms p50, against 4.3 ms for `exact` on the same filter. It reproduced on a second runner: 39.8 ms against 6.3 ms | **Open.** Results are correct; cause not diagnosed |
 | G5 | Info | A key revoked while a request is in flight does not stop that request; the key is checked once, before the transaction | Documented and tested in PR #20 |
 | F4 (§2) | P2 | 2/3 required facts at 400 tokens | Resolved **opt-in**: `compact` strategies pack 3/3 at 356 tokens. The default still packs 2/3 |
 

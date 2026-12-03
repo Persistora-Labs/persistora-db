@@ -103,8 +103,8 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 
 | Run | Status |
 |---|---|
-| 100K and 1M records, dims 384/768/1536, documented dedicated hardware | Not run |
-| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | SQL-side only: `scripts/explain-plans.sh` R1 reports ms/query and recall of the raw HNSW query on the benchmark data; no HTTP-equivalent raw client yet |
+| 100K and 1M records, dims 384/768/1536, documented dedicated hardware | 100K at 384-d on a shared runner (§5, PR #19); 1M, other dims and dedicated hardware not run |
+| Plain pgvector SQL baseline (same PostgreSQL, same vectors, same `ef_search`) | `benchmarks/compare_pgvector.py` (PR #19); shared-runner results in §5. Also `scripts/explain-plans.sh` R1 |
 | Qdrant on the same hardware with equivalent recall targets | Smoke harness ready (`benchmarks/compare_qdrant.py`, CI job `benchmark comparison smoke`): same seeded vectors, same runner, HNSW m=16/ef_construct=64, `hnsw_ef` 100 and `exact`; no dedicated-hardware run |
 | Filtered recall: one agent among many / tenant visibility filters | Smoke only (2% selectivity, §5); more selective filters and > 10K rows not run |
 | Concurrent read/write mix, soak, history growth for `as_of` | Not run |
@@ -157,9 +157,12 @@ Conditions:
 | Disk after load | 726 MiB | 394 MiB | 330–933 MiB |
 | History growth per update | 5,317 B (version + audit + MVCC) | 911 B (no history) | — |
 
+Repeat run [47044379391](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044379391) used a different CPU (EPYC 7763 instead of 9V74). Absolute numbers moved by up to ~45%, but no comparison changed direction. Cognivex: 573 writes/s, approximate p50 5.49 ms, 484 QPS.
+
 Unfavorable results, published as rule 2 requires:
 - Cognivex is slower and larger on every throughput, latency and disk metric here. The one exception is approximate filtered search on uniform data (see SCALE_RESULTS.md).
-- Filtered `auto` chose the exact path and took **58 ms** p50, against 4.3 ms when `exact` is requested. This is not yet explained and is tracked in DEVELOPMENT_STATUS.md.
+- Filtered `auto` chose the exact path and took **58 ms** p50 (39.8 ms in the repeat), against 4.3 ms (6.3 ms) when `exact` is requested.
+- Cognivex p99 spikes of 60–150 ms (CV up to 108%); cause not investigated. This is not yet explained and is tracked in DEVELOPMENT_STATUS.md.
 
 ### CI — 2026-12-03, retrieval and context strategies A/B (PR #16, [run 47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000), commit `1f36369`)
 
