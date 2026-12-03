@@ -174,7 +174,7 @@ async fn exact_search_matches_brute_force() {
     assert_eq!(diag(&auto).vector_path, VectorPath::Exact);
     assert_eq!(diag(&auto).reason, RetrievalReason::SmallCandidateSet);
     assert_eq!(diag(&auto).estimated_candidates, Some(n as u32));
-    assert_eq!(diag(&auto).exact_threshold, 10_000);
+    assert_eq!(diag(&auto).exact_threshold, 2_000);
     assert_eq!(ids(&auto), ids(&r));
     let approx = c
         .search(&probe(Some(VectorStrategy::Approximate), 10))

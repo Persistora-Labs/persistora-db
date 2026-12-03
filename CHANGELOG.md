@@ -9,7 +9,7 @@ All notable changes to this project are documented here. Format follows
 - **Adaptive vector retrieval**: `SearchRequest.vector_strategy` (`auto` default,
   `exact`, `approximate`) and `ef_search` (1..1000). `auto` runs exact nearest-neighbour
   search when the caller's readable candidates (bounded estimate, no full count) are at
-  most `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (default 10000, Helm
+  most `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (default 2000, Helm
   `config.exactSearchMaxRows`), the HNSW index above it, and falls back to exact search
   when a filtered index scan under-fills. Responses carry `retrieval` diagnostics
   (path, reason, estimate of rows the caller can read); metric
