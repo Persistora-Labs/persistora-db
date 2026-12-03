@@ -1,0 +1,168 @@
+name: Scale benchmarks
+
+# Cognivex (HTTP) vs plain PostgreSQL + pgvector (SQL) vs Qdrant (REST) on the same
+# seeded data and the same GitHub-hosted runner. Results are labelled "shared GitHub
+# runner (ubuntu-latest), not authoritative" (docs/BENCHMARKS.md rules 4-5,
+# AGENTS.md invariant 23). Not a required check; separate from ci.yml on purpose.
+
+on:
+  workflow_dispatch:
+    inputs:
+      records:
+        description: Records per dataset
+        default: "100000"
+      repeats:
+        description: Reset + load + query cycles per system on the clustered dataset
+        default: "3"
+      uniform:
+        description: Also run the uniform stress dataset (one repeat)
+        default: "true"
+  pull_request:
+    paths:
+      - benchmarks/compare_pgvector.py
+      - benchmarks/scale/**
+      - .github/workflows/benchmarks-scale.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scale-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  scale:
+    name: scale benchmark (Cognivex vs pgvector vs Qdrant, same runner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    services:
+      # Cognivex's database.
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: cognivex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cognivex"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      # Plain pgvector baseline: same image and settings, its own container.
+      pgplain:
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-superuser-password
+          POSTGRES_DB: bench
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bench"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      qdrant:
+        # v1.20.3 (2026-12-01), multi-arch index digest (same pin as ci.yml)
+        image: qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649
+        ports: ["6333:6333"]
+    env:
+      RECORDS: ${{ inputs.records || '100000' }}
+      REPEATS: ${{ inputs.repeats || '3' }}
+      UNIFORM: ${{ inputs.uniform || 'true' }}
+      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      COGNIVEX_AUDIT_READS: "true"
+      # Benchmark maintenance only (TRUNCATE between repeats, ANALYZE, sizes); the server
+      # itself runs as the least-privilege runtime role.
+      COGNIVEX_MAINT_DATABASE_URL: postgres://postgres:ci-superuser-password@localhost:5432/cognivex
+      PGVECTOR_URL: postgres://postgres:ci-superuser-password@localhost:5433/bench
+      QDRANT_URL: http://127.0.0.1:6333
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Runner specs
+        run: |
+          mkdir -p results
+          { echo "## lscpu"; lscpu; echo; echo "## free -m"; free -m; echo; echo "## df -h /"; df -h /;
+            echo; echo "## nproc"; nproc; echo; echo "## image"; echo "$ImageOS $ImageVersion";
+            echo; echo "## docker"; docker version --format '{{.Server.Version}}'; } | tee results/runner.txt
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release -p cognivex-server
+      - name: Python client environment (numpy, psycopg; CI only)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --disable-pip-version-check numpy==2.3.4 "psycopg[binary]==3.2.10"
+          .venv/bin/python -c "import numpy, psycopg; print('numpy', numpy.__version__, 'psycopg', psycopg.__version__)"
+      - name: Identical PostgreSQL settings for both databases (then restart)
+        env:
+          PG_CVX_ID: ${{ job.services.postgres.id }}
+          PG_PLAIN_ID: ${{ job.services.pgplain.id }}
+        run: |
+          for port in 5432 5433; do
+            psql "postgres://postgres:ci-superuser-password@localhost:$port/postgres" -v ON_ERROR_STOP=1 -q \
+              -c "ALTER SYSTEM SET shared_buffers = '2GB'" \
+              -c "ALTER SYSTEM SET effective_cache_size = '6GB'" \
+              -c "ALTER SYSTEM SET maintenance_work_mem = '512MB'"
+          done
+          docker restart "$PG_CVX_ID" "$PG_PLAIN_ID"
+          for port in 5432 5433; do
+            for i in $(seq 1 60); do pg_isready -h localhost -p "$port" -U postgres && break; sleep 1; done
+            psql "postgres://postgres:ci-superuser-password@localhost:$port/postgres" -Atc "SHOW shared_buffers"
+          done
+      - name: Create least-privilege roles
+        env:
+          PGPASSWORD: ci-superuser-password
+        run: >-
+          psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
+          -v owner_pw=ci-owner-password -v app_pw=ci-app-password
+          -f deploy/sql/roles.sql
+      - name: Migrate as the owner role
+        run: ./target/release/cognivex-server migrate
+        env:
+          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      - name: Run the scale benchmark (one system at a time)
+        env:
+          PG_CVX_ID: ${{ job.services.postgres.id }}
+          PG_PLAIN_ID: ${{ job.services.pgplain.id }}
+          QDRANT_ID: ${{ job.services.qdrant.id }}
+        run: |
+          set -euo pipefail
+          ./target/release/cognivex-server serve > results/server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6333/readyz && break; sleep 0.5; done
+          PY=.venv/bin/python
+          bench() {
+            local dist=$1 reps=$2 n=$3 dir=$4
+            local a="--distribution $dist --repeats $reps --records $n --dim 384 --k 10 --seed 42"
+            a="$a --queries 200 --agents 50 --cache-dir $RUNNER_TEMP/bench-cache"
+            $PY benchmarks/scale/scale_cognivex.py $a \
+              --pid "cognivex-server=$(cat server.pid)" --container "postgres=$PG_CVX_ID" \
+              --out "$dir/scale-cognivex-$dist.json" > /dev/null
+            $PY benchmarks/compare_pgvector.py $a \
+              --container "postgres=$PG_PLAIN_ID" --out "$dir/scale-pgvector-$dist.json" > /dev/null
+            $PY benchmarks/scale/scale_qdrant.py $a \
+              --container "qdrant=$QDRANT_ID" --out "$dir/scale-qdrant-$dist.json" > /dev/null
+          }
+          # Fail fast on harness errors with a tiny run (not part of the results).
+          bench clustered 1 2000 results/smoke
+          bench clustered "$REPEATS" "$RECORDS" results
+          if [ "$UNIFORM" = "true" ]; then bench uniform 1 "$RECORDS" results; fi
+          df -h / | tee -a results/runner.txt
+      - name: Summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(results/scale-*.json)
+          if [ ${#files[@]} -gt 0 ]; then
+            .venv/bin/python benchmarks/scale/report.py "${files[@]}" > results/summary.md
+            { echo; echo "## benchmarks/summarize.py view (means over repeats)"; echo;
+              python3 benchmarks/summarize.py "${files[@]}"; } >> results/summary.md
+            cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scale-benchmark-results
+          path: results/
