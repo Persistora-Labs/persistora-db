@@ -138,7 +138,9 @@ pub(crate) enum Isolation {
     /// PostgreSQL default. Each statement sees its own snapshot; writes use row locks.
     ReadCommitted,
     /// One snapshot for the whole transaction. Used by multi-statement reads (search,
-    /// historical reads, version listing) so every statement sees the same data.
+    /// historical reads, version listing) so every statement sees the same data. Only
+    /// for read transactions: they are begun by [`Store::begin_read`], whose options
+    /// (e.g. `read_audit_async_commit`) assume the only write is the audit row.
     RepeatableRead,
 }
 
@@ -234,6 +236,12 @@ pub struct StoreConfig {
     /// readable candidates (embedding space + filters) are at most this many; 0 = never
     /// choose exact automatically (`vector_strategy: exact` still works).
     pub exact_search_max_rows: u32,
+    /// Opt-in: commit read transactions (whose only write is their audit row) without
+    /// waiting for the WAL flush (`synchronous_commit = off`, transaction-local). Reads
+    /// stay audited and each audit row stays atomic with its read; a PostgreSQL crash may
+    /// lose the most recent read-audit rows (up to about three `wal_writer_delay`s).
+    /// Writes and their audit rows are never affected. Default `false`.
+    pub read_audit_async_commit: bool,
 }
 
 /// Default `hnsw.ef_search`. pgvector's own default is 40; at 50 candidates the CI
@@ -250,6 +258,7 @@ impl Default for StoreConfig {
             audit_reads: true,
             hnsw_ef_search: DEFAULT_HNSW_EF_SEARCH,
             exact_search_max_rows: search::DEFAULT_EXACT_SEARCH_MAX_ROWS,
+            read_audit_async_commit: false,
         }
     }
 }
@@ -312,6 +321,20 @@ impl Store {
     async fn begin_tx(&self) -> Result<Transaction<'static, Postgres>> {
         let started = Instant::now();
         let tx = self.pool.begin().await;
+        if let Some(obs) = &self.acquire_observer {
+            obs(started.elapsed());
+        }
+        Ok(tx?)
+    }
+
+    /// Like [`Self::begin_tx`], with the isolation level in the `BEGIN` statement itself
+    /// (one round trip instead of `BEGIN` + `SET TRANSACTION`).
+    async fn begin_snapshot_tx(&self) -> Result<Transaction<'static, Postgres>> {
+        let started = Instant::now();
+        let tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
+            .await;
         if let Some(obs) = &self.acquire_observer {
             obs(started.elapsed());
         }
@@ -424,16 +447,11 @@ impl Store {
         p: &Principal,
         isolation: Isolation,
     ) -> Result<Transaction<'static, Postgres>> {
-        let mut tx = self.begin_tx().await?;
         if isolation == Isolation::RepeatableRead {
-            sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-                .execute(&mut *tx)
-                .await?;
+            return Ok(self.begin_read(p, false).await?.0);
         }
-        let timeout = p
-            .query_timeout_ms
-            .min(self.cfg.max_statement_timeout_ms)
-            .max(10);
+        let mut tx = self.begin_tx().await?;
+        let timeout = self.statement_timeout_ms(p);
         sqlx::query(
             "SELECT set_config('cognivex.tenant_id', $1, true), \
                     set_config('statement_timeout', $2, true)",
@@ -443,6 +461,75 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         Ok(tx)
+    }
+
+    fn statement_timeout_ms(&self, p: &Principal) -> u32 {
+        p.query_timeout_ms
+            .min(self.cfg.max_statement_timeout_ms)
+            .max(10)
+    }
+
+    /// Begin a tenant-scoped **read** transaction: one `REPEATABLE READ` snapshot (AGENTS.md
+    /// invariant 12) and its reference time `now()`, in two round trips (`BEGIN ISOLATION
+    /// LEVEL REPEATABLE READ`, then one statement that sets the tenant, the time budget
+    /// and the options below and returns `now()`).
+    ///
+    /// Read transactions write nothing but their audit row. `custom_plans` plans every
+    /// statement for its actual parameters (`plan_cache_mode = force_custom_plan`; see
+    /// `Store::search_once`). With [`StoreConfig::read_audit_async_commit`] the commit
+    /// does not wait for the WAL flush (`synchronous_commit = off`, transaction-local):
+    /// the audit row is still written atomically with the read, but a PostgreSQL crash
+    /// may lose the last read-audit rows (docs/OPERATIONS.md). Mutations never use this.
+    pub(crate) async fn begin_read(
+        &self,
+        p: &Principal,
+        custom_plans: bool,
+    ) -> Result<(
+        Transaction<'static, Postgres>,
+        chrono::DateTime<chrono::Utc>,
+    )> {
+        let mut tx = self.begin_snapshot_tx().await?;
+        let row = sqlx::query(
+            "SELECT now(), \
+                    set_config('cognivex.tenant_id', $1, true), \
+                    set_config('statement_timeout', $2, true), \
+                    set_config('plan_cache_mode', \
+                               COALESCE($3, current_setting('plan_cache_mode')), true), \
+                    set_config('synchronous_commit', \
+                               COALESCE($4, current_setting('synchronous_commit')), true)",
+        )
+        .bind(p.tenant_id.to_string())
+        .bind(format!("{}ms", self.statement_timeout_ms(p)))
+        .bind(custom_plans.then_some("force_custom_plan"))
+        .bind((self.cfg.read_audit_async_commit && self.cfg.audit_reads).then_some("off"))
+        .fetch_one(&mut *tx)
+        .await?;
+        let now = sqlx::Row::try_get(&row, 0)?;
+        Ok((tx, now))
+    }
+
+    /// Settings a tenant-scoped transaction actually runs with, for tests:
+    /// `(transaction_isolation, synchronous_commit, plan_cache_mode, cognivex.tenant_id)`
+    /// of a read transaction (`read = true`, as begun by search, get and versions) or of a
+    /// write transaction. Read-only; nothing is written.
+    #[doc(hidden)]
+    pub async fn transaction_settings(
+        &self,
+        p: &Principal,
+        read: bool,
+    ) -> Result<(String, String, String, String)> {
+        let mut tx = if read {
+            self.begin_read(p, false).await?.0
+        } else {
+            self.begin_scoped(p).await?
+        };
+        let row = sqlx::query_as(
+            "SELECT current_setting('transaction_isolation'),                     current_setting('synchronous_commit'),                     current_setting('plan_cache_mode'),                     current_setting('cognivex.tenant_id')",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.rollback().await?;
+        Ok(row)
     }
 
     /// Begin a maintenance transaction scoped to ONE tenant (RLS applies). There is no

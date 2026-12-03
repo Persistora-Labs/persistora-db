@@ -9,7 +9,7 @@
 
 use crate::audit::{self, AuditEvent};
 use crate::rows::{MEM_COLS, VER_COLS, memory_from_row, strip_embedding};
-use crate::{Ctx, Isolation, Result, Store, with_retry};
+use crate::{Ctx, Result, Store, with_retry};
 use chrono::{DateTime, Utc};
 use cognivex_core::api::{
     KeywordRanking, RetrievalDiagnostics, RetrievalReason, SearchFilters, SearchHit, VectorPath,
@@ -631,7 +631,6 @@ impl Store {
 
     async fn search_once(&self, ctx: &Ctx, s: &SearchSpec) -> Result<SearchOutcome> {
         let p = &ctx.principal;
-        let mut tx = self.begin_scoped_with(p, Isolation::RepeatableRead).await?;
         // `now()` is the transaction start time: fixed for the whole search.
         //
         // Every statement of the search is planned for its actual parameters. sqlx reuses
@@ -642,12 +641,8 @@ impl Store {
         // `threshold` rows it never does, and the whole table is read (the cause of the
         // filtered `auto` anomaly in docs/benchmarks/SCALE_RESULTS.md; plans captured
         // by benchmarks/scale/diagnose_plans.py). Transaction-local; set in the same
-        // round trip as `now()`.
-        let db_now: DateTime<Utc> = sqlx::query_scalar(
-            "SELECT now() FROM set_config('plan_cache_mode', 'force_custom_plan', true)",
-        )
-        .fetch_one(&mut *tx)
-        .await?;
+        // round trip as the tenant and `now()`.
+        let (mut tx, db_now) = self.begin_read(p, true).await?;
         let now = s.as_of.unwrap_or(db_now);
 
         let kw = match &s.query {

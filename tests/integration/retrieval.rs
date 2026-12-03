@@ -894,3 +894,86 @@ async fn search_statements_are_always_planned_for_their_parameters() {
         "filtered estimate custom plans: {estimate_custom} < {ROUNDS}"
     );
 }
+
+/// `COGNIVEX_READ_AUDIT_ASYNC_COMMIT` (opt-in) only changes how audited *reads* commit:
+/// they run in one `REPEATABLE READ` snapshot for the caller's tenant, are still audited
+/// (search, get, versions), and writes keep `synchronous_commit = on`. With the default
+/// configuration reads commit synchronously too.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+async fn async_read_audit_keeps_reads_audited_and_writes_synchronous() {
+    let store = store_with(StoreConfig {
+        max_connections: 4,
+        read_audit_async_commit: true,
+        ..StoreConfig::default()
+    })
+    .await;
+    let ts = start_with(Options {
+        store: Some(store.clone()),
+        ..Options::default()
+    })
+    .await;
+    let (c, key) = new_tenant_with_key(&ts).await;
+    let principal = store
+        .principal_for_key_hash(&cognivex_auth::hash_key(&key))
+        .await
+        .expect("lookup")
+        .expect("principal");
+
+    let (iso, sync, plans, tenant) = store
+        .transaction_settings(&principal, true)
+        .await
+        .expect("read settings");
+    assert_eq!(iso, "repeatable read");
+    assert_eq!(sync, "off", "opted-in reads commit asynchronously");
+    assert_ne!(
+        plans, "force_custom_plan",
+        "only search forces custom plans"
+    );
+    assert_eq!(tenant, principal.tenant_id.to_string());
+    let (iso, sync, _, tenant) = store
+        .transaction_settings(&principal, false)
+        .await
+        .expect("write settings");
+    assert_eq!(iso, "read committed");
+    assert_eq!(
+        sync, "on",
+        "writes and their audit rows always commit synchronously"
+    );
+    assert_eq!(tenant, principal.tenant_id.to_string());
+
+    // Reads are still audited, atomically with the read.
+    let m = c
+        .create_memory(&note("async read audit probe".into(), Visibility::Private))
+        .await
+        .expect("create")
+        .memory;
+    c.get_memory(m.id, None, false).await.expect("get");
+    c.list_versions(m.id, None, None).await.expect("versions");
+    let hits = c
+        .search(&SearchRequest {
+            query: Some("probe".into()),
+            ..SearchRequest::default()
+        })
+        .await
+        .expect("search");
+    assert_eq!(hits.results.len(), 1);
+    for action in ["memory.read", "memory.search", "memory.versions"] {
+        let events = c
+            .list_audit(&ListAuditParams {
+                action: Some(action.into()),
+                ..ListAuditParams::default()
+            })
+            .await
+            .expect("audit");
+        assert_eq!(events.events.len(), 1, "{action} is audited");
+    }
+
+    // The default stays synchronous.
+    let default_store = store_with(StoreConfig::default()).await;
+    let (_, sync, _, _) = default_store
+        .transaction_settings(&principal, true)
+        .await
+        .expect("default read settings");
+    assert_eq!(sync, "on");
+}
