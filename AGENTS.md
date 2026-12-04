@@ -27,6 +27,7 @@ Read it before changing code. If you change an invariant, change this file in th
 | `scripts/k8s-e2e.sh`, `scripts/ci/`, `scripts/explain-plans.sh` | Kind e2e, pinned CI tool installer, EXPLAIN capture | K8s, DB |
 | `scripts/release-drills.sh`, `scripts/drills/` | Upgrade from v0.2, mixed versions, replicas, HTTPS, backup/restore, PostgreSQL TLS | Docker, DB |
 | `scripts/check-versions.sh` | Cargo / chart / SDK version agreement | — |
+| `scripts/verify-transfer.sh`, `scripts/ci/release-scope.sh` | Read-only check of the repository transfer (id, branches, PRs, rulesets, redirects); release-scope gate (no API paths or migrations beyond the reviewed baseline) | GitHub API, git |
 | `.github/workflows/release.yml` | Tag-triggered GHCR image + Helm OCI release | registry |
 
 ## 2. Invariants (must never be violated)
@@ -234,9 +235,10 @@ and the five original CI jobs in `.github/workflows/ci.yml` (`fmt / clippy / uni
 `container build / SBOM / scan`, `benchmark smoke (release build)`) as **required status
 checks by job name**, with no bypass (newer jobs — TLS, arm64, helm, Kind e2e — are not
 required yet; a maintainer may add them); (2) PR-only with 1 approval and resolved conversations, which
-repository admins may bypass when merging a PR. Renaming or removing a CI job blocks
+repository admins may bypass when merging a PR. Ruleset 2 exists but was **disabled**
+when checked on 2026-12-04; only the maintainer decides whether to enable it. Renaming or removing a CI job blocks
 every merge until ruleset 1 is updated in the same change
-(`gh api repos/persistora-labs/persistora-db/rulesets`). AI agents never merge, never use the
+(`gh api repos/persistora-labs/persistora-db/rulesets`; `vsakati6691/COGNIVEX` until the transfer). AI agents never merge, never use the
 admin review bypass (`gh pr merge --admin`) and never edit or disable the rulesets; the
 bypass is for the human maintainer only.
 

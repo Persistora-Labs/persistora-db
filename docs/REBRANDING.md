@@ -1,9 +1,18 @@
 # Rebranding: Cognivex DB → Persistora DB
 
-Status on 2026-12-04: the code, packages, images, chart, website and docs are renamed
-in this repository. The GitHub organization does not exist yet, the repository has not
-been transferred, and nothing has been published. Only the maintainer does those steps
-(§4–§7). Agents never transfer, publish, tag or change settings (AGENTS.md §4, §6).
+Status on 2026-12-04 (checked through the GitHub API at 18:00 UTC): the rename is on
+`main` (PR #39, merge commit `20fd39a`). The GitHub organization `persistora-labs` does
+**not** exist yet (`gh api users/persistora-labs` → 404), the repository is still
+`vsakati6691/COGNIVEX` (id `1480315911`), nothing is tagged or published, and the
+website is not deployed. Only the maintainer does those steps (§4–§7). Agents never
+create organizations, transfer, publish, tag or change settings (AGENTS.md §4, §6).
+
+**Merge order changed.** §4.3 asked for the transfer *before* merging the rebrand; PR #39
+was merged first. Nothing breaks, but until the transfer: links to
+`github.com/persistora-labs/persistora-db` (README, docs, package metadata, CI-run links)
+return 404, and `release.yml` and `publish-packages.yml` refuse to publish (they require
+`github.repository == 'persistora-labs/persistora-db'`, fail-closed by design). The
+README says so explicitly until the transfer is verified.
 
 | Item | Value |
 |---|---|
@@ -107,6 +116,8 @@ names.
 | API key prefix `cvx_` | `persistora-auth` | Every issued key; key hashes are looked up by format |
 | `CHANGELOG.md` entries before 0.3.0-alpha.1, `benchmarks/results/**` | history | Records of what ran under the old name |
 | CSS variables `--cvx-*`, `scripts/drills/cvx.py` | website, drills | Internal, not user-visible |
+| Compose volume `cognivex_pgdata` of existing installs | Docker, created by the old project name | Holds existing data; reuse it with `COMPOSE_PROJECT_NAME=cognivex` (§3.1) |
+| Old repository URL `github.com/vsakati6691/COGNIVEX` in history, CHANGELOG and CODEOWNERS owner `@vsakati6691` | docs, `.github/CODEOWNERS` | Historical attribution; the maintainer's personal account stays |
 
 **Environment variables.** Every `COGNIVEX_X` variable is still accepted as `PERSISTORA_X`
 when `PERSISTORA_X` is unset. The new name wins when both are set. A one-line
@@ -145,6 +156,37 @@ need to install the new package names.
   `PERSISTORA_MCP_SCOPES=cognivex` (or the legacy variable) to keep an authorization
   server configured with the old scope.
 
+### 3.1 Docker Compose data volumes
+
+The Compose project was `cognivex`; it is now `persistora`. Compose prefixes volume names
+with the project name, so an existing install's data is in the volume `cognivex_pgdata`,
+while the renamed file would create a new, empty `persistora_pgdata`. Nothing is deleted,
+but a plain `docker compose up` after pulling would start on an empty database, and the
+old containers (project `cognivex`) would still hold ports 8080 and 3000.
+
+`scripts/quickstart.sh` detects this (a `cognivex_pgdata` volume, no `persistora_pgdata`
+volume, and no explicit `COMPOSE_PROJECT_NAME`) and stops before starting anything. CI
+proves the refusal (job `quickstart`). The choices:
+
+```bash
+# Keep the existing data (recommended). COMPOSE_PROJECT_NAME overrides the file's `name:`.
+docker compose -p cognivex down --remove-orphans     # stops the old containers; keeps the volume
+echo 'COMPOSE_PROJECT_NAME=cognivex' >> .env
+docker compose up -d                                  # same volume, renamed services
+
+# Or start a new, empty database and keep the old volume untouched:
+docker compose -p cognivex down --remove-orphans
+echo 'COMPOSE_PROJECT_NAME=persistora' >> .env
+```
+
+To move the data under the new project name later, take a logical backup from the old
+stack and restore it into the new one ([operations/BACKUP_RESTORE.md](operations/BACKUP_RESTORE.md));
+do not copy volume directories between PostgreSQL containers. Database roles, database
+name and the existing `.env` (`COGNIVEX_*` names) work unchanged in either case.
+
+Kubernetes is covered in §3 ("Breaking for operators"): the database and Secrets are
+untouched; the Helm release is installed next to the old one.
+
 ## 4. Organization migration (maintainer only; do not let an agent do this)
 
 Goal: `https://github.com/persistora-labs/persistora-db`, with history, every branch,
@@ -153,9 +195,28 @@ create an empty replacement repository**, and never create a repository named
 `COGNIVEX` under `vsakati6691` afterwards: GitHub deletes the redirects permanently if
 you do.
 
-State checked on 2026-12-04: the repository is public with 0 forks, 0 tags, 0 Actions
-secrets or variables, no environments and no Pages site. It has two `main` rulesets:
-"required CI and history protection" (active) and "pull request review" (disabled).
+### 4.0 Baseline recorded before the transfer (2026-12-04)
+
+| Item | Value |
+|---|---|
+| Repository id (must not change) | **`1480315911`** (node id `R_kgDOWDvUBw`) |
+| Name, visibility | `vsakati6691/COGNIVEX`, public |
+| `main` | `20fd39a6d669d4b4fc67ceaa39dee69de1773f87` |
+| Branches | 45 (includes `phase10/unmerged-local-commits`, two local Phase 10 commits that never reached `main`, pushed so they are not lost) |
+| Pull requests / issues | 39 / 0 |
+| Workflow runs | 360 |
+| Stars, forks, contributors | 0, 0, `vsakati6691` |
+| Tags, releases, environments, Pages site, Actions secrets/variables | none |
+| Rulesets on `main` | `28577617` "required CI and history protection" (**active**: no deletion, no force push, the five required jobs, no bypass actors); `28577619` "pull request review" (**disabled**) |
+| Actions | all actions allowed, SHA pinning not enforced; default token **read**, cannot approve PRs |
+| Private vulnerability reporting | disabled |
+
+`bash scripts/verify-transfer.sh --before` checks this baseline (it passed on
+2026-12-04). After the transfer, `bash scripts/verify-transfer.sh` must print
+`transfer verified`: same id, new canonical name, API and git redirects from the old
+name, every branch, PR #37–#39 readable, no fewer workflow runs, the five required
+checks with no bypass actors, CODEOWNERS, a read-only workflow token, and `origin`
+pointing at the new URL. Both modes are read-only.
 
 ### 4.1 Create the free organization
 
@@ -195,15 +256,32 @@ secrets or variables, no environments and no Pages site. It has two `main` rules
    ```
    The rulesets must still list the five required job names (AGENTS.md §6). If they
    did not move with the repository, recreate them before merging anything.
-4. Update every local clone and worktree:
-   `git remote set-url origin https://github.com/persistora-labs/persistora-db.git`.
+4. Update every local clone and worktree (worktrees share their clone's remote):
+   ```bash
+   git remote set-url origin https://github.com/persistora-labs/persistora-db.git
+   git fetch --all --prune
+   git remote -v
+   bash scripts/verify-transfer.sh        # must end with "transfer verified"
+   ```
+5. **Apps and integrations.** A GitHub App installed on your personal account does not
+   follow the repository into the organization. For each one you use (for example the
+   Claude GitHub App, or the ChatGPT GitHub connector): Organization → Settings → GitHub
+   Apps (or the app's own install page) → install it on `persistora-labs` with **Only
+   select repositories** → `persistora-db`, and grant no more permissions than before.
+   New organizations restrict OAuth apps by default (Settings → Third-party access →
+   OAuth application policy): if `gh`, an IDE or a connector gets 403/404 on the new
+   repository, approve that specific application there instead of lifting the
+   restriction. Never paste tokens into issues, chats or docs while checking this.
+6. Optional hardening while you are there (not required, never weakened): enable private
+   vulnerability reporting (Settings → Code security), and in Settings → Actions →
+   General enable "Require actions to be pinned to a full-length commit SHA" (every
+   `uses:` is already pinned).
 
 ### 4.3 After the transfer
 
-- **Merge order.** This PR's links, the `release.yml` guard
-  (`github.repository == 'persistora-labs/persistora-db'`), cosign identities and Pages
-  URLs all assume the new location. Transfer **before** merging it. Before the transfer
-  the new links 404, and the release job refuses to run (it fails closed).
+- **Merge order.** PR #39 is already on `main` (see the status at the top). The links,
+  the `release.yml` and `publish-packages.yml` repository guards, cosign identities and
+  Pages URLs start working when the transfer completes; nothing needs to be re-merged.
 - **Environments** (none exist today). Create them under the transferred repository's
   Settings → Environments, each with **Required reviewers** (you) and a deployment
   branch/tag rule. `scripts/ci/release-preflight.sh` fails closed without them:
@@ -225,38 +303,70 @@ secrets or variables, no environments and no Pages site. It has two `main` rules
 
 ## 5. Release readiness: `v0.3.0-alpha.1`
 
-The recommended candidate `79906f08a4717d48dc562e9c119846f0203e3a0e` (Phase 7) predates
-both the rebrand and the v0.4 experimental work (SQL subset, change feed, lifecycle,
-snapshots, writable branches, OIDC) that is now on `main`. The version stays
-`0.3.0-alpha.1`. No technical reason requires a change.
+The reviewed baseline `79906f08a4717d48dc562e9c119846f0203e3a0e` (Phase 7, PR #29)
+predates both the rebrand and the v0.4 experimental work now on `main`. What `main` adds
+on top of it (from `scripts/ci/release-scope.sh 79906f0 20fd39a`, 2026-12-04): 25 API
+paths (`/v1/query`, `/v1/events*`, `/v1/lifecycle/*`, `/v1/snapshots*`, `/v1/branches*`,
+`/v1/agents/{id}/identities*`) and 5 migrations (`20261207000001_memory_events` through
+`20261210000002_agent_identities`). None of that may ship in `v0.3.0-alpha.1`.
 
-**Recommended path.** Every step is a maintainer action unless marked; gates are unchanged.
+No rebranded `v0.3` candidate exists yet. **The maintainer chooses one of two paths;
+both keep every release gate as it is.**
 
-1. Merge this PR into `main` after the transfer (§4).
-2. Maintainer: `git push origin 79906f08a4717d48dc562e9c119846f0203e3a0e:refs/heads/release/v0.3`.
-3. Agent or contributor: from `release/v0.3`, branch `chore/persistora-rebrand-v0.3` and
-   apply the same rebrand to that older tree: `docs/REBRANDING.md`, the compat module
-   and its tests, the legacy identifiers above, and no v0.4 features. Open a PR into
-   `release/v0.3`. CI and the release dry run run on it (`pull_request`).
-4. Maintainer: merge that PR into `release/v0.3` (merge commit `R`).
-5. `R` must be on `main` for the pre-flight, which accepts only commits that are
-   identical to or behind `main`. Do **not** relax that check. Record the ancestry
-   without changing `main`'s files:
+### Path A (recommended if the v0.3 scope matters): backport the rebrand to `79906f0`
+
+Feasibility, measured on 2026-12-04 by applying PR #39's diff (`cd9658e..e7b9bfc`,
+22,589 lines) to `79906f0` with `git apply -3` in a throwaway worktree: 252 file patches
+apply cleanly, 39 conflict (mostly files that also carry v0.4 code: `ci.yml`,
+`Cargo.lock`, `persistora-core` `api.rs`/`lib.rs`, server `config.rs`/`main.rs`/
+`middleware.rs`/`openapi.rs`, MCP `lib.rs`/`http.rs`), 59 target v0.4-only files and
+must be dropped, and 1 (`persistora-mcp/src/main.rs`) needs a manual port. This is
+hand-resolution work, not a cherry-pick: blindly applying PR #39 would drag v0.4 code
+(OIDC config, branch routes) into the release.
+
+1. Maintainer: `git push origin 79906f08a4717d48dc562e9c119846f0203e3a0e:refs/heads/release/v0.3`.
+2. Agent or contributor: branch `chore/persistora-rebrand-v0.3` from `release/v0.3`;
+   apply the rebrand to the older tree file by file (names, compat module and its tests,
+   legacy identifiers in §3, Compose volume guard §3.1, release-infra changes), and
+   **no** v0.4 feature. Open a PR into `release/v0.3`; CI and the release dry run run on
+   it (`pull_request`). Attach `bash scripts/ci/release-scope.sh 79906f0 <PR head>`,
+   which must pass (no added API paths, no added or edited migrations).
+3. Maintainer: review and merge into `release/v0.3` (merge commit `R`).
+4. The pre-flight accepts only commits that are identical to or behind `main`. `R` is
+   not. The only way to satisfy that without relaxing the gate is to record `R` in
+   `main`'s history with an `-s ours` merge (no file of `main` changes):
    ```bash
    git fetch origin && git switch -c chore/merge-release-v0.3 origin/main
    git merge -s ours --no-ff origin/release/v0.3 -m "chore: record release/v0.3 (rebranded v0.3.0-alpha.1) in main's history"
-   git push -u origin chore/merge-release-v0.3     # PR into main; merge with "Create a merge commit" (not squash/rebase)
+   git push -u origin chore/merge-release-v0.3     # PR into main; "Create a merge commit"
    ```
-6. Maintainer: run CI and the dry run on exactly `R`:
-   `gh workflow run ci.yml --ref release/v0.3` and
-   `gh workflow run release-dry-run.yml --ref release/v0.3`. Both must succeed. Then
-   follow RELEASE_CHECKLIST.md §2–§6 with `R` in place of `79906f0`.
-7. Afterwards, bump `main` to `0.4.0-alpha.1`. Keep v0.4 work on `main` only.
+   **This is an ancestry-only merge made to satisfy a release gate.** Agents do not
+   open it on their own. The maintainer decides whether it is acceptable, and the PR
+   must say plainly that it changes no file on `main`, show `git diff origin/main HEAD`
+   (empty), and include the `release-scope.sh` output for `R`. The reviewed content of
+   `R` is the PR in step 2, not this merge.
+5. Maintainer: `gh workflow run ci.yml --ref release/v0.3` and
+   `gh workflow run release-dry-run.yml --ref release/v0.3`; both must succeed on exactly
+   `R`. Then RELEASE_CHECKLIST.md §2–§6 with `R` in place of `79906f0`.
+6. After the release: bump `main` to `0.4.0-alpha.1`
+   (`scripts/check-versions.sh` lists every file); v0.4 work stays on `main` only.
 
-The alternative is to tag the rebranded `main`. That is simpler, but it ships every v0.4
-experimental endpoint in the first public alpha, which the earlier release decision
-avoided. Relaxing the pre-flight to accept `release/*` commits would weaken a release
-gate, so it is not proposed.
+### Path B (fastest): release the rebranded `main` as `v0.4.0-alpha.1`
+
+`main` already carries the rebrand and has CI and dry-run evidence. Releasing it under the
+`0.3.0-alpha.1` version would be misleading, because it includes the experimental
+endpoints above. Releasing it as `0.4.0-alpha.1` is honest: bump the version on a PR
+(`scripts/check-versions.sh`), keep the README's "Experimental" section, and say in the
+release notes which features are experimental. Then run CI and the dry run on that
+exact merge commit (`gh workflow run release-dry-run.yml --ref main`) and follow
+RELEASE_CHECKLIST.md with that SHA. No ancestry merge is needed (it is on `main`).
+The cost: the first public alpha exposes APIs that may still change.
+
+### Not proposed
+
+Relaxing the pre-flight to accept `release/*` commits, tagging `79906f0` itself (it
+still says Cognivex and publishes nowhere after the transfer: its release guard names
+`vsakati6691/COGNIVEX`), or tagging `main` as `0.3.0-alpha.1`.
 
 ## 6. Website (GitHub Pages)
 
@@ -280,12 +390,13 @@ deployed, and nothing here claims it is live.
 
 ## 7. Maintainer checklist
 
-- [ ] Decide on the conflicts in §1; optionally register a domain.
+- [x] Rebrand merged on `main` (PR #39, `20fd39a`; CI 18/18 and release dry run on the PR head).
+- [ ] Decide on the conflicts in §1; optionally register a domain (no purchase is required).
 - [ ] Create the `persistora-labs` org (§4.1) and transfer and rename the repository (§4.2).
-- [ ] Check that the rulesets still require the five CI jobs; recreate them if not.
-- [ ] Review and merge this PR (merge commit, after the transfer).
+- [ ] Run `bash scripts/verify-transfer.sh` until it prints `transfer verified`; update every clone's `origin`.
+- [ ] Reinstall GitHub Apps on the org for `persistora-db` only; approve OAuth apps individually (§4.2 step 5).
 - [ ] Create environments `release`, `pypi`, `npm`, `github-pages` with required reviewers.
 - [ ] Add trusted publishers: PyPI pending publisher `persistora`; npm org `persistora-labs`.
-- [ ] Enable Pages and deploy the site (§6).
-- [ ] Release path for `v0.3.0-alpha.1` (§5).
+- [ ] Enable Pages and deploy the site (§6); verify the public URL before announcing it.
+- [ ] Choose release path A or B (§5) and follow it; nothing is tagged until then.
 - [ ] After the first release: make the three GHCR packages public (RELEASE_CHECKLIST.md §4).

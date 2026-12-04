@@ -3,6 +3,29 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Repository migration preparation
+
+### Fixed
+- README no longer says the repository has moved: it is still `vsakati6691/COGNIVEX`
+  until the maintainer transfers it. The feature list separates what the first public
+  alpha would contain from the experimental v0.4 work on `main` (SQL subset, change feed,
+  lifecycle, snapshots, branches, OIDC), which was listed as "planned" in places.
+- The website marks those features "Experimental (v0.4)" instead of "Planned", and MCP
+  over Streamable HTTP as implemented.
+- `scripts/quickstart.sh` stops, instead of starting on an empty database, when a
+  pre-rebrand Compose volume `cognivex_pgdata` exists; REBRANDING.md §3.1 gives the
+  choices (`COMPOSE_PROJECT_NAME=cognivex` keeps the data). CI checks the refusal.
+
+### Security
+- `publish-packages.yml` refuses to publish from any repository other than
+  `persistora-labs/persistora-db` (fail-closed, like `release.yml`).
+
+### Added
+- `scripts/verify-transfer.sh`: read-only check that the transfer kept the repository id,
+  branches, PRs, Actions history, required checks and redirects.
+- `scripts/ci/release-scope.sh`: fails if a release candidate adds API paths or
+  migrations over the reviewed baseline, or edits an applied migration.
+
 ## [Unreleased] — Rebrand: Cognivex DB is now Persistora DB
 
 Nothing is tagged, published or transferred. Details, legacy identifiers and the
