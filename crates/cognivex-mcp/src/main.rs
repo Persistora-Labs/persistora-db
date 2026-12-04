@@ -29,6 +29,7 @@ Environment:
   COGNIVEX_URL                     server URL (default http://127.0.0.1:8080)
   COGNIVEX_API_KEY                 agent API key (stdio only, required there)
   COGNIVEX_MCP_ALLOW_DELETE        expose memory_delete when \"true\"
+  COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY  lifecycle_apply may run with dry_run=false when \"true\"
   COGNIVEX_MCP_ALLOWED_ORIGINS     HTTP: comma-separated Origin values browsers may call from
   COGNIVEX_MCP_ALLOW_NON_LOOPBACK  HTTP: \"true\" to bind a non-loopback address
 
@@ -69,11 +70,14 @@ async fn main() -> anyhow::Result<()> {
 async fn serve_stdio() -> anyhow::Result<()> {
     let key = std::env::var("COGNIVEX_API_KEY")
         .map_err(|_| anyhow::anyhow!("COGNIVEX_API_KEY must be set to an agent API key"))?;
-    let server = McpServer::new(
+    let server = McpServer::with_permissions(
         HttpBackend {
             client: Client::new(server_url())?.with_api_key(key),
         },
-        env_true("COGNIVEX_MCP_ALLOW_DELETE"),
+        cognivex_mcp::Permissions {
+            allow_delete: env_true("COGNIVEX_MCP_ALLOW_DELETE"),
+            allow_lifecycle_apply: env_true("COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY"),
+        },
     );
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
@@ -124,6 +128,7 @@ async fn serve_http(addr: &str) -> anyhow::Result<()> {
             client: Client::new(server_url())?,
         },
         allow_delete: env_true("COGNIVEX_MCP_ALLOW_DELETE"),
+        allow_lifecycle_apply: env_true("COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY"),
         allowed_origins,
     });
     let listener = tokio::net::TcpListener::bind(addr).await?;

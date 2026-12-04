@@ -70,7 +70,32 @@ def main():
     assert ctx["memory_ids"] == [new["id"]] and "us-east-2" in ctx["context"], ctx
     assert ctx["tokens_are_approximate"] is True and ctx["estimated_tokens"] <= 200, ctx
 
-    bad = rpc("tools/call", {"name": "memory_store", "arguments": {"memory_type": "semantic",
+    # Phase 9 tools over existing capabilities.
+    assert {"memory_store_batch", "memory_query", "memory_events", "lifecycle_apply",
+            "snapshot_create", "snapshot_search", "snapshot_diff"} <= set(tools), tools
+    batch = call("memory_store_batch", {"memories": [
+        {"memory_type": "semantic", "content": "MCP batch: the deploy window is Tuesday"},
+        {"memory_type": "semantic", "content": "MCP batch: the on-call rota is weekly"}]})
+    assert batch["created"] == 2 and batch["failed"] == 0, batch
+    rows = call("memory_query", {"sql": "SELECT id, content FROM memories WHERE entity = $1 AND valid_to IS NULL",
+                                 "params": ["service:atlas"]})
+    assert "untrusted" in rows["notice"], rows
+    ids = [r[0] for r in rows["data"]["rows"]]
+    assert new["id"] in ids and old["id"] not in ids, rows
+    assert call("memory_events", {"memory_id": new["id"]})["events"], "no events for the new memory"
+    snap = call("snapshot_create", {"name": "mcp-smoke", "entity": "service:atlas"})
+    later = call("memory_store", {"memory_type": "semantic", "content": "atlas also runs in ap-south-1",
+                                  "fact": {"entity": "service:atlas", "attribute": "dr_region",
+                                           "value": "ap-south-1"}})
+    hits = call("snapshot_search", {"id": snap["id"], "query": "atlas region"})["data"]["results"]
+    assert hits and later["id"] not in [h["id"] for h in hits], hits
+    diff = call("snapshot_diff", {"id": snap["id"]})
+    assert any(e["memory_id"] == later["id"] and e["kind"] == "added" for e in diff["entries"]), diff
+    # Lifecycle apply is a dry run unless the operator allowed otherwise.
+    denied = rpc("tools/call", {"name": "lifecycle_apply", "arguments": {"items": [], "dry_run": False}})
+    assert denied["result"]["isError"] is True, denied
+
+    bad =rpc("tools/call", {"name": "memory_store", "arguments": {"memory_type": "semantic",
                                                                   "content": "x", "tenant_id": "evil"}})
     assert bad["result"]["isError"] is True, bad
     proc.stdin.close()

@@ -52,6 +52,8 @@ impl BackendFactory for ApiBackends {
 pub struct HttpConfig<F: BackendFactory> {
     pub backends: F,
     pub allow_delete: bool,
+    /// Let `lifecycle_apply` run with `dry_run: false`.
+    pub allow_lifecycle_apply: bool,
     /// Exact `Origin` values (scheme://host[:port]) allowed to call the endpoint.
     pub allowed_origins: Vec<String>,
 }
@@ -171,7 +173,13 @@ async fn handle<F: BackendFactory>(
             error(StatusCode::BAD_REQUEST, -32600, "invalid request")
         };
     }
-    let server = McpServer::new(cfg.backends.for_key(key), cfg.allow_delete);
+    let server = McpServer::with_permissions(
+        cfg.backends.for_key(key),
+        crate::Permissions {
+            allow_delete: cfg.allow_delete,
+            allow_lifecycle_apply: cfg.allow_lifecycle_apply,
+        },
+    );
     match server.handle(msg).await {
         // Requests get their JSON-RPC response (results and errors alike).
         Some(v) => (StatusCode::OK, axum::Json(v)).into_response(),
@@ -204,6 +212,7 @@ mod tests {
         let app = router(HttpConfig {
             backends: KeyEchoes,
             allow_delete: false,
+            allow_lifecycle_apply: false,
             allowed_origins: vec!["http://localhost:6274".into()],
         });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

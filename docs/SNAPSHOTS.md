@@ -45,7 +45,7 @@ a snapshot with merge proposals) are designed in ADR 0015 §5 and not yet implem
 | `DELETE /v1/snapshots/{id}` | `204`. Memories are never touched. |
 
 SDKs: TypeScript `client.snapshots.*`, Python `db.snapshots.*`, Rust `Client::*_snapshot*`.
-MCP: `cognivex_snapshot_*` tools (see [INTEGRATIONS.md](INTEGRATIONS.md)).
+MCP: `snapshot_create`, `snapshot_list`, `snapshot_get`, `snapshot_search`, `snapshot_context`, `snapshot_diff` (see [INTEGRATIONS.md](INTEGRATIONS.md)).
 
 ```bash
 curl -sX POST "$CVX/v1/snapshots" -H "authorization: Bearer $KEY" \
