@@ -365,6 +365,20 @@ class MockTests(unittest.TestCase):
         self.db.branches.delete("b1")
         self.assertEqual(_Handler.calls[-1][:2], ("DELETE", "/v1/branches/b1"))
 
+    def test_identity_requests(self):
+        self.db.agents.bind_identity("a/1", issuer="https://idp.example.test", subject="svc-7")
+        self.assertEqual(_Handler.calls[-1][:2], ("POST", "/v1/agents/a%2F1/identities"))
+        self.assertEqual(_Handler.calls[-1][3], {"issuer": "https://idp.example.test", "subject": "svc-7"})
+        self.db.agents.identities("a1")
+        self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/agents/a1/identities"))
+        # Ids are one path segment each: "/" and ".." cannot reach another route.
+        self.db.agents.revoke_key("../memories", "k/1")
+        self.assertEqual(_Handler.calls[-1][1], "/v1/agents/..%2Fmemories/keys/k%2F1")
+        self.db.memories.get("x/../y")
+        self.assertEqual(_Handler.calls[-1][1].split("?")[0], "/v1/memories/x%2F..%2Fy")
+        self.db.agents.revoke_identity("a1", "i/1")
+        self.assertEqual(_Handler.calls[-1][:2], ("DELETE", "/v1/agents/a1/identities/i%2F1"))
+
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).
         with self.assertRaises(CognivexError) as cm:

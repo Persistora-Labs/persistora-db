@@ -207,6 +207,42 @@ impl Client {
         .await
     }
 
+    /// Admin: bind an OIDC identity (issuer + subject) to an agent. The issuer must be
+    /// configured on the server.
+    pub async fn create_agent_identity(
+        &self,
+        agent_id: Uuid,
+        req: &CreateAgentIdentityRequest,
+    ) -> Result<AgentIdentity> {
+        self.json(
+            Method::POST,
+            &format!("/v1/agents/{agent_id}/identities"),
+            req,
+        )
+        .await
+    }
+
+    /// Admin: an agent's OIDC identity bindings, active and revoked.
+    pub async fn list_agent_identities(
+        &self,
+        agent_id: Uuid,
+    ) -> Result<ListAgentIdentitiesResponse> {
+        Self::send(self.req(Method::GET, &format!("/v1/agents/{agent_id}/identities"))?).await
+    }
+
+    /// Admin: revoke an identity binding (idempotent).
+    pub async fn revoke_agent_identity(
+        &self,
+        agent_id: Uuid,
+        identity_id: Uuid,
+    ) -> Result<AgentIdentity> {
+        Self::send(self.req(
+            Method::DELETE,
+            &format!("/v1/agents/{agent_id}/identities/{identity_id}"),
+        )?)
+        .await
+    }
+
     pub async fn create_memory(&self, req: &CreateMemoryRequest) -> Result<CreateMemoryResponse> {
         self.json(Method::POST, "/v1/memories", req).await
     }

@@ -138,6 +138,45 @@ export interface paths {
         patch: operations["update_agent"];
         trace?: never;
     };
+    "/v1/agents/{id}/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An agent's OIDC identity bindings, active and revoked (admin role). */
+        get: operations["list_identities"];
+        put?: never;
+        /**
+         * Bind an OIDC identity to an agent (admin role). JWT access tokens from `issuer`
+         *     with this `sub` then authenticate as the agent; tokens never pick a tenant or agent
+         *     themselves. The issuer must be configured on the server (`COGNIVEX_OIDC_CONFIG`).
+         */
+        post: operations["create_identity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/{id}/identities/{identity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an identity binding (admin role, idempotent). Its tokens stop working at once. */
+        delete: operations["revoke_identity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agents/{id}/keys": {
         parameters: {
             query?: never;
@@ -925,6 +964,19 @@ export interface components {
             /** Format: int64 */
             writers: number;
         };
+        /** @description An OIDC identity binding. */
+        AgentIdentity: {
+            /** Format: uuid */
+            agent_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            issuer: string;
+            /** Format: date-time */
+            revoked_at?: string | null;
+            subject: string;
+        };
         /** @description API key metadata. The key itself is never returned after creation. */
         ApiKeyInfo: {
             /** Format: uuid */
@@ -1481,6 +1533,17 @@ export interface components {
          * @enum {string}
          */
         ContextSelection: "rank" | "utility";
+        /**
+         * @description Bind an OIDC identity to an agent (admin): JWT access tokens from `issuer` whose
+         *     `sub` is `subject` then act as this agent. The issuer must be one the server trusts
+         *     (`COGNIVEX_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.
+         */
+        CreateAgentIdentityRequest: {
+            /** @description The exact `iss` of the tokens, e.g. `https://login.example.com/realms/agents`. */
+            issuer: string;
+            /** @description The exact `sub` claim (1..=256 bytes). */
+            subject: string;
+        };
         CreateAgentRequest: {
             name: string;
             /** Format: int32 */
@@ -1909,6 +1972,9 @@ export interface components {
             policy_name: string;
             /** @description One line per criterion that matched, with the values compared. */
             reasons: string[];
+        };
+        ListAgentIdentitiesResponse: {
+            identities: components["schemas"]["AgentIdentity"][];
         };
         ListAgentsResponse: {
             agents: components["schemas"]["Agent"][];
@@ -3221,6 +3287,168 @@ export interface operations {
             };
             /** @description self_lockout */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_identities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAgentIdentitiesResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentIdentityRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIdentity"];
+                };
+            };
+            /** @description Invalid, or `issuer_not_trusted` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `identity_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revoke_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id */
+                id: string;
+                /** @description Identity binding id */
+                identity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIdentity"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

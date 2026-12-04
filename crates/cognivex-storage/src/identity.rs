@@ -2,7 +2,7 @@ use crate::audit::{self, AuditEvent};
 use crate::{Ctx, Result, Store, StoreError};
 use chrono::{DateTime, Utc};
 use cognivex_auth::ApiKey;
-use cognivex_core::api::{ApiKeyInfo, UpdateAgentRequest};
+use cognivex_core::api::{AgentIdentity, ApiKeyInfo, UpdateAgentRequest};
 use cognivex_core::{Agent, Principal, Role};
 use serde_json::json;
 use sqlx::Row;
@@ -212,6 +212,174 @@ impl Store {
 }
 
 const KEY_COLS: &str = "id, agent_id, key_prefix, created_at, revoked_at";
+const IDENTITY_COLS: &str = "id, agent_id, issuer, subject, created_at, revoked_at";
+
+fn identity_from_row(row: &PgRow) -> Result<AgentIdentity> {
+    Ok(AgentIdentity {
+        id: row.try_get("id")?,
+        agent_id: row.try_get("agent_id")?,
+        issuer: row.try_get("issuer")?,
+        subject: row.try_get("subject")?,
+        created_at: row.try_get("created_at")?,
+        revoked_at: row.try_get("revoked_at")?,
+    })
+}
+
+/// An OIDC identity that resolved to an agent, before the agent's state is checked.
+#[derive(Debug, Clone)]
+pub struct IdentityMatch {
+    pub identity_id: Uuid,
+    /// `None` when the bound agent is disabled.
+    pub principal: Option<Principal>,
+    pub tenant_id: Uuid,
+    pub agent_id: Uuid,
+}
+
+impl Store {
+    /// Resolve an OIDC `(issuer, subject)` through its active binding. Authentication
+    /// only (no tenant is known yet); the tenant comes from the bound agent.
+    pub async fn principal_for_identity(
+        &self,
+        issuer: &str,
+        subject: &str,
+    ) -> Result<Option<IdentityMatch>> {
+        let row = sqlx::query(
+            "SELECT i.id AS identity_id, a.id, a.tenant_id, a.name, a.role, \
+                    a.rate_limit_per_minute, a.query_timeout_ms, a.disabled \
+             FROM agent_identities i \
+             JOIN agents a ON a.id = i.agent_id AND a.tenant_id = i.tenant_id \
+             WHERE i.issuer = $1 AND i.subject = $2 AND i.revoked_at IS NULL",
+        )
+        .bind(issuer)
+        .bind(subject)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        let disabled: bool = row.try_get("disabled")?;
+        let role: String = row.try_get("role")?;
+        let rl: i32 = row.try_get("rate_limit_per_minute")?;
+        let qt: i32 = row.try_get("query_timeout_ms")?;
+        let tenant_id: Uuid = row.try_get("tenant_id")?;
+        let agent_id: Uuid = row.try_get("id")?;
+        let principal = (!disabled)
+            .then(|| -> Result<Principal> {
+                Ok(Principal {
+                    tenant_id,
+                    agent_id,
+                    agent_name: row.try_get("name")?,
+                    role: role
+                        .parse()
+                        .map_err(|e: String| StoreError::Database(sqlx::Error::Decode(e.into())))?,
+                    rate_limit_per_minute: u32::try_from(rl).unwrap_or(1),
+                    query_timeout_ms: u32::try_from(qt).unwrap_or(10),
+                })
+            })
+            .transpose()?;
+        Ok(Some(IdentityMatch {
+            identity_id: row.try_get("identity_id")?,
+            principal,
+            tenant_id,
+            agent_id,
+        }))
+    }
+
+    /// Bind an OIDC identity to an agent of the caller's tenant (admin). The caller
+    /// checks that the issuer is trusted. `409 identity_taken` if the identity is
+    /// already bound (in any tenant: the message does not say which).
+    pub async fn create_agent_identity(
+        &self,
+        ctx: &Ctx,
+        agent_id: Uuid,
+        issuer: &str,
+        subject: &str,
+    ) -> Result<AgentIdentity> {
+        let p = &ctx.principal;
+        require_admin(p, "binding identities")?;
+        let mut tx = self.begin_scoped(p).await?;
+        lock_agent(&mut tx, p, agent_id).await?;
+        let row = sqlx::query(sql!(
+            "INSERT INTO agent_identities (id, tenant_id, agent_id, issuer, subject, created_by) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING {IDENTITY_COLS}"
+        ))
+        .bind(Uuid::now_v7())
+        .bind(p.tenant_id)
+        .bind(agent_id)
+        .bind(issuer)
+        .bind(subject)
+        .bind(p.agent_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| StoreError::Conflict {
+            code: "identity_taken",
+            message: "this issuer and subject are already bound to an agent".into(),
+        })?;
+        let identity = identity_from_row(&row)?;
+        audit::write(
+            &mut tx,
+            &AuditEvent::success(ctx, "agent.identity.create", Some(agent_id))
+                .resource("agent")
+                .with_details(json!({ "identity_id": identity.id, "issuer": identity.issuer })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(identity)
+    }
+
+    /// An agent's identity bindings, active and revoked (admin).
+    pub async fn list_agent_identities(
+        &self,
+        ctx: &Ctx,
+        agent_id: Uuid,
+    ) -> Result<Vec<AgentIdentity>> {
+        let p = &ctx.principal;
+        require_admin(p, "listing identities")?;
+        let mut tx = self.begin_scoped(p).await?;
+        lock_agent(&mut tx, p, agent_id).await?;
+        let rows = sqlx::query(sql!(
+            "SELECT {IDENTITY_COLS} FROM agent_identities \
+             WHERE tenant_id = $1 AND agent_id = $2 ORDER BY created_at, id"
+        ))
+        .bind(p.tenant_id)
+        .bind(agent_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        rows.iter().map(identity_from_row).collect()
+    }
+
+    /// Revoke a binding (admin, idempotent). Tokens for it stop working at once.
+    pub async fn revoke_agent_identity(
+        &self,
+        ctx: &Ctx,
+        agent_id: Uuid,
+        identity_id: Uuid,
+    ) -> Result<AgentIdentity> {
+        let p = &ctx.principal;
+        require_admin(p, "revoking identities")?;
+        let mut tx = self.begin_scoped(p).await?;
+        lock_agent(&mut tx, p, agent_id).await?;
+        let row = sqlx::query(sql!(
+            "UPDATE agent_identities SET revoked_at = COALESCE(revoked_at, clock_timestamp()) \
+             WHERE id = $1 AND agent_id = $2 AND tenant_id = $3 RETURNING {IDENTITY_COLS}"
+        ))
+        .bind(identity_id)
+        .bind(agent_id)
+        .bind(p.tenant_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+        let identity = identity_from_row(&row)?;
+        audit::write(
+            &mut tx,
+            &AuditEvent::success(ctx, "agent.identity.revoke", Some(agent_id))
+                .resource("agent")
+                .with_details(json!({ "identity_id": identity.id, "issuer": identity.issuer })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(identity)
+    }
+}
 
 fn key_from_row(row: &PgRow) -> Result<ApiKeyInfo> {
     Ok(ApiKeyInfo {

@@ -13,6 +13,14 @@
 //!   loopback unless told otherwise (`main.rs`).
 //! - Batches (JSON arrays) are rejected, as in protocol version 2025-06-18 and later.
 //!   Bodies are limited to [`MAX_BODY_BYTES`].
+//! - **OAuth resource mode (opt-in, [`OAuthResource`]).** The endpoint publishes OAuth
+//!   2.0 Protected Resource Metadata (RFC 9728) naming the operator's authorization
+//!   servers, answers a missing or rejected credential with `401` and a
+//!   `WWW-Authenticate` challenge carrying `resource_metadata` (as MCP authorization
+//!   requires), and checks each bearer credential with the API before serving it. The
+//!   credential is then used for the tool calls: the API validates it again on every
+//!   call (issuer, audience = this MCP resource, expiry, scope, identity binding). The
+//!   adapter is not an authorization server and never mints or exchanges tokens.
 
 use crate::{HttpBackend, McpServer, SUPPORTED_PROTOCOL_VERSIONS, ToolBackend};
 use axum::Router;
@@ -22,22 +30,58 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Largest accepted request body (same bound as one stdio line).
 pub const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
 const PROTOCOL_VERSION_HEADER: &str = "mcp-protocol-version";
 
-/// Builds the backend for one request from the caller's API key.
+/// The outcome of checking a bearer credential in OAuth resource mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialCheck {
+    Valid,
+    /// Unknown, expired, unbound or otherwise rejected: `401 invalid_token`.
+    Invalid,
+    /// Valid but missing a required scope: `403 insufficient_scope`.
+    InsufficientScope,
+    /// The API could not be asked: `503`.
+    Unavailable,
+}
+
+/// Builds the backend for one request from the caller's credential.
 pub trait BackendFactory: Send + Sync + 'static {
     type Backend: ToolBackend + 'static;
     fn for_key(&self, api_key: &str) -> Self::Backend;
+    /// Checks a credential before the request is served (OAuth resource mode only).
+    fn check(&self, _credential: &str) -> impl Future<Output = CredentialCheck> + Send {
+        async { CredentialCheck::Valid }
+    }
 }
 
-/// Production factory: the REST client with the caller's key (the HTTP connection pool
-/// is shared; the key is per request).
+/// How long a credential the API accepted is not asked about again. Only the
+/// pre-check is cached: every tool call is still authorized by the API.
+const CHECK_TTL: Duration = Duration::from_secs(30);
+const CHECK_CACHE_MAX: usize = 4096;
+
+/// Production factory: the REST client with the caller's credential (the HTTP
+/// connection pool is shared; the credential is per request).
 pub struct ApiBackends {
     pub client: cognivex_client::Client,
+    /// SHA-256 of recently accepted credentials (never the credentials themselves).
+    checked: Mutex<HashMap<[u8; 32], Instant>>,
+}
+
+impl ApiBackends {
+    pub fn new(client: cognivex_client::Client) -> Self {
+        Self {
+            client,
+            checked: Mutex::new(HashMap::new()),
+        }
+    }
 }
 
 impl BackendFactory for ApiBackends {
@@ -46,6 +90,146 @@ impl BackendFactory for ApiBackends {
         HttpBackend {
             client: self.client.clone().with_api_key(api_key),
         }
+    }
+
+    async fn check(&self, credential: &str) -> CredentialCheck {
+        let digest: [u8; 32] = Sha256::digest(credential.as_bytes()).into();
+        let now = Instant::now();
+        {
+            let cache = self.checked.lock().expect("cache lock");
+            if cache
+                .get(&digest)
+                .is_some_and(|t| now.duration_since(*t) < CHECK_TTL)
+            {
+                return CredentialCheck::Valid;
+            }
+        }
+        let outcome = match self.client.clone().with_api_key(credential).whoami().await {
+            Ok(_) => CredentialCheck::Valid,
+            Err(cognivex_client::ClientError::Api { status: 401, .. }) => CredentialCheck::Invalid,
+            Err(cognivex_client::ClientError::Api {
+                status: 403, code, ..
+            }) if code == "insufficient_scope" => CredentialCheck::InsufficientScope,
+            // 429 and the like: the credential itself was accepted.
+            Err(cognivex_client::ClientError::Api { status, .. }) if status < 500 => {
+                CredentialCheck::Valid
+            }
+            Err(_) => CredentialCheck::Unavailable,
+        };
+        if outcome == CredentialCheck::Valid {
+            let mut cache = self.checked.lock().expect("cache lock");
+            if cache.len() >= CHECK_CACHE_MAX {
+                cache.retain(|_, t| now.duration_since(*t) < CHECK_TTL);
+                if cache.len() >= CHECK_CACHE_MAX {
+                    cache.clear();
+                }
+            }
+            cache.insert(digest, now);
+        }
+        outcome
+    }
+}
+
+/// OAuth 2.0 protected resource settings of this MCP endpoint (RFC 9728).
+#[derive(Debug, Clone)]
+pub struct OAuthResource {
+    /// This endpoint's resource identifier, e.g. `https://mcp.example.com/mcp`. Tokens
+    /// must name it as their audience (configure it in the API's `audiences`).
+    pub resource: String,
+    /// Issuer URLs of the authorization servers clients should use.
+    pub authorization_servers: Vec<String>,
+    /// Scopes a client should request.
+    pub scopes_supported: Vec<String>,
+}
+
+fn is_local_http(u: &str) -> bool {
+    ["http://127.0.0.1", "http://localhost", "http://[::1]"]
+        .iter()
+        .any(|p| {
+            u.strip_prefix(p)
+                .is_some_and(|r| r.is_empty() || r.starts_with([':', '/']))
+        })
+}
+
+fn check_url(what: &str, u: &str) -> anyhow::Result<()> {
+    let ok = (u.starts_with("https://") || is_local_http(u))
+        && u.len() <= 512
+        && !u.contains(['"', '\\', ' ', '#', '?'])
+        && !u.chars().any(char::is_control);
+    anyhow::ensure!(
+        ok,
+        "{what} must be an https:// URL without query or fragment (http only for localhost): {u}"
+    );
+    Ok(())
+}
+
+impl OAuthResource {
+    pub fn new(resource: &str, authorization_servers: &str, scopes: &str) -> anyhow::Result<Self> {
+        check_url("COGNIVEX_MCP_RESOURCE", resource)?;
+        let authorization_servers: Vec<String> = authorization_servers
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        anyhow::ensure!(
+            (1..=16).contains(&authorization_servers.len()),
+            "COGNIVEX_MCP_AUTHORIZATION_SERVERS must list 1..=16 issuer URLs"
+        );
+        for a in &authorization_servers {
+            check_url("COGNIVEX_MCP_AUTHORIZATION_SERVERS", a)?;
+        }
+        let scopes_supported: Vec<String> = scopes
+            .split([',', ' '])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        anyhow::ensure!(
+            scopes_supported.iter().all(|s| s
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\')),
+            "COGNIVEX_MCP_SCOPES must be space- or comma-separated scope tokens"
+        );
+        Ok(Self {
+            resource: resource.to_string(),
+            authorization_servers,
+            scopes_supported,
+        })
+    }
+
+    /// `scheme://host/.well-known/oauth-protected-resource[/path]` (RFC 9728 §3.1).
+    pub fn metadata_url(&self) -> String {
+        let (scheme, rest) = self.resource.split_once("://").unwrap_or(("https", ""));
+        let (host, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p));
+        let path = path.trim_end_matches('/');
+        let mut u = format!("{scheme}://{host}/.well-known/oauth-protected-resource");
+        if !path.is_empty() {
+            u.push('/');
+            u.push_str(path);
+        }
+        u
+    }
+
+    fn metadata(&self) -> Value {
+        json!({
+            "resource": self.resource,
+            "authorization_servers": self.authorization_servers,
+            "bearer_methods_supported": ["header"],
+            "scopes_supported": self.scopes_supported,
+            "resource_name": "Cognivex DB (MCP)",
+        })
+    }
+
+    fn challenge(&self, error: Option<&str>) -> String {
+        let mut c = String::from("Bearer realm=\"cognivex-mcp\"");
+        if let Some(e) = error {
+            c.push_str(&format!(", error=\"{e}\""));
+        }
+        if error == Some("insufficient_scope") && !self.scopes_supported.is_empty() {
+            c.push_str(&format!(", scope=\"{}\"", self.scopes_supported.join(" ")));
+        }
+        c.push_str(&format!(", resource_metadata=\"{}\"", self.metadata_url()));
+        c
     }
 }
 
@@ -58,17 +242,41 @@ pub struct HttpConfig<F: BackendFactory> {
     pub allow_branch_merge: bool,
     /// Exact `Origin` values (scheme://host[:port]) allowed to call the endpoint.
     pub allowed_origins: Vec<String>,
+    /// OAuth resource mode (`None`: agent API keys only, no metadata).
+    pub oauth: Option<OAuthResource>,
 }
 
-/// The `/mcp` router.
+/// The `/mcp` router, plus protected resource metadata in OAuth resource mode.
 pub fn router<F: BackendFactory>(cfg: HttpConfig<F>) -> Router {
     Router::new()
         .route(
             "/mcp",
             post(handle::<F>).get(not_allowed).delete(not_allowed),
         )
+        .route(
+            "/.well-known/oauth-protected-resource",
+            axum::routing::get(metadata::<F>),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource/mcp",
+            axum::routing::get(metadata::<F>),
+        )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(Arc::new(cfg))
+}
+
+async fn metadata<F: BackendFactory>(State(cfg): State<Arc<HttpConfig<F>>>) -> Response {
+    match &cfg.oauth {
+        Some(o) => axum::Json(o.metadata()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn challenged(mut r: Response, challenge: String) -> Response {
+    if let Ok(v) = HeaderValue::from_str(&challenge) {
+        r.headers_mut().insert(header::WWW_AUTHENTICATE, v);
+    }
+    r
 }
 
 fn error(status: StatusCode, code: i64, message: &str) -> Response {
@@ -120,15 +328,45 @@ async fn handle<F: BackendFactory>(
         return error(StatusCode::FORBIDDEN, -32600, "origin not allowed");
     }
     let Some(key) = bearer(&headers) else {
-        let mut r = error(
+        let r = error(
             StatusCode::UNAUTHORIZED,
             -32001,
-            "missing bearer agent API key",
+            "missing bearer credential (agent API key or access token)",
         );
-        r.headers_mut()
-            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-        return r;
+        let challenge = cfg
+            .oauth
+            .as_ref()
+            .map_or_else(|| "Bearer".to_string(), |o| o.challenge(None));
+        return challenged(r, challenge);
     };
+    if let Some(o) = &cfg.oauth {
+        match cfg.backends.check(key).await {
+            CredentialCheck::Valid => {}
+            CredentialCheck::Invalid => {
+                return challenged(
+                    error(
+                        StatusCode::UNAUTHORIZED,
+                        -32001,
+                        "invalid bearer credential",
+                    ),
+                    o.challenge(Some("invalid_token")),
+                );
+            }
+            CredentialCheck::InsufficientScope => {
+                return challenged(
+                    error(StatusCode::FORBIDDEN, -32001, "insufficient scope"),
+                    o.challenge(Some("insufficient_scope")),
+                );
+            }
+            CredentialCheck::Unavailable => {
+                return error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    -32603,
+                    "the Cognivex API is unavailable",
+                );
+            }
+        }
+    }
     if let Some(v) = header_str(&headers, PROTOCOL_VERSION_HEADER)
         && !SUPPORTED_PROTOCOL_VERSIONS.contains(&v)
     {
@@ -218,6 +456,7 @@ mod tests {
             allow_lifecycle_apply: false,
             allow_branch_merge: false,
             allowed_origins: vec!["http://localhost:6274".into()],
+            oauth: None,
         });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -379,6 +618,166 @@ mod tests {
                 .unwrap();
             assert_eq!(r.status(), 405);
             assert_eq!(r.headers()["allow"], "POST");
+        }
+    }
+
+    /// Accepts "good", refuses "narrow" for scope, rejects everything else.
+    struct Checked;
+    impl BackendFactory for Checked {
+        type Backend = KeyEcho;
+        fn for_key(&self, api_key: &str) -> KeyEcho {
+            KeyEcho(api_key.to_string())
+        }
+        async fn check(&self, credential: &str) -> CredentialCheck {
+            match credential {
+                "good" => CredentialCheck::Valid,
+                "narrow" => CredentialCheck::InsufficientScope,
+                "down" => CredentialCheck::Unavailable,
+                _ => CredentialCheck::Invalid,
+            }
+        }
+    }
+
+    async fn serve_oauth() -> (String, String) {
+        let oauth = OAuthResource::new(
+            "https://mcp.example.test/mcp",
+            "https://idp.example.test/realms/a, https://idp2.example.test",
+            "cognivex",
+        )
+        .unwrap();
+        let app = router(HttpConfig {
+            backends: Checked,
+            allow_delete: false,
+            allow_lifecycle_apply: false,
+            allow_branch_merge: false,
+            allowed_origins: vec![],
+            oauth: Some(oauth),
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}/mcp"), format!("http://{addr}"))
+    }
+
+    const META: &str =
+        "resource_metadata=\"https://mcp.example.test/.well-known/oauth-protected-resource/mcp\"";
+
+    #[tokio::test]
+    async fn oauth_mode_publishes_metadata_and_challenges() {
+        let (url, base) = serve_oauth().await;
+        for path in [
+            "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-protected-resource",
+        ] {
+            let m: Value = reqwest::get(format!("{base}{path}"))
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(m["resource"], "https://mcp.example.test/mcp");
+            assert_eq!(
+                m["authorization_servers"],
+                json!([
+                    "https://idp.example.test/realms/a",
+                    "https://idp2.example.test"
+                ])
+            );
+            assert_eq!(m["scopes_supported"], json!(["cognivex"]));
+            assert_eq!(m["bearer_methods_supported"], json!(["header"]));
+        }
+
+        // No credential: 401 pointing at the metadata (MCP authorization discovery).
+        let r = post(&url, None, INIT).send().await.unwrap();
+        assert_eq!(r.status(), 401);
+        let c = r.headers()["www-authenticate"].to_str().unwrap().to_owned();
+        assert!(c.starts_with("Bearer ") && c.contains(META), "{c}");
+        assert!(!c.contains("error="), "{c}");
+
+        // Rejected credential: 401 invalid_token, and the backend is never built.
+        let r = post(&url, Some("forged"), CALL).send().await.unwrap();
+        assert_eq!(r.status(), 401);
+        let c = r.headers()["www-authenticate"].to_str().unwrap().to_owned();
+        assert!(
+            c.contains("error=\"invalid_token\"") && c.contains(META),
+            "{c}"
+        );
+
+        // Under-scoped: 403 insufficient_scope with the scope to request.
+        let r = post(&url, Some("narrow"), CALL).send().await.unwrap();
+        assert_eq!(r.status(), 403);
+        let c = r.headers()["www-authenticate"].to_str().unwrap().to_owned();
+        assert!(
+            c.contains("error=\"insufficient_scope\"") && c.contains("scope=\"cognivex\""),
+            "{c}"
+        );
+
+        // API down: 503, not a false 401.
+        let r = post(&url, Some("down"), CALL).send().await.unwrap();
+        assert_eq!(r.status(), 503);
+
+        // Accepted: served as that credential.
+        let r = post(&url, Some("good"), CALL).send().await.unwrap();
+        assert_eq!(r.status(), 200);
+        let v: Value = r.json().await.unwrap();
+        let text = v["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            text.contains("\"key\":\"good\"") || text.contains("good"),
+            "{v}"
+        );
+    }
+
+    #[tokio::test]
+    async fn without_oauth_there_is_no_metadata() {
+        let url = serve().await;
+        let base = url.trim_end_matches("/mcp");
+        let r = reqwest::get(format!("{base}/.well-known/oauth-protected-resource"))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 404);
+    }
+
+    #[test]
+    fn oauth_settings_are_validated() {
+        let ok = OAuthResource::new(
+            "https://mcp.example.test/mcp/",
+            "https://idp.example.test",
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            ok.metadata_url(),
+            "https://mcp.example.test/.well-known/oauth-protected-resource/mcp"
+        );
+        let root = OAuthResource::new("https://mcp.example.test", "https://i.test", "a b").unwrap();
+        assert_eq!(
+            root.metadata_url(),
+            "https://mcp.example.test/.well-known/oauth-protected-resource"
+        );
+        assert_eq!(root.scopes_supported, vec!["a", "b"]);
+        assert!(
+            OAuthResource::new(
+                "http://127.0.0.1:8765/mcp",
+                "http://localhost:8080/realms/x",
+                ""
+            )
+            .is_ok()
+        );
+        for (resource, servers, scopes) in [
+            ("http://mcp.example.test/mcp", "https://i.test", ""),
+            ("https://mcp.example.test/mcp?x=1", "https://i.test", ""),
+            ("https://mcp.example.test/mcp", "", ""),
+            ("https://mcp.example.test/mcp", "http://i.test", ""),
+            ("https://mcp.example.test/mcp", "https://i.test/\"x", ""),
+            ("http://localhost.evil.test/mcp", "https://i.test", ""),
+            ("https://mcp.example.test/mcp", "https://i.test", "a\"b"),
+        ] {
+            assert!(
+                OAuthResource::new(resource, servers, scopes).is_err(),
+                "{resource} {servers} {scopes}"
+            );
         }
     }
 }

@@ -594,6 +594,20 @@ export class AgentsApi {
   revokeKey(agentId: string, keyId: string, opts?: RequestOptions): Promise<T.ApiKeyInfo> {
     return this.c.request({ ...opts, method: "DELETE", path: `/v1/agents/${id(agentId)}/keys/${id(keyId)}` });
   }
+
+  /** Bind an OIDC identity (issuer + subject) to an agent; the issuer must be configured on the server. */
+  bindIdentity(agentId: string, req: T.CreateAgentIdentityRequest, opts?: RequestOptions): Promise<T.AgentIdentity> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/agents/${id(agentId)}/identities`, body: req });
+  }
+
+  listIdentities(agentId: string, opts?: RequestOptions): Promise<T.ListAgentIdentitiesResponse> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/agents/${id(agentId)}/identities`, retry: true });
+  }
+
+  /** Revoke an identity binding (idempotent); its tokens stop working at once. */
+  revokeIdentity(agentId: string, identityId: string, opts?: RequestOptions): Promise<T.AgentIdentity> {
+    return this.c.request({ ...opts, method: "DELETE", path: `/v1/agents/${id(agentId)}/identities/${id(identityId)}` });
+  }
 }
 
 /** Read-only statistics and audit, limited to what the calling agent may read. */

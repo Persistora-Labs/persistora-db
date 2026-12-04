@@ -91,9 +91,13 @@ can serve several agents, and each request runs as the agent of its key (ADR 001
 - **Network.** The process binds only loopback addresses unless
   `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`. Keys travel in plain HTTP, so expose it beyond the
   host only behind a TLS-terminating proxy.
-- **Authorization.** This is bearer API-key authentication, not the MCP OAuth
-  authorization flow. Clients that require OAuth discovery cannot use it yet; OAuth
-  protected-resource metadata and JWT validation are planned (ROADMAP, Phase 9 P2).
+- **Authorization.** By default this is bearer API-key authentication. With
+  `COGNIVEX_MCP_RESOURCE` and `COGNIVEX_MCP_AUTHORIZATION_SERVERS` set, the endpoint is an
+  OAuth protected resource for the MCP authorization flow: RFC 9728 metadata at
+  `/.well-known/oauth-protected-resource/mcp`, `401` challenges with `resource_metadata`,
+  and IdP access tokens bound to agents by a tenant admin
+  ([AUTHENTICATION.md](AUTHENTICATION.md#mcp-over-streamable-http-with-oauth), ADR 0016).
+  API keys keep working.
 
 `tests/e2e/mcp_smoke.py` drives both transports against a real server in CI.
 

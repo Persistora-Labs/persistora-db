@@ -291,6 +291,13 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
             args.client_ip_header
         );
     }
+    if let Some(cfg) = args.oidc()? {
+        tracing::info!(
+            issuers = ?cfg.issuers.iter().map(|i| i.issuer.as_str()).collect::<Vec<_>>(),
+            "OIDC bearer tokens enabled (identities must be bound to agents by an admin)"
+        );
+        settings.oidc = Some(std::sync::Arc::new(cognivex_server::oidc::Oidc::new(cfg)?));
+    }
     settings.metrics_on_main_listener = args.metrics_bind.is_none();
     settings.events_poll_interval = Duration::from_millis(args.events_poll_ms);
     settings.events_max_stream = Duration::from_secs(args.events_max_stream_secs);

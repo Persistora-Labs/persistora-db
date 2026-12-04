@@ -8,12 +8,12 @@ Read it before changing code. If you change an invariant, change this file in th
 | Path | Responsibility | I/O? |
 |---|---|---|
 | `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`), branch overrides, three-way comparison and merge tokens (`branches.rs`) | none |
-| `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter | none |
+| `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter; `oidc.rs` = OIDC config validation, JWT verification against a JWKS, SSRF address checks (pure, no I/O) | none |
 | `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`), snapshots (`snapshots.rs`), writable branches and merge (`branches.rs`) | PostgreSQL |
-| `crates/cognivex-server` | Axum HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary | HTTP, DB |
+| `crates/cognivex-server` | Axum HTTP server: routes, auth middleware (API keys and OIDC bearer tokens), metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary; `oidc.rs` = JWKS fetch/cache, RFC 9728 metadata, challenges | HTTP, DB |
 | `crates/cognivex-client` | Rust HTTP client for `/v1` | HTTP |
 | `crates/cognivex-cli` | `cognivex` command-line client | HTTP |
-| `crates/cognivex-mcp` | `cognivex-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots, branches | stdio, HTTP |
+| `crates/cognivex-mcp` | `cognivex-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots, branches; `http.rs` = optional OAuth protected-resource mode | stdio, HTTP |
 | `tests/` (`cognivex-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
 | `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
 | `sdk/python` | Python SDK (stdlib only) | HTTP |
@@ -132,6 +132,14 @@ Read it before changing code. If you change an invariant, change this file in th
     that recomputes every three-way decision under row locks, refuses stale tokens,
     writes only the branch's own fields, and applies each change through the versioned,
     audited path. No merge-all, auto-merge or background apply.
+29. **External tokens never choose an identity.** OIDC access tokens reach an agent only
+    through an admin-created, tenant-closed `agent_identities` binding of (issuer,
+    subject) for an issuer the operator configured; no other claim selects a tenant,
+    agent or role. Only asymmetric algorithms; the JWKS URI is operator-configured (no
+    discovery) and fetched with the SSRF guards in `cognivex-server::oidc`. Cognivex is a
+    resource server only: never issue, exchange or introspect tokens. Denials of valid
+    tokens are audited without tokens or raw subjects. The MCP adapter forwards a
+    credential only to the API it fronts, which re-validates it on every call.
 
 ## 3. Task template (every change)
 

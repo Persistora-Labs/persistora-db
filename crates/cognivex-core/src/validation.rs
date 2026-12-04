@@ -3,13 +3,13 @@
 
 use crate::api::{
     BranchChangeKind, BranchChangeRequest, BranchOverride, CompileContextRequest,
-    ConsolidationRequest, CreateAgentRequest, CreateBranchRequest, CreateLifecyclePolicyRequest,
-    CreateMemoryRequest, CreateRelationRequest, CreateSnapshotRequest, CreateTenantRequest,
-    DetectConflictsRequest, Granularity, KeywordRanking, LifecycleAction, LifecycleApplyRequest,
-    LifecyclePreviewRequest, ListAuditParams, ListMemoriesParams, ListSnapshotMemoriesParams,
-    MergeBranchRequest, RelationshipsParams, SearchFilters, SearchRequest, SnapshotDiffParams,
-    SnapshotFilters, SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest,
-    decode_memory_cursor,
+    ConsolidationRequest, CreateAgentIdentityRequest, CreateAgentRequest, CreateBranchRequest,
+    CreateLifecyclePolicyRequest, CreateMemoryRequest, CreateRelationRequest,
+    CreateSnapshotRequest, CreateTenantRequest, DetectConflictsRequest, Granularity,
+    KeywordRanking, LifecycleAction, LifecycleApplyRequest, LifecyclePreviewRequest,
+    ListAuditParams, ListMemoriesParams, ListSnapshotMemoriesParams, MergeBranchRequest,
+    RelationshipsParams, SearchFilters, SearchRequest, SnapshotDiffParams, SnapshotFilters,
+    SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
 };
 use crate::error::ValidationError;
 use crate::model::{Fact, MemoryType, RelationType};
@@ -200,6 +200,28 @@ pub fn validate_create_tenant(r: &CreateTenantRequest) -> VResult {
     validate_name("name", &r.name)?;
     if let Some(a) = &r.admin_agent_name {
         validate_name("admin_agent_name", a)?;
+    }
+    Ok(())
+}
+
+/// Issuer: an absolute `https://` URL (or `http://` for local tests), at most 512 bytes,
+/// no whitespace or control characters. Subject: 1..=256 bytes, no control characters.
+/// Whether the server trusts the issuer is checked separately against its configuration.
+pub fn validate_create_agent_identity(r: &CreateAgentIdentityRequest) -> VResult {
+    let iss = &r.issuer;
+    if iss.is_empty() || iss.len() > 512 {
+        return Err(err("issuer", "must be 1..=512 bytes"));
+    }
+    if !(iss.starts_with("https://") || iss.starts_with("http://"))
+        || iss.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(err("issuer", "must be an absolute https URL"));
+    }
+    if r.subject.is_empty() || r.subject.len() > 256 {
+        return Err(err("subject", "must be 1..=256 bytes"));
+    }
+    if r.subject.chars().any(char::is_control) {
+        return Err(err("subject", "must not contain control characters"));
     }
     Ok(())
 }

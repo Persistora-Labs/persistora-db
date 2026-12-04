@@ -248,11 +248,11 @@ class Lifecycle:
         return self._http.request("POST", "/v1/lifecycle/policies", body)
 
     def set_enabled(self, policy_id: str, enabled: bool) -> dict:
-        return self._http.request("PATCH", f"/v1/lifecycle/policies/{urllib.parse.quote(policy_id, safe='')}",
+        return self._http.request("PATCH", f"/v1/lifecycle/policies/{_seg(policy_id)}",
                                   {"enabled": enabled})
 
     def delete_policy(self, policy_id: str) -> None:
-        self._http.request("DELETE", f"/v1/lifecycle/policies/{urllib.parse.quote(policy_id, safe='')}")
+        self._http.request("DELETE", f"/v1/lifecycle/policies/{_seg(policy_id)}")
 
     def preview(self, policy_ids: Optional[List[str]] = None, limit: Optional[int] = None) -> dict:
         """Recommendations with reasons; never changes anything."""
@@ -488,7 +488,7 @@ class Memories:
             raise
 
     def get(self, memory_id: str, *, as_of: Optional[datetime] = None, include_embedding: bool = False) -> dict:
-        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}",
+        return self._h.request("GET", f"/v1/memories/{_seg(memory_id)}",
                                query={"as_of": as_of, "include_embedding": include_embedding or None})
 
     def update(self, memory_id: str, *, expected_version: Optional[int] = None,
@@ -509,10 +509,10 @@ class Memories:
                           ("fact", fact)):
             if val is not _UNSET:
                 body[name] = _iso(val)
-        return self._h.request("PATCH", f"/v1/memories/{urllib.parse.quote(memory_id)}", body)
+        return self._h.request("PATCH", f"/v1/memories/{_seg(memory_id)}", body)
 
     def delete(self, memory_id: str, *, purge: bool = False) -> dict:
-        return self._h.request("DELETE", f"/v1/memories/{urllib.parse.quote(memory_id)}",
+        return self._h.request("DELETE", f"/v1/memories/{_seg(memory_id)}",
                                query={"purge": True if purge else None})
 
     def search(self, query: Optional[str] = None, *, embedding: Optional[List[float]] = None,
@@ -553,10 +553,10 @@ class Memories:
         """The current segments of a memory stored with ``segmentation``:
         ``{"memory_id", "segmentation", "current", "segments": [{"id", "seq", "start_char",
         "end_char", "content", "approx_tokens", ...}]}``."""
-        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/segments")
+        return self._h.request("GET", f"/v1/memories/{_seg(memory_id)}/segments")
 
     def versions(self, memory_id: str, *, limit: Optional[int] = None, after_version: Optional[int] = None) -> dict:
-        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/versions",
+        return self._h.request("GET", f"/v1/memories/{_seg(memory_id)}/versions",
                                query={"limit": limit, "after_version": after_version})
 
     def detect_conflicts(self, *, fact: Optional[dict] = None, memory_id: Optional[str] = None,
@@ -585,7 +585,7 @@ class Memories:
                   reason: Optional[str] = None) -> dict:
         """End ``memory_id``'s validity in favour of ``superseded_by`` (transactional)."""
         body = _clean(dict(superseded_by=superseded_by, expected_version=expected_version, reason=reason))
-        return self._h.request("POST", f"/v1/memories/{urllib.parse.quote(memory_id)}/supersede", body)
+        return self._h.request("POST", f"/v1/memories/{_seg(memory_id)}/supersede", body)
 
     def relate(self, memory_id: str, target_id: str, relation_type: str, *,
                reason: Optional[str] = None, confidence: Optional[float] = None) -> dict:
@@ -594,12 +594,12 @@ class Memories:
             raise ValueError(f"relation_type must be one of {RELATION_TYPES[1:]}")
         body = _clean(dict(target_id=target_id, relation_type=relation_type, reason=reason,
                            confidence=confidence))
-        return self._h.request("POST", f"/v1/memories/{urllib.parse.quote(memory_id)}/relationships", body)
+        return self._h.request("POST", f"/v1/memories/{_seg(memory_id)}/relationships", body)
 
     def relationships(self, memory_id: str, *, depth: Optional[int] = None,
                       types: Optional[Iterable[str]] = None, limit: Optional[int] = None) -> dict:
         """Bounded traversal around ``memory_id`` (readability checked at every hop)."""
-        return self._h.request("GET", f"/v1/memories/{urllib.parse.quote(memory_id)}/relationships",
+        return self._h.request("GET", f"/v1/memories/{_seg(memory_id)}/relationships",
                                query={"depth": depth, "types": ",".join(types) if types else None,
                                       "limit": limit})
 
@@ -666,13 +666,13 @@ class Agents:
                 return
 
     def get(self, agent_id: str) -> dict:
-        return self._h.request("GET", f"/v1/agents/{urllib.parse.quote(agent_id)}")
+        return self._h.request("GET", f"/v1/agents/{_seg(agent_id)}")
 
     def update(self, agent_id: str, *, role: Optional[str] = None,
                rate_limit_per_minute: Optional[int] = None, query_timeout_ms: Optional[int] = None,
                disabled: Optional[bool] = None) -> dict:
         """Change role, limits or enabled state (admin role). Takes effect on the next request."""
-        return self._h.request("PATCH", f"/v1/agents/{urllib.parse.quote(agent_id)}", _clean(dict(
+        return self._h.request("PATCH", f"/v1/agents/{_seg(agent_id)}", _clean(dict(
             role=role, rate_limit_per_minute=rate_limit_per_minute,
             query_timeout_ms=query_timeout_ms, disabled=disabled)))
 
@@ -684,18 +684,34 @@ class Agents:
 
     def keys(self, agent_id: str) -> List[dict]:
         """API key metadata (admin role). Key material is never returned after creation."""
-        return self._h.request("GET", f"/v1/agents/{urllib.parse.quote(agent_id)}/keys")["keys"]
+        return self._h.request("GET", f"/v1/agents/{_seg(agent_id)}/keys")["keys"]
 
     def rotate_key(self, agent_id: str, *, revoke_existing: bool = True) -> dict:
         """Issue a new key (admin role). Returns ``{"key": ..., "api_key": ..., "revoked_keys": n}``;
         the plaintext ``api_key`` is shown only in this response."""
-        return self._h.request("POST", f"/v1/agents/{urllib.parse.quote(agent_id)}/keys",
+        return self._h.request("POST", f"/v1/agents/{_seg(agent_id)}/keys",
                                {"revoke_existing": revoke_existing})
 
     def revoke_key(self, agent_id: str, key_id: str) -> dict:
         """Revoke one key (admin role, idempotent)."""
         return self._h.request(
-            "DELETE", f"/v1/agents/{urllib.parse.quote(agent_id)}/keys/{urllib.parse.quote(key_id)}")
+            "DELETE", f"/v1/agents/{_seg(agent_id)}/keys/{_seg(key_id)}")
+
+    def bind_identity(self, agent_id: str, *, issuer: str, subject: str) -> dict:
+        """Bind an OIDC identity (admin role): access tokens from ``issuer`` whose ``sub`` is
+        ``subject`` then act as this agent. The issuer must be configured on the server."""
+        return self._h.request("POST", f"/v1/agents/{_seg(agent_id)}/identities",
+                               {"issuer": issuer, "subject": subject})
+
+    def identities(self, agent_id: str) -> dict:
+        """An agent's OIDC identity bindings, active and revoked (admin role)."""
+        return self._h.request("GET", f"/v1/agents/{_seg(agent_id)}/identities")
+
+    def revoke_identity(self, agent_id: str, identity_id: str) -> dict:
+        """Revoke an identity binding (admin role, idempotent); its tokens stop working at once."""
+        return self._h.request(
+            "DELETE",
+            f"/v1/agents/{_seg(agent_id)}/identities/{_seg(identity_id)}")
 
 
 class Cognivex:

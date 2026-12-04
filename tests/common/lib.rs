@@ -88,6 +88,8 @@ pub struct Options {
     pub snapshot_quotas: Option<cognivex_storage::SnapshotQuotas>,
     /// Branch quotas (default: the server defaults).
     pub branch_quotas: Option<cognivex_storage::BranchQuotas>,
+    /// Accept OIDC JWT access tokens (default: API keys only).
+    pub oidc: Option<cognivex_auth::oidc::OidcConfig>,
 }
 
 impl Default for Options {
@@ -102,6 +104,7 @@ impl Default for Options {
             store: None,
             snapshot_quotas: None,
             branch_quotas: None,
+            oidc: None,
         }
     }
 }
@@ -166,6 +169,11 @@ pub async fn start_with(opts: Options) -> TestServer {
     }
     if let Some(q) = opts.branch_quotas {
         settings.branch_quotas = q;
+    }
+    if let Some(cfg) = opts.oidc {
+        settings.oidc = Some(Arc::new(
+            cognivex_server::oidc::Oidc::new(cfg).expect("OIDC configuration"),
+        ));
     }
     let state = AppState::new(store.clone(), opts.embedder, settings).expect("state");
     let app = router(state.clone());

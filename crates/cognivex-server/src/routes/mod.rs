@@ -36,6 +36,14 @@ pub fn router(state: AppState) -> Router {
             axum::routing::delete(agents::revoke_key),
         )
         .route(
+            "/v1/agents/{id}/identities",
+            get(agents::list_identities).post(agents::create_identity),
+        )
+        .route(
+            "/v1/agents/{id}/identities/{identity_id}",
+            axum::routing::delete(agents::revoke_identity),
+        )
+        .route(
             "/v1/memories",
             post(memories::create_memory).get(insights::list_memories),
         )
@@ -140,6 +148,14 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/ready", get(health::ready))
         .route("/openapi.json", get(health::openapi))
+        .route(
+            "/.well-known/oauth-protected-resource",
+            get(health::protected_resource_metadata),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource/{*path}",
+            get(health::protected_resource_metadata),
+        )
         .route("/v1/admin/tenants", post(admin::create_tenant));
     if state.settings.metrics_on_main_listener {
         public = public.route("/metrics", get(health::metrics));

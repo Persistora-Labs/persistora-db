@@ -6,8 +6,10 @@
 //! - Admin token: an operator secret compared in constant time.
 //! - Rate limiting: per-agent token bucket, in process memory (per replica).
 //! - Pre-authentication protection: per-client budget of failed attempts (per replica).
+//! - OIDC: verification of JWT access tokens from configured issuers ([`oidc`]).
 
 pub mod keys;
+pub mod oidc;
 pub mod preauth;
 pub mod rate_limit;
 

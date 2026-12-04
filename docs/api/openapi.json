@@ -490,6 +490,236 @@
         ]
       }
     },
+    "/v1/agents/{id}/identities": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "An agent's OIDC identity bindings, active and revoked (admin role).",
+        "operationId": "list_identities",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAgentIdentitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Bind an OIDC identity to an agent (admin role). JWT access tokens from `issuer`\nwith this `sub` then authenticate as the agent; tokens never pick a tenant or agent\nthemselves. The issuer must be configured on the server (`COGNIVEX_OIDC_CONFIG`).",
+        "operationId": "create_identity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAgentIdentityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentIdentity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, or `issuer_not_trusted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`identity_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/agents/{id}/identities/{identity_id}": {
+      "delete": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Revoke an identity binding (admin role, idempotent). Its tokens stop working at once.",
+        "operationId": "revoke_identity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "description": "Identity binding id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentIdentity"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/agents/{id}/keys": {
       "get": {
         "tags": [
@@ -4290,6 +4520,44 @@
           }
         }
       },
+      "AgentIdentity": {
+        "type": "object",
+        "description": "An OIDC identity binding.",
+        "required": [
+          "id",
+          "agent_id",
+          "issuer",
+          "subject",
+          "created_at"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
       "ApiKeyInfo": {
         "type": "object",
         "description": "API key metadata. The key itself is never returned after creation.",
@@ -5723,6 +5991,25 @@
           "utility"
         ]
       },
+      "CreateAgentIdentityRequest": {
+        "type": "object",
+        "description": "Bind an OIDC identity to an agent (admin): JWT access tokens from `issuer` whose\n`sub` is `subject` then act as this agent. The issuer must be one the server trusts\n(`COGNIVEX_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.",
+        "required": [
+          "issuer",
+          "subject"
+        ],
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "description": "The exact `iss` of the tokens, e.g. `https://login.example.com/realms/agents`."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The exact `sub` claim (1..=256 bytes)."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateAgentRequest": {
         "type": "object",
         "required": [
@@ -6806,6 +7093,20 @@
               "type": "string"
             },
             "description": "One line per criterion that matched, with the values compared."
+          }
+        }
+      },
+      "ListAgentIdentitiesResponse": {
+        "type": "object",
+        "required": [
+          "identities"
+        ],
+        "properties": {
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentIdentity"
+            }
           }
         }
       },

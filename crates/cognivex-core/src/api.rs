@@ -109,6 +109,34 @@ pub struct ListApiKeysResponse {
     pub keys: Vec<ApiKeyInfo>,
 }
 
+/// Bind an OIDC identity to an agent (admin): JWT access tokens from `issuer` whose
+/// `sub` is `subject` then act as this agent. The issuer must be one the server trusts
+/// (`COGNIVEX_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAgentIdentityRequest {
+    /// The exact `iss` of the tokens, e.g. `https://login.example.com/realms/agents`.
+    pub issuer: String,
+    /// The exact `sub` claim (1..=256 bytes).
+    pub subject: String,
+}
+
+/// An OIDC identity binding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct AgentIdentity {
+    pub id: Uuid,
+    pub agent_id: Uuid,
+    pub issuer: String,
+    pub subject: String,
+    pub created_at: DateTime<Utc>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListAgentIdentitiesResponse {
+    pub identities: Vec<AgentIdentity>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RotateApiKeyRequest {

@@ -387,6 +387,20 @@ enum AgentCmd {
         #[arg(long)]
         query_timeout_ms: Option<u32>,
     },
+    /// Bind an OIDC identity to an agent (admin role): access tokens from ISSUER whose
+    /// `sub` is SUBJECT then act as that agent. The issuer must be configured on the
+    /// server (COGNIVEX_OIDC_CONFIG).
+    BindIdentity {
+        agent_id: Uuid,
+        #[arg(long)]
+        issuer: String,
+        #[arg(long)]
+        subject: String,
+    },
+    /// List an agent's OIDC identity bindings (admin role).
+    Identities { agent_id: Uuid },
+    /// Revoke an OIDC identity binding (admin role, idempotent).
+    RevokeIdentity { agent_id: Uuid, identity_id: Uuid },
 }
 
 #[derive(Subcommand)]
@@ -691,6 +705,25 @@ async fn run() -> Result<()> {
                     })
                     .await?,
             ),
+            AgentCmd::BindIdentity {
+                agent_id,
+                issuer,
+                subject,
+            } => print(
+                &client
+                    .create_agent_identity(
+                        agent_id,
+                        &CreateAgentIdentityRequest { issuer, subject },
+                    )
+                    .await?,
+            ),
+            AgentCmd::Identities { agent_id } => {
+                print(&client.list_agent_identities(agent_id).await?)
+            }
+            AgentCmd::RevokeIdentity {
+                agent_id,
+                identity_id,
+            } => print(&client.revoke_agent_identity(agent_id, identity_id).await?),
         },
         Cmd::Memory { cmd } => match cmd {
             MemoryCmd::Add {
