@@ -1,7 +1,7 @@
 // Snapshots and writable branches against the real API:
 // - a snapshot is captured from the UI and compared with now;
 // - branch edits (override, add, hide) never reach authoritative memory;
-// - a merge whose token went stale is refused as a whole;
+// - a merge whose approved change went stale is refused as a whole (nothing applied);
 // - an explicit, confirmed merge applies only approved, still-valid changes;
 // - a snapshot that a branch uses cannot be deleted, and deleting the branch is confirmed.
 import { expect, test } from "@playwright/test";
@@ -71,7 +71,8 @@ test("branch edits stay private until an explicit, token-checked merge", async (
   const merge = page.getByRole("dialog");
   await expect(merge).toContainText("nothing is merged");
   await merge.getByRole("button", { name: "Merge" }).click();
-  await expect(merge.getByRole("alert")).toContainText("merge_token_mismatch");
+  // The approved hide is stale now: the server refuses the whole merge before any change.
+  await expect(merge.getByRole("alert")).toContainText("merge_not_approvable");
   await merge.getByRole("button", { name: "Cancel" }).click();
   const stillThere = await call<Memory & { deleted_at?: string | null }>(k.billing, "GET", `/v1/memories/${region.id}`);
   expect(stillThere.version).toBe(2);
