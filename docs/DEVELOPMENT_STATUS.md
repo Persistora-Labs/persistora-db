@@ -8,6 +8,21 @@ This file is the single source of truth for what is done and what has been verif
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
 
+## Phase 13: post-release work (2026-12-04, branch `phase13/combined`, not merged)
+
+Handover: [POST_RELEASE_HANDOVER_2026-12.md](POST_RELEASE_HANDOVER_2026-12.md). The release
+candidate stays `168b6ce`; nothing here is tagged or published.
+
+| Item | Verified state |
+|---|---|
+| `main` `31fe48a` push CI | [47422327701](https://github.com/Persistora-Labs/persistora-db/actions/runs/47422327701) **failed**: flaky `segment_excerpts_merge_overlaps_and_never_repeat_text` (UUIDv7 ids can contain the asserted digits); fix: `fix/flaky-segment-excerpt-test`, 300 local runs 0 failures |
+| Framework integrations (`integrations/python`) | 16 unit tests pass locally with the pinned frameworks; three examples passed against a real server in `live clients` of CI run [47425510559](https://github.com/Persistora-Labs/persistora-db/actions/runs/47425510559) |
+| Customer demos (5) | all passed against a real server in `live clients` of CI run [47426174301](https://github.com/Persistora-Labs/persistora-db/actions/runs/47426174301); outputs in `examples/use-cases/expected/` |
+| Scale A/A noise, `31fe48a` | [47427722412](https://github.com/Persistora-Labs/persistora-db/actions/runs/47427722412): QPS 705.8 → 686.5 (−2.7%) on identical binaries |
+| Async read-audit commit | [47427728195](https://github.com/Persistora-Labs/persistora-db/actions/runs/47427728195): QPS 464.0 → 489.4 (+5.5%), p50 −3…−5%, recall unchanged; opt-in only |
+| Filtered `auto` anomaly | not reproduced at `31fe48a` (gate passed in both runs) |
+| Answer quality on LoCoMo/LongMemEval | **not measured** (retrieval only) |
+
 ## Post-transfer verification and v0.4.0-alpha.1 readiness (2026-12-04, PR #41 and the launch-materials PR)
 
 Summary and maintainer steps: [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md).
