@@ -7,13 +7,13 @@ Read it before changing code. If you change an invariant, change this file in th
 
 | Path | Responsibility | I/O? |
 |---|---|---|
-| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`) | none |
+| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`), branch overrides, three-way comparison and merge tokens (`branches.rs`) | none |
 | `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter | none |
-| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`), snapshots (`snapshots.rs`) | PostgreSQL |
+| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`), snapshots (`snapshots.rs`), writable branches and merge (`branches.rs`) | PostgreSQL |
 | `crates/cognivex-server` | Axum HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary | HTTP, DB |
 | `crates/cognivex-client` | Rust HTTP client for `/v1` | HTTP |
 | `crates/cognivex-cli` | `cognivex` command-line client | HTTP |
-| `crates/cognivex-mcp` | `cognivex-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots | stdio, HTTP |
+| `crates/cognivex-mcp` | `cognivex-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots, branches | stdio, HTTP |
 | `tests/` (`cognivex-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
 | `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
 | `sdk/python` | Python SDK (stdlib only) | HTTP |
@@ -119,8 +119,19 @@ Read it before changing code. If you change an invariant, change this file in th
     of `(memory_id, version)` rows captured in one statement (one MVCC snapshot); every
     read re-checks each item with `can_read_version` now; purge cascades out of every
     snapshot; the runtime role cannot UPDATE snapshots or UPDATE/DELETE items. MCP tools
-    never expose purge, admin, raw SQL or snapshot delete, and `lifecycle_apply` is a dry
-    run unless the operator opts in (`COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY`).
+    never expose purge, admin, raw SQL, snapshot delete or branch delete;
+    `lifecycle_apply` is a dry run unless the operator opts in
+    (`COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY`), and `branch_merge` is refused unless the
+    operator opts in (`COGNIVEX_MCP_ALLOW_BRANCH_MERGE`).
+28. **Branches are overlays that merge only by explicit, token-checked approval.** A
+    branch stores changes, never copies of authoritative rows. Authoritative reads
+    (search, context, SQL, change feed) never see branch rows. Every branch read and
+    write re-opens the branch (creator or admin) and its snapshot, and authorizes captured
+    items with `can_read_version` now. Override and hide rows cascade from snapshot items
+    (purge wins). A snapshot with branches cannot be deleted. A merge is one transaction
+    that recomputes every three-way decision under row locks, refuses stale tokens,
+    writes only the branch's own fields, and applies each change through the versioned,
+    audited path. No merge-all, auto-merge or background apply.
 
 ## 3. Task template (every change)
 
