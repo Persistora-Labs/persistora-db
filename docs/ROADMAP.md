@@ -19,17 +19,20 @@ in the launch sprint.
 
 1. **AI-assisted knowledge extraction.** Model-proposed facts and relations from raw
    memories, as untrusted proposals an agent accepts explicitly (invariants 18, 22).
-2. **Retrieval accuracy.** Labelled evaluations first (`benchmarks/evaluations/`), then
+2. **Retrieval quality.** Labelled evaluations first (`benchmarks/evaluations/`), then
    ranking changes that move them; no change ships without a measured gain.
-3. **Read throughput.** The `perf/*` branches; measured with the existing benchmark
-   harness on documented hardware.
-4. **Historical storage deduplication.** Content and vector deduplication across
+3. **Concurrent read throughput.** Measured with the existing benchmark harness on
+   documented hardware; today plain pgvector and Qdrant are faster on the same runner
+   ([BENCHMARKS.md](BENCHMARKS.md) §5).
+4. **Historical storage optimization.** Content and vector deduplication across
    `memory_versions` (ADR 0017, "deferred", exists only on `phase10/unmerged-local-commits`).
 5. **Shared rate limiting** across replicas through PostgreSQL (invariant 16 today:
    per replica).
-6. **Enterprise operations.** Audit retention automation, CNPG failover drills, HPA
-   validated under load, operator and Terraform.
-7. **Native storage engine research** (v0.5 below): feasibility and gates only
+6. **Enterprise integrations.** OIDC leaves experimental status, audit export to SIEM
+   systems, agent-framework adapters beyond MCP and the SDKs.
+7. **Kubernetes operational improvements.** Audit retention automation, CNPG failover
+   drills, HPA validated under load, an operator and Terraform modules.
+8. **Native storage engine research** (v0.5 below): feasibility and gates only
    ([NATIVE_ENGINE_FEASIBILITY.md](NATIVE_ENGINE_FEASIBILITY.md)); PostgreSQL stays the
    storage layer for the foreseeable future.
 
@@ -37,6 +40,13 @@ Preserved, unmerged work: `phase10/unmerged-local-commits` (`4968658`) holds ADR
 (history vector deduplication deferred, `fdc590c`) and the flagship planner's
 snapshot-branch what-if (`4968658`, pre-rebrand names). Port each in its own PR after
 the release; do not merge it to meet a deadline.
+
+Branch audit (2026-12-04, every remote branch compared with `main`): all feature, phase
+and fix branches are fully merged (0 commits ahead) except two, both intentional:
+`phase10/unmerged-local-commits` (above) and `perf/keyword-length-normalization`
+(`bba0dff`, `fdee89d`), the keyword-rank change that cut LoCoMo retrieval recall@10 from
+0.588 to 0.386 and was therefore not merged ([TEST_REPORT.md](TEST_REPORT.md) F4). No
+work is lost.
 
 ## v0.1 — Agent memory on PostgreSQL (done, unreleased; merged in PR #1)
 

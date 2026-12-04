@@ -29,6 +29,11 @@ remote MCP).
 - Studio screenshots in `docs/images/studio/` are fresh Persistora Studio captures from
   CI Playwright.
 
+### Added
+- `scripts/demo-cli.sh`: the three-minute CLI demo (docs/business/launch/LIVE_DEMO_3MIN.md,
+  demo B) as an executable script with an assertion on every beat; the CI `quickstart`
+  job runs it with `embedding_provider=none`, including a server restart.
+
 ### Fixed
 - CI secret scanning: `gitleaks-action` refuses organization repositories without a
   paid license, which failed the required check `licenses / advisories / secrets` after

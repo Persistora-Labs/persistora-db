@@ -1,29 +1,39 @@
-# Final status for the Persistora DB public alpha (updated 2026-12-04 ~19:45 UTC, for 2026-12-05)
+# Final status for the Persistora DB public alpha (updated 2026-12-04 ~21:30 UTC, for 2026-12-05)
 
 Everything below was checked through the GitHub API, over HTTP, or run locally on
 2026-12-04 after the repository transfer. Nothing was tagged, published or reconfigured by
 an agent: merging, tagging, publishing, environments and settings are maintainer actions
 (AGENTS.md §4, §6).
 
-## 1. Final report
+## 1. Final acceptance matrix
 
-| Area | Result | Evidence |
-|---|---|---|
-| Repository migration | **PASS** | `bash scripts/verify-transfer.sh` → `transfer verified` (§2) |
-| Branding | **PASS** | Rebrand audited; canonical `Persistora-Labs` URLs; launch kit, website and screenshots updated (§4) |
-| Final CI | **PASS on PR #41 head, pending on the release candidate** | PR #41 `6dbcb77`: CI [47406211721](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211721) **18/18**. `main` `2db1b0b` (merge of #41): push CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) running. The candidate is the merge of the launch-materials PR (§3) |
-| Release dry run | **PASS on PR #41 head and on `915f342`; pending on the candidate** | [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687) 7/7 on `6dbcb77`; [47404126518](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404126518) 7/7 on `915f342` |
-| Public website | **PASS (deployed), content outdated until redeployed** | Deployed by the maintainer from `915f342` (Website run [47405288289](https://github.com/Persistora-Labs/persistora-db/actions/runs/47405288289), `github-pages` deployment 19:13:59Z); `https://persistora-labs.github.io/persistora-db/` → **HTTP 200**, also `quickstart/`, `api/`, `features/`, `sitemap-index.xml`, `robots.txt`, `favicon.svg`. That build still says 0.3.0-alpha.1 → redeploy after the launch-materials PR (§6) |
-| Public Docker images | **BLOCKED** (maintainer: environments, tag) | `ghcr.io/v2/persistora-labs/persistora-db/tags/list` → 401 (no public package) |
-| Helm chart | **BLOCKED** (same) | no chart in `ghcr.io/persistora-labs/charts` |
-| SDK packages | **BLOCKED** (maintainer: `pypi`/`npm` environments, trusted publishers; may be deferred) | PyPI `persistora` → 404; npm `@persistora-labs/sdk` → 404; MCP Registry search → 0 servers |
-| Product demonstration | **PASS (scripted and evidenced in CI; not run live by an agent)** | `docs/business/launch/LIVE_DEMO_3MIN.md`: Studio demo + offline CLI fallback, every command checked against source; CI jobs `quickstart`, `live clients` (Playwright, flagship example, restart), `integration` (`scripts/e2e.sh`) are the evidence |
-| Presentation | **PASS** | `docs/business/launch/DECK.md`, 12 slides, rendered to HTML and PDF with Marp (not committed, as the kit requires); real CI screenshots; benchmark figures traced to BENCHMARKS.md |
-| Handover | **PASS** | AGENTS.md (invariant 31), README, REBRANDING, RELEASE_CHECKLIST, DEVELOPMENT_STATUS, TEST_REPORT §14, HANDOVER, ROADMAP, CHANGELOG, this file |
+PASS = verified with the evidence shown. FAIL = checked and wrong. BLOCKED = waits on a
+maintainer action that agents may not take (AGENTS.md §4, §6); the action is in §7.
+"Build" means a CI build or dry run; "published" or "deployed" means a public artifact
+that was checked anonymously.
+
+| # | Area | Result | Evidence | Maintainer action |
+|---|---|---|---|---|
+| 1 | Repository migration | **PASS** | Repository id `1480315911` unchanged; `bash scripts/verify-transfer.sh` passes every repository, redirect, branch, PR and ruleset check (§2). It now also fails on the environment gaps of row 6, as intended | — |
+| 2 | Branding | **PASS** | Canonical `Persistora-Labs` URLs; lower-case GHCR and Pages; legacy identifiers and the Compose volume guard kept (REBRANDING.md §3); description, homepage and 12 topics set 2026-12-04 (§4) | Optional: add the topics `model-context-protocol` and `vector-search` (§4) |
+| 3 | Version synchronization | **PASS** | `bash scripts/check-versions.sh` → `0.4.0-alpha.1` on `2db1b0b` (Cargo, Cargo.lock, chart, Python `0.4.0a1`, TypeScript SDK, Studio, website, OpenAPI) | — |
+| 4 | Final CI | **PASS on `main` `2db1b0b`; candidate pending** | Push CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) on `2db1b0b`: **18/18 success**. PR #42 head: CI [47412564255](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412564255) (see §3). The candidate is #42's merge commit, and only its own push CI counts | Merge #42, then wait for push CI on the merge SHA |
+| 5 | Exact-SHA release dry run | **Running on `2db1b0b`; candidate pending** | Dispatched on `main` `2db1b0b`: [47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801). Earlier: 7/7 on `6dbcb77` ([47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687)) and on `915f342` ([47404126518](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404126518)). PR-head results are not a substitute | After merging #42: `gh workflow run release-dry-run.yml --ref main` on the merge SHA |
+| 6 | Protected environments | **FAIL (maintainer action required)** | Re-checked 2026-12-04: `release` has tag rule `v*` and **no required reviewer**. `github-pages` has branch rule `main` and **no required reviewer**. `pypi` and `npm` are **missing**. `release-preflight.sh` fails closed on all of these | §7 step 1 |
+| 7 | Public GitHub release | **BLOCKED** | No tags, no releases (`gh release list` is empty). Release notes drafted: [RELEASE_NOTES_v0.4.0-alpha.1.md](launch/RELEASE_NOTES_v0.4.0-alpha.1.md) (prerelease; six experimental features labelled) | §7 steps 6–8 |
+| 8 | Docker images | **BLOCKED** (build PASS) | Build: CI jobs `container build / SBOM / scan`, `container build (linux/arm64, native)` and `studio container` pass on `2db1b0b`. Published: `ghcr.io/v2/persistora-labs/persistora-db/tags/list` → 401 (no public package) | §7 steps 6–7 |
+| 9 | Helm chart | **BLOCKED** (build PASS) | Build: `helm lint / template / kubeconform / unittest` and `kubernetes e2e (kind)` pass on `2db1b0b`. Published: no chart in `ghcr.io/persistora-labs/charts` | §7 steps 6–7 |
+| 10 | SDK packages | **BLOCKED, may be deferred** (build PASS) | Build: `python sdk package` and `typescript sdk` jobs pass. Published: PyPI `persistora` → 404, npm `@persistora-labs/sdk` → 404. Until publication, install from source (§7 step 10) | §7 step 10 |
+| 11 | Website deployment | **PASS (deployed), content outdated** | `https://persistora-labs.github.io/persistora-db/` → HTTP 200, deployed from `915f342` (run [47405288289](https://github.com/Persistora-Labs/persistora-db/actions/runs/47405288289)). It still says 0.3.0-alpha.1. #42 updates it (Website build passes on its head) | §7 step 5: redeploy from `main` after #42 |
+| 12 | Clean installation | **BLOCKED** for published artifacts; **PASS** from source | Source: the CI `quickstart` job runs `scripts/quickstart.sh` from a clean checkout with generated secrets, seed and the Studio proxy. Artifacts: nothing to install yet. RELEASE_CHECKLIST.md §5 scripts the anonymous pull, signature, `helm install` and restart checks | §7 step 9 |
+| 13 | Live demo | **PENDING CI** | [LIVE_DEMO_3MIN.md](business/launch/LIVE_DEMO_3MIN.md): Studio demo A (beats run as Playwright specs in `live clients`) and CLI demo B, now executable as [`scripts/demo-cli.sh`](../scripts/demo-cli.sh) with an assertion on every beat, run by the CI `quickstart` job with `embedding_provider=none` and a restart | Rehearse on the machine you present from |
+| 14 | Presentation | **PASS** | [DECK.md](business/launch/DECK.md): 12 slides, rendered to HTML and PDF with Marp (not committed); real CI screenshots; figures traced to BENCHMARKS.md, including the unfavorable ones | — |
+| 15 | Handover | **PASS** | AGENTS.md (invariant 31), README, REBRANDING, RELEASE_CHECKLIST, RELEASE_PROCESS, DEVELOPMENT_STATUS, TEST_REPORT §14, HANDOVER, ROADMAP (priorities, branch audit), CHANGELOG, launch drafts ([LAUNCH_DRAFTS.md](launch/LAUNCH_DRAFTS.md)), org profile ([ORG_PROFILE_README.md](launch/ORG_PROFILE_README.md)), this file | — |
 
 **Recommendation: GO for `v0.4.0-alpha.1` on 2026-12-05 once the maintainer finishes §7
-steps 1–6.** Every remaining gate is a maintainer action followed by an existing,
-fail-closed workflow. No P0/P1 code issue is open.
+steps 1–6.** No P0 or P1 code issue is open. Every remaining gate is a maintainer action,
+each followed by an existing workflow that fails closed. Row 6 is the only FAIL, and it
+is a settings change only the maintainer may make.
 
 ## 2. Repository migration (verified)
 
@@ -96,6 +106,14 @@ gh repo edit Persistora-Labs/persistora-db \
   --add-topic ai-agents,agent-memory,memory,rust,postgresql,pgvector,mcp,hybrid-search,temporal-database,multi-tenant,kubernetes,artificial-intelligence
 ```
 
+The Phase 11 list has 14 topics. Two are not set yet. The maintainer may add them
+(GitHub allows 20):
+
+```bash
+gh repo edit Persistora-Labs/persistora-db --add-topic model-context-protocol,vector-search
+gh api repos/Persistora-Labs/persistora-db --jq '.topics | length'   # 14
+```
+
 ## 5. Release infrastructure (verified state)
 
 | Item | State |
@@ -127,10 +145,40 @@ curl -s https://persistora-labs.github.io/persistora-db/ | grep -c '0.4.0-alpha.
 
 ## 7. Maintainer actions, in order
 
-1. **Environments:** add yourself as **required reviewer** to `release` and
-   `github-pages`; create `pypi` and `npm` (tag rule `v*`, required reviewer). Check:
-   `gh api repos/Persistora-Labs/persistora-db/environments --jq '.environments[] | {name, rules: [.protection_rules[].type]}'`
-   (each needs `required_reviewers` and `branch_policy`).
+1. **Environments** (Settings → Environments; or the API below). Each of the four needs
+   a **required reviewer** and a deployment rule. `release-preflight.sh` checks for
+   `required_reviewers` and a `deployment_branch_policy`. Leave "Prevent self-review" off
+   while you are the only reviewer, or you cannot approve your own deployment. Turning
+   "Allow administrators to bypass" off is recommended for `release`; it is on today.
+
+   | Environment | Exists | Rule today | Change |
+   |---|---|---|---|
+   | `release` | yes | tag `v*` | add a required reviewer |
+   | `github-pages` | yes | branch `main` | add a required reviewer |
+   | `pypi` | **no** | — | create: required reviewer, tag rule `v*` |
+   | `npm` | **no** | — | create: required reviewer, tag rule `v*` |
+
+   API form (reviewer id `145600434` = `vsakati6691`). PUT sends the branch-policy mode
+   again, so the existing `v*`/`main` rules are kept:
+
+   ```bash
+   R=Persistora-Labs/persistora-db
+   body='{"reviewers":[{"type":"User","id":145600434}],"prevent_self_review":false,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+   for e in release github-pages pypi npm; do
+     printf '%s' "$body" | gh api -X PUT "repos/$R/environments/$e" --input - > /dev/null
+   done
+   for e in pypi npm; do
+     gh api -X POST "repos/$R/environments/$e/deployment-branch-policies" -f name='v*' -f type=tag
+   done
+   gh api "repos/$R/environments" --jq '.environments[] | {name, rules: [.protection_rules[].type]}'
+   for e in release github-pages pypi npm; do
+     printf '%s: ' "$e"; gh api "repos/$R/environments/$e/deployment-branch-policies" --jq '[.branch_policies[] | "\(.type) \(.name)"] | join(", ")'
+   done
+   ```
+
+   Expected: every environment lists `required_reviewers` and `branch_policy`;
+   `release`, `pypi` and `npm` show `tag v*`, and `github-pages` shows `branch main`.
+   Then `bash scripts/verify-transfer.sh` passes again.
 2. ~~Set the description and topics (§4).~~ Done 2026-12-04.
 3. Review and merge the launch-materials PR (merge commit). Record its merge commit as
    `SHA`.
@@ -149,8 +197,20 @@ curl -s https://persistora-labs.github.io/persistora-db/ | grep -c '0.4.0-alpha.
    draft release and publish it.
 9. Verify like a user (RELEASE_CHECKLIST.md §5): anonymous pulls, cosign and attestation
    verification, `helm install` on Kind with Studio, persistence across a restart.
-10. Optional/deferrable: PyPI pending publisher and npm org, then `publish-packages.yml`
-    (RELEASE_CHECKLIST.md §1.3, §1.4, §6); MCP Registry after that.
+10. SDKs (may be deferred): PyPI pending publisher (owner `Persistora-Labs`, repository
+    `persistora-db`, workflow `publish-packages.yml`, environment `pypi`) and the npm
+    `@persistora-labs` scope with the first version published by hand. Then run
+    `publish-packages.yml` as a dry run, and for real only after the dry run passes
+    (RELEASE_CHECKLIST.md §1.3, §1.4, §6). The MCP Registry comes after that. While the
+    SDKs are deferred, the release notes and docs must say to install from source, and
+    they must not show `pip install persistora` or `npm install @persistora-labs/sdk`:
+
+    ```bash
+    git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
+    git checkout v0.4.0-alpha.1
+    pip install ./sdk/python                                   # Python, stdlib only
+    (cd sdk/typescript && npm ci && npm run build && npm pack)  # then: npm install ./sdk/typescript/persistora-labs-sdk-0.4.0-alpha.1.tgz
+    ```
 11. Reinstall any GitHub App you use (for example the Claude GitHub App) on the
     organization for `persistora-db` only, if it is not already there (REBRANDING.md §4.2
     step 5).
@@ -160,9 +220,9 @@ curl -s https://persistora-labs.github.io/persistora-db/ | grep -c '0.4.0-alpha.
 - Not verified by an agent: anything after a tag (publishing, anonymous pulls,
   signatures on real artifacts, Helm install of the published chart, Studio from the
   published image). Those steps are scripted in RELEASE_CHECKLIST.md §4–§5.
-- The live demo was scripted and checked against source, not run live by an agent;
-  demo B's `embedding_provider=none` path and the CLI sequence for conflicts, supersede,
-  query, events and lifecycle are not run as one script in CI.
+- Demo B runs end to end in CI (`scripts/demo-cli.sh`, row 13). Demo A's Studio beats run
+  as Playwright specs on their own data, not on the seeded tenant. Stage timing is not
+  measured.
 - Benchmarks are CI smoke runs on shared runners; Persistora is slower than plain
   pgvector and Qdrant on the published 100K run (BENCHMARKS.md).
 - Development priorities after the alpha (not started): ROADMAP.md "Now".

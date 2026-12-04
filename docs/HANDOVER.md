@@ -2,8 +2,15 @@
 
 ## Now
 
-- **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first** (final report
-  and the maintainer's remaining steps, in order).
+- **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first**: the 15-row
+  acceptance matrix and the maintainer's remaining steps, in order. The only FAIL there is
+  the environments: required reviewers are missing, and `pypi`/`npm` do not exist.
+- **Demo:** `scripts/demo-cli.sh` is demo B of `docs/business/launch/LIVE_DEMO_3MIN.md`,
+  executable and asserted, and CI's `quickstart` job runs it. If you change a CLI flag
+  or an API field it uses, update the script, the demo doc and the deck together.
+- **Launch texts** are drafts in `docs/launch/LAUNCH_DRAFTS.md` (index) and
+  `docs/launch/ORG_PROFILE_README.md`. Show HN and Reddit must be written by the
+  maintainer in their own words; nothing is posted by an agent.
 - The repository is **`Persistora-Labs/persistora-db`** (transferred 2026-12-04, same id
   `1480315911`; `bash scripts/verify-transfer.sh` → `transfer verified`). Clones:
   `git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git`.

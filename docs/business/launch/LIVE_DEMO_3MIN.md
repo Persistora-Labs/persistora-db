@@ -27,8 +27,15 @@ Rules (from [DEMO_SCRIPT.md](../DEMO_SCRIPT.md)):
 
 ## Evidence: what CI runs, and what it does not
 
-These scripts were **not run live** while writing them. Every command and flag below was
-checked against the source (table at the end). The equivalent paths run in CI:
+Demo B is also an executable script, [`scripts/demo-cli.sh`](../../../scripts/demo-cli.sh):
+the same commands as the table below, in the same order, with an assertion on each beat's
+expected outcome (conflict reported, 403/403/404, version 1 at `T0`, two history versions,
+current context without the superseded statement, change feed without the private note,
+branch change `ready` and invisible to authoritative search, lifecycle apply a dry run,
+audit with `denied` and `success`, history intact after a restart). CI's `quickstart`
+job runs it against the Compose stack with `PERSISTORA_EMBEDDING_PROVIDER=none` (step
+"Live demo B"). Demo A's Studio beats were checked against the source (table at the end)
+and the Playwright specs below:
 
 | Demo step | CI job (`.github/workflows/ci.yml`) | What it proves | Gap |
 |---|---|---|---|
@@ -36,7 +43,7 @@ checked against the source (table at the end). The equivalent paths run in CI:
 | Studio beats of demo A | `live clients`: Playwright `studio/e2e/demo.spec.ts` (the 11 steps and screenshots `01`–`11b`), `sql.spec.ts`, `events.spec.ts`, `lifecycle.spec.ts`, `branches.spec.ts` (screenshot `branch-compare`, published as `12-branch-compare.png`) | Same UI labels as below | The tests create their own data, not the seeded tenant |
 | Flagship example (optional opener of A) | `live clients`: "Flagship agent platform (five agents, deterministic, offline)" | Five agents, conflicts, snapshots, lifecycle dry run, SQL, change feed, audit; report must equal `EXPECTED` | — |
 | Restart persistence | `integration`: `scripts/e2e.sh` (seed → restart → recall); `live clients`: `enterprise_multi_agent.py` across a server restart | Data and history survive a server restart | Not a database crash test |
-| CLI beats of demo B | `integration`: `scripts/e2e.sh` runs the real `persistora` binary for search, whoami, context, export/import, snapshot create/context/diff and branch create/add/search/compare/merge/delete | Those CLI commands work against a real server | e2e runs with `hash`, not `none`; the **sequence** of demo B (conflicts, supersede, query, events, lifecycle via CLI) is **not** run in CI. Rehearse it on the build you show |
+| Demo B, whole sequence | `quickstart`: step "Live demo B" runs `scripts/demo-cli.sh` with `embedding_provider=none`, including `docker compose restart persistora` | Every CLI beat of demo B, in order, with its expected outcome | A debug build of the CLI; timing on stage is not measured. Rehearse on the build you show |
 
 ---
 
@@ -130,6 +137,14 @@ cvx() {   # run the CLI as one agent: cvx support memory ...
   shift; PERSISTORA_API_KEY="$k" persistora "$@"
 }
 clear
+```
+
+Rehearse the whole of demo B unattended first (it creates its own tenant, asserts every
+beat and ends with `demo-cli: all beats passed`; it restarts the API server near the end,
+so set `DEMO_RESTART=skip` if you are about to present from the same stack):
+
+```bash
+PERSISTORA_ADMIN_TOKEN="$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env)" bash scripts/demo-cli.sh
 ```
 
 `PERSISTORA_EMBEDDING_PROVIDER=none` in the shell overrides the `hash` default in `.env`
@@ -232,8 +247,7 @@ Notes for B:
 | Flagship example and its env | `examples/persistora-agent-platform/agent_platform.py:45, 101-103`; README |
 
 Not verified: the exact rendering of each Studio screen with the **seeded** data (CI uses
-its own data), the CLI sequence of demo B end to end with `embedding_provider=none`
-(CI's `scripts/e2e.sh` uses `hash`). The reader's `memory add` is refused with
+its own data). Demo B's sequence is verified by `scripts/demo-cli.sh` in CI (above). The reader's `memory add` is refused with
 `403 forbidden` ("the reader role cannot create memories",
 `crates/persistora-storage/src/memories.rs:174`, mapped in
 `crates/persistora-server/src/error.rs:84`).

@@ -29,6 +29,8 @@ approved the text.
 | [DESIGN_PARTNER_ONBOARDING.md](DESIGN_PARTNER_ONBOARDING.md) | Partner-facing guide: what partners get, what we ask, data handling, exit | [DESIGN_PARTNER_PROGRAM.md](../DESIGN_PARTNER_PROGRAM.md) |
 | [../LAUNCH_ANNOUNCEMENT.md](../LAUNCH_ANNOUNCEMENT.md) | Launch blog post and short version | — |
 | [../../launch/](../../launch/) | Open-source distribution: repository metadata, community drafts, good first issues, Artifact Hub and MCP Registry instructions | — |
+| [../../launch/LAUNCH_DRAFTS.md](../../launch/LAUNCH_DRAFTS.md) | Index of every final launch text (release notes, announcement, Show HN, LinkedIn, Reddit), developer onboarding, design-partner outreach message | The files above |
+| [../../launch/ORG_PROFILE_README.md](../../launch/ORG_PROFILE_README.md) | Persistora Labs organization profile README ("Building infrastructure for autonomous intelligence.") for `Persistora-Labs/.github` | — |
 
 ## Rules for every file in this kit
 
