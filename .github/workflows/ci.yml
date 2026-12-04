@@ -655,7 +655,7 @@ jobs:
           /tmp/fw/bin/python langgraph_support_agent.py
           /tmp/fw/bin/python langchain_runbook_assistant.py
           /tmp/fw/bin/python openai_agents_account_manager.py
-      - name: Use-case demos (customer support, SRE, event feed, lifecycle, multi-agent across a server restart)
+      - name: Use-case demos (customer support, SRE, event feed, lifecycle, security, coding, enterprise knowledge, multi-agent across a server restart)
         env:
           PERSISTORA_URL: http://127.0.0.1:8080
           PERSISTORA_ENTERPRISE_DEMO_STATE: ${{ runner.temp }}/enterprise-demo-state.json
@@ -665,6 +665,9 @@ jobs:
           python3 examples/use-cases/devops_sre.py
           python3 examples/use-cases/event_feed_two_agents.py
           python3 examples/use-cases/lifecycle_janitor.py
+          python3 examples/use-cases/cybersecurity_ir.py
+          python3 examples/use-cases/coding_assistant.py
+          python3 examples/use-cases/enterprise_knowledge.py
           python3 examples/use-cases/enterprise_multi_agent.py --phase write
           # Restart the server (same binary, database and settings) between the phases.
           pkill -TERM -f 'target/debug/persistora-server serve'

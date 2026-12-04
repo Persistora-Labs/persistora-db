@@ -1,0 +1,25 @@
+== Use case: enterprise knowledge agents (synthetic data, offline)
+[1] company knowledge: the wiki agent publishes the travel policy
+    ok: hr-reader reads the current company policy
+    ok: finance-reader reads the current company policy
+    ok: department readers cannot change company policy: HTTP 403 forbidden (expected 403)
+[2] department memory is isolated by tenant
+    ok: HR assistants share HR knowledge
+    ok: Finance cannot read an HR memory id: HTTP 404 not_found (expected 404)
+    ok: HR cannot read a Finance memory id: HTTP 404 not_found (expected 404)
+    ok: Finance numbers never appear in HR search
+[3] private information inside a department
+    ok: hr-assistant-2 cannot read hr-assistant-1's case note: HTTP 404 not_found (expected 404)
+    ok: the case note is not in hr-assistant-2's context
+[4] historical queries: quarter close, valid time, version history
+    ok: today Finance knows the restated 11.9M
+    ok: the quarter-close snapshot still answers 12.4M
+    ok: the snapshot diff names what changed since close (content-free)
+    ok: 60 days ago the hotel cap was 180
+    ok: version history records the restatement and its reason
+[5] a Finance assistant answers with company + department context
+    ok: combined context within the budget
+    ok: current travel policy included
+    ok: restated forecast included
+    ok: no HR case data reaches Finance
+enterprise knowledge demo: all checks passed.

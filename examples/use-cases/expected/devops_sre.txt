@@ -1,0 +1,41 @@
+== Use case: DevOps / SRE agent (synthetic data, offline)
+[1] sre-oncall remembers incidents
+    ok: platform-agent finds both checkout-api pool incidents
+    ok: the metadata filter keeps the search-api incident out
+[2] sre-oncall stores the remediation runbook (v1)
+    ok: platform-agent sees runbook v1 as the current runbook
+[3] the postmortem shows v1 is outdated: replace it with v2
+    ok: Persistora reports the new remediation contradicts runbook v1
+    ok: recommendation: supersede_existing
+    ok: platform-agent (not the owner) cannot retire sre-oncall's runbook: HTTP 403 forbidden (expected 403)
+    ok: sre-oncall superseded v1 with v2 01a242e7-b7a3-76da-b2ef-c8e2693a6c45
+    ok: v1's validity ends where v2's begins
+    ok: platform-agent now gets only runbook v2
+    ok: runbook v1 is kept with its full history; nothing was deleted
+    ok: runbook in force during INC-2041 (2026-11-13T21:13:31.753046Z): ['restart-pods']
+[4] link related incidents and their follow-ups
+    ok: 01a242e7 --related_to--> 01a242e7 (same failure mode: pool exhaustion)
+    ok: 01a242e7 --derived_from--> 01a242e7 (postmortem of INC-2041)
+    ok: 01a242e7 --derived_from--> 01a242e7 (runbook v2 implements the PM-2041 action item)
+    ok: repeating a relationship is idempotent (created: false)
+    ok: a derived_from cycle (INC-2041 -> runbook v2 -> PM-2041 -> INC-2041) is rejected: HTTP 409 relation_cycle (expected 409)
+    ok: error code relation_cycle
+[5] restricted operational knowledge stays with its owner
+    ok: sre-oncall reads its own procedure
+    ok: platform-agent gets 404 for the restricted procedure (existence not revealed): HTTP 404 not_found (expected 404)
+    ok: the restricted procedure is absent from platform-agent's search
+    ok: traversal reaches INC-2077, PM-2041 (1 hop) and runbook v2 (2 hops)
+    ok: the restricted procedure and its edge are invisible in platform-agent's graph
+    ok: sre-oncall (the owner) does see it: authorization is checked per hop, per caller
+[6] context optimization: same question, two token budgets
+    ok: large budget: current runbook, the incident and its postmortem are included
+    ok: the superseded runbook v1 is not in context
+    ok: the restricted procedure is not in platform-agent's context
+    ok: the alert recorded twice is included once; the copy is omitted as a duplicate
+    ok: nothing omitted for budget at 2000
+    ok: small budget respected (~160 <= 160, approx_chars_div_4)
+    ok: lower-ranked memories that do not fit are listed in `omitted` with reason token_budget
+    ok: included memories are never truncated
+    ok: the small context is smaller (~160 vs ~458 tokens)
+    ok: the conservative estimator also fits the budget (1 items, ~146 tokens by bytes/3)
+DevOps / SRE demo: all checks passed.

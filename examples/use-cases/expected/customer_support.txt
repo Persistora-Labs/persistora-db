@@ -1,0 +1,36 @@
+== Use case: customer support AI (synthetic data, offline)
+[1] support-tier1 records the customer's preferences as structured facts
+    ok: preference stored tenant-visible, version 1
+[2] a later session: support-tier2 (another agent) retrieves the preferences
+    ok: support-tier2 sees both preferences recorded by support-tier1
+[3] the customer asks to be texted instead: tier2 checks for conflicts first
+    ok: contradiction detected from structured facts
+    ok: it points at the stored email preference
+    ok: recommendation: supersede_existing (proposal is newer and at least as confident)
+    ok: the stored preference belongs to support-tier1
+    ok: until it is resolved, compiled context flags the disagreement instead of picking a side
+    ok: support-tier2 may read but not modify tier1's memory, so it cannot supersede it: HTTP 403 forbidden (expected 403)
+    ok: support-tier1 (the owner) approved the supersession
+    ok: the email preference's validity ends exactly where the SMS preference begins
+    ok: the current contact channel is SMS
+    ok: no unresolved conflict remains
+[4] historical answer: how did C-1042 want to be contacted on 2026-10-05?
+    ok: valid-time query returns the preference that was true then
+    ok: context compiled for that date holds ['email', 'pt-BR']
+    ok: history kept: create, then update
+    ok: the version history records why the preference ended
+    ok: as_of 2026-12-04T21:13:31.577043+00:00: the agents then believed email was still valid
+[5] authorized knowledge sharing: a shared KB article and a private note
+    ok: support-tier2 reads the shared KB article
+    ok: support-tier1 reads its own private note
+    ok: support-tier2 cannot read the private note (404: existence not revealed): HTTP 404 not_found (expected 404)
+    ok: the private note never appears in support-tier2's search results
+[6] new ticket T-5610: compile context to answer it
+    ok: within the token budget
+    ok: current contact preference, language and refund policy are in context
+    ok: the superseded email preference is not in context
+    ok: tier1's private note is not in tier2's context
+    ok: every included memory is whole
+    ok: context reports no unresolved conflicts
+    ok: the reply uses the customer's current channel and language
+customer support demo: all checks passed.
