@@ -307,7 +307,7 @@ Speaker notes (about 40 s):
 **We are looking for design partners** running multi-agent systems on their own infrastructure:
 8 weeks · self-hosted · synthetic or anonymized data · no payments either way
 
-**github.com/persistora-labs/persistora-db** · security reports via GitHub private advisories
+**github.com/Persistora-Labs/persistora-db** · security reports via GitHub private advisories
 
 <!--
 Speaker notes (about 40 s):

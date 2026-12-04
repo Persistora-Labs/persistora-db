@@ -1,7 +1,7 @@
 import { PersistoraAbortError, PersistoraApiError, PersistoraError, PersistoraNetworkError, PersistoraTimeoutError } from "./errors.js";
 import type * as T from "./types.js";
 
-export const VERSION = "0.3.0-alpha.1";
+export const VERSION = "0.4.0-alpha.1";
 
 /** HTTP methods the SDK uses. */
 type Method = "GET" | "POST" | "PATCH" | "DELETE";

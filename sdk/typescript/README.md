@@ -1,6 +1,6 @@
 # Persistora TypeScript SDK
 
-Typed client for [Persistora](https://github.com/persistora-labs/persistora-db), open-source memory
+Typed client for [Persistora](https://github.com/Persistora-Labs/persistora-db), open-source memory
 infrastructure for autonomous AI agents (PostgreSQL + pgvector underneath). Version
 `0.3.0-alpha.1`: pre-release, not production-ready.
 

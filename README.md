@@ -4,7 +4,7 @@
 infrastructure for autonomous AI agents, by Persistora Labs.
 
 > Persistora DB was called **Cognivex DB** until December 2026. The repository is
-> **being moved** to [`persistora-labs/persistora-db`](https://github.com/persistora-labs/persistora-db).
+> **being moved** to [`persistora-labs/persistora-db`](https://github.com/Persistora-Labs/persistora-db).
 > Until the maintainer completes that transfer, the repository is still
 > [`vsakati6691/COGNIVEX`](https://github.com/vsakati6691/COGNIVEX) and links to the new
 > address (including the CI links below) do not resolve yet; after it, the old links
@@ -214,11 +214,11 @@ the correction?" (`seed` → restart → `recall`). `scripts/e2e.sh` runs it in 
 |---|---|
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | Passed locally (Windows) and in CI (Linux) |
 | `cargo test --workspace`: 42 unit + property tests | Passed locally and in CI |
-| 42 database-backed integration / security / concurrency / governance / P1-regression tests (PostgreSQL 18 + pgvector 0.8.7, separate owner and runtime roles) | Passed in CI ([run 46922781068](https://github.com/persistora-labs/persistora-db/actions/runs/46922781068)) |
+| 42 database-backed integration / security / concurrency / governance / P1-regression tests (PostgreSQL 18 + pgvector 0.8.7, separate owner and runtime roles) | Passed in CI ([run 46922781068](https://github.com/Persistora-Labs/persistora-db/actions/runs/46922781068)) |
 | Python SDK tests (mocked + live) | Passed in CI |
 | End-to-end restart demo, CLI and MCP smoke tests | Passed in CI |
 | Container build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
-| Helm lint / unittest / kubeconform, Kind end-to-end (install → outage → NetworkPolicy → rollback → reinstall), TLS feature tests, arm64 image | Passed in CI ([run 46934938827](https://github.com/persistora-labs/persistora-db/actions/runs/46934938827)); details in [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) |
+| Helm lint / unittest / kubeconform, Kind end-to-end (install → outage → NetworkPolicy → rollback → reinstall), TLS feature tests, arm64 image | Passed in CI ([run 46934938827](https://github.com/Persistora-Labs/persistora-db/actions/runs/46934938827)); details in [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) |
 | Benchmarks | CI smoke runs only, **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); 10K representative-workload recall@10 = 1.0 in CI; no performance claims are made |
 
 Persistora makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL

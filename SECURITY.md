@@ -4,7 +4,7 @@
 
 Please **do not** open public issues, pull requests or discussions for security
 problems. Report privately through GitHub private vulnerability reporting:
-<https://github.com/persistora-labs/persistora-db/security/advisories/new> (or the
+<https://github.com/Persistora-Labs/persistora-db/security/advisories/new> (or the
 **Report a vulnerability** button on the repository's Security tab). Only you and the
 maintainers can see the report.
 

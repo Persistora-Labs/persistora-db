@@ -9,7 +9,7 @@ create organizations, transfer, publish, tag or change settings (AGENTS.md §4, 
 
 **Merge order changed.** §4.3 asked for the transfer *before* merging the rebrand; PR #39
 was merged first. Nothing breaks, but until the transfer: links to
-`github.com/persistora-labs/persistora-db` (README, docs, package metadata, CI-run links)
+`github.com/Persistora-Labs/persistora-db` (README, docs, package metadata, CI-run links)
 return 404, and `release.yml` and `publish-packages.yml` refuse to publish (they require
 `github.repository == 'persistora-labs/persistora-db'`, fail-closed by design). The
 README says so explicitly until the transfer is verified.
@@ -66,7 +66,7 @@ WIPO, common-law use).
 
 | What | Old | New |
 |---|---|---|
-| Repository | `https://github.com/vsakati6691/COGNIVEX` | `https://github.com/persistora-labs/persistora-db` |
+| Repository | `https://github.com/vsakati6691/COGNIVEX` | `https://github.com/Persistora-Labs/persistora-db` |
 | Website | `https://vsakati6691.github.io/COGNIVEX/` (never deployed) | `https://persistora-labs.github.io/persistora-db/` (not deployed, §6) |
 | Server image | `ghcr.io/vsakati6691/cognivex` | `ghcr.io/persistora-labs/persistora-db` |
 | Studio image | `ghcr.io/vsakati6691/cognivex-studio` | `ghcr.io/persistora-labs/persistora-studio` |
@@ -189,7 +189,7 @@ untouched; the Helm release is installed next to the old one.
 
 ## 4. Organization migration (maintainer only; do not let an agent do this)
 
-Goal: `https://github.com/persistora-labs/persistora-db`, with history, every branch,
+Goal: `https://github.com/Persistora-Labs/persistora-db`, with history, every branch,
 PR, issue, ruleset and CI run preserved. **Transfer the existing repository. Never
 create an empty replacement repository**, and never create a repository named
 `COGNIVEX` under `vsakati6691` afterwards: GitHub deletes the redirects permanently if
@@ -258,7 +258,7 @@ pointing at the new URL. Both modes are read-only.
    did not move with the repository, recreate them before merging anything.
 4. Update every local clone and worktree (worktrees share their clone's remote):
    ```bash
-   git remote set-url origin https://github.com/persistora-labs/persistora-db.git
+   git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git
    git fetch --all --prune
    git remote -v
    bash scripts/verify-transfer.sh        # must end with "transfer verified"
@@ -294,7 +294,7 @@ pointing at the new URL. Both modes are read-only.
   `persistora-labs`, repository `persistora-db`, workflow `publish-packages.yml`,
   environment `npm`.
 - **Cosign and attestations.** Verification identities are now
-  `https://github.com/persistora-labs/persistora-db/.github/workflows/release.yml@refs/tags/v…`.
+  `https://github.com/Persistora-Labs/persistora-db/.github/workflows/release.yml@refs/tags/v…`.
   Nothing was signed under the old identity.
 - **Dependabot, CODEOWNERS (`@vsakati6691`) and issue templates** need no change. Re-enable
   private vulnerability reporting if it was on, and check it in Settings → Code security.

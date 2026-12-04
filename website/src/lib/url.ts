@@ -4,7 +4,7 @@ export function withBase(path: string): string {
   return base + path.replace(/^\/+/, "");
 }
 
-export const REPO = "https://github.com/persistora-labs/persistora-db";
+export const REPO = "https://github.com/Persistora-Labs/persistora-db";
 
 /** Link to a file or directory on the repository's main branch. */
 export function repoFile(path: string): string {

@@ -65,19 +65,19 @@ See the PR's checks for those results.
 
 | PR | Content | Merged as | CI of record |
 |---|---|---|---|
-| [#1](https://github.com/persistora-labs/persistora-db/pull/1) | v0.1 bootstrap | merge on `main` | [46917779365](https://github.com/persistora-labs/persistora-db/actions/runs/46917779365) (push to `main`): pass |
-| [#2](https://github.com/persistora-labs/persistora-db/pull/2) | v0.2 Kubernetes / security / performance hardening | `de75741` | [46947020738](https://github.com/persistora-labs/persistora-db/actions/runs/46947020738): pass |
-| [#3](https://github.com/persistora-labs/persistora-db/pull/3) | Release dry run + CI guard fixes | `a22988a` | CI [46967970770](https://github.com/persistora-labs/persistora-db/actions/runs/46967970770): pass; **release dry run [46949932671](https://github.com/persistora-labs/persistora-db/actions/runs/46949932671) at `c672301`: pass** (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the packaged chart) |
-| [#5](https://github.com/persistora-labs/persistora-db/pull/5) | Release readiness: mixed-version fact history (P1), backup role, release drills, version sync | `cf1aec4` | push to `main` [47001159494](https://github.com/persistora-labs/persistora-db/actions/runs/47001159494): pass |
-| [#6](https://github.com/persistora-labs/persistora-db/pull/6) | TypeScript SDK | `c79fbc8` | (merged with #7) |
-| [#7](https://github.com/persistora-labs/persistora-db/pull/7) | Studio, quickstart, developer experience | `02cbec7` | push to `main` [47002554279](https://github.com/persistora-labs/persistora-db/actions/runs/47002554279): pass |
-| [#4](https://github.com/persistora-labs/persistora-db/pull/4) | v0.3 memory intelligence | `1ce3f22` | [46970575183](https://github.com/persistora-labs/persistora-db/actions/runs/46970575183) (push to `main`): **all 9 jobs pass** (fmt/clippy/unit, DB integration incl. 11 intelligence tests, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS feature, helm, benchmark smoke, Kind e2e) |
+| [#1](https://github.com/Persistora-Labs/persistora-db/pull/1) | v0.1 bootstrap | merge on `main` | [46917779365](https://github.com/Persistora-Labs/persistora-db/actions/runs/46917779365) (push to `main`): pass |
+| [#2](https://github.com/Persistora-Labs/persistora-db/pull/2) | v0.2 Kubernetes / security / performance hardening | `de75741` | [46947020738](https://github.com/Persistora-Labs/persistora-db/actions/runs/46947020738): pass |
+| [#3](https://github.com/Persistora-Labs/persistora-db/pull/3) | Release dry run + CI guard fixes | `a22988a` | CI [46967970770](https://github.com/Persistora-Labs/persistora-db/actions/runs/46967970770): pass; **release dry run [46949932671](https://github.com/Persistora-Labs/persistora-db/actions/runs/46949932671) at `c672301`: pass** (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the packaged chart) |
+| [#5](https://github.com/Persistora-Labs/persistora-db/pull/5) | Release readiness: mixed-version fact history (P1), backup role, release drills, version sync | `cf1aec4` | push to `main` [47001159494](https://github.com/Persistora-Labs/persistora-db/actions/runs/47001159494): pass |
+| [#6](https://github.com/Persistora-Labs/persistora-db/pull/6) | TypeScript SDK | `c79fbc8` | (merged with #7) |
+| [#7](https://github.com/Persistora-Labs/persistora-db/pull/7) | Studio, quickstart, developer experience | `02cbec7` | push to `main` [47002554279](https://github.com/Persistora-Labs/persistora-db/actions/runs/47002554279): pass |
+| [#4](https://github.com/Persistora-Labs/persistora-db/pull/4) | v0.3 memory intelligence | `1ce3f22` | [46970575183](https://github.com/Persistora-Labs/persistora-db/actions/runs/46970575183) (push to `main`): **all 9 jobs pass** (fmt/clippy/unit, DB integration incl. 11 intelligence tests, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS feature, helm, benchmark smoke, Kind e2e) |
 
-| [#8](https://github.com/persistora-labs/persistora-db/pull/8) | Public alpha release integration (Studio image, packaged-chart Kind + browser tests, release checklist) | `398f89c` | PR head `5b7a58a`: all jobs pass |
-| [#9](https://github.com/persistora-labs/persistora-db/pull/9) | Adaptive retrieval, conflict candidates, context formats | `a376629` | PR head `1a1b729`: all jobs pass |
-| [#11](https://github.com/persistora-labs/persistora-db/pull/11) | Competitive analysis §9, business docs | `68b7671` | push to `main` [47028940164](https://github.com/persistora-labs/persistora-db/actions/runs/47028940164) |
-| [#29](https://github.com/persistora-labs/persistora-db/pull/29) | Phase 7 (one combined PR) | `79906f0` | push to `main` [47199393798](https://github.com/persistora-labs/persistora-db/actions/runs/47199393798): pass |
-| [#10](https://github.com/persistora-labs/persistora-db/pull/10), [#12](https://github.com/persistora-labs/persistora-db/pull/12) | Evaluations; consolidation proposals | merged into `perf/adaptive-retrieval` (`4782b9f`, `3f09b2b`) **after** #9 had merged that branch, so **not on `main` at `68b7671`**. Landed on `main` by the stabilization PR [#13](https://github.com/persistora-labs/persistora-db/pull/13) | see [TEST_REPORT.md](TEST_REPORT.md) |
+| [#8](https://github.com/Persistora-Labs/persistora-db/pull/8) | Public alpha release integration (Studio image, packaged-chart Kind + browser tests, release checklist) | `398f89c` | PR head `5b7a58a`: all jobs pass |
+| [#9](https://github.com/Persistora-Labs/persistora-db/pull/9) | Adaptive retrieval, conflict candidates, context formats | `a376629` | PR head `1a1b729`: all jobs pass |
+| [#11](https://github.com/Persistora-Labs/persistora-db/pull/11) | Competitive analysis §9, business docs | `68b7671` | push to `main` [47028940164](https://github.com/Persistora-Labs/persistora-db/actions/runs/47028940164) |
+| [#29](https://github.com/Persistora-Labs/persistora-db/pull/29) | Phase 7 (one combined PR) | `79906f0` | push to `main` [47199393798](https://github.com/Persistora-Labs/persistora-db/actions/runs/47199393798): pass |
+| [#10](https://github.com/Persistora-Labs/persistora-db/pull/10), [#12](https://github.com/Persistora-Labs/persistora-db/pull/12) | Evaluations; consolidation proposals | merged into `perf/adaptive-retrieval` (`4782b9f`, `3f09b2b`) **after** #9 had merged that branch, so **not on `main` at `68b7671`**. Landed on `main` by the stabilization PR [#13](https://github.com/Persistora-Labs/persistora-db/pull/13) | see [TEST_REPORT.md](TEST_REPORT.md) |
 
 `main` was at `68b7671` (PRs #1–#12 merged on GitHub; #10 and #12 stranded on
 `perf/adaptive-retrieval`, see above) when the stabilization PR #13 started. Its
@@ -90,18 +90,18 @@ tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the main
 ## Phase 9 — snapshots, MCP tools, flagship example, export (2026-12-03; one combined PR)
 
 Baseline: `main` at `f938229` (PR #33, Phase 8). CI is green there:
-[47257193118](https://github.com/persistora-labs/persistora-db/actions/runs/47257193118), all
+[47257193118](https://github.com/Persistora-Labs/persistora-db/actions/runs/47257193118), all
 jobs including Kind e2e. PRs #30–#32 are ancestors of `main`. Nothing is tagged. The
 `v0.3.0-alpha.1` decision (recommended `79906f0`) is in RELEASE_CHECKLIST §0.
 
-All Phase 9 work lands as one PR, [#36](https://github.com/persistora-labs/persistora-db/pull/36),
+All Phase 9 work lands as one PR, [#36](https://github.com/Persistora-Labs/persistora-db/pull/36),
 from `phase9/combined`. The step PRs exist for CI and review only.
 
 | Piece | Branch (PR) | Evidence |
 |---|---|---|
-| Read-only memory snapshots (ADR 0015) | `feat/branchable-memory` (#34) | CI [47261714397](https://github.com/persistora-labs/persistora-db/actions/runs/47261714397) all jobs pass, including 6 snapshot DB tests. Release dry run [47261714364](https://github.com/persistora-labs/persistora-db/actions/runs/47261714364) passes. The first run, [47260638636](https://github.com/persistora-labs/persistora-db/actions/runs/47260638636), failed 2 snapshot tests that wrongly assumed keyword-only search; the assertions were fixed in `1865adf` (hybrid search ranks other captured items) |
-| MCP tools (14) over existing capabilities | `feat/mcp-enterprise-integration` (#35) | CI [47261735343](https://github.com/persistora-labs/persistora-db/actions/runs/47261735343) 18/18. MCP smoke over stdio and HTTP drives batch, query, events, snapshot create/search/diff and the refused non-dry-run apply |
-| Flagship five-agent platform | `feat/agent-platform` | First combined run [47263385414](https://github.com/persistora-labs/persistora-db/actions/runs/47263385414): every outcome matched except `transcript_segmented` (the default budget packed 7 short turns into 1 segment). Fixed with `max_tokens: 32` in `b56c1ff`, and passes in the combined run below |
+| Read-only memory snapshots (ADR 0015) | `feat/branchable-memory` (#34) | CI [47261714397](https://github.com/Persistora-Labs/persistora-db/actions/runs/47261714397) all jobs pass, including 6 snapshot DB tests. Release dry run [47261714364](https://github.com/Persistora-Labs/persistora-db/actions/runs/47261714364) passes. The first run, [47260638636](https://github.com/Persistora-Labs/persistora-db/actions/runs/47260638636), failed 2 snapshot tests that wrongly assumed keyword-only search; the assertions were fixed in `1865adf` (hybrid search ranks other captured items) |
+| MCP tools (14) over existing capabilities | `feat/mcp-enterprise-integration` (#35) | CI [47261735343](https://github.com/Persistora-Labs/persistora-db/actions/runs/47261735343) 18/18. MCP smoke over stdio and HTTP drives batch, query, events, snapshot create/search/diff and the refused non-dry-run apply |
+| Flagship five-agent platform | `feat/agent-platform` | First combined run [47263385414](https://github.com/Persistora-Labs/persistora-db/actions/runs/47263385414): every outcome matched except `transcript_segmented` (the default budget packed 7 short turns into 1 segment). Fixed with `max_tokens: 32` in `b56c1ff`, and passes in the combined run below |
 | JSONL export, CLI `memory export` | `feat/data-import-export` | Same combined run, `integration` job: 121 DB tests pass, 0 fail. e2e "export/import round trip: ok (5 memories)": a second import creates 0, and the re-export equals the original |
 | CLI snapshot commands, roadmap | `feat/cli-snapshots` | e2e "cli snapshots: ok" in the combined run below |
 
@@ -110,9 +110,9 @@ Local (Windows, no PostgreSQL): `bash scripts/test.sh quick` passes (fmt, clippy
 flagship decision tests 14). TypeScript SDK: 36 tests pass.
 
 **Combined PR at `880a16b`:** CI
-[47264853793](https://github.com/persistora-labs/persistora-db/actions/runs/47264853793) 18/18,
+[47264853793](https://github.com/Persistora-Labs/persistora-db/actions/runs/47264853793) 18/18,
 and release dry run
-[47264853697](https://github.com/persistora-labs/persistora-db/actions/runs/47264853697) 7/7.
+[47264853697](https://github.com/Persistora-Labs/persistora-db/actions/runs/47264853697) 7/7.
 
 - `integration`: 121 DB tests, 0 failed. e2e lines: "export/import round trip: ok
   (5 memories)", "cli snapshots: ok", and MCP smoke over stdio and Streamable HTTP.
@@ -139,7 +139,7 @@ and release dry run
 ## Phase 8 — SQL interface, change feed, lifecycle, Studio (2026-12-03; one combined PR)
 
 Baseline: `main` at `79906f0` (Phase 7, PR #29). CI there passed:
-[47199393798](https://github.com/persistora-labs/persistora-db/actions/runs/47199393798). The
+[47199393798](https://github.com/Persistora-Labs/persistora-db/actions/runs/47199393798). The
 `v0.3.0-alpha.1` candidate is unchanged by this phase: nothing is tagged or published,
 and Phase 8 is v0.4 development on `phase8/combined`.
 
@@ -148,9 +148,9 @@ per-piece draft PRs were used for CI only and are superseded by it.
 
 | Piece | Branch (draft PR) | CI at the piece's head |
 |---|---|---|
-| Studio for Phase 7 (import, segments, retrieval diagnostics, consolidation) | `feat/studio-phase7` (#30) | [47200905756](https://github.com/persistora-labs/persistora-db/actions/runs/47200905756) 18/18 |
-| `POST /v1/query`: parsed, allowlisted SQL read interface (ADR 0012) | `feat/sql-query-interface` (#31) | [47208937406](https://github.com/persistora-labs/persistora-db/actions/runs/47208937406) 18/18 (105 DB tests incl. 6 query tests); release dry run [47208937303](https://github.com/persistora-labs/persistora-db/actions/runs/47208937303) 7/7 |
-| Transactional change feed `GET /v1/events` + SSE (ADR 0013) | `feat/memory-change-streams` (#32) | [47208860037](https://github.com/persistora-labs/persistora-db/actions/runs/47208860037) 18/18 (105 DB tests incl. 6 event tests; Playwright `events.spec`; two-agent demo); release dry run [47208860200](https://github.com/persistora-labs/persistora-db/actions/runs/47208860200) 7/7 |
+| Studio for Phase 7 (import, segments, retrieval diagnostics, consolidation) | `feat/studio-phase7` (#30) | [47200905756](https://github.com/Persistora-Labs/persistora-db/actions/runs/47200905756) 18/18 |
+| `POST /v1/query`: parsed, allowlisted SQL read interface (ADR 0012) | `feat/sql-query-interface` (#31) | [47208937406](https://github.com/Persistora-Labs/persistora-db/actions/runs/47208937406) 18/18 (105 DB tests incl. 6 query tests); release dry run [47208937303](https://github.com/Persistora-Labs/persistora-db/actions/runs/47208937303) 7/7 |
+| Transactional change feed `GET /v1/events` + SSE (ADR 0013) | `feat/memory-change-streams` (#32) | [47208860037](https://github.com/Persistora-Labs/persistora-db/actions/runs/47208860037) 18/18 (105 DB tests incl. 6 event tests; Playwright `events.spec`; two-agent demo); release dry run [47208860200](https://github.com/Persistora-Labs/persistora-db/actions/runs/47208860200) 7/7 |
 | Memory lifecycle: policies, preview, apply (ADR 0014) | `feat/autonomous-memory-lifecycle` (no draft PR: built on `phase8/combined` after the SQL and event milestones passed; CI on the combined PR) | see "Combined PR" below |
 
 Order followed the brief: lifecycle work started only after the SQL and event DB
@@ -229,8 +229,8 @@ nothing in this section claims that the combined tree passes CI.
 ## Phase 7 — performance, ingestion, segmentation, MCP over HTTP (2026-12-03; one combined PR)
 
 Baseline: `main` at `6c22a22` (PR #22). CI there passed:
-[47117851672](https://github.com/persistora-labs/persistora-db/actions/runs/47117851672). Release
-dry run [47114628982](https://github.com/persistora-labs/persistora-db/actions/runs/47114628982)
+[47117851672](https://github.com/Persistora-Labs/persistora-db/actions/runs/47117851672). Release
+dry run [47114628982](https://github.com/Persistora-Labs/persistora-db/actions/runs/47114628982)
 passed on `8682697` (same tree).
 
 All Phase 7 work is delivered as one PR from `phase7/combined`, with a merge commit per
@@ -239,11 +239,11 @@ piece. The per-piece draft PRs #23–#28 were used for CI only and are supersede
 | Piece | Branch (draft PR) | CI at the piece's head |
 |---|---|---|
 | Filtered `auto` latency fix | `perf/adaptive-search-optimization` (#23) | 18/18 |
-| `POST /v1/memories/batch` | `feat/batch-ingestion` (#24) | [47123111245](https://github.com/persistora-labs/persistora-db/actions/runs/47123111245) 18/18 |
-| Memory segmentation (ADR 0010) | `feat/memory-segmentation` (#25) | [47127794151](https://github.com/persistora-labs/persistora-db/actions/runs/47127794151) 18/18, 97 DB tests (7 segment tests) |
-| One-round-trip snapshot reads; opt-in async commit of read-audit transactions | `perf/concurrent-reads` (#26) | [47132666894](https://github.com/persistora-labs/persistora-db/actions/runs/47132666894) pass |
-| Semantic evaluation profile (local open-weights model) | `eval/semantic-profile` (#27) | [47133016516](https://github.com/persistora-labs/persistora-db/actions/runs/47133016516) pass |
-| MCP Streamable HTTP (ADR 0011) | `feat/mcp-streamable-http` (#28) | [47134569889](https://github.com/persistora-labs/persistora-db/actions/runs/47134569889) pass |
+| `POST /v1/memories/batch` | `feat/batch-ingestion` (#24) | [47123111245](https://github.com/Persistora-Labs/persistora-db/actions/runs/47123111245) 18/18 |
+| Memory segmentation (ADR 0010) | `feat/memory-segmentation` (#25) | [47127794151](https://github.com/Persistora-Labs/persistora-db/actions/runs/47127794151) 18/18, 97 DB tests (7 segment tests) |
+| One-round-trip snapshot reads; opt-in async commit of read-audit transactions | `perf/concurrent-reads` (#26) | [47132666894](https://github.com/Persistora-Labs/persistora-db/actions/runs/47132666894) pass |
+| Semantic evaluation profile (local open-weights model) | `eval/semantic-profile` (#27) | [47133016516](https://github.com/Persistora-Labs/persistora-db/actions/runs/47133016516) pass |
+| MCP Streamable HTTP (ADR 0011) | `feat/mcp-streamable-http` (#28) | [47134569889](https://github.com/Persistora-Labs/persistora-db/actions/runs/47134569889) pass |
 
 ### Defect found in the benchmark harness (P2, fixed in the combined PR)
 
@@ -253,10 +253,10 @@ candidate build fresh: it finished in 0.09–0.14 s in every run, and the "candi
 binary *was* the baseline binary. As a result:
 
 - Every Phase 7 baseline-vs-candidate scale run measured one build twice: runs
-  [47120857344](https://github.com/persistora-labs/persistora-db/actions/runs/47120857344),
-  [47132588666](https://github.com/persistora-labs/persistora-db/actions/runs/47132588666),
-  [47132653324](https://github.com/persistora-labs/persistora-db/actions/runs/47132653324) and
-  [47132667361](https://github.com/persistora-labs/persistora-db/actions/runs/47132667361).
+  [47120857344](https://github.com/Persistora-Labs/persistora-db/actions/runs/47120857344),
+  [47132588666](https://github.com/Persistora-Labs/persistora-db/actions/runs/47132588666),
+  [47132653324](https://github.com/Persistora-Labs/persistora-db/actions/runs/47132653324) and
+  [47132667361](https://github.com/Persistora-Labs/persistora-db/actions/runs/47132667361).
 - The "FAIL" verdicts on #23 measured `main`'s code.
 - The "no gain" verdict on #26's opt-in async commit measured #23's code.
 - The gate's failure was also lost in `| tee`, because the step had no `pipefail`.
@@ -308,7 +308,7 @@ That is a **98% reduction** against the ≥80% target. Recall@k was 1.0 for both
 in every run. These are cross-run figures: each binary ran on a different runner. The
 combined PR's scale run applies the gate within one binary (auto p50 ≤ 1.5 × exact p50 +
 2 ms). On that run (PR #29, run
-[47143912245](https://github.com/persistora-labs/persistora-db/actions/runs/47143912245), merge
+[47143912245](https://github.com/Persistora-Labs/persistora-db/actions/runs/47143912245), merge
 commit `d985829`), filtered `auto` was 11.26 ms against `exact` 10.34 ms p50, an excess
 of 0.9 ms. Recall was 1.0, and the gate **passes**. That runner was slower overall
 (`all/exact` 171 ms).
@@ -346,8 +346,8 @@ read audit on. The two binaries were verified to differ.
 
 | Run | Candidate settings | Concurrent QPS | writes/s | filtered `auto` p50 | `all/auto` p50 |
 |---|---|---|---|---|---|
-| [47143894806](https://github.com/persistora-labs/persistora-db/actions/runs/47143894806) | defaults | 453.0 → 471.9 (**+4.2%**) | −1.1% | 12.51 → 11.90 ms | 5.98 → 5.71 ms |
-| [47143910042](https://github.com/persistora-labs/persistora-db/actions/runs/47143910042) | `PERSISTORA_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (**+8.9%**) | −0.4% | 8.36 → 7.89 ms | 4.33 → 3.88 ms |
+| [47143894806](https://github.com/Persistora-Labs/persistora-db/actions/runs/47143894806) | defaults | 453.0 → 471.9 (**+4.2%**) | −1.1% | 12.51 → 11.90 ms | 5.98 → 5.71 ms |
+| [47143910042](https://github.com/Persistora-Labs/persistora-db/actions/runs/47143910042) | `PERSISTORA_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (**+8.9%**) | −0.4% | 8.36 → 7.89 ms | 4.33 → 3.88 ms |
 
 The A/A runs above show the same binary varying about 2% in QPS. The +4.2% with defaults
 is therefore only just above noise, and the +8.9% with the opt-in is a real but modest
@@ -375,7 +375,7 @@ design.
 - **Semantic evaluations.** LoCoMo and LongMemEval-S (30 questions, `turn:256:0`
   segments) run with no provider and with `nomic-embed-text:v1.5` served by a pinned
   Ollama container (digest `0a109f422b47`, 768-d), on the same runner. Workflow
-  [47133016318](https://github.com/persistora-labs/persistora-db/actions/runs/47133016318) on
+  [47133016318](https://github.com/Persistora-Labs/persistora-db/actions/runs/47133016318) on
   `7d929db` (the #27 branch), pass:
 
 | Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
@@ -398,7 +398,7 @@ design.
   - With the model, segment context coverage falls (0.567 → 0.433) while answer-turn
     coverage rises (0.250 → 0.283). 30 questions is a small sample; neither change is
     a basis for new defaults yet.
-  - Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/persistora-labs/persistora-db/actions/runs/47154381712)): every recall and coverage figure is
+  - Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/Persistora-Labs/persistora-db/actions/runs/47154381712)): every recall and coverage figure is
     identical; MRR@10 and mean context tokens differ in the fourth decimal.
 - **Labelling correction.** The CI `evaluations` job sets no embedding provider. The
   Phase 5/6 LoCoMo figures (0.588 / 0.649) are keyword + filter retrieval, not "hash
@@ -420,20 +420,20 @@ phase: STORAGE_EFFICIENCY.md and NATIVE_ENGINE_FEASIBILITY.md (stay on PostgreSQ
 
 Baseline: `main` at `d2bd008` (PR #13). Every merged PR head (#1–#13) is an ancestor of
 `origin/main` (`git merge-base --is-ancestor`), so no PR is stranded again. `main` CI
-[47034643128](https://github.com/persistora-labs/persistora-db/actions/runs/47034643128): pass.
+[47034643128](https://github.com/Persistora-Labs/persistora-db/actions/runs/47034643128): pass.
 Each Phase 6 PR branches from `d2bd008`. The maintainer merged #14 (`35c09b8`), #15
 (`1b16d99`) and #16 (`d9956b1`). #17–#21 are combined into one branch,
 `phase6/alpha-launch-combined`, with a merge commit per PR. Their content is not on `main` until that PR is merged.
 
 | PR | Branch | Content | Head | CI of record |
 |---|---|---|---|---|
-| [#14](https://github.com/persistora-labs/persistora-db/pull/14) | `fix/final-alpha-readiness` | Fail-closed release pre-flight (`scripts/ci/release-preflight.sh`), chart provenance attestation and `gh attestation verify`, npm publish guards, rewritten RELEASE_CHECKLIST / RELEASE_PROCESS | `9c3d480` | CI [47036788208](https://github.com/persistora-labs/persistora-db/actions/runs/47036788208) 18/18; release dry run [47036788177](https://github.com/persistora-labs/persistora-db/actions/runs/47036788177) 7/7; SDK publish dry run [47036800509](https://github.com/persistora-labs/persistora-db/actions/runs/47036800509) |
-| [#15](https://github.com/persistora-labs/persistora-db/pull/15) | `feat/use-case-demos` | Three offline demos with synthetic data: customer support, DevOps/SRE, multi-agent enterprise. They run in the `live clients` job, including a server restart between the write and verify phases | `b652248` | [47039067184](https://github.com/persistora-labs/persistora-db/actions/runs/47039067184) 18/18 |
-| [#16](https://github.com/persistora-labs/persistora-db/pull/16) | `perf/retrieval-quality-v2` | Opt-in `keyword_ranking: bm25` (statistics over readable memories only), `selection: utility` and `format: compact` for context, an A/B evaluation harness with dev/held-out splits and LongMemEval in CI. **Defaults unchanged** | `1f36369` | [47044268000](https://github.com/persistora-labs/persistora-db/actions/runs/47044268000) 18/18 |
-| [#17](https://github.com/persistora-labs/persistora-db/pull/17) | `docs/alpha-launch-kit` | 12-slide deck, 3-minute demo script, overviews, comparison, design-partner onboarding, distribution and registry drafts, issue forms and PR template (nothing posted) | `671865b` | [47038163286](https://github.com/persistora-labs/persistora-db/actions/runs/47038163286) 18/18 |
-| [#18](https://github.com/persistora-labs/persistora-db/pull/18) | `feat/cognivex-website` | Astro + Starlight site (21 pages), GitHub Pages workflow that builds on PRs and deploys only on manual `workflow_dispatch` to the `github-pages` environment (**not deployed**) | `5318f50` | CI [47038284287](https://github.com/persistora-labs/persistora-db/actions/runs/47038284287) 18/18; website build [47038284412](https://github.com/persistora-labs/persistora-db/actions/runs/47038284412) |
-| [#19](https://github.com/persistora-labs/persistora-db/pull/19) | `perf/scale-benchmarks` | 100K scale harness for Persistora vs plain pgvector vs Qdrant on one runner (new workflow `benchmarks-scale.yml`; `ci.yml` job names unchanged); results in `docs/benchmarks/SCALE_RESULTS.md` | `7f851ff` | CI at `c991f66` [47044379135](https://github.com/persistora-labs/persistora-db/actions/runs/47044379135) 18/18 (`7f851ff`, which only adds the second run's results, was still running); scale runs [47038585451](https://github.com/persistora-labs/persistora-db/actions/runs/47038585451) and repeat [47044379391](https://github.com/persistora-labs/persistora-db/actions/runs/47044379391) |
-| [#20](https://github.com/persistora-labs/persistora-db/pull/20) | `test/security-gaps` | Adversarial tests: Studio stored XSS, DB interruption, concurrent visibility changes, revocation during operations, consolidation authorization, context framing in every format, selective vector search across tenants | `56daf68` | [47042496119](https://github.com/persistora-labs/persistora-db/actions/runs/47042496119) 18/18 (81 DB tests, 12/12 Playwright) |
+| [#14](https://github.com/Persistora-Labs/persistora-db/pull/14) | `fix/final-alpha-readiness` | Fail-closed release pre-flight (`scripts/ci/release-preflight.sh`), chart provenance attestation and `gh attestation verify`, npm publish guards, rewritten RELEASE_CHECKLIST / RELEASE_PROCESS | `9c3d480` | CI [47036788208](https://github.com/Persistora-Labs/persistora-db/actions/runs/47036788208) 18/18; release dry run [47036788177](https://github.com/Persistora-Labs/persistora-db/actions/runs/47036788177) 7/7; SDK publish dry run [47036800509](https://github.com/Persistora-Labs/persistora-db/actions/runs/47036800509) |
+| [#15](https://github.com/Persistora-Labs/persistora-db/pull/15) | `feat/use-case-demos` | Three offline demos with synthetic data: customer support, DevOps/SRE, multi-agent enterprise. They run in the `live clients` job, including a server restart between the write and verify phases | `b652248` | [47039067184](https://github.com/Persistora-Labs/persistora-db/actions/runs/47039067184) 18/18 |
+| [#16](https://github.com/Persistora-Labs/persistora-db/pull/16) | `perf/retrieval-quality-v2` | Opt-in `keyword_ranking: bm25` (statistics over readable memories only), `selection: utility` and `format: compact` for context, an A/B evaluation harness with dev/held-out splits and LongMemEval in CI. **Defaults unchanged** | `1f36369` | [47044268000](https://github.com/Persistora-Labs/persistora-db/actions/runs/47044268000) 18/18 |
+| [#17](https://github.com/Persistora-Labs/persistora-db/pull/17) | `docs/alpha-launch-kit` | 12-slide deck, 3-minute demo script, overviews, comparison, design-partner onboarding, distribution and registry drafts, issue forms and PR template (nothing posted) | `671865b` | [47038163286](https://github.com/Persistora-Labs/persistora-db/actions/runs/47038163286) 18/18 |
+| [#18](https://github.com/Persistora-Labs/persistora-db/pull/18) | `feat/cognivex-website` | Astro + Starlight site (21 pages), GitHub Pages workflow that builds on PRs and deploys only on manual `workflow_dispatch` to the `github-pages` environment (**not deployed**) | `5318f50` | CI [47038284287](https://github.com/Persistora-Labs/persistora-db/actions/runs/47038284287) 18/18; website build [47038284412](https://github.com/Persistora-Labs/persistora-db/actions/runs/47038284412) |
+| [#19](https://github.com/Persistora-Labs/persistora-db/pull/19) | `perf/scale-benchmarks` | 100K scale harness for Persistora vs plain pgvector vs Qdrant on one runner (new workflow `benchmarks-scale.yml`; `ci.yml` job names unchanged); results in `docs/benchmarks/SCALE_RESULTS.md` | `7f851ff` | CI at `c991f66` [47044379135](https://github.com/Persistora-Labs/persistora-db/actions/runs/47044379135) 18/18 (`7f851ff`, which only adds the second run's results, was still running); scale runs [47038585451](https://github.com/Persistora-Labs/persistora-db/actions/runs/47038585451) and repeat [47044379391](https://github.com/Persistora-Labs/persistora-db/actions/runs/47044379391) |
+| [#20](https://github.com/Persistora-Labs/persistora-db/pull/20) | `test/security-gaps` | Adversarial tests: Studio stored XSS, DB interruption, concurrent visibility changes, revocation during operations, consolidation authorization, context framing in every format, selective vector search across tenants | `56daf68` | [47042496119](https://github.com/Persistora-Labs/persistora-db/actions/runs/47042496119) 18/18 (81 DB tests, 12/12 Playwright) |
 | this PR | `docs/phase6-status` | Status documents for Phase 6 | — | docs only |
 
 **Retrieval and context (PR #16, run 47044268000; no embedding provider — keyword + filters, not the hash embedder as first recorded; shared runner, smoke).**
@@ -459,7 +459,7 @@ LoCoMo has 1,982 questions. The dev split is the first half of the conversations
 - **Decision: keep the defaults for the alpha.** The LoCoMo recall@10 target of 0.75 is **not reached** (best 0.650).
 
 **Defects found and fixed in Phase 6.** Each has a regression test, and all are on draft branches.
-- **BM25 latency** (PR #16, found by its own A/B run [47036931004](https://github.com/persistora-labs/persistora-db/actions/runs/47036931004)): p50 was 216 ms because the tsquery sat in a CTE. The query text is now parsed first and the tsquery and lexemes are bound as parameters. p50 is 6.4 ms.
+- **BM25 latency** (PR #16, found by its own A/B run [47036931004](https://github.com/Persistora-Labs/persistora-db/actions/runs/47036931004)): p50 was 216 ms because the tsquery sat in a CTE. The query text is now parsed first and the tsquery and lexemes are bound as parameters. p50 is 6.4 ms.
 - **P3: a terminated database backend returned 500** (PR #20). It now returns 503.
 - **P3: Unicode line breaks in memory content were not escaped** (PR #20). VT, FF, FS, GS and RS in text/compact, and U+0085, U+2028 and U+2029 in JSON, are now escaped. Test: `context_framing_escapes_every_unicode_line_break`.
 
@@ -497,11 +497,11 @@ table above). Each row names the CI evidence for the PR head at the time.
 
 | PR | Content | Evidence |
 |---|---|---|
-| [#8](https://github.com/persistora-labs/persistora-db/pull/8) `fix/public-alpha-release` → `main` | Studio released with the server (image, chart default off), Studio Playwright suite run against the Kind deployment, SDK publish workflow (manual, dry run by default), maintainer release checklist | Head `5b7a58a`: all jobs pass, incl. Kind e2e with Studio browser tests (after fixing a stale API port-forward in `k8s-e2e.sh`) |
-| [#9](https://github.com/persistora-labs/persistora-db/pull/9) `perf/adaptive-retrieval` → `main` | Adaptive vector retrieval (`auto`/`exact`/`approximate`, diagnostics, threshold 2000 from CI evidence), conflict candidates per validity class (no newest-500 limit), context formats `text`/`json`/`messages` with content escaping, token estimators, OpenAI-compatible embedder tests, safer integration recipes, dedup-before-budget fix | DB tests: `tests/integration/retrieval.rs` 7/7 and the intelligence suite pass in CI (run 47012602837 includes this branch via #12) |
-| [#10](https://github.com/persistora-labs/persistora-db/pull/10) `feat/memory-evaluations` → #9 | Labelled synthetic evaluations (conflicts, temporal, access, context), retrieval-only LoCoMo/LongMemEval harness (datasets downloaded at run time, never vendored), Qdrant comparison smoke, warm-up and ANALYZE before timing | See "Evaluation results" below |
-| [#11](https://github.com/persistora-labs/persistora-db/pull/11) `docs/competitive-launch` → `main` | COMPETITIVE_ANALYSIS §9 (sourced, dated 2026-12-02), `docs/business/*` drafts with no figures, 3-minute demo tracks | Docs only; terminal demo not yet rehearsed against a live server |
-| [#12](https://github.com/persistora-labs/persistora-db/pull/12) `feat/consolidation-proposals` → #9 | Read-only consolidation proposals (`POST /v1/memories/consolidation`) | CI run [47012602837](https://github.com/persistora-labs/persistora-db/actions/runs/47012602837): `consolidation_proposes_duplicates_without_writing_or_widening_access` passes (16/16 intelligence DB tests) |
+| [#8](https://github.com/Persistora-Labs/persistora-db/pull/8) `fix/public-alpha-release` → `main` | Studio released with the server (image, chart default off), Studio Playwright suite run against the Kind deployment, SDK publish workflow (manual, dry run by default), maintainer release checklist | Head `5b7a58a`: all jobs pass, incl. Kind e2e with Studio browser tests (after fixing a stale API port-forward in `k8s-e2e.sh`) |
+| [#9](https://github.com/Persistora-Labs/persistora-db/pull/9) `perf/adaptive-retrieval` → `main` | Adaptive vector retrieval (`auto`/`exact`/`approximate`, diagnostics, threshold 2000 from CI evidence), conflict candidates per validity class (no newest-500 limit), context formats `text`/`json`/`messages` with content escaping, token estimators, OpenAI-compatible embedder tests, safer integration recipes, dedup-before-budget fix | DB tests: `tests/integration/retrieval.rs` 7/7 and the intelligence suite pass in CI (run 47012602837 includes this branch via #12) |
+| [#10](https://github.com/Persistora-Labs/persistora-db/pull/10) `feat/memory-evaluations` → #9 | Labelled synthetic evaluations (conflicts, temporal, access, context), retrieval-only LoCoMo/LongMemEval harness (datasets downloaded at run time, never vendored), Qdrant comparison smoke, warm-up and ANALYZE before timing | See "Evaluation results" below |
+| [#11](https://github.com/Persistora-Labs/persistora-db/pull/11) `docs/competitive-launch` → `main` | COMPETITIVE_ANALYSIS §9 (sourced, dated 2026-12-02), `docs/business/*` drafts with no figures, 3-minute demo tracks | Docs only; terminal demo not yet rehearsed against a live server |
+| [#12](https://github.com/Persistora-Labs/persistora-db/pull/12) `feat/consolidation-proposals` → #9 | Read-only consolidation proposals (`POST /v1/memories/consolidation`) | CI run [47012602837](https://github.com/Persistora-Labs/persistora-db/actions/runs/47012602837): `consolidation_proposes_duplicates_without_writing_or_widening_access` passes (16/16 intelligence DB tests) |
 
 Defects found in Phase 5 and fixed (each with a regression test):
 
@@ -528,7 +528,7 @@ Found and fixed in the stabilization PR #13 ([TEST_REPORT.md](TEST_REPORT.md)):
   stays 2 (BENCHMARKS.md §5).
 
 Evaluation results (synthetic, hand-labelled fixtures, deterministic, no LLM; one fresh
-tenant per evaluation; CI run [47014668602](https://github.com/persistora-labs/persistora-db/actions/runs/47014668602)).
+tenant per evaluation; CI run [47014668602](https://github.com/Persistora-Labs/persistora-db/actions/runs/47014668602)).
 These measure the rules on curated cases, not real-world memory quality:
 
 | Evaluation | Result |
@@ -538,7 +538,7 @@ These measure the rules on curated cases, not real-world memory quality:
 | Temporal point-in-time answers | 16/16 correct |
 | Access control (5 callers, 77 checks over every read surface and vector strategy, plus another tenant) | 0 leaks |
 | Context at 400 tokens | **2 of 3 required facts packed**; nothing outdated or duplicated packed. **No token savings** against plain concatenation of search results (371 vs 237 approximate tokens): per-line metadata and the untrusted-data header cost more than they save here. Recorded as a known limitation with a floor (benchmarks/evaluations/README.md) |
-| LoCoMo retrieval-only (1,982 questions, offline lexical `hash` embedder + keyword, no LLM; run [47016302750](https://github.com/persistora-labs/persistora-db/actions/runs/47016302750)) | recall@10 0.588, hit@10 0.644, 1,000-token context evidence coverage 0.603; categories 1 and 3 about 0.3. **Not comparable** with published QA scores (BENCHMARKS.md §5). The same run re-confirmed the synthetic results above with `--strict` passing |
+| LoCoMo retrieval-only (1,982 questions, offline lexical `hash` embedder + keyword, no LLM; run [47016302750](https://github.com/Persistora-Labs/persistora-db/actions/runs/47016302750)) | recall@10 0.588, hit@10 0.644, 1,000-token context evidence coverage 0.603; categories 1 and 3 about 0.3. **Not comparable** with published QA scores (BENCHMARKS.md §5). The same run re-confirmed the synthetic results above with `--strict` passing |
 
 Benchmarks: [BENCHMARKS.md](BENCHMARKS.md) §5. Runs on shared CI runners are smoke tests.
 The default exact-search threshold (2000) is based on run 47007386550. The first
@@ -576,11 +576,11 @@ keeps both; the v0.3 migration is additive.
 | Check | Where | Result |
 |---|---|---|
 | fmt, clippy `-D warnings`, unit tests, OpenAPI regenerated | Local, Windows 11 | Pass |
-| All CI jobs at `fc6e8d0` (fmt/clippy/unit, DB integration, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e, release drills) | [run 46981212908](https://github.com/persistora-labs/persistora-db/actions/runs/46981212908) | **Pass** |
+| All CI jobs at `fc6e8d0` (fmt/clippy/unit, DB integration, deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e, release drills) | [run 46981212908](https://github.com/Persistora-Labs/persistora-db/actions/runs/46981212908) | **Pass** |
 | DB tests in that run: **58/58** (correctness 8, governance 10, integration 11, intelligence 12, P1 regression 6, security 11), incl. `v02_writers_cannot_drop_fact_history` and the superseded-validity regression | run 46981212908 | **Pass** |
-| Release drills 1–6 (`scripts/release-drills.sh`): (1) upgrade v0.2 `de75741` → this branch, migrations 4 → 6, 150 memories with histories and visibility, v0.3 features on old data; (2) a real v0.2 binary stays ready on the new schema and its writes keep fact history; (3) two replicas: OCC, idempotency, supersession, disable/revoke visible across replicas; (4) native HTTPS: trusted CA OK, no CA / wrong CA / host mismatch / plaintext rejected; (5) backup with the BYPASSRLS read-only role, restore into a fresh cluster: dump 0 s, restore 3 s, 136 KiB, counts and checksums of 8 tables equal, RLS still forced (the owner's `pg_dump` is refused by RLS, as documented); (6) PostgreSQL `verify-full`: 2 TLS connections, 0 plaintext; wrong CA (`UnknownIssuer`), host mismatch (`not valid for name`) and plaintext (`pg_hba … no encryption`) rejected, each with its cause asserted | [job 143822484633](https://github.com/persistora-labs/persistora-db/actions/runs/46981212908/job/143822484633) | **Pass** |
-| Kind e2e incl. step 12b (migration NetworkPolicy) | [job 143822484586](https://github.com/persistora-labs/persistora-db/actions/runs/46981212908/job/143822484586) | **Pass** |
-| Release dry run at 0.3.0-alpha.1: version checks, native amd64/arm64 builds, chart package, Kind e2e of the packaged chart (nothing pushed) | [run 46981212699](https://github.com/persistora-labs/persistora-db/actions/runs/46981212699) | **Pass** |
+| Release drills 1–6 (`scripts/release-drills.sh`): (1) upgrade v0.2 `de75741` → this branch, migrations 4 → 6, 150 memories with histories and visibility, v0.3 features on old data; (2) a real v0.2 binary stays ready on the new schema and its writes keep fact history; (3) two replicas: OCC, idempotency, supersession, disable/revoke visible across replicas; (4) native HTTPS: trusted CA OK, no CA / wrong CA / host mismatch / plaintext rejected; (5) backup with the BYPASSRLS read-only role, restore into a fresh cluster: dump 0 s, restore 3 s, 136 KiB, counts and checksums of 8 tables equal, RLS still forced (the owner's `pg_dump` is refused by RLS, as documented); (6) PostgreSQL `verify-full`: 2 TLS connections, 0 plaintext; wrong CA (`UnknownIssuer`), host mismatch (`not valid for name`) and plaintext (`pg_hba … no encryption`) rejected, each with its cause asserted | [job 143822484633](https://github.com/Persistora-Labs/persistora-db/actions/runs/46981212908/job/143822484633) | **Pass** |
+| Kind e2e incl. step 12b (migration NetworkPolicy) | [job 143822484586](https://github.com/Persistora-Labs/persistora-db/actions/runs/46981212908/job/143822484586) | **Pass** |
+| Release dry run at 0.3.0-alpha.1: version checks, native amd64/arm64 builds, chart package, Kind e2e of the packaged chart (nothing pushed) | [run 46981212699](https://github.com/Persistora-Labs/persistora-db/actions/runs/46981212699) | **Pass** |
 
 Drill sizes are small (150 memories, 136 KiB dump): they prove the procedures, not
 their duration at production scale.
@@ -592,11 +592,11 @@ alignment); merge order #5 → #6 → #7. Nothing is published or tagged.
 
 | Check | Where | Result |
 |---|---|---|
-| TypeScript SDK: lint, types, generated types = OpenAPI, 24 unit tests, package (publint, tarball import), `npm audit`; live tests and example against a real server | PR #6 [run 46975566446](https://github.com/persistora-labs/persistora-db/actions/runs/46975566446) | **Pass** (all 11 jobs) |
-| New read endpoints `GET /v1/memories`, `/v1/stats`, `/v1/audit`: 3 DB tests (pagination within readable set, counts never include unreadable records, audit tenant/agent-scoped and content-free) | `integration` job on PR #7 | **Pass** (run [46986133739](https://github.com/persistora-labs/persistora-db/actions/runs/46986133739) at `fd38065`; 61/61 DB tests in that run) |
+| TypeScript SDK: lint, types, generated types = OpenAPI, 24 unit tests, package (publint, tarball import), `npm audit`; live tests and example against a real server | PR #6 [run 46975566446](https://github.com/Persistora-Labs/persistora-db/actions/runs/46975566446) | **Pass** (all 11 jobs) |
+| New read endpoints `GET /v1/memories`, `/v1/stats`, `/v1/audit`: 3 DB tests (pagination within readable set, counts never include unreadable records, audit tenant/agent-scoped and content-free) | `integration` job on PR #7 | **Pass** (run [46986133739](https://github.com/Persistora-Labs/persistora-db/actions/runs/46986133739) at `fd38065`; 61/61 DB tests in that run) |
 | Studio: ESLint (storage/cookie/console bans), types, unit tests, build + bundle credential check, `npm audit` | `studio` job | **Pass** |
 | Studio image: amd64 + arm64 build, uid 101, `--read-only --cap-drop ALL`, CSP and security headers, SPA fallback, API proxy, no keys or source maps, SBOM, grype (critical, fixed) | `studio-container` job | **Pass**; 32.4 MB; grype: no findings after `apk upgrade` (the newest base digest had a fixable critical CVE) |
-| Playwright against the **Studio container** and a real server: key never in storage/cookies/DOM/URL/requests/console, same origin only, reload/lock/401 lock, revoked key locks the session, reader restrictions agree with the server, explorer CRUD + history + 404 after delete, dashboard = `/v1/stats`, search explanations, axe WCAG 2 A/AA on sign-in + 8 screens in light and dark, keyboard skip link, the 11-step demo | `live clients` job | **Pass** (11/11 tests, run [46986133739](https://github.com/persistora-labs/persistora-db/actions/runs/46986133739) at `fd38065`; screenshots: artifact `studio-e2e`, committed under `docs/images/studio/`) |
+| Playwright against the **Studio container** and a real server: key never in storage/cookies/DOM/URL/requests/console, same origin only, reload/lock/401 lock, revoked key locks the session, reader restrictions agree with the server, explorer CRUD + history + 404 after delete, dashboard = `/v1/stats`, search explanations, axe WCAG 2 A/AA on sign-in + 8 screens in light and dark, keyboard skip link, the 11-step demo | `live clients` job | **Pass** (11/11 tests, run [46986133739](https://github.com/Persistora-Labs/persistora-db/actions/runs/46986133739) at `fd38065`; screenshots: artifact `studio-e2e`, committed under `docs/images/studio/`) |
 | Python SDK: 13 unit tests; 3 live tests incl. listing/stats/audit and reader isolation; package build, `twine check --strict`, wheel install + import | `check`, `live clients`, `python sdk package` jobs | **Pass** |
 | Offline agent integration (`examples/integrations/offline_agent.py`): duplicate skipped, own memory superseded, cross-agent conflict left for review, answers "unsure" | `live clients` job | **Pass** |
 | Five-minute quickstart from a clean checkout (generated secrets, `.env` mode 600, all services ready, seed, Studio serves and proxies `/v1`) | `quickstart` job | **Pass**: ready in 207 s and 214 s in two runs on GitHub-hosted runners, including image builds |
@@ -619,7 +619,7 @@ lock is per tab; no Prometheus metrics in the browser by design.
 | Check | Where | Result |
 |---|---|---|
 | fmt, clippy `-D warnings`, `cargo test --workspace` (incl. 11 new core unit tests for conflict rules and packing, MCP argument parsing), Python SDK (14 tests, 2 live skipped) | Local, Windows 11 (GNU toolchain) | Pass |
-| All 9 CI jobs at `62d75e4` (feature + DB tests): fmt/clippy/unit, DB integration, cargo-deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e | [run 46949372692](https://github.com/persistora-labs/persistora-db/actions/runs/46949372692) | **Pass** |
+| All 9 CI jobs at `62d75e4` (feature + DB tests): fmt/clippy/unit, DB integration, cargo-deny/gitleaks, amd64 image/SBOM/scan, arm64 image, TLS, helm, benchmark smoke, Kind e2e | [run 46949372692](https://github.com/Persistora-Labs/persistora-db/actions/runs/46949372692) | **Pass** |
 | DB tests in that run (**57/57**): correctness 8, governance 10, integration 11, security 11, P1 regression 6, **intelligence 11** (facts in history, conflicts only on facts, no unreadable leaks, transactional supersession + historical query, self/cycle/competitor/stale rejections, 403 for non-owners, 8-way concurrent supersession → exactly one winner, relationships authorized/idempotent/acyclic, per-hop traversal auth + purge cascade, context authorized/current/within budget, context reports contradictions); P1 regression now covers `memory_relations` privileges | run 46949372692 | **Pass** |
 | e2e with the two-agent demo across a restart, CLI `context` smoke, MCP fact → conflict → supersede → context | CI on `92b7935` | Pending — see the PR's latest run |
 | v0.2 → v0.3 upgrade on a populated database | — | **Not run** |
@@ -633,15 +633,15 @@ TypeScript SDK, server-side model-assisted extraction, evaluations above.
 | Check | Where | Result |
 |---|---|---|
 | fmt, clippy `-D warnings`, `cargo test --workspace` (42 unit/property tests), Python SDK (13 tests, 2 live skipped) | Local, Windows 11 (GNU toolchain) | Pass |
-| Same, on Linux | CI [run 46922781068](https://github.com/persistora-labs/persistora-db/actions/runs/46922781068) at `cde11c4` | Pass |
+| Same, on Linux | CI [run 46922781068](https://github.com/Persistora-Labs/persistora-db/actions/runs/46922781068) at `cde11c4` | Pass |
 | Database tests, PostgreSQL 18 + pgvector 0.8.7, separate owner/runtime roles: correctness 8, governance 7, integration 10, P1 regression 6, security 11 | CI run 46922781068 | **Pass 42/42** |
 | e2e (demo across restart, CLI, MCP smoke, live SDK tests, graceful shutdown), OpenAPI drift | CI run 46922781068 | Pass |
 | cargo-deny, gitleaks; container build, SBOM, critical-CVE scan | CI run 46922781068 | Pass |
 | Benchmark, 2,000 records (smoke) | CI run 46922781068 | Pass; recall regression found, see §0b |
-| CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/persistora-labs/persistora-db/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `persistora-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
+| CI at `45608dd` (all v0.2 commits) | [run 46928864379](https://github.com/Persistora-Labs/persistora-db/actions/runs/46928864379) | Pass: fmt/clippy/unit, DB integration, benchmark, TLS feature build/tests, native arm64 image. **Fail** (4, all fixed in `313234a`/`dea7fd8`, see §0d): yanked `pin-project-lite` (cargo-deny), `persistora-mcp --version` required an API key (image smoke), `helm lint` given an unsupported `--api-versions` flag, Kind e2e helper misread a missing `readyReplicas` as non-zero |
 | Kind e2e at `45608dd` (superseded) | run 46928864379 | Steps 1–10 passed (install, helm test, hybrid search, app restart, DB restart, upgrade, schema metric, scale to 3); step 11 (DB outage) failed only in the helper above — pods became unready with 0 restarts as intended; steps 12–14 (NetworkPolicy probes, rollback, uninstall/reinstall) **not yet run** |
-| **Fixes for the review of `45608dd` (§0d) — run of record** | [run 46934938827](https://github.com/persistora-labs/persistora-db/actions/runs/46934938827) at `c091146` | **Pass, all 9 jobs**: fmt/clippy/unit; DB integration (incl. new spoofing, concurrent pre-auth, concurrent last-admin tests); cargo-deny/gitleaks; amd64 image + `--version`/`--help` smoke, SBOM, critical-CVE scan; native arm64 image; TLS feature tests; helm lint/unittest/kubeconform/guardrails; 10K benchmarks + EXPLAIN + recall sweep; **Kind e2e steps 1–14** (install, helm test, app/DB restart, upgrade, schema metric, scale to 3, DB outage with 0 restarts, NetworkPolicy DB + API allow/deny, rollback to rev 2, uninstall keeping data, re-install) |
-| Release dry run (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest-pin, `helm package`, Kind e2e of the packaged chart) | `release-dry-run.yml`, [run 46949932671](https://github.com/persistora-labs/persistora-db/actions/runs/46949932671) at `c672301` | **Pass** |
+| **Fixes for the review of `45608dd` (§0d) — run of record** | [run 46934938827](https://github.com/Persistora-Labs/persistora-db/actions/runs/46934938827) at `c091146` | **Pass, all 9 jobs**: fmt/clippy/unit; DB integration (incl. new spoofing, concurrent pre-auth, concurrent last-admin tests); cargo-deny/gitleaks; amd64 image + `--version`/`--help` smoke, SBOM, critical-CVE scan; native arm64 image; TLS feature tests; helm lint/unittest/kubeconform/guardrails; 10K benchmarks + EXPLAIN + recall sweep; **Kind e2e steps 1–14** (install, helm test, app/DB restart, upgrade, schema metric, scale to 3, DB outage with 0 restarts, NetworkPolicy DB + API allow/deny, rollback to rev 2, uninstall keeping data, re-install) |
+| Release dry run (native amd64/arm64 builds + smoke, SBOM, CVE gate, digest-pin, `helm package`, Kind e2e of the packaged chart) | `release-dry-run.yml`, [run 46949932671](https://github.com/Persistora-Labs/persistora-db/actions/runs/46949932671) at `c672301` | **Pass** |
 | Release workflow (GHCR push, signing, attestations, anonymous pull) | Tag-triggered only | **Not run**: no release tag has been created (needs maintainer approval) |
 | CI negative guards (`! cmd` under `set -e`) | `ci.yml` image smoke + chart guardrails | **Defect found 2026-12-02**: bash ignores `set -e` for negated commands, so "no shell in image", "schema rejects unknown keys" and "no secret literals rendered" could not fail the step. Rewritten as explicit `if …; then exit 1; fi` on `ci/release-dry-run`; earlier green runs did not actually enforce these three checks |
 | Benchmarks at 100K / 1M, comparison with pgvector and Qdrant | — | **Not run** (see §0c) |
@@ -718,7 +718,7 @@ p50 6.02 ms, **recall@10 mean 0.813, min 0.5**; hybrid p50 11.69 ms. The v0.1 ru
 | `cargo clippy --workspace --all-targets -- -D warnings` | Local, Windows | Pass |
 | `cargo test --workspace` | Local, Windows | Pass: 35 unit/property tests; the 22 database integration tests compile but are `#[ignore]`d without a database |
 | Python SDK unit tests (mocked HTTP) | Local, Windows | Pass: 9 tests |
-| fmt, clippy, unit tests, Python SDK tests (Linux) | CI [run 46831718981](https://github.com/persistora-labs/persistora-db/actions/runs/46831718981) at `a4daed3` | Pass |
+| fmt, clippy, unit tests, Python SDK tests (Linux) | CI [run 46831718981](https://github.com/Persistora-Labs/persistora-db/actions/runs/46831718981) at `a4daed3` | Pass |
 | cargo-deny (advisories, licenses, bans, sources), gitleaks | CI run 46831718981 | Pass (one documented advisory exception, see §3) |
 | Docker image build, smoke test, SBOM, vulnerability scan | CI run 46831718981 | Pass |
 | Database tests (`--include-ignored`, PostgreSQL 18 + pgvector 0.8.7, non-superuser role) | CI run 46831718981 | Pass: correctness 5/5, integration 9/9, security 8/8 |

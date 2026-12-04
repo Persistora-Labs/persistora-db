@@ -36,7 +36,8 @@ env:
 jobs:
   meta:
     name: version checks
-    if: github.repository == 'persistora-labs/persistora-db'
+    # Expression `==` ignores case; GitHub's canonical spelling is Persistora-Labs.
+    if: github.repository == 'Persistora-Labs/persistora-db'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -336,7 +337,10 @@ jobs:
           STUDIO_DIGEST: ${{ needs.digests.outputs.studio }}
         run: |
           set -eux
-          id='^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
+          # The certificate SAN carries the owner exactly as GitHub spells it
+          # ("Persistora-Labs"), so derive it from GITHUB_REPOSITORY instead of a
+          # lower-cased literal that would never match.
+          id="^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/release\.yml@refs/tags/v"
           iss=https://token.actions.githubusercontent.com
           for ref in "${IMAGE}@${SERVER_DIGEST}" "${STUDIO_IMAGE}@${STUDIO_DIGEST}" \
                      "ghcr.io/persistora-labs/charts/persistora-db@${{ needs.publish-chart.outputs.digest }}"; do
@@ -351,7 +355,7 @@ jobs:
         run: |
           set -eux
           v="${{ needs.meta.outputs.version }}"
-          wf=persistora-labs/persistora-db/.github/workflows/release.yml
+          wf="${GITHUB_REPOSITORY}/.github/workflows/release.yml"
           gh attestation verify "oci://${IMAGE}@${SERVER_DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
           gh attestation verify "oci://${STUDIO_IMAGE}@${STUDIO_DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
           gh attestation verify "pulled/persistora-db-${v}.tgz" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
@@ -393,13 +397,13 @@ jobs:
 
           Verify:
           \`\`\`
-          id='^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
+          id='^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/release\.yml@refs/tags/v'
           cosign verify ${IMAGE}@${DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           cosign verify ${STUDIO_IMAGE}@${STUDIO_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           cosign verify ghcr.io/persistora-labs/charts/persistora-db@${CHART_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          gh attestation verify oci://${IMAGE}@${DIGEST} --repo persistora-labs/persistora-db
-          gh attestation verify oci://${STUDIO_IMAGE}@${STUDIO_DIGEST} --repo persistora-labs/persistora-db
-          helm pull ${CHART_REPO}/persistora-db --version ${V} && gh attestation verify persistora-db-${V}.tgz --repo persistora-labs/persistora-db
+          gh attestation verify oci://${IMAGE}@${DIGEST} --repo ${GITHUB_REPOSITORY}
+          gh attestation verify oci://${STUDIO_IMAGE}@${STUDIO_DIGEST} --repo ${GITHUB_REPOSITORY}
+          helm pull ${CHART_REPO}/persistora-db --version ${V} && gh attestation verify persistora-db-${V}.tgz --repo ${GITHUB_REPOSITORY}
           \`\`\`
           See CHANGELOG.md for changes and docs/DEVELOPMENT_STATUS.md for verified evidence and limitations.
           EOF

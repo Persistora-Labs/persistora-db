@@ -12,19 +12,19 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
-repository = "https://github.com/persistora-labs/persistora-db"
+repository = "https://github.com/Persistora-Labs/persistora-db"
 authors = ["Persistora DB contributors"]
 
 [workspace.dependencies]
-persistora-core = { path = "crates/persistora-core", version = "0.3.0-alpha.1" }
-persistora-auth = { path = "crates/persistora-auth", version = "0.3.0-alpha.1" }
-persistora-storage = { path = "crates/persistora-storage", version = "0.3.0-alpha.1" }
-persistora-server = { path = "crates/persistora-server", version = "0.3.0-alpha.1" }
-persistora-client = { path = "crates/persistora-client", version = "0.3.0-alpha.1" }
+persistora-core = { path = "crates/persistora-core", version = "0.4.0-alpha.1" }
+persistora-auth = { path = "crates/persistora-auth", version = "0.4.0-alpha.1" }
+persistora-storage = { path = "crates/persistora-storage", version = "0.4.0-alpha.1" }
+persistora-server = { path = "crates/persistora-server", version = "0.4.0-alpha.1" }
+persistora-client = { path = "crates/persistora-client", version = "0.4.0-alpha.1" }
 
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "original-uri"] }

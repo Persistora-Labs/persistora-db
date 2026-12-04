@@ -62,7 +62,7 @@ self-contained change with the proposed text; apply them in one PR after the tag
 | Features table, read-only listing/stats/audit row | "Implemented on branch; DB-tested in CI" | "Implemented; DB-tested in CI" |
 | Features table, TypeScript SDK and Studio rows | "Implemented on branch; …" | "Implemented; …" (keep "not published" / "image not published until the tag") |
 | Features table, "Consolidation proposals … Planned" | Planned | Split: "Consolidation proposals (read-only, `POST /v1/memories/consolidation`) — Implemented; DB-tested in CI"; keep confidence decay, branching, time-series, SQL interface as Planned |
-| Verification status table | 42 unit tests, 42 DB tests, run 46922781068 | Final stabilization run [47032073242](https://github.com/persistora-labs/persistora-db/actions/runs/47032073242): 78 Rust unit/property tests, 73 PostgreSQL-backed tests, 258 tests in total, 0 failed; release dry run 47032073079 7/7 ([TEST_REPORT.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/TEST_REPORT.md)) |
+| Verification status table | 42 unit tests, 42 DB tests, run 46922781068 | Final stabilization run [47032073242](https://github.com/Persistora-Labs/persistora-db/actions/runs/47032073242): 78 Rust unit/property tests, 73 PostgreSQL-backed tests, 258 tests in total, 0 failed; release dry run 47032073079 7/7 ([TEST_REPORT.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/TEST_REPORT.md)) |
 | Verification status, Benchmarks row | "10K representative-workload recall@10 = 1.0 in CI" | Keep, and add: "LoCoMo retrieval-only recall@10 0.588 (no LLM; not comparable with QA scores); synthetic evaluations in DEVELOPMENT_STATUS" |
 | Architecture diagram | No TypeScript SDK, no Studio | Add `TypeScript SDK` to the client line and a line `operators ──► Studio (browser, same-origin /v1)` |
 
@@ -75,7 +75,7 @@ Replace the first two paragraphs under the title with:
 
 **Open-source, governed memory infrastructure for autonomous AI agents.**
 
-[![CI](https://github.com/persistora-labs/persistora-db/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/persistora-labs/persistora-db/actions/workflows/ci.yml)
+[![CI](https://github.com/Persistora-Labs/persistora-db/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Persistora-Labs/persistora-db/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Agents that run for weeks accumulate facts that change, conflict and expire, and they
@@ -104,10 +104,10 @@ The CI badge shows the state of `main`; use no star, download or "users" badges.
 ```markdown
 ## Community
 
-- **Questions and bugs:** [GitHub issues](https://github.com/persistora-labs/persistora-db/issues/new/choose).
+- **Questions and bugs:** [GitHub issues](https://github.com/Persistora-Labs/persistora-db/issues/new/choose).
   Never paste API keys, tokens or real memory content.
 - **First contribution:** issues labelled
-  [`good first issue`](https://github.com/persistora-labs/persistora-db/labels/good%20first%20issue);
+  [`good first issue`](https://github.com/Persistora-Labs/persistora-db/labels/good%20first%20issue);
   read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) first.
 - **Security:** report privately, as described in [SECURITY.md](SECURITY.md).
 - **How it compares:** [a fair comparison](docs/business/launch/COMPARISON.md), including
@@ -196,7 +196,7 @@ their own voice. About 1,000 characters:
 > yet. Everything that is tested is listed in the repository, including what doesn't
 > work well yet.
 >
-> If you run multi-agent systems, I'd value your critique: https://github.com/persistora-labs/persistora-db
+> If you run multi-agent systems, I'd value your critique: https://github.com/Persistora-Labs/persistora-db
 >
 > #AIagents #PostgreSQL #OpenSource #MCP
 

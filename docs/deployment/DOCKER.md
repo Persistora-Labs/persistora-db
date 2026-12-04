@@ -33,9 +33,9 @@ Pin by digest in production: `ghcr.io/persistora-labs/persistora-db@sha256:...`.
 
 ```bash
 cosign verify ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1 \
-  --certificate-identity-regexp '^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1 --repo persistora-labs/persistora-db
+gh attestation verify oci://ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1 --repo Persistora-Labs/persistora-db
 ```
 
 Each release also carries BuildKit SLSA provenance (`mode=max`) and an SPDX SBOM.

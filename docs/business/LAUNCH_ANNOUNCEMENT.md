@@ -37,7 +37,7 @@ service for AI agents, built on PostgreSQL and pgvector.
 ### Try it
 
 ```bash
-git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
 bash scripts/quickstart.sh     # PostgreSQL + Persistora + Studio, seeded with a demo conflict
 ```
 
@@ -83,9 +83,9 @@ See the [roadmap](../ROADMAP.md).
 
 ### Help us
 
-- Try the quickstart and [open an issue](https://github.com/persistora-labs/persistora-db/issues) when something breaks.
+- Try the quickstart and [open an issue](https://github.com/Persistora-Labs/persistora-db/issues) when something breaks.
 - If you run multi-agent systems and care about governance, we are looking for design partners ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)). **[Checklist: only if the maintainer has opened the program.]**
-- Security reports go through [GitHub Security Advisories](https://github.com/persistora-labs/persistora-db/security/advisories/new), never public issues.
+- Security reports go through [GitHub Security Advisories](https://github.com/Persistora-Labs/persistora-db/security/advisories/new), never public issues.
 
 *Persistora is licensed under Apache-2.0.*
 
@@ -105,7 +105,7 @@ maintainer approval, re-check on the day.
 > TypeScript SDKs, a CLI, an MCP server, the Studio console and a Helm chart.
 > It is an alpha: not production-ready, no QA benchmark scores, no external security
 > audit. Try the five-minute quickstart and tell us what breaks:
-> https://github.com/persistora-labs/persistora-db
+> https://github.com/Persistora-Labs/persistora-db
 
 Social-length variants for LinkedIn, Hacker News and Reddit are in
 [docs/launch/DISTRIBUTION.md](../launch/DISTRIBUTION.md).

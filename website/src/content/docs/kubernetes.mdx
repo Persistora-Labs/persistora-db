@@ -5,7 +5,7 @@ description: Deploy the stateless Persistora API tier with the Helm chart — da
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-The Helm chart in [`charts/persistora-db`](https://github.com/persistora-labs/persistora-db/tree/main/charts/persistora-db)
+The Helm chart in [`charts/persistora-db`](https://github.com/Persistora-Labs/persistora-db/tree/main/charts/persistora-db)
 deploys the **stateless Persistora API tier** (REST API, `/metrics` on a separate port, a
 migration Job) on Kubernetes ≥ 1.27. PostgreSQL ≥ 15 with pgvector is provided
 separately. The chart never creates database credentials, never installs CRDs and never
@@ -39,7 +39,7 @@ install the chart **from the repository** (`charts/persistora-db`), as below.
 
 1. **Database and roles.** Provide PostgreSQL ≥ 15 with pgvector and create the two roles
    once, as a superuser (on RDS: the master user):
-   [`deploy/sql/roles.sql`](https://github.com/persistora-labs/persistora-db/blob/main/deploy/sql/roles.sql).
+   [`deploy/sql/roles.sql`](https://github.com/Persistora-Labs/persistora-db/blob/main/deploy/sql/roles.sql).
    The server refuses to start as a superuser or a `BYPASSRLS` role.
 
 2. **Secrets.** Values never go into Helm values; the chart only references Secrets.
@@ -144,10 +144,10 @@ mesh, and EKS on real AWS.
 The API tier is stateless; PostgreSQL is the limit. Per-agent and pre-auth rate limits
 are **per replica**, and `replicas × database.maxConnections` must fit the server's
 `max_connections`. Read the
-[scaling runbook](https://github.com/persistora-labs/persistora-db/blob/main/docs/operations/SCALING.md)
+[scaling runbook](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/operations/SCALING.md)
 before enabling the HPA.
 </Aside>
 
-Sources: [chart README](https://github.com/persistora-labs/persistora-db/blob/main/charts/persistora-db/README.md) ·
-[deployment/KUBERNETES.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/KUBERNETES.md) ·
-[deployment/EKS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/EKS.md).
+Sources: [chart README](https://github.com/Persistora-Labs/persistora-db/blob/main/charts/persistora-db/README.md) ·
+[deployment/KUBERNETES.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/deployment/KUBERNETES.md) ·
+[deployment/EKS.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/deployment/EKS.md).

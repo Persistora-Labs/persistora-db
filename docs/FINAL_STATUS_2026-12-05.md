@@ -10,7 +10,7 @@ reconfigured: those are maintainer actions (AGENTS.md §4, §6).
 |---|---|
 | Organization `persistora-labs` | **Does not exist.** `gh api users/persistora-labs` and `orgs/persistora-labs` return 404, so the name looks free, but only creating the org proves it. (The bare name `Persistora` is held by an unknown party: REBRANDING.md §1.) |
 | Canonical repository today | **`https://github.com/vsakati6691/COGNIVEX`** (public, admin: `vsakati6691`) |
-| Target | `https://github.com/persistora-labs/persistora-db`: returns 404 until the maintainer transfers the repository |
+| Target | `https://github.com/Persistora-Labs/persistora-db`: returns 404 until the maintainer transfers the repository |
 | Repository id | **`1480315911`** (node `R_kgDOWDvUBw`), recorded as the baseline; `scripts/verify-transfer.sh` fails if it changes |
 
 ## 2. Repository id check
@@ -140,7 +140,7 @@ until the transfer and the protected environments exist.
 1. Create the free org `persistora-labs` (REBRANDING.md §4.1), require 2FA.
 2. Wait until no workflow runs; transfer `vsakati6691/COGNIVEX` → `persistora-labs`,
    renamed `persistora-db` (§4.2). Do not create a new `COGNIVEX` repository afterwards.
-3. `git remote set-url origin https://github.com/persistora-labs/persistora-db.git`,
+3. `git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git`,
    `git fetch --all`, `bash scripts/verify-transfer.sh` → `transfer verified`.
 4. Reinstall the Claude GitHub App and any ChatGPT/GitHub connector on the org, for
    `persistora-db` only; approve OAuth apps individually (§4.2 step 5).

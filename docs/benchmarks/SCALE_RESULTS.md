@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | Date | 2026-12-03 (run started 04:56 UTC) |
-| Workflow run | [47038585451](https://github.com/persistora-labs/persistora-db/actions/runs/47038585451), job "scale benchmark (Persistora vs pgvector vs Qdrant, same runner)", conclusion success |
+| Workflow run | [47038585451](https://github.com/Persistora-Labs/persistora-db/actions/runs/47038585451), job "scale benchmark (Persistora vs pgvector vs Qdrant, same runner)", conclusion success |
 | Code | branch `perf/scale-benchmarks` head `aaaffe7`; measured as PR merge commit `12a6d017` (`aaaffe7` merged into `main` `d2bd008`) |
 | Raw data | [`benchmarks/results/2026-12-03-scale-100k/`](../../benchmarks/results/2026-12-03-scale-100k/): the six JSON files, `summary.md` (generated) and `runner.txt` |
 | Runner | AMD EPYC 9V74 (Microsoft hypervisor); 4 vCPU (2 cores × 2 threads); 15,983 MiB RAM; 145 GB root disk (86 GB free); image ubuntu26 20261122.9.1; kernel 7.0.0-1020-azure; Python 3.14.4 |
@@ -232,7 +232,7 @@ These are the main findings of this run.
 ## Second run on another runner (reproducibility check)
 
 The push that added this document triggered the workflow again:
-[run 47044379391](https://github.com/persistora-labs/persistora-db/actions/runs/47044379391),
+[run 47044379391](https://github.com/Persistora-Labs/persistora-db/actions/runs/47044379391),
 merge commit `83283fd6`. Raw JSON is in
 [`benchmarks/results/2026-12-03-scale-100k-run2/`](../../benchmarks/results/2026-12-03-scale-100k-run2/).
 That runner had a different CPU, an AMD EPYC 7763 (4 vCPU, 15,983 MiB, image

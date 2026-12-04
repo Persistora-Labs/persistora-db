@@ -30,7 +30,7 @@ server between the two.
 Requirements: Docker with Compose v2, `python3` 3.9+, `curl`.
 
 ```bash
-git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
 bash scripts/quickstart.sh --no-seed        # writes .env with random secrets, starts everything
 export PERSISTORA_URL=http://127.0.0.1:8080
 export PERSISTORA_ADMIN_TOKEN="$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env | tail -1)"

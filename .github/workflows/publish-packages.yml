@@ -44,8 +44,12 @@ jobs:
           if [ "$PUBLISH" = "true" ]; then
             # Publishing only ever happens from the canonical repository: forks and the
             # pre-transfer name fail closed here (the trusted publishers name it too).
-            if [ "$GITHUB_REPOSITORY" != "persistora-labs/persistora-db" ]; then
-              echo "refusing to publish from $GITHUB_REPOSITORY (expected persistora-labs/persistora-db)" >&2
+            # GitHub reports the owner as "Persistora-Labs" and matches names
+            # case-insensitively, so compare the lower-cased name, and require the
+            # repository id, which a fork or a re-created look-alike never has.
+            repo_lc=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+            if [ "$repo_lc" != "persistora-labs/persistora-db" ] || [ "${GITHUB_REPOSITORY_ID:-}" != "1480315911" ]; then
+              echo "refusing to publish from $GITHUB_REPOSITORY (id ${GITHUB_REPOSITORY_ID:-unset}; expected Persistora-Labs/persistora-db, id 1480315911)" >&2
               exit 1
             fi
             bash scripts/ci/release-preflight.sh "$GITHUB_SHA" pypi npm

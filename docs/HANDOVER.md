@@ -33,12 +33,12 @@ and releases are in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 ## Where things are
 
 - **`main`** is `f938229` (Phase 8, PR #33). CI is green:
-  [47257193118](https://github.com/persistora-labs/persistora-db/actions/runs/47257193118).
+  [47257193118](https://github.com/Persistora-Labs/persistora-db/actions/runs/47257193118).
   Nothing is tagged or published.
 - **Release:** `v0.3.0-alpha.1` is not tagged yet. The recommended commit is `79906f0`
   (Phase 7). It needs a `release/v0.3` branch and a dry run on that exact SHA, and
   only the maintainer does that. Exact commands: RELEASE_CHECKLIST.md §0.
-- **Phase 9** is one PR, [#36](https://github.com/persistora-labs/persistora-db/pull/36), from
+- **Phase 9** is one PR, [#36](https://github.com/Persistora-Labs/persistora-db/pull/36), from
   `phase9/combined`. The step PRs #34 and #35 were closed unmerged. Their branches, and
   `feat/agent-platform`, `feat/data-import-export` and `feat/cli-snapshots`, are kept
   for reference. Agents never merge.
