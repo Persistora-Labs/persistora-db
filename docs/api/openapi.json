@@ -1076,7 +1076,7 @@
           "branches"
         ],
         "summary": "The branch's changes the caller may still see (overrides and hides of captured\nmemories it can no longer read are omitted), oldest first.",
-        "operationId": "list_changes",
+        "operationId": "list_branch_changes",
         "parameters": [
           {
             "name": "id",
@@ -1129,7 +1129,7 @@
           "branches"
         ],
         "summary": "Add a branch-local memory, or override or hide a captured one (the branch's creator;\nwriter or admin). A captured memory has at most one change: a new override or hide\nreplaces it. New content is embedded by the server provider unless an embedding is\ngiven.",
-        "operationId": "write_change",
+        "operationId": "write_branch_change",
         "parameters": [
           {
             "name": "id",
@@ -1224,7 +1224,7 @@
           "branches"
         ],
         "summary": "Remove a change that has not been merged (the branch's creator).",
-        "operationId": "revert_change",
+        "operationId": "revert_branch_change",
         "parameters": [
           {
             "name": "id",
@@ -1431,7 +1431,7 @@
           "branches"
         ],
         "summary": "The branch's memories the caller may read now: captured ones with overrides applied\nand hidden ones removed, plus branch-local ones. Keyset-paginated by memory id.",
-        "operationId": "list_memories",
+        "operationId": "list_branch_memories",
         "parameters": [
           {
             "name": "id",

@@ -107,7 +107,7 @@ pub async fn delete_branch(
     responses((status = 200, body = ListBranchChangesResponse), (status = 401, body = ErrorBody),
         (status = 404, body = ErrorBody)),
     security(("api_key" = [])))]
-pub async fn list_changes(
+pub async fn list_branch_changes(
     State(st): State<AppState>,
     Extension(ctx): Extension<Ctx>,
     ApiPath(id): ApiPath<Uuid>,
@@ -132,7 +132,7 @@ pub async fn list_changes(
         (status = 404, description = "branch, or captured memory readable by the caller, not found", body = ErrorBody),
         (status = 409, description = "branch_quota_exceeded or change_applied", body = ErrorBody)),
     security(("api_key" = [])))]
-pub async fn write_change(
+pub async fn write_branch_change(
     State(st): State<AppState>,
     Extension(ctx): Extension<Ctx>,
     ApiPath(id): ApiPath<Uuid>,
@@ -185,7 +185,7 @@ pub async fn write_change(
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, description = "change_applied", body = ErrorBody)),
     security(("api_key" = [])))]
-pub async fn revert_change(
+pub async fn revert_branch_change(
     State(st): State<AppState>,
     Extension(ctx): Extension<Ctx>,
     ApiPath((id, change_id)): ApiPath<(Uuid, Uuid)>,
@@ -204,7 +204,7 @@ pub async fn revert_change(
     responses((status = 200, body = ListBranchMemoriesResponse), (status = 400, body = ErrorBody),
         (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)),
     security(("api_key" = [])))]
-pub async fn list_memories(
+pub async fn list_branch_memories(
     State(st): State<AppState>,
     Extension(ctx): Extension<Ctx>,
     ApiPath(id): ApiPath<Uuid>,

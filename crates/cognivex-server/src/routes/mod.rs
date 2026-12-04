@@ -117,13 +117,16 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/v1/branches/{id}/changes",
-            get(branches::list_changes).post(branches::write_change),
+            get(branches::list_branch_changes).post(branches::write_branch_change),
         )
         .route(
             "/v1/branches/{id}/changes/{change_id}",
-            axum::routing::delete(branches::revert_change),
+            axum::routing::delete(branches::revert_branch_change),
         )
-        .route("/v1/branches/{id}/memories", get(branches::list_memories))
+        .route(
+            "/v1/branches/{id}/memories",
+            get(branches::list_branch_memories),
+        )
         .route("/v1/branches/{id}/search", post(branches::search_branch))
         .route("/v1/branches/{id}/context", post(branches::branch_context))
         .route("/v1/branches/{id}/compare", get(branches::compare_branch))

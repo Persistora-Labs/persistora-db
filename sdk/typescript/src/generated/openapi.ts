@@ -252,7 +252,7 @@ export interface paths {
          * The branch's changes the caller may still see (overrides and hides of captured
          *     memories it can no longer read are omitted), oldest first.
          */
-        get: operations["list_changes"];
+        get: operations["list_branch_changes"];
         put?: never;
         /**
          * Add a branch-local memory, or override or hide a captured one (the branch's creator;
@@ -260,7 +260,7 @@ export interface paths {
          *     replaces it. New content is embedded by the server provider unless an embedding is
          *     given.
          */
-        post: operations["write_change"];
+        post: operations["write_branch_change"];
         delete?: never;
         options?: never;
         head?: never;
@@ -278,7 +278,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove a change that has not been merged (the branch's creator). */
-        delete: operations["revert_change"];
+        delete: operations["revert_branch_change"];
         options?: never;
         head?: never;
         patch?: never;
@@ -333,7 +333,7 @@ export interface paths {
          * The branch's memories the caller may read now: captured ones with overrides applied
          *     and hidden ones removed, plus branch-local ones. Keyset-paginated by memory id.
          */
-        get: operations["list_memories"];
+        get: operations["list_branch_memories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3614,7 +3614,7 @@ export interface operations {
             };
         };
     };
-    list_changes: {
+    list_branch_changes: {
         parameters: {
             query?: never;
             header?: never;
@@ -3652,7 +3652,7 @@ export interface operations {
             };
         };
     };
-    write_change: {
+    write_branch_change: {
         parameters: {
             query?: never;
             header?: never;
@@ -3721,7 +3721,7 @@ export interface operations {
             };
         };
     };
-    revert_change: {
+    revert_branch_change: {
         parameters: {
             query?: never;
             header?: never;
@@ -3865,7 +3865,7 @@ export interface operations {
             };
         };
     };
-    list_memories: {
+    list_branch_memories: {
         parameters: {
             query?: {
                 /** @description 1..=200, default 50. */

@@ -69,8 +69,8 @@ impl Modify for SecurityAddon {
         snapshots::get_snapshot_memory, snapshots::search_snapshot, snapshots::snapshot_context,
         snapshots::snapshot_diff,
         branches::create_branch, branches::list_branches, branches::get_branch,
-        branches::delete_branch, branches::list_changes, branches::write_change,
-        branches::revert_change, branches::list_memories, branches::search_branch,
+        branches::delete_branch, branches::list_branch_changes, branches::write_branch_change,
+        branches::revert_branch_change, branches::list_branch_memories, branches::search_branch,
         branches::branch_context, branches::compare_branch, branches::merge_branch,
     ),
     components(schemas(
@@ -128,4 +128,26 @@ pub struct ApiDoc;
 
 pub fn spec() -> utoipa::openapi::OpenApi {
     ApiDoc::openapi()
+}
+
+#[cfg(test)]
+mod tests {
+    /// Generated clients key operations by id: a duplicate silently merges two
+    /// endpoints' types (it broke the TypeScript SDK once).
+    #[test]
+    fn operation_ids_are_unique() {
+        let spec = serde_json::to_value(super::spec()).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for (path, item) in spec["paths"].as_object().unwrap() {
+            for (method, op) in item.as_object().unwrap() {
+                if let Some(id) = op.get("operationId").and_then(|v| v.as_str()) {
+                    assert!(
+                        seen.insert(id.to_owned()),
+                        "duplicate operationId {id} at {method} {path}"
+                    );
+                }
+            }
+        }
+        assert!(seen.contains("list_branch_memories"));
+    }
 }
