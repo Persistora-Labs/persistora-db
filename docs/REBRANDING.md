@@ -338,8 +338,8 @@ Found and fixed after the transfer (PR #41):
   `release.yml` already worked (expression `==` ignores case). `verify-transfer.sh`
   compares case-insensitively.
 
-Still to do by the maintainer (§7): GitHub Apps on the org, repository description and
-topics, environments, trusted publishers, Pages.
+Still to do by the maintainer (§7): GitHub Apps on the org, environment reviewers,
+trusted publishers, redeploying Pages after the launch-materials PR.
 
 ## 5. Release path: v0.4.0-alpha.1 (path B)
 
@@ -447,5 +447,5 @@ deployed, and nothing here claims it is live.
 - [ ] Add trusted publishers: PyPI pending publisher `persistora`; npm org `persistora-labs`.
 - [ ] Enable Pages and deploy the site (§6); verify the public URL before announcing it.
 - [ ] Approve release path B (`v0.4.0-alpha.1`, §5), review and merge PR #41, then RELEASE_CHECKLIST.md; nothing is tagged until then.
-- [ ] Set the repository description and topics (FINAL_STATUS_2026-12-05.md §4).
+- [x] Set the repository description, homepage and topics (done 2026-12-04, FINAL_STATUS_2026-12-05.md §4).
 - [ ] After the first release: make the three GHCR packages public (RELEASE_CHECKLIST.md §4).

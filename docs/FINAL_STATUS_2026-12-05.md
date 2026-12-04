@@ -86,8 +86,8 @@ Audited the rebrand of PR #39; fixed what remained:
 - Intentional legacy identifiers stay (REBRANDING.md §3), and so does the Compose
   legacy-volume guard.
 
-Repository **description and topics are still empty** (settings: maintainer). Exact command
-(admin):
+Repository **description, homepage and topics were set on 2026-12-04** at the maintainer's
+request (verified with `gh api repos/Persistora-Labs/persistora-db`). Command used:
 
 ```bash
 gh repo edit Persistora-Labs/persistora-db \
@@ -131,7 +131,7 @@ curl -s https://persistora-labs.github.io/persistora-db/ | grep -c '0.4.0-alpha.
    `github-pages`; create `pypi` and `npm` (tag rule `v*`, required reviewer). Check:
    `gh api repos/Persistora-Labs/persistora-db/environments --jq '.environments[] | {name, rules: [.protection_rules[].type]}'`
    (each needs `required_reviewers` and `branch_policy`).
-2. Set the description and topics (§4).
+2. ~~Set the description and topics (§4).~~ Done 2026-12-04.
 3. Review and merge the launch-materials PR (merge commit). Record its merge commit as
    `SHA`.
 4. `gh workflow run release-dry-run.yml --ref main`; wait for it and for the push CI on
