@@ -2,7 +2,7 @@
 
 **Open-source, governed memory infrastructure for autonomous AI agents.**
 `v0.3.0-alpha.1` · public alpha, **not production-ready** · Apache-2.0 ·
-<https://github.com/persistora-labs/persistora-db>
+<https://github.com/Persistora-Labs/persistora-db>
 
 ## The problem
 
@@ -73,7 +73,7 @@ Every claim here has a CI run behind it ([DEVELOPMENT_STATUS.md](../../DEVELOPME
 ## Try it
 
 ```bash
-git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
 bash scripts/quickstart.sh   # PostgreSQL + Persistora + Studio, seeded with a demo conflict
 ```
 

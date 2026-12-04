@@ -74,7 +74,7 @@ Because `core` has no I/O, validation and ranking are unit- and property-testabl
 
 ## Invariants
 
-The repository's [`AGENTS.md`](https://github.com/persistora-labs/persistora-db/blob/main/AGENTS.md)
+The repository's [`AGENTS.md`](https://github.com/Persistora-Labs/persistora-db/blob/main/AGENTS.md)
 lists the invariants every change must keep. A few that shape the architecture:
 
 - Identity comes from credentials only.
@@ -106,6 +106,6 @@ lists the invariants every change must keep. A few that shape the architecture:
 - Every request performs an API-key lookup (no cache), so revocation is immediate.
 - Vector search relies on pgvector HNSW with post-filtering; small candidate sets use exact search.
 
-More: [ARCHITECTURE.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/ARCHITECTURE.md) ·
-[ADRs](https://github.com/persistora-labs/persistora-db/tree/main/docs/adr) ·
-[distributed design (planned)](https://github.com/persistora-labs/persistora-db/blob/main/docs/DISTRIBUTED_DESIGN.md).
+More: [ARCHITECTURE.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/ARCHITECTURE.md) ·
+[ADRs](https://github.com/Persistora-Labs/persistora-db/tree/main/docs/adr) ·
+[distributed design (planned)](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/DISTRIBUTED_DESIGN.md).

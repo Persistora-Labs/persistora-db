@@ -10,7 +10,7 @@ const rawBase = process.env.PERSISTORA_BASE ?? "/persistora-db";
 const base = rawBase === "" || rawBase === "/" ? "/" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
 const baseSlash = base === "/" ? "/" : `${base}/`;
 
-const repo = "https://github.com/persistora-labs/persistora-db";
+const repo = "https://github.com/Persistora-Labs/persistora-db";
 const ogImage = new URL(`${baseSlash}images/studio/05-conflict-assessment.png`, site).href;
 
 export default defineConfig({

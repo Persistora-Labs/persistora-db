@@ -40,13 +40,13 @@ annotations:
   artifacthub.io/category: database
   artifacthub.io/links: |
     - name: Documentation
-      url: https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/KUBERNETES.md
+      url: https://github.com/Persistora-Labs/persistora-db/blob/main/docs/deployment/KUBERNETES.md
     - name: Chart README
-      url: https://github.com/persistora-labs/persistora-db/blob/main/charts/persistora-db/README.md
+      url: https://github.com/Persistora-Labs/persistora-db/blob/main/charts/persistora-db/README.md
     - name: support
-      url: https://github.com/persistora-labs/persistora-db/issues
+      url: https://github.com/Persistora-Labs/persistora-db/issues
     - name: Security policy
-      url: https://github.com/persistora-labs/persistora-db/security/policy
+      url: https://github.com/Persistora-Labs/persistora-db/security/policy
   artifacthub.io/images: |
     - name: persistora
       image: ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1
@@ -60,9 +60,9 @@ annotations:
         - linux/arm64
   artifacthub.io/screenshots: |
     - title: Conflict resolution in Studio
-      url: https://raw.githubusercontent.com/persistora-labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/05-conflict-assessment.png
+      url: https://raw.githubusercontent.com/Persistora-Labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/05-conflict-assessment.png
     - title: Fact timeline
-      url: https://raw.githubusercontent.com/persistora-labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/07-fact-timeline.png
+      url: https://raw.githubusercontent.com/Persistora-Labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/07-fact-timeline.png
   artifacthub.io/changes: |
     - kind: added
       description: Memory intelligence (structured facts, deterministic conflicts, supersession, relationships, context compilation)
@@ -173,9 +173,9 @@ Suggested location: `crates/persistora-mcp/server.json` (outside this change, be
   "title": "Persistora",
   "description": "Governed memory for AI agents: facts with history, conflict checks, context. Alpha.",
   "version": "0.3.0-alpha.1",
-  "websiteUrl": "https://github.com/persistora-labs/persistora-db",
+  "websiteUrl": "https://github.com/Persistora-Labs/persistora-db",
   "repository": {
-    "url": "https://github.com/persistora-labs/persistora-db",
+    "url": "https://github.com/Persistora-Labs/persistora-db",
     "source": "github",
     "subfolder": "crates/persistora-mcp"
   },

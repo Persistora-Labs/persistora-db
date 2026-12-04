@@ -45,8 +45,8 @@ Verified on 2026-12-03 (Phase 9 baseline):
 
 | Commit | What it is | CI | Release dry run on this exact SHA |
 |---|---|---|---|
-| `79906f08a4717d48dc562e9c119846f0203e3a0e` | Phase 7 release candidate (merged as PR #29), on `main` (`compare main...79906f0` → `behind`) | [47199393798](https://github.com/persistora-labs/persistora-db/actions/runs/47199393798) success | **none yet.** [47189699557](https://github.com/persistora-labs/persistora-db/actions/runs/47189699557) passed on `999ae1a`, whose tree is identical, but the pre-flight requires the exact SHA |
-| `f9382292de2b804fef2fdf20966860a1d5d1e895` | `main` after Phase 8 (PR #33, which contains #30–#32): adds the experimental SQL subset, change feed and lifecycle | [47257193118](https://github.com/persistora-labs/persistora-db/actions/runs/47257193118) success | none yet (the Phase 8 PR dry run [47214791168](https://github.com/persistora-labs/persistora-db/actions/runs/47214791168) ran on the PR head) |
+| `79906f08a4717d48dc562e9c119846f0203e3a0e` | Phase 7 release candidate (merged as PR #29), on `main` (`compare main...79906f0` → `behind`) | [47199393798](https://github.com/Persistora-Labs/persistora-db/actions/runs/47199393798) success | **none yet.** [47189699557](https://github.com/Persistora-Labs/persistora-db/actions/runs/47189699557) passed on `999ae1a`, whose tree is identical, but the pre-flight requires the exact SHA |
+| `f9382292de2b804fef2fdf20966860a1d5d1e895` | `main` after Phase 8 (PR #33, which contains #30–#32): adds the experimental SQL subset, change feed and lifecycle | [47257193118](https://github.com/Persistora-Labs/persistora-db/actions/runs/47257193118) success | none yet (the Phase 8 PR dry run [47214791168](https://github.com/Persistora-Labs/persistora-db/actions/runs/47214791168) ran on the PR head) |
 
 Both commits carry version `0.3.0-alpha.1` everywhere (`scripts/check-versions.sh`).
 Phase 9 (snapshots, new MCP tools, flagship example) is **v0.4 experimental work** on
@@ -250,16 +250,16 @@ release is skipped. That is expected.
 
 ```bash
 V=0.3.0-alpha.1
-ID='^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
+ID='^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
 ISS=https://token.actions.githubusercontent.com
 for img in ghcr.io/persistora-labs/persistora-db ghcr.io/persistora-labs/persistora-studio; do
   docker buildx imagetools inspect "$img:$V"      # linux/amd64 and linux/arm64
   cosign verify "$img:$V" --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" > /dev/null && echo "signed: $img"
-  gh attestation verify "oci://$img:$V" --repo persistora-labs/persistora-db
+  gh attestation verify "oci://$img:$V" --repo Persistora-Labs/persistora-db
 done
 cosign verify "ghcr.io/persistora-labs/charts/persistora-db:$V" --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" > /dev/null && echo "signed: chart"
 helm pull oci://ghcr.io/persistora-labs/charts/persistora-db --version "$V"
-gh attestation verify "persistora-$V.tgz" --repo persistora-labs/persistora-db
+gh attestation verify "persistora-db-$V.tgz" --repo Persistora-Labs/persistora-db
 helm show values "persistora-db-$V.tgz" | grep 'digest: "sha256:'   # two lines: server, Studio
 ```
 
@@ -297,7 +297,7 @@ Check in clean environments:
 ```bash
 python3 -m venv /tmp/cx && /tmp/cx/bin/pip install persistora==0.3.0a1 \
   && /tmp/cx/bin/python -c "import persistora, importlib.metadata as m; print(m.version('persistora'), persistora.Persistora)"
-pipx run pypi-attestations verify pypi --repository https://github.com/persistora-labs/persistora-db \
+pipx run pypi-attestations verify pypi --repository https://github.com/Persistora-Labs/persistora-db \
   pypi:persistora-0.3.0a1-py3-none-any.whl
 npm view @persistora-labs/sdk@0.3.0-alpha.1 version dist-tags   # `next` = 0.3.0-alpha.1, no `latest` change
 mkdir /tmp/cxjs && cd /tmp/cxjs && npm init -y > /dev/null && npm install @persistora-labs/sdk@0.3.0-alpha.1 \

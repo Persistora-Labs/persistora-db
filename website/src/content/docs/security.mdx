@@ -7,11 +7,11 @@ import { Aside } from "@astrojs/starlight/components";
 
 <Aside type="tip" title="Report a vulnerability privately">
 Please **do not** open public issues for security problems. Report through
-[GitHub Security Advisories](https://github.com/persistora-labs/persistora-db/security/advisories/new)
+[GitHub Security Advisories](https://github.com/Persistora-Labs/persistora-db/security/advisories/new)
 with the affected version or commit, a description, reproduction steps and impact. The
 project aims to acknowledge reports within 5 business days. Persistora is pre-release
 (0.3.0-alpha.1, unreleased): only the latest `main` receives fixes.
-[Security policy](https://github.com/persistora-labs/persistora-db/blob/main/SECURITY.md).
+[Security policy](https://github.com/Persistora-Labs/persistora-db/blob/main/SECURITY.md).
 </Aside>
 
 Persistora has had **no external security audit**. Everything below is the design as
@@ -100,7 +100,7 @@ bypass or alter row-level security. The synthetic, hand-labelled access-control
 evaluation (5 callers, 77 checks over every read surface and vector strategy, plus
 another tenant) found 0 leaks; like every evaluation here it measures the rules on curated
 cases, not real-world deployments.
-Evidence: [development status](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md).
+Evidence: [development status](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md).
 
 ## Residual risks
 
@@ -119,6 +119,6 @@ Evidence: [development status](https://github.com/persistora-labs/persistora-db/
 PostgreSQL-level encryption), field-level encryption, fine-grained ACLs beyond
 private/tenant, external audit sinks, globally shared rate limiting.
 
-Sources: [SECURITY_MODEL.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/SECURITY_MODEL.md) ·
-[THREAT_MODEL.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/THREAT_MODEL.md) ·
+Sources: [SECURITY_MODEL.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/SECURITY_MODEL.md) ·
+[THREAT_MODEL.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/THREAT_MODEL.md) ·
 [Studio threat model](../studio/#threat-model-in-short).

@@ -12,7 +12,7 @@ PostgreSQL.
 ## Build from source (works today)
 
 ```bash
-git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
 docker buildx build --build-arg PERSISTORA_GIT_COMMIT=$(git rev-parse HEAD) -t persistora:dev .
 ```
 
@@ -84,12 +84,12 @@ verifiable with:
 ```bash
 # available after the first release is published
 cosign verify ghcr.io/persistora-labs/persistora-db:<version> \
-  --certificate-identity-regexp '^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/persistora-labs/persistora-db:<version> --repo persistora-labs/persistora-db
+gh attestation verify oci://ghcr.io/persistora-labs/persistora-db:<version> --repo Persistora-Labs/persistora-db
 ```
 
 The `tls` feature needs CMake, Perl and a C compiler in the builder (the Dockerfile
 installs them). Cross-building arm64 under QEMU works but is much slower than native runners.
 
-Source: [deployment/DOCKER.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/DOCKER.md).
+Source: [deployment/DOCKER.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/deployment/DOCKER.md).

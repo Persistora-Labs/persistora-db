@@ -8,12 +8,12 @@ body:
         Thanks for reporting. Before you start:
 
         - **Security vulnerabilities must not be reported here.** Use the private process in
-          [SECURITY.md](https://github.com/persistora-labs/persistora-db/blob/main/SECURITY.md)
+          [SECURITY.md](https://github.com/Persistora-Labs/persistora-db/blob/main/SECURITY.md)
           (GitHub private vulnerability reporting).
         - **Never paste API keys (`cvx_…`), admin or metrics tokens, database URLs with
           passwords, or real memory content.** Use synthetic data. Request ids are fine:
           they contain no content.
-        - Persistora is an alpha. Check [DEVELOPMENT_STATUS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md)
+        - Persistora is an alpha. Check [DEVELOPMENT_STATUS.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md)
           for known limitations first.
   - type: textarea
     id: what-happened

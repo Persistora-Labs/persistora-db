@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only check that the repository transfer to persistora-labs/persistora-db kept
+# Read-only check that the repository transfer to Persistora-Labs/persistora-db kept
 # everything (docs/REBRANDING.md §4). It changes nothing on GitHub or in the clone, and
 # never prints a token.
 #
@@ -11,8 +11,12 @@
 set -euo pipefail
 
 OLD=vsakati6691/COGNIVEX
-NEW=persistora-labs/persistora-db
+# Canonical spelling, exactly as GitHub reports it (`full_name`). GitHub matches owner and
+# repository names case-insensitively, so every comparison below goes through `lower`; the
+# repository id is the identity check that cannot be spoofed by a look-alike name.
+NEW=Persistora-Labs/persistora-db
 REPO_ID=1480315911
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 # Baseline recorded on 2026-12-04 before the transfer (docs/REBRANDING.md §4.0).
 MIN_BRANCHES=45
 MIN_PRS=39
@@ -38,7 +42,7 @@ bad() { echo "FAIL: $*"; failures=$((failures + 1)); }
 if info=$(gh api "repos/$target" --jq '[.id, .full_name, .default_branch, .visibility] | @tsv' 2>/dev/null); then
   IFS=$'\t' read -r id name branch visibility <<< "$info"
   [[ "$id" == "$REPO_ID" ]] && ok "repository id $id unchanged" || bad "repository id is $id, expected $REPO_ID (a new repository, not a transfer?)"
-  [[ "$name" == "$target" ]] && ok "canonical name $name" || bad "canonical name is $name, expected $target"
+  [[ "$(lower "$name")" == "$(lower "$target")" ]] && ok "canonical name $name" || bad "canonical name is $name, expected $target"
   [[ "$branch" == main ]] && ok "default branch main" || bad "default branch is $branch"
   ok "visibility $visibility"
 else
@@ -107,7 +111,7 @@ done
 url=$(git remote get-url origin 2>/dev/null || echo none)
 if (( before )); then
   ok "origin is $url"
-elif [[ "$url" == "https://github.com/$NEW.git" || "$url" == "git@github.com:$NEW.git" ]]; then
+elif [[ "$(lower "$url")" == "$(lower "https://github.com/$NEW.git")" || "$(lower "$url")" == "$(lower "git@github.com:$NEW.git")" ]]; then
   ok "origin is $url"
 else
   bad "origin is $url; run: git remote set-url origin https://github.com/$NEW.git"

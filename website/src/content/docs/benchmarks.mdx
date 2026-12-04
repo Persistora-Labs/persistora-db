@@ -12,8 +12,8 @@ including each other across runs. The LoCoMo numbers below are **retrieval-only*
 is no answer model or judge, so they are **not QA scores** and cannot be compared with the
 LoCoMo or LongMemEval scores other memory systems publish. Every figure on this page is
 copied from the repository's
-[BENCHMARKS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/BENCHMARKS.md) or
-[DEVELOPMENT_STATUS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md),
+[BENCHMARKS.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/BENCHMARKS.md) or
+[DEVELOPMENT_STATUS.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md),
 which link each CI run.
 </Aside>
 
@@ -44,7 +44,7 @@ same hardware with equivalent recall targets and published configuration**; comm
 
 ## CI smoke: Persistora and Qdrant on the same runner, with warm-up and ANALYZE
 
-Commit `b62357d`, [run 47013000215](https://github.com/persistora-labs/persistora-db/actions/runs/47013000215),
+Commit `b62357d`, [run 47013000215](https://github.com/Persistora-Labs/persistora-db/actions/runs/47013000215),
 job "benchmark comparison smoke". 10,000 records, 384-d, k = 10, seed 42, one shared
 runner, Persistora `exact_threshold` 2000, Qdrant HNSW m 16, ef_construct 64, `hnsw_ef` 100;
 20 untimed warm-up queries per workload and strategy for both systems; `ANALYZE memories`
@@ -83,7 +83,7 @@ PostgreSQL's. **These are smoke figures from one shared runner, not a ranking of
 
 ## LoCoMo, retrieval only
 
-Commit `fbd5331`, [run 47016302750](https://github.com/persistora-labs/persistora-db/actions/runs/47016302750).
+Commit `fbd5331`, [run 47016302750](https://github.com/Persistora-Labs/persistora-db/actions/runs/47016302750).
 This run measures retrieval only. **There is no LLM reader or judge, so the numbers are
 not comparable with published LoCoMo QA scores.** Data: `locomo10.json` from a pinned
 commit (CC BY-NC 4.0), downloaded at run time and never committed; one fresh tenant per
@@ -111,7 +111,7 @@ A change that divided the keyword rank by memory length lowered LoCoMo recall@10
 ## Synthetic evaluations
 
 Hand-labelled fixtures, deterministic, no LLM; one fresh tenant per evaluation; CI
-[run 47014668602](https://github.com/persistora-labs/persistora-db/actions/runs/47014668602).
+[run 47014668602](https://github.com/Persistora-Labs/persistora-db/actions/runs/47014668602).
 **These measure the rules on curated cases, not real-world memory quality.**
 
 | Evaluation | Result |
@@ -133,4 +133,4 @@ Hand-labelled fixtures, deterministic, no LLM; one fresh tenant per evaluation; 
 - Any QA-level evaluation with an answer model.
 
 Older smoke runs, EXPLAIN plans and the recall-tuning history are in
-[BENCHMARKS.md §5](https://github.com/persistora-labs/persistora-db/blob/main/docs/BENCHMARKS.md#5-recorded-runs).
+[BENCHMARKS.md §5](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/BENCHMARKS.md#5-recorded-runs).
