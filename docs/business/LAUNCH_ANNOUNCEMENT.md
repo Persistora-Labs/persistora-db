@@ -146,7 +146,7 @@ Social-length variants for LinkedIn, Hacker News and Reddit are in
 |---|---|
 | Maintainer approved release path B; `v0.4.0-alpha.1` tagged by the maintainer; `release.yml` green; both images and the chart pullable anonymously; cosign verification with the identity above succeeds | ☐ |
 | `persistora==0.4.0a1` on PyPI and `@persistora-labs/sdk@0.4.0-alpha.1` on npm (dist-tag `next`), or the install lines removed | ☐ |
-| Website <https://persistora-labs.github.io/persistora-db/> deployed before it is linked (not deployed as of 2026-12-04) | ☐ |
+| Website <https://persistora-labs.github.io/persistora-db/> redeployed from `main` after PR #42 and showing 0.4.0-alpha.1 before it is linked (first deployed 2026-12-04 from `915f342`) | ☐ |
 | Every link resolves on `main` at the tag | ☐ |
 | Competitor sentence re-checked against vendor pages on the day (they change) | ☐ |
 | "What it does" and "Experimental" match the README at the tag | ☐ |

@@ -42,7 +42,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 | Tag `v0.4.0-alpha.1`; `release.yml` publishes `ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1`, `ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1` and `oci://ghcr.io/persistora-labs/charts/persistora-db` `0.4.0-alpha.1` | **maintainer only** | not tagged |
 | SDKs: PyPI `persistora==0.4.0a1`, npm `@persistora-labs/sdk@0.4.0-alpha.1` (dist-tag `next`) | **maintainer only** | not published |
 | Fresh install from the published chart verified (the `verify` job of `release.yml`) | maintainer / CI | open (needs the tag) |
-| Website <https://persistora-labs.github.io/persistora-db/> | maintainer | built in CI, **not deployed** |
+| Website <https://persistora-labs.github.io/persistora-db/> | maintainer | deployed by the maintainer from `915f342` on 2026-12-04 (HTTP 200); redeploy from `main` after PR #42 so it shows 0.4.0-alpha.1 |
 | Every link and claim in [LAUNCH_ANNOUNCEMENT.md](LAUNCH_ANNOUNCEMENT.md) re-checked on launch day | whoever publishes | — |
 
 ## 4. Channels

@@ -23,10 +23,10 @@ and [BENCHMARKS.md](../BENCHMARKS.md), with their caveats; competitor facts only
 
 ## 1. GitHub repository description and topics
 
-State on 2026-12-02 (read with `gh repo view`, before the transfer): description empty,
-no topics, no homepage, Discussions off. Re-read it before applying anything. Set the
-homepage to <https://persistora-labs.github.io/persistora-db/> only after the website is
-deployed (it is built in CI but **not deployed**).
+State on 2026-12-04 (after the transfer): description, homepage
+(<https://persistora-labs.github.io/persistora-db/>, deployed) and 12 topics are **set**.
+Discussions off. Two suggested topics are still missing: `model-context-protocol`,
+`vector-search` (command in FINAL_STATUS_2026-12-05.md §4).
 
 **Description** (GitHub allows up to 350 characters; this is 179):
 
@@ -296,8 +296,8 @@ See [LAUNCH_ANNOUNCEMENT.md](../business/LAUNCH_ANNOUNCEMENT.md#short-version-ab
 | 1 | **Enable private vulnerability reporting** (Settings → Advanced Security → Private vulnerability reporting → Enable). On 2026-12-02 the API reported it **disabled**, so the reporting link in SECURITY.md does not offer the form | SECURITY.md relies on it |
 | 2 | Review and merge the PR that adds this kit (agents never merge) | — |
 | 3 | Approve release path B; tag `v0.4.0-alpha.1`; let `release.yml` publish `ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1`, `ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1` and `oci://ghcr.io/persistora-labs/charts/persistora-db` `0.4.0-alpha.1`; make the GHCR packages public; re-run `verify`; publish `persistora==0.4.0a1` (PyPI) and `@persistora-labs/sdk@0.4.0-alpha.1` (npm, dist-tag `next`) | Everything below links to published artifacts |
-| 3a | Deploy the website <https://persistora-labs.github.io/persistora-db/> (built in CI, not deployed) | Homepage link (§1) |
-| 4 | Set the description and topics (§1) | Discoverability |
+| 3a | Redeploy the website <https://persistora-labs.github.io/persistora-db/> from `main` after PR #42 (first deployed 2026-12-04 from `915f342`) | Homepage link (§1) |
+| 4 | ~~Set the description and topics (§1)~~ done 2026-12-04; add the two missing topics | Discoverability |
 | 5 | Create the labels (§7), then the good first issues ([GOOD_FIRST_ISSUES.md](GOOD_FIRST_ISSUES.md)) after re-checking them against `main` | Contributor on-ramp |
 | 6 | Apply the README patch (§2) in a reviewed PR | First impression |
 | 7 | Artifact Hub listing ([REGISTRIES.md §1](REGISTRIES.md#1-artifact-hub-listing-for-the-helm-chart)) | Chart discoverability |

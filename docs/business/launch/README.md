@@ -13,7 +13,7 @@ approved the text.
 | Positioning | Open-source, governed memory infrastructure for autonomous AI agents |
 | License, platform | Apache-2.0; PostgreSQL ≥15 + pgvector |
 | Repository | <https://github.com/Persistora-Labs/persistora-db> (transfer complete; repository id 1480315911 unchanged; old `vsakati6691/COGNIVEX` URLs redirect) |
-| Website (target) | <https://persistora-labs.github.io/persistora-db/>: **not deployed yet** |
+| Website | <https://persistora-labs.github.io/persistora-db/>: deployed by the maintainer from `915f342` on 2026-12-04 (HTTP 200); redeploy from `main` after PR #42 so it shows 0.4.0-alpha.1 |
 | Artifacts (none published yet) | `ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1`, `ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1`, `oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.4.0-alpha.1`, PyPI `persistora==0.4.0a1`, npm `@persistora-labs/sdk@0.4.0-alpha.1` (dist-tag `next`), MCP Registry `io.github.persistora-labs/persistora-db` |
 | Signature identity (cosign) | `^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v`, issuer `https://token.actions.githubusercontent.com` |
 | **Experimental** in `v0.4.0-alpha.1` | SQL query interface, transactional event streams (change feed), lifecycle policies, memory snapshots, writable memory branches, OIDC authentication |

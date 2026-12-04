@@ -122,7 +122,7 @@ On LoCoMo, retrieval only with no embedding provider (keyword + filters), recall
 **Launch:**
 - release pre-flight and provenance;
 - three use-case demos;
-- a static website (not deployed);
+- a static website (deployed to GitHub Pages on 2026-12-04);
 - a launch kit (nothing published).
 
 Evidence: DEVELOPMENT_STATUS "Phase 6".

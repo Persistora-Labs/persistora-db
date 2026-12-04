@@ -26,9 +26,9 @@ Sigstore signing; PyPI and npm use OIDC trusted publishing.
 > `transfer verified`). The proposed first public alpha is **`v0.4.0-alpha.1` from
 > `main`** (release **path B**, [REBRANDING.md §5](REBRANDING.md#5-release-path-v040-alpha1-path-b)):
 > the rebranded `main` with the six v0.4 features labelled **experimental** in the
-> release notes. It needs the maintainer's explicit approval; nothing is tagged until then.
-> Path A (backport the rebrand to `79906f0` as `v0.4.0-alpha.1`) stays documented but is
-> not recommended for the 2026-12-05 deadline (39 conflicting file patches).
+> release notes. The maintainer merged the version bump (PR #41, `2db1b0b`); nothing is
+> tagged until the maintainer tags. Path A (a rebranded `v0.3.0-alpha.1` backported to
+> `79906f0`) was **not taken**; the record is in REBRANDING.md §5.
 
 The version bump and the post-transfer fixes are on `main`
 ([#41](https://github.com/Persistora-Labs/persistora-db/pull/41), merge commit
