@@ -72,7 +72,9 @@ def main():
 
     # Phase 9 tools over existing capabilities.
     assert {"memory_store_batch", "memory_query", "memory_events", "lifecycle_apply",
-            "snapshot_create", "snapshot_search", "snapshot_diff"} <= set(tools), tools
+            "snapshot_create", "snapshot_search", "snapshot_diff", "branch_create",
+            "branch_compare", "branch_merge"} <= set(tools), tools
+    assert "branch_delete" not in tools and "snapshot_delete" not in tools, tools
     batch = call("memory_store_batch", {"memories": [
         {"memory_type": "semantic", "content": "MCP batch: the deploy window is Tuesday"},
         {"memory_type": "semantic", "content": "MCP batch: the on-call rota is weekly"}]})
@@ -91,6 +93,20 @@ def main():
     assert hits and later["id"] not in [h["id"] for h in hits], hits
     diff = call("snapshot_diff", {"id": snap["id"]})
     assert any(e["memory_id"] == later["id"] and e["kind"] == "added" for e in diff["entries"]), diff
+    # Branches: write in the branch, compare; merging is refused without the operator opt-in.
+    br = call("branch_create", {"snapshot_id": snap["id"], "name": "mcp-smoke"})
+    ch = call("branch_override", {"id": br["id"], "memory_id": new["id"],
+                                  "content": "atlas moved to us-east-2 and eu-central-1"})
+    assert ch["kind"] == "override" and ch["memory_id"] == new["id"], ch
+    bhits = call("branch_search", {"id": br["id"], "query": "atlas eu-central-1"})["data"]["results"]
+    assert any("eu-central-1" in h["content"] for h in bhits), bhits
+    cmp = call("branch_compare", {"id": br["id"]})["data"]
+    assert [e["state"] for e in cmp["entries"]] == ["ready"] and cmp["entries"][0]["token"], cmp
+    refused = rpc("tools/call", {"name": "branch_merge", "arguments": {
+        "id": br["id"], "items": [{"change_id": ch["change_id"], "token": cmp["entries"][0]["token"]}]}})
+    assert refused["result"]["isError"] is True, refused
+    live = call("memory_search", {"query": "atlas eu-central-1"})["data"]["results"]
+    assert not any("eu-central-1" in r["content"] for r in live), live
     # Lifecycle apply is a dry run unless the operator allowed otherwise.
     denied = rpc("tools/call", {"name": "lifecycle_apply", "arguments": {"items": [], "dry_run": False}})
     assert denied["result"]["isError"] is True, denied

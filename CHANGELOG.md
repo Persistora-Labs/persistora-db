@@ -3,6 +3,30 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 10 (one combined PR; lands when it is merged)
+
+v0.4 development. Nothing is tagged or published.
+
+### Added
+- **Writable memory branches (experimental)** (ADR 0015 §5, docs/BRANCHES.md).
+  - `POST/GET /v1/branches`, `GET/DELETE /v1/branches/{id}`, `…/changes` (add, override,
+    hide; revert), `…/memories`, `…/search`, `…/context`, `…/compare`, `…/merge`.
+  - A branch is a copy-on-write overlay on a snapshot. Its changes are invisible to
+    authoritative reads.
+  - The three-way, field-level comparison has the states ready, rebasable, conflict,
+    stale, unavailable and applied. A token-checked merge applies approved changes in
+    one transaction through the versioned, audited path.
+  - Purge removes every change derived from a memory. A snapshot with branches cannot
+    be deleted.
+  - Quotas: `COGNIVEX_MAX_BRANCHES_PER_TENANT`, `COGNIVEX_MAX_BRANCH_CHANGES`,
+    `COGNIVEX_MAX_BRANCH_BYTES`.
+  - Clients: Rust, Python `db.branches`, TypeScript `client.branches`, CLI `cognivex branch …`.
+  - MCP `branch_*` tools. `branch_merge` requires `COGNIVEX_MCP_ALLOW_BRANCH_MERGE=true`.
+
+### Fixed
+- OpenAPI operation ids are unique, and a unit test enforces it. A duplicate merged two
+  endpoints in the generated TypeScript types.
+
 ## [Unreleased] — Phase 9 (one combined PR from `phase9/combined`; lands when it is merged)
 
 v0.4 development. Nothing is tagged or published. The `v0.3.0-alpha.1` decision is

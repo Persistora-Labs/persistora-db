@@ -2,12 +2,14 @@
 //! reaches storage. Limits are explicit so resource usage per request is bounded.
 
 use crate::api::{
-    CompileContextRequest, ConsolidationRequest, CreateAgentRequest, CreateLifecyclePolicyRequest,
+    BranchChangeKind, BranchChangeRequest, BranchOverride, CompileContextRequest,
+    ConsolidationRequest, CreateAgentRequest, CreateBranchRequest, CreateLifecyclePolicyRequest,
     CreateMemoryRequest, CreateRelationRequest, CreateSnapshotRequest, CreateTenantRequest,
     DetectConflictsRequest, Granularity, KeywordRanking, LifecycleAction, LifecycleApplyRequest,
     LifecyclePreviewRequest, ListAuditParams, ListMemoriesParams, ListSnapshotMemoriesParams,
-    RelationshipsParams, SearchFilters, SearchRequest, SnapshotDiffParams, SnapshotFilters,
-    SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
+    MergeBranchRequest, RelationshipsParams, SearchFilters, SearchRequest, SnapshotDiffParams,
+    SnapshotFilters, SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest,
+    decode_memory_cursor,
 };
 use crate::error::ValidationError;
 use crate::model::{Fact, MemoryType, RelationType};
@@ -966,9 +968,222 @@ pub fn validate_snapshot_context(r: &CompileContextRequest, limits: &Limits) -> 
     validate_compile_context(r, limits)
 }
 
+/// Most changes approved by one merge call.
+pub const MAX_MERGE_ITEMS: usize = 100;
+
+pub fn validate_create_branch(r: &CreateBranchRequest) -> VResult {
+    validate_name("name", &r.name)?;
+    opt_text("description", r.description.as_deref(), 1024)
+}
+
+/// Fields of an override: the update rules for each given field, at least one field,
+/// and an embedding only together with new content.
+pub fn validate_branch_override(o: &BranchOverride, limits: &Limits) -> VResult {
+    if o.is_empty() {
+        return Err(err("changes", "must set at least one field"));
+    }
+    if let Some(c) = &o.content {
+        validate_content(c, limits)?;
+    }
+    if let Some(m) = &o.metadata {
+        validate_json_object("changes.metadata", m, limits)?;
+    }
+    if let Some(f) = &o.fact {
+        validate_fact("changes.fact", f)?;
+    }
+    unit_interval("changes.confidence", o.confidence)?;
+    unit_interval("changes.importance", o.importance)?;
+    validity(o.valid_from, o.valid_to)?;
+    match (&o.embedding, &o.content) {
+        (Some(_), None) => {
+            return Err(err("changes.embedding", "may only be set with new content"));
+        }
+        (Some(e), Some(_)) => {
+            validate_embedding("changes.embedding", e, limits.max_embedding_dim)?;
+            if o.embedding_model.is_none() {
+                return Err(err(
+                    "changes.embedding_model",
+                    "is required when an embedding is supplied",
+                ));
+            }
+        }
+        (None, _) => {
+            if o.embedding_model.is_some() || o.embedding_model_version.is_some() {
+                return Err(err(
+                    "changes.embedding_model",
+                    "may only be set together with an embedding",
+                ));
+            }
+        }
+    }
+    opt_text("changes.embedding_model", o.embedding_model.as_deref(), 256)?;
+    opt_text(
+        "changes.embedding_model_version",
+        o.embedding_model_version.as_deref(),
+        128,
+    )
+}
+
+/// A branch change: the right fields for its kind, each validated as on create/update.
+/// Branch-local memories take no idempotency key, deduplication, segmentation or expiry.
+pub fn validate_branch_change(r: &BranchChangeRequest, limits: &Limits) -> VResult {
+    match r.kind {
+        BranchChangeKind::Add => {
+            if r.memory_id.is_some() || r.changes.is_some() {
+                return Err(err("kind", "`add` takes `memory` only"));
+            }
+            let m = r
+                .memory
+                .as_ref()
+                .ok_or_else(|| err("memory", "is required for `add`"))?;
+            if m.idempotency_key.is_some()
+                || m.deduplicate.is_some()
+                || m.segmentation.is_some()
+                || m.expires_at.is_some()
+                || m.ttl_seconds.is_some()
+            {
+                return Err(err(
+                    "memory",
+                    "idempotency_key, deduplicate, segmentation, expires_at and ttl_seconds                      are not supported in a branch",
+                ));
+            }
+            validate_create(m, limits)
+        }
+        BranchChangeKind::Override => {
+            if r.memory.is_some() || r.memory_id.is_none() {
+                return Err(err("kind", "`override` takes `memory_id` and `changes`"));
+            }
+            let o = r
+                .changes
+                .as_ref()
+                .ok_or_else(|| err("changes", "is required for `override`"))?;
+            validate_branch_override(o, limits)
+        }
+        BranchChangeKind::Hide => {
+            if r.memory.is_some() || r.changes.is_some() || r.memory_id.is_none() {
+                return Err(err("kind", "`hide` takes `memory_id` only"));
+            }
+            Ok(())
+        }
+    }
+}
+
+pub fn validate_merge_branch(r: &MergeBranchRequest) -> VResult {
+    if r.items.is_empty() || r.items.len() > MAX_MERGE_ITEMS {
+        return Err(err(
+            "items",
+            format!("must list 1..={MAX_MERGE_ITEMS} changes"),
+        ));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for i in &r.items {
+        if !seen.insert(i.change_id) {
+            return Err(err("items", "lists a change more than once"));
+        }
+        if i.token.len() != 32 || !i.token.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(err(
+                "items.token",
+                "must be the 32-character token from compare",
+            ));
+        }
+    }
+    opt_text("change_reason", r.change_reason.as_deref(), 1024)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn branch_rules() {
+        use crate::api::{BranchChangeKind as K, MergeItem};
+        let l = Limits::default();
+        let mem = |c: &str| CreateMemoryRequest {
+            memory_type: MemoryType::Semantic,
+            content: c.into(),
+            metadata: None,
+            embedding: None,
+            embedding_model: None,
+            embedding_model_version: None,
+            user_id: None,
+            source: None,
+            provenance: None,
+            confidence: None,
+            importance: None,
+            visibility: None,
+            occurred_at: None,
+            valid_from: None,
+            valid_to: None,
+            fact: None,
+            expires_at: None,
+            ttl_seconds: None,
+            idempotency_key: None,
+            deduplicate: None,
+            segmentation: None,
+        };
+        let req =
+            |kind, id: Option<Uuid>, m: Option<CreateMemoryRequest>, c: Option<BranchOverride>| {
+                BranchChangeRequest {
+                    kind,
+                    memory_id: id,
+                    memory: m,
+                    changes: c,
+                }
+            };
+        let id = Some(Uuid::nil());
+        let o = || {
+            Some(BranchOverride {
+                importance: Some(0.9),
+                ..Default::default()
+            })
+        };
+        assert!(validate_branch_change(&req(K::Add, None, Some(mem("x")), None), &l).is_ok());
+        assert!(validate_branch_change(&req(K::Add, id, Some(mem("x")), None), &l).is_err());
+        assert!(validate_branch_change(&req(K::Add, None, None, None), &l).is_err());
+        let mut keyed = mem("x");
+        keyed.idempotency_key = Some("k".into());
+        assert!(validate_branch_change(&req(K::Add, None, Some(keyed), None), &l).is_err());
+        assert!(validate_branch_change(&req(K::Override, id, None, o()), &l).is_ok());
+        assert!(validate_branch_change(&req(K::Override, None, None, o()), &l).is_err());
+        let empty = Some(BranchOverride::default());
+        assert!(validate_branch_change(&req(K::Override, id, None, empty), &l).is_err());
+        let bad = Some(BranchOverride {
+            importance: Some(2.0),
+            ..Default::default()
+        });
+        assert!(validate_branch_change(&req(K::Override, id, None, bad), &l).is_err());
+        let emb_only = Some(BranchOverride {
+            importance: Some(0.1),
+            embedding: Some(vec![0.1; 4]),
+            embedding_model: Some("m".into()),
+            ..Default::default()
+        });
+        assert!(validate_branch_change(&req(K::Override, id, None, emb_only), &l).is_err());
+        assert!(validate_branch_change(&req(K::Hide, id, None, None), &l).is_ok());
+        assert!(validate_branch_change(&req(K::Hide, id, None, o()), &l).is_err());
+
+        let item = |t: &str| MergeItem {
+            change_id: Uuid::nil(),
+            token: t.into(),
+        };
+        let ok = "0123456789abcdef0123456789abcdef";
+        let merge = |items| MergeBranchRequest {
+            items,
+            change_reason: None,
+        };
+        assert!(validate_merge_branch(&merge(vec![item(ok)])).is_ok());
+        assert!(validate_merge_branch(&merge(vec![])).is_err());
+        assert!(validate_merge_branch(&merge(vec![item(ok), item(ok)])).is_err());
+        assert!(validate_merge_branch(&merge(vec![item("zz")])).is_err());
+        assert!(
+            validate_create_branch(&CreateBranchRequest {
+                snapshot_id: Uuid::nil(),
+                name: "bad name!".into(),
+                description: None,
+            })
+            .is_err()
+        );
+    }
 
     #[test]
     fn snapshot_rules() {

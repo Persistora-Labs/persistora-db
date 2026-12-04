@@ -83,6 +83,18 @@ echo "export/import round trip: ok ($N memories)"
 SNAP="$(COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot create --name "e2e-$$" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot context "$SNAP" "PostgreSQL version production" --max-tokens 2000 --text | grep -q "version 17 in production"
 COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot diff "$SNAP" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["entries"] == [], d'
+# CLI branches: add in a branch, nothing reaches live memory until an explicit, token-checked
+# merge; the snapshot cannot be deleted while a branch uses it.
+BR="$(COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" branch create --snapshot "$SNAP" --name "e2e-$$" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" branch add "$BR" --type semantic --content "e2e branch marker $$" >/dev/null
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" branch search "$BR" "e2e branch marker $$" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["results"]) >= 1, d'
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" memory search "e2e branch marker $$" | python3 -c "import json,sys; d=json.load(sys.stdin); assert not any('marker $$' in r['memory']['content'] for r in d['results']), d"
+if COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot delete "$SNAP" 2>/dev/null; then echo "snapshot deleted under a branch" >&2; exit 1; fi
+ITEM="$(COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" branch compare "$BR" | python3 -c 'import json,sys; e=json.load(sys.stdin)["entries"]; assert len(e) == 1 and e[0]["state"] == "ready", e; print(e[0]["change_id"] + ":" + e[0]["token"])')"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" branch merge "$BR" --item "$ITEM" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["applied"]) == 1 and d["applied"][0]["action"] == "create", d'
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" memory search "e2e branch marker $$" | python3 -c "import json,sys; d=json.load(sys.stdin); assert any('marker $$' in r['memory']['content'] for r in d['results']), d"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" branch delete "$BR"
+echo "cli branches: ok"
 COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot delete "$SNAP"
 echo "cli snapshots: ok"
 

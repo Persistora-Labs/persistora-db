@@ -86,6 +86,8 @@ pub struct Options {
     pub store: Option<Store>,
     /// Snapshot quotas (default: the server defaults).
     pub snapshot_quotas: Option<cognivex_storage::SnapshotQuotas>,
+    /// Branch quotas (default: the server defaults).
+    pub branch_quotas: Option<cognivex_storage::BranchQuotas>,
 }
 
 impl Default for Options {
@@ -99,6 +101,7 @@ impl Default for Options {
             metrics_on_main_listener: true,
             store: None,
             snapshot_quotas: None,
+            branch_quotas: None,
         }
     }
 }
@@ -160,6 +163,9 @@ pub async fn start_with(opts: Options) -> TestServer {
     settings.metrics_on_main_listener = opts.metrics_on_main_listener;
     if let Some(q) = opts.snapshot_quotas {
         settings.snapshot_quotas = q;
+    }
+    if let Some(q) = opts.branch_quotas {
+        settings.branch_quotas = q;
     }
     let state = AppState::new(store.clone(), opts.embedder, settings).expect("state");
     let app = router(state.clone());

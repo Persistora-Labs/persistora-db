@@ -5,8 +5,10 @@ one moment. Use it to reproduce the exact context an agent had, to evaluate retr
 against a fixed corpus, to audit what was known before a change, or as the base of an
 experiment. Design and alternatives: [ADR 0015](adr/0015-memory-snapshots-and-branches.md).
 
-Status: **experimental**. The API may change before v0.4. Writable branches (overlays on
-a snapshot with merge proposals) are designed in ADR 0015 §5 and not yet implemented.
+Status: **experimental**. The API may change before v0.4. Writable branches, private
+copy-on-write overlays on a snapshot with an explicit three-way merge, are documented in
+[BRANCHES.md](BRANCHES.md). A snapshot that branches use cannot be deleted
+(`409 snapshot_has_branches`).
 
 ## Guarantees
 

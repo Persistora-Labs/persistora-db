@@ -147,6 +147,17 @@ pub struct ServeArgs {
     #[arg(long, env = "COGNIVEX_MAX_SNAPSHOT_ITEMS", default_value_t = cognivex_storage::DEFAULT_MAX_SNAPSHOT_ITEMS,
           value_parser = clap::value_parser!(u32).range(1..=1_000_000))]
     pub max_snapshot_items: u32,
+    /// Most writable branches per tenant (experimental branches, ADR 0015 §5).
+    #[arg(long, env = "COGNIVEX_MAX_BRANCHES_PER_TENANT", default_value_t = cognivex_storage::DEFAULT_MAX_BRANCHES_PER_TENANT,
+          value_parser = clap::value_parser!(u32).range(0..=10_000))]
+    pub max_branches_per_tenant: u32,
+    /// Most changes (added, overridden, hidden memories) in one branch.
+    #[arg(long, env = "COGNIVEX_MAX_BRANCH_CHANGES", default_value_t = cognivex_storage::DEFAULT_MAX_BRANCH_CHANGES,
+          value_parser = clap::value_parser!(u32).range(1..=100_000))]
+    pub max_branch_changes: u32,
+    /// Most bytes of branch-local content, metadata, facts and embeddings in one branch.
+    #[arg(long, env = "COGNIVEX_MAX_BRANCH_BYTES", default_value_t = cognivex_storage::DEFAULT_MAX_BRANCH_BYTES)]
+    pub max_branch_bytes: u64,
     #[arg(long, env = "COGNIVEX_AUTO_MIGRATE", default_value_t = true, action = clap::ArgAction::Set)]
     pub auto_migrate: bool,
     #[arg(long, env = "COGNIVEX_AUDIT_READS", default_value_t = true, action = clap::ArgAction::Set)]

@@ -77,6 +77,7 @@ export class CognivexClient {
   readonly events: EventsApi;
   readonly lifecycle: LifecycleApi;
   readonly snapshots: SnapshotsApi;
+  readonly branches: BranchesApi;
 
   constructor(options: ClientOptions) {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
@@ -104,6 +105,7 @@ export class CognivexClient {
     this.events = new EventsApi(this);
     this.lifecycle = new LifecycleApi(this);
     this.snapshots = new SnapshotsApi(this);
+    this.branches = new BranchesApi(this);
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
@@ -759,6 +761,84 @@ export class SnapshotsApi {
   /** How authoritative memory differs from the snapshot (content-free). */
   diff(snapshotId: string, params: { limit?: number } = {}, opts?: RequestOptions): Promise<T.SnapshotDiffResponse> {
     return this.c.request({ ...opts, method: "GET", path: `/v1/snapshots/${id(snapshotId)}/diff`, query: { limit: params.limit }, retry: true });
+  }
+}
+
+/**
+ * Writable memory branches (experimental, docs/BRANCHES.md): a private copy-on-write
+ * overlay on one snapshot. Branch changes never touch authoritative memory until an
+ * explicit, token-checked `merge`; every read is authorized now, so a branch never
+ * restores revoked access, and purge removes every change derived from the memory.
+ */
+export class BranchesApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /** Create a branch of a snapshot the caller can open (writer or admin). */
+  create(body: T.CreateBranchRequest, opts?: RequestOptions): Promise<T.Branch> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/branches", body });
+  }
+
+  /** The caller's branches (every branch for admins), newest first. */
+  list(opts?: RequestOptions): Promise<T.ListBranchesResponse> {
+    return this.c.request({ ...opts, method: "GET", path: "/v1/branches", retry: true });
+  }
+
+  get(branchId: string, opts?: RequestOptions): Promise<T.Branch> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/branches/${id(branchId)}`, retry: true });
+  }
+
+  /** Discard the branch and its unmerged changes. Authoritative memory is untouched. */
+  async delete(branchId: string, opts?: RequestOptions): Promise<void> {
+    await this.c.request<undefined>({ ...opts, method: "DELETE", path: `/v1/branches/${id(branchId)}` });
+  }
+
+  changes(branchId: string, opts?: RequestOptions): Promise<T.ListBranchChangesResponse> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/branches/${id(branchId)}/changes`, retry: true });
+  }
+
+  /** Add (`kind: "add"`), override or hide. Writing again for a memory replaces its change. */
+  writeChange(branchId: string, body: T.BranchChangeRequest, opts?: RequestOptions): Promise<T.BranchChange> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/branches/${id(branchId)}/changes`, body });
+  }
+
+  /** Drop one unmerged change. */
+  async revertChange(branchId: string, changeId: string, opts?: RequestOptions): Promise<void> {
+    await this.c.request<undefined>({ ...opts, method: "DELETE", path: `/v1/branches/${id(branchId)}/changes/${id(changeId)}` });
+  }
+
+  /** One page of the branch view (captured, overridden and added memories readable now). */
+  memories(branchId: string, params: { limit?: number; cursor?: string } = {}, opts?: RequestOptions): Promise<T.ListBranchMemoriesResponse> {
+    return this.c.request({
+      ...opts,
+      method: "GET",
+      path: `/v1/branches/${id(branchId)}/memories`,
+      query: { limit: params.limit, cursor: params.cursor },
+      retry: true,
+    });
+  }
+
+  /** Hybrid search over the branch view. */
+  search(branchId: string, body: T.SearchRequest, opts?: RequestOptions): Promise<T.SearchResponse> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/branches/${id(branchId)}/search`, body, retry: true });
+  }
+
+  /** Compile context from the branch view. */
+  context(branchId: string, body: T.CompileContextRequest, opts?: RequestOptions): Promise<T.CompileContextResponse> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/branches/${id(branchId)}/context`, body, retry: true });
+  }
+
+  /** Three-way comparison: snapshot base, branch and current authoritative memory. */
+  compare(branchId: string, opts?: RequestOptions): Promise<T.BranchCompareResponse> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/branches/${id(branchId)}/compare`, retry: true });
+  }
+
+  /**
+   * Apply approved changes in one transaction (all or nothing). Each item carries the
+   * `token` from `compare`; if memory moved since, the merge fails with
+   * `merge_token_mismatch` and nothing is written. Never retried automatically.
+   */
+  merge(branchId: string, body: T.MergeBranchRequest, opts?: RequestOptions): Promise<T.MergeBranchResponse> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/branches/${id(branchId)}/merge`, body });
   }
 }
 

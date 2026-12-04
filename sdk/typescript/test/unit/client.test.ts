@@ -164,6 +164,25 @@ describe("requests", () => {
     expect(m.calls[3]!.init.method).toBe("DELETE");
   });
 
+  it("writes branch changes and never retries a merge", async () => {
+    const m = mockFetch(
+      json(201, { id: "c", kind: "hide" }),
+      json(200, { branch_id: "b", snapshot_id: "s", reference_time: "2026-12-04T00:00:00Z", entries: [] }),
+      json(503, { error: { code: "unavailable", message: "busy", request_id: "r" } }),
+      new Response(null, { status: 204 }),
+    );
+    const c = client(m.fn);
+    await c.branches.writeChange("b/1", { kind: "hide", memory_id: "m" });
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/branches/b%2F1/changes");
+    expect(JSON.parse(m.calls[0]!.init.body as string)).toEqual({ kind: "hide", memory_id: "m" });
+    await c.branches.compare("b");
+    expect(m.calls[1]!.url).toBe("http://cvx.test/v1/branches/b/compare");
+    await expect(c.branches.merge("b", { items: [{ change_id: "c", token: "0".repeat(32) }] })).rejects.toMatchObject({ status: 503 });
+    expect(m.calls).toHaveLength(3);
+    await expect(c.branches.revertChange("b", "c/2")).resolves.toBeUndefined();
+    expect(m.calls[3]!.url).toBe("http://cvx.test/v1/branches/b/changes/c%2F2");
+  });
+
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
     const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });

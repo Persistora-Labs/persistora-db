@@ -343,6 +343,96 @@ class Snapshots:
                                   query={"limit": limit})
 
 
+class Branches:
+    """Writable memory branches (experimental, docs/BRANCHES.md): a private copy-on-write
+    overlay on one snapshot. Changes never touch authoritative memory until an explicit,
+    token-checked ``merge``; every read is authorized now, so a branch never restores
+    revoked access, and purge removes every change derived from the purged memory."""
+
+    def __init__(self, http: _Http):
+        self._http = http
+
+    def create(self, snapshot_id: str, name: str, *, description: Optional[str] = None) -> dict:
+        body = _clean({"snapshot_id": snapshot_id, "name": name, "description": description})
+        return self._http.request("POST", "/v1/branches", body)
+
+    def list(self) -> List[dict]:
+        return self._http.request("GET", "/v1/branches")["branches"]
+
+    def get(self, branch_id: str) -> dict:
+        return self._http.request("GET", f"/v1/branches/{_seg(branch_id)}")
+
+    def delete(self, branch_id: str) -> None:
+        """Discard the branch and its unmerged changes (authoritative memory is untouched)."""
+        self._http.request("DELETE", f"/v1/branches/{_seg(branch_id)}")
+
+    def changes(self, branch_id: str) -> dict:
+        return self._http.request("GET", f"/v1/branches/{_seg(branch_id)}/changes")
+
+    def add(self, branch_id: str, memory_type: str, content: str, **kwargs: Any) -> dict:
+        """Add a branch-local memory (same fields as ``memories.create``, minus
+        idempotency, deduplication, segmentation and expiry)."""
+        memory = _clean({"memory_type": memory_type, "content": content, **kwargs})
+        return self._write(branch_id, {"kind": "add", "memory": memory})
+
+    def override(self, branch_id: str, memory_id: str, **changes: Any) -> dict:
+        """Override fields of a captured memory: ``content``, ``metadata``, ``fact``,
+        ``confidence``, ``importance``, ``occurred_at``, ``valid_from``, ``valid_to``
+        (plus ``embedding``/``embedding_model``/``embedding_model_version`` with content).
+        Writing again replaces the earlier override."""
+        return self._write(branch_id, {"kind": "override", "memory_id": memory_id,
+                                       "changes": _clean(changes)})
+
+    def hide(self, branch_id: str, memory_id: str) -> dict:
+        """Hide a captured memory in the branch (merging it deletes the memory)."""
+        return self._write(branch_id, {"kind": "hide", "memory_id": memory_id})
+
+    def _write(self, branch_id: str, body: Dict[str, Any]) -> dict:
+        return self._http.request("POST", f"/v1/branches/{_seg(branch_id)}/changes", body)
+
+    def revert(self, branch_id: str, change_id: str) -> None:
+        """Drop one unmerged change."""
+        self._http.request("DELETE", f"/v1/branches/{_seg(branch_id)}/changes/{_seg(change_id)}")
+
+    def memories(self, branch_id: str, *, limit: Optional[int] = None,
+                 cursor: Optional[str] = None) -> dict:
+        return self._http.request("GET", f"/v1/branches/{_seg(branch_id)}/memories",
+                                  query={"limit": limit, "cursor": cursor})
+
+    def iter_memories(self, branch_id: str, page_size: int = 100) -> Iterable[dict]:
+        """Every memory of the branch view readable now, following ``next_cursor``."""
+        cursor = None
+        while True:
+            page = self.memories(branch_id, limit=page_size, cursor=cursor)
+            yield from page["items"]
+            cursor = page.get("next_cursor")
+            if not cursor:
+                return
+
+    def search(self, branch_id: str, query: Optional[str] = None, **kwargs: Any) -> dict:
+        """Hybrid search over the branch view (same body as ``snapshots.search``)."""
+        body = _clean({"query": query, **kwargs})
+        return self._http.request("POST", f"/v1/branches/{_seg(branch_id)}/search", body)
+
+    def context(self, branch_id: str, max_tokens: int, query: Optional[str] = None,
+                **kwargs: Any) -> dict:
+        body = _clean({"max_tokens": max_tokens, "query": query, **kwargs})
+        return self._http.request("POST", f"/v1/branches/{_seg(branch_id)}/context", body)
+
+    def compare(self, branch_id: str) -> dict:
+        """Three-way comparison (snapshot base, branch, current authoritative memory).
+        Each entry has a ``state`` and, when approvable, a ``token`` for ``merge``."""
+        return self._http.request("GET", f"/v1/branches/{_seg(branch_id)}/compare")
+
+    def merge(self, branch_id: str, items: List[Dict[str, str]], *,
+              change_reason: Optional[str] = None) -> dict:
+        """Apply the approved changes ``[{"change_id": ..., "token": ...}]`` in one
+        transaction (all or nothing). A token that no longer matches the comparison is
+        rejected with ``merge_token_mismatch``: compare again and re-approve."""
+        body = _clean({"items": items, "change_reason": change_reason})
+        return self._http.request("POST", f"/v1/branches/{_seg(branch_id)}/merge", body)
+
+
 class Memories:
     def __init__(self, http: _Http):
         self._h = http
@@ -619,6 +709,7 @@ class Cognivex:
         self.events = Events(self._http)
         self.lifecycle = Lifecycle(self._http)
         self.snapshots = Snapshots(self._http)
+        self.branches = Branches(self._http)
 
     def compile_context(self, max_tokens: int, query: Optional[str] = None, *,
                         embedding: Optional[List[float]] = None, embedding_model: Optional[str] = None,

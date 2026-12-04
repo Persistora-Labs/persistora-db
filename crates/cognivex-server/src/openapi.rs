@@ -1,5 +1,6 @@
 use crate::routes::{
-    admin, agents, events, health, insights, intelligence, lifecycle, memories, query, snapshots,
+    admin, agents, branches, events, health, insights, intelligence, lifecycle, memories, query,
+    snapshots,
 };
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
@@ -67,6 +68,10 @@ impl Modify for SecurityAddon {
         snapshots::delete_snapshot, snapshots::list_snapshot_memories,
         snapshots::get_snapshot_memory, snapshots::search_snapshot, snapshots::snapshot_context,
         snapshots::snapshot_diff,
+        branches::create_branch, branches::list_branches, branches::get_branch,
+        branches::delete_branch, branches::list_branch_changes, branches::write_branch_change,
+        branches::revert_branch_change, branches::list_branch_memories, branches::search_branch,
+        branches::branch_context, branches::compare_branch, branches::merge_branch,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -99,6 +104,11 @@ impl Modify for SecurityAddon {
         SnapshotFilters, CreateSnapshotRequest, Snapshot, ListSnapshotsResponse,
         SnapshotItemStatus, SnapshotMemory, ListSnapshotMemoriesResponse, SnapshotDiffKind,
         SnapshotDiffEntry, SnapshotDiffResponse,
+        CreateBranchRequest, BranchChangeCounts, Branch, ListBranchesResponse,
+        BranchChangeKind, BranchOverride, BranchChangeRequest, BranchApplied, BranchChange,
+        ListBranchChangesResponse, BranchMemoryOrigin, BranchMemory, ListBranchMemoriesResponse,
+        MergeAction, MergeState, FieldMergeStatus, FieldComparison, BranchComparisonEntry,
+        BranchCompareResponse, MergeItem, MergeBranchRequest, MergeApplied, MergeBranchResponse,
     )),
     modifiers(&SecurityAddon),
     tags(
@@ -108,6 +118,7 @@ impl Modify for SecurityAddon {
         (name = "events", description = "Change feed: committed, content-free memory and relationship events (pages and Server-Sent Events)"),
         (name = "lifecycle", description = "Lifecycle policies, read-only preview and explicit, audited apply (dry run by default)"),
         (name = "snapshots", description = "Experimental: durable snapshots of memory (references to immutable versions), authorized per item at read time"),
+        (name = "branches", description = "Experimental: writable copy-on-write branches of a snapshot, three-way comparison and explicit, token-checked merge"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),
         (name = "query", description = "Read-only SQL subset over authorized virtual tables"),
@@ -117,4 +128,26 @@ pub struct ApiDoc;
 
 pub fn spec() -> utoipa::openapi::OpenApi {
     ApiDoc::openapi()
+}
+
+#[cfg(test)]
+mod tests {
+    /// Generated clients key operations by id: a duplicate silently merges two
+    /// endpoints' types (it broke the TypeScript SDK once).
+    #[test]
+    fn operation_ids_are_unique() {
+        let spec = serde_json::to_value(super::spec()).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for (path, item) in spec["paths"].as_object().unwrap() {
+            for (method, op) in item.as_object().unwrap() {
+                if let Some(id) = op.get("operationId").and_then(|v| v.as_str()) {
+                    assert!(
+                        seen.insert(id.to_owned()),
+                        "duplicate operationId {id} at {method} {path}"
+                    );
+                }
+            }
+        }
+        assert!(seen.contains("list_branch_memories"));
+    }
 }

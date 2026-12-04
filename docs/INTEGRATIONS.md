@@ -60,6 +60,8 @@ treat that file as a secret.
 | `lifecycle_policies`, `lifecycle_preview` | lifecycle policies and preview | Read-only |
 | `lifecycle_apply` | `POST /v1/lifecycle/apply` | **Dry run by default.** `dry_run: false` is refused unless the operator sets `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true`; the server still re-checks every item and the agent's rights |
 | `snapshot_create`, `snapshot_list`, `snapshot_get`, `snapshot_search`, `snapshot_context`, `snapshot_diff` | `/v1/snapshots…` ([SNAPSHOTS.md](SNAPSHOTS.md)) | No snapshot delete over MCP |
+| `branch_create`, `branch_list`, `branch_changes`, `branch_add`, `branch_override`, `branch_hide`, `branch_revert`, `branch_search`, `branch_context`, `branch_compare` | `/v1/branches…` ([BRANCHES.md](BRANCHES.md)) | Branch writes never touch authoritative memory. No branch delete over MCP. |
+| `branch_merge` | `POST /v1/branches/{id}/merge` | **Refused unless the operator sets `COGNIVEX_MCP_ALLOW_BRANCH_MERGE=true`.** Each item needs the token from `branch_compare`. |
 | `memory_delete` | soft delete | Only when `COGNIVEX_MCP_ALLOW_DELETE=true` |
 
 Tools that return memory content wrap it as untrusted data (`notice` + `data`). Every

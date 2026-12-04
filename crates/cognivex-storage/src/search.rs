@@ -138,6 +138,10 @@ pub struct SearchSpec {
     /// Search inside this memory snapshot (ADR 0015): the captured versions the caller
     /// may read now, ranked with the capture time as reference time. Excludes `as_of`.
     pub snapshot: Option<Uuid>,
+    /// Search inside this writable branch (ADR 0015 §5): the branch's view of its
+    /// snapshot (overrides applied, hidden items removed, branch-local memories added),
+    /// with the same per-item read rules. Excludes `as_of` and `snapshot`.
+    pub branch: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -156,7 +160,7 @@ impl SearchSpec {
 
     /// Whether this search reads `memory_versions` (history or a snapshot).
     pub(crate) fn reads_history(&self) -> bool {
-        self.as_of.is_some() || self.snapshot.is_some()
+        self.as_of.is_some() || self.snapshot.is_some() || self.branch.is_some()
     }
 }
 
@@ -171,6 +175,8 @@ pub(crate) fn push_filters(
 ) {
     qb.push(" WHERE m.tenant_id = ").push_bind(p.tenant_id);
     match (s.snapshot, s.as_of) {
+        // Membership is part of the branch relation (`push_from`).
+        _ if s.branch.is_some() => {}
         (Some(id), _) => {
             // Exactly the captured versions (immutable rows; tenant-closed by FKs).
             qb.push(
@@ -272,6 +278,17 @@ fn table(s: &SearchSpec) -> (&'static str, &'static str) {
     }
 }
 
+/// Appends the relation searched, aliased `m`: `memories`, `memory_versions`, or a
+/// branch's overlay relation (shaped like `memory_versions`).
+pub(crate) fn push_from(qb: &mut QueryBuilder<Postgres>, p: &Principal, s: &SearchSpec) {
+    match s.branch {
+        Some(b) => crate::branches::push_branch_relation(qb, p.tenant_id, b),
+        None => {
+            qb.push(table(s).0);
+        }
+    }
+}
+
 /// BM25 term-frequency saturation.
 pub const BM25_K1: f64 = 1.2;
 /// BM25 length normalization.
@@ -291,7 +308,7 @@ async fn keyword_channel(
     if s.keyword_ranking == KeywordRanking::Bm25 {
         return keyword_channel_bm25(conn, p, s, now, q).await;
     }
-    let (tbl, id) = table(s);
+    let (_, id) = table(s);
     let tsv = if s.reads_history() {
         "to_tsvector('english', m.content)"
     } else {
@@ -301,9 +318,10 @@ async fn keyword_channel(
     // `plainto_tsquery` parses no operators from user input and joins lexemes with
     // ' & '; its canonical text form re-parses safely after swapping in ' | '.
     let mut qb = QueryBuilder::<Postgres>::new(format!(
-        "SELECT {id} AS id, ts_rank_cd({tsv}, q.q)::float8 AS score FROM {tbl}, \
-         CAST(replace(CAST(plainto_tsquery('english', "
+        "SELECT {id} AS id, ts_rank_cd({tsv}, q.q)::float8 AS score FROM "
     ));
+    push_from(&mut qb, p, s);
+    qb.push(", CAST(replace(CAST(plainto_tsquery('english', ");
     qb.push_bind(q.to_string())
         .push(") AS text), ' & ', ' | ') AS tsquery) AS q(q)");
     push_filters(&mut qb, p, s, now);
@@ -344,21 +362,22 @@ async fn keyword_channel_bm25(
         return Ok(Vec::new()); // only stop words: nothing can match
     }
     // Custom plans: set for the whole search transaction (`Store::search_once`).
-    let (tbl, id) = table(s);
+    let (_, id) = table(s);
     let tsv = if s.reads_history() {
         "to_tsvector('english', m.content)"
     } else {
         "m.search_tsv"
     };
     let mut qb = QueryBuilder::<Postgres>::new(format!(
-        "WITH d AS MATERIALIZED (SELECT {id} AS id, {tsv} AS tsv FROM {tbl}"
+        "WITH d AS MATERIALIZED (SELECT {id} AS id, {tsv} AS tsv FROM "
     ));
+    push_from(&mut qb, p, s);
     push_filters(&mut qb, p, s, now);
     qb.push(format!(" AND {tsv} @@ CAST("))
         .push_bind(tsquery)
         .push(" AS tsquery)), ");
     qb.push("n AS (SELECT count(*)::float8 AS n FROM (SELECT 1 FROM ");
-    qb.push(tbl);
+    push_from(&mut qb, p, s);
     push_filters(&mut qb, p, s, now);
     qb.push(" LIMIT ").push_bind(BM25_MAX_CORPUS_COUNT);
     qb.push(
@@ -428,7 +447,7 @@ async fn vector_query(
     model: &str,
     mode: VectorMode,
 ) -> Result<Vec<(Uuid, f64)>> {
-    let (tbl, id) = table(s);
+    let (_, id) = table(s);
     let dim = v.len();
     // `dim` is a validated integer (1..=max_embedding_dim), never user text. Only the
     // `::vector(dim)` expression matches the partial HNSW indexes; the bare column
@@ -454,7 +473,8 @@ async fn vector_query(
         "WITH c AS MATERIALIZED (SELECT {id} AS id, ({expr} <=> "
     ));
     qb.push_bind(pgvector::Vector::from(v.to_vec()));
-    qb.push(format!("::vector({dim})) AS dist FROM {tbl}"));
+    qb.push(format!("::vector({dim})) AS dist FROM "));
+    push_from(&mut qb, p, s);
     push_filters(&mut qb, p, s, now);
     // Never compare vectors from different embedding spaces.
     push_space(&mut qb, s, model, dim);
@@ -598,8 +618,9 @@ async fn filter_channel(
     s: &SearchSpec,
     now: DateTime<Utc>,
 ) -> Result<Vec<Uuid>> {
-    let (tbl, id) = table(s);
-    let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {id} AS id FROM {tbl}"));
+    let (_, id) = table(s);
+    let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {id} AS id FROM "));
+    push_from(&mut qb, p, s);
     push_filters(&mut qb, p, s, now);
     qb.push(format!(" ORDER BY m.created_at DESC, {id} LIMIT "))
         .push_bind(s.candidate_k());
@@ -618,10 +639,11 @@ async fn load(
         return Ok(HashMap::new());
     }
     let mut qb = if s.reads_history() {
-        QueryBuilder::<Postgres>::new(format!("SELECT {VER_COLS} FROM memory_versions m"))
+        QueryBuilder::<Postgres>::new(format!("SELECT {VER_COLS} FROM "))
     } else {
-        QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS} FROM memories m"))
+        QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS} FROM "))
     };
+    push_from(&mut qb, p, s);
     push_filters(&mut qb, p, s, now);
     let (_, id) = table(s);
     qb.push(format!(" AND {id} = ANY("))
@@ -659,10 +681,21 @@ impl Store {
         // by benchmarks/scale/diagnose_plans.py). Transaction-local; set in the same
         // round trip as the tenant and `now()`.
         let (mut tx, db_now) = self.begin_read(p, true).await?;
-        let now = match s.snapshot {
+        if s.branch.is_some() && (s.snapshot.is_some() || s.as_of.is_some()) {
+            return Err(StoreError::BadRequest {
+                code: "invalid_request",
+                message: "as_of and snapshot are not supported inside a branch".into(),
+            });
+        }
+        let now = match (s.branch, s.snapshot) {
+            // Inside a branch (404 unless the caller may open it and its snapshot now).
+            (Some(b), _) => {
+                crate::branches::open_branch_checked(&mut tx, p, b).await?;
+                db_now
+            }
             // Inside a snapshot (404 unless the caller may open it): the capture time is
             // the reference time, so rankings are reproducible.
-            Some(id) => {
+            (None, Some(id)) => {
                 if s.as_of.is_some() {
                     return Err(StoreError::BadRequest {
                         code: "invalid_request",
@@ -673,7 +706,7 @@ impl Store {
                     .await?
                     .created_at
             }
-            None => s.as_of.unwrap_or(db_now),
+            (None, None) => s.as_of.unwrap_or(db_now),
         };
 
         let kw = match &s.query {
@@ -765,6 +798,7 @@ impl Store {
                     "vector_path": retrieval.vector_path,
                     "as_of": s.as_of,
                     "snapshot_id": s.snapshot,
+                    "branch_id": s.branch,
                 })),
             )
             .await?;

@@ -1883,6 +1883,353 @@ pub struct SnapshotDiffResponse {
     pub truncated: bool,
 }
 
+// ---------------------------------------------------------------------------------------
+// Writable memory branches (experimental, v0.4): a private copy-on-write overlay on one
+// snapshot. A branch stores only its changes (added memories, overridden fields, hidden
+// memories); captured memories stay references to immutable versions. Every read
+// re-checks the reader's current rights. Branch content never enters authoritative
+// search. Merging is an explicit, per-change approval through the versioned, audited
+// write path. See docs/BRANCHES.md and ADR 0015 §5.
+// ---------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateBranchRequest {
+    /// The snapshot to branch from. The caller must be able to open it.
+    pub snapshot_id: Uuid,
+    /// Unique per creating agent: 1..=128 of `[A-Za-z0-9_.-]`.
+    pub name: String,
+    /// Free text, 1..=1024 bytes.
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// Number of changes in a branch, by kind (applied ones included).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BranchChangeCounts {
+    pub added: u32,
+    pub overridden: u32,
+    pub hidden: u32,
+    /// Changes already merged into authoritative memory.
+    pub applied: u32,
+}
+
+/// A branch as seen by the caller (its creator or a tenant admin).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Branch {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub snapshot_id: Uuid,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+    /// Last change to the branch (create, edit, revert, merge).
+    pub updated_at: DateTime<Utc>,
+    pub changes: BranchChangeCounts,
+    /// Total bytes of branch-local content and metadata (counts toward the quota).
+    pub stored_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListBranchesResponse {
+    /// The caller's branches (admins: the tenant's), newest first.
+    pub branches: Vec<Branch>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchChangeKind {
+    /// A new, branch-local memory.
+    Add,
+    /// New values for selected fields of a captured memory.
+    Override,
+    /// Exclude a captured memory from the branch.
+    Hide,
+}
+
+impl BranchChangeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Override => "override",
+            Self::Hide => "hide",
+        }
+    }
+}
+
+impl std::str::FromStr for BranchChangeKind {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "add" => Ok(Self::Add),
+            "override" => Ok(Self::Override),
+            "hide" => Ok(Self::Hide),
+            other => Err(format!("unknown branch change kind `{other}`")),
+        }
+    }
+}
+
+/// Fields a branch may override on a captured memory. Omitted fields keep the captured
+/// value. Type, owner, visibility, user, source and provenance are not overridable.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BranchOverride {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub metadata: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Fact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub importance: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurred_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_to: Option<DateTime<Utc>>,
+    /// Embedding of the new `content` (only with `content`). Without one, the server's
+    /// embedding provider embeds the new content, if configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_model_version: Option<String>,
+}
+
+impl BranchOverride {
+    /// Whether no overridable field is set.
+    pub fn is_empty(&self) -> bool {
+        self.content.is_none()
+            && self.metadata.is_none()
+            && self.fact.is_none()
+            && self.confidence.is_none()
+            && self.importance.is_none()
+            && self.occurred_at.is_none()
+            && self.valid_from.is_none()
+            && self.valid_to.is_none()
+    }
+}
+
+/// One change to a branch. `add` takes `memory`; `override` takes `memory_id` and
+/// `changes`; `hide` takes `memory_id`. A captured memory has at most one change per
+/// branch: a new override or hide replaces the previous one.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BranchChangeRequest {
+    pub kind: BranchChangeKind,
+    /// The captured memory to override or hide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_id: Option<Uuid>,
+    /// The new memory (`add`). `idempotency_key`, `deduplicate`, `segmentation`,
+    /// `expires_at` and `ttl_seconds` are not supported in a branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<CreateMemoryRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<BranchOverride>,
+}
+
+/// Where a merged change went.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct BranchApplied {
+    /// The authoritative memory created, updated or deleted.
+    pub memory_id: Uuid,
+    /// Its version after the merge.
+    pub version: i32,
+    pub applied_at: DateTime<Utc>,
+    pub applied_by: Uuid,
+}
+
+/// A stored branch change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct BranchChange {
+    /// For `add`, also the branch-local memory id.
+    pub id: Uuid,
+    pub kind: BranchChangeKind,
+    /// The captured memory (`override`, `hide`).
+    pub memory_id: Option<Uuid>,
+    /// The captured version the change was made against (`override`, `hide`).
+    pub base_version: Option<i32>,
+    /// Increases with every edit of this change; part of the merge token.
+    pub revision: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    /// The memory as the branch sees it (`add`, `override`; embedding omitted). `null`
+    /// for `hide`, and when the captured memory is no longer readable by the caller.
+    pub memory: Option<Memory>,
+    pub applied: Option<BranchApplied>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListBranchChangesResponse {
+    pub branch_id: Uuid,
+    /// Ordered by creation time, then id. Changes whose captured memory the caller can no
+    /// longer read are omitted.
+    pub changes: Vec<BranchChange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchMemoryOrigin {
+    /// Captured by the snapshot, unchanged in the branch.
+    Base,
+    /// Captured by the snapshot, with fields overridden in the branch.
+    Overridden,
+    /// Added in the branch.
+    Added,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BranchMemory {
+    /// The memory as the branch sees it (embedding omitted).
+    pub memory: Memory,
+    pub origin: BranchMemoryOrigin,
+    /// The change that produced it (`overridden`, `added`).
+    pub change_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListBranchMemoriesResponse {
+    pub branch_id: Uuid,
+    pub items: Vec<BranchMemory>,
+    pub next_cursor: Option<Uuid>,
+}
+
+/// What approving a change does to authoritative memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeAction {
+    /// `POST /v1/memories` (the approver owns the new memory).
+    Create,
+    /// An update of the branch's changed fields with `expected_version`.
+    Update,
+    /// A soft delete with `expected_version`.
+    Delete,
+}
+
+/// Whether a change can be approved now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeState {
+    /// Authoritative memory is still at the base version (or the change adds a memory).
+    Ready,
+    /// Authoritative memory changed since the base version, but not in any field the
+    /// branch changed: the branch's fields can be applied on top of the current version.
+    Rebasable,
+    /// A field changed in both the branch and authoritative memory, to different values.
+    Conflict,
+    /// A hide whose memory changed since the base version.
+    Stale,
+    /// The memory is deleted, expired, purged or no longer readable by the caller.
+    Unavailable,
+    /// Already merged.
+    Applied,
+}
+
+impl MergeState {
+    pub fn approvable(self) -> bool {
+        matches!(self, Self::Ready | Self::Rebasable)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldMergeStatus {
+    /// Only the branch changed it.
+    BranchOnly,
+    /// Both changed it, to the same value.
+    BothSame,
+    /// Both changed it, to different values.
+    Conflict,
+}
+
+/// One field the branch changed, with the three values (base, branch, current).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct FieldComparison {
+    pub field: String,
+    #[schema(value_type = Object)]
+    pub base: serde_json::Value,
+    #[schema(value_type = Object)]
+    pub branch: serde_json::Value,
+    /// `null` when the current memory is unavailable to the caller.
+    #[schema(value_type = Object)]
+    pub current: serde_json::Value,
+    pub status: FieldMergeStatus,
+}
+
+/// Three-way comparison of one branch change (base snapshot version, branch, current
+/// authoritative memory) and, when approvable, its merge proposal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct BranchComparisonEntry {
+    pub change_id: Uuid,
+    pub kind: BranchChangeKind,
+    pub action: MergeAction,
+    /// The captured memory (`override`, `hide`).
+    pub memory_id: Option<Uuid>,
+    pub base_version: Option<i32>,
+    /// `null` when unavailable to the caller.
+    pub current_version: Option<i32>,
+    pub state: MergeState,
+    /// Fields the branch changed (`override`), with their three values.
+    pub fields: Vec<FieldComparison>,
+    /// Fields changed in authoritative memory since the base version that the branch did
+    /// not change (kept on merge).
+    pub authoritative_changed: Vec<String>,
+    /// Readable live memories whose fact has the same entity and attribute but another
+    /// value (structured facts only; at most 10). Informational: approval does not
+    /// supersede them.
+    pub fact_conflicts: Vec<Uuid>,
+    /// Pass this back to approve. Present only when `state` is approvable; it changes
+    /// (and an old token is refused) when the change or the authoritative memory changes.
+    pub token: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BranchCompareResponse {
+    pub branch_id: Uuid,
+    pub snapshot_id: Uuid,
+    /// The single time "now" was evaluated at.
+    pub reference_time: DateTime<Utc>,
+    /// Ordered by change creation time, then change id.
+    pub entries: Vec<BranchComparisonEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MergeItem {
+    pub change_id: Uuid,
+    /// The `token` from `GET /v1/branches/{id}/compare`.
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MergeBranchRequest {
+    /// 1..=100 changes, applied in one transaction: all or nothing.
+    pub items: Vec<MergeItem>,
+    /// Recorded on the version rows (1..=1024 bytes).
+    #[serde(default)]
+    pub change_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct MergeApplied {
+    pub change_id: Uuid,
+    pub action: MergeAction,
+    pub memory_id: Uuid,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct MergeBranchResponse {
+    pub branch_id: Uuid,
+    pub applied: Vec<MergeApplied>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

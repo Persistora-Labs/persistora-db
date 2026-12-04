@@ -1,7 +1,7 @@
 # ADR 0015: Memory snapshots as version references; branches as bounded overlays
 
-- Status: Accepted for snapshots (experimental API, v0.4 development). Writable branches:
-  design accepted, implementation staged after snapshots (§5).
+- Status: Accepted. Snapshots shipped in Phase 9 and writable branches in Phase 10 (§5).
+  Both are experimental APIs during v0.4 development.
 - Date: 2026-12-03
 
 ## Context
@@ -103,30 +103,55 @@ item is four fixed-size columns.
 - All reads run in one `REPEATABLE READ` transaction with one reference time
   (invariant 12) and are read-audited like other reads (ids and counts only).
 
-### 5. Writable branches (staged)
+### 5. Writable branches (implemented in Phase 10; experimental)
 
-A branch is a named overlay on one snapshot, private to its creator (admins can read
-it). The base is immutable, so a branch never changes authoritative memory:
+A branch is a named copy-on-write overlay on one snapshot, private to its creator
+(admins can open it). The base is immutable, so a branch never changes authoritative
+memory. User guide: [BRANCHES.md](../BRANCHES.md).
 
-- `memory_branch_changes` rows (bounded per branch, default 1,000) of kind `add`
-  (content and fact of a new memory), `override_fact` (a new fact value for a captured
-  memory) or `hide` (exclude a captured memory). Every change row stores the
-  `base_version` it was made against.
+- **Storage.** `memory_branches` and `memory_branch_changes`
+  (migration `20261210000001_memory_branches.sql`, FORCE RLS, composite tenant keys).
+  A change is one of:
+  - `add`: a complete branch-local memory;
+  - `override`: new values for any of the eight overridable fields (content, metadata,
+    fact, confidence, importance, occurred_at, valid_from, valid_to). NULL means
+    inherited, and the embedding is stored only when content changes. This generalizes
+    the `override_fact` of the first design: agents need to try new content, not only
+    new fact values.
+  - `hide`.
+
+  Each override and hide stores the `base_version` it was made against. There is at most
+  one change per captured memory, and a rewrite bumps `revision`.
+- **Purge and snapshot deletion are schema-enforced.** Override and hide rows reference
+  the snapshot item with `ON DELETE CASCADE`, so purge removes every change derived from
+  a memory. The branch's snapshot FK is `NO ACTION`: a snapshot with branches cannot be
+  deleted (`409 snapshot_has_branches`). Otherwise deleting a snapshot would silently
+  destroy unmerged work.
 - **Branch state** = (readable snapshot items − hidden) with overrides applied ∪ added
-  memories. It is computed per read under the same per-item authorization.
-- **Merge proposals** are computed, never stored or applied. For each change they compare
-  `base_version` with the memory's current version:
-  - a different version means `stale` (concurrent change), and the proposal cannot be
-    approved;
-  - otherwise the proposal is the exact existing API call that would apply it: create,
-    update with `expected_version`, or supersede.
-- **Approval** is an explicit, authorized call per selected proposal. It runs through
-  the existing versioned, audited write path with `expected_version`, so a concurrent
-  change between proposal and approval fails with `version_conflict`. There is no bulk
-  auto-merge (invariant 22).
+  memories. It is computed per read as one relation shaped like `memory_versions`, so
+  search, context and paging reuse the snapshot read path and the same per-item
+  authorization (`can_read_version` now, plus re-opening the branch and its snapshot on
+  every call).
+- **Comparison** is a pure, property-tested function (`cognivex-core::branches`) over base,
+  branch and current memory, field by field. States: `ready`, `rebasable` (memory moved,
+  but not in a field the branch changed), `conflict`, `stale` (a hide whose memory moved),
+  `unavailable`, `applied`. The first design allowed only `ready`. Approving `rebasable`
+  is safe because only the branch's own fields are written. A concurrent change to
+  another field is preserved, and the approver sees both versions before approving.
+- **Approval** is an explicit call with a per-change token, a hash of everything the
+  decision depends on. The merge runs in one transaction, all or nothing:
+  - it locks the change rows and memories;
+  - it recomputes every decision and refuses any token that no longer matches;
+  - it applies each change through the existing versioned, audited write path (version
+    row, audit event, change-feed trigger).
 
-Snapshots ship first because they are useful on their own (reproducible context,
-evaluations, audits) and because branches depend on their authorization model.
+  There is no bulk auto-merge and no background apply (invariants 22 and 26). Over MCP,
+  `branch_merge` needs an operator opt-in.
+- **Quotas.** Branches per tenant (100), changes per branch (1,000) and stored bytes per
+  branch (8 MiB) are enforced under per-tenant and per-branch advisory locks.
+
+Snapshots shipped first because they are useful on their own and because branches
+depend on their authorization model.
 
 ## Alternatives considered
 

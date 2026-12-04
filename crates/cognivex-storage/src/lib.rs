@@ -17,6 +17,7 @@ macro_rules! sql {
 
 mod audit;
 mod batch;
+mod branches;
 mod events;
 mod identity;
 mod insights;
@@ -31,6 +32,10 @@ mod snapshots;
 
 pub use audit::AuditEvent;
 pub use batch::{BatchOutcome, BatchWrite};
+pub use branches::{
+    BranchQuotas, DEFAULT_MAX_BRANCH_BYTES, DEFAULT_MAX_BRANCH_CHANGES,
+    DEFAULT_MAX_BRANCHES_PER_TENANT,
+};
 pub use events::EventPage;
 pub use identity::NewAgent;
 pub use intelligence::{

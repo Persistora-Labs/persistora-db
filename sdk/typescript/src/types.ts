@@ -127,6 +127,31 @@ export type SnapshotDiffKind = S["SnapshotDiffKind"];
 export type SnapshotDiffEntry = S["SnapshotDiffEntry"];
 export type SnapshotDiffResponse = S["SnapshotDiffResponse"];
 
+// Writable branches (experimental, ADR 0015 §5, docs/BRANCHES.md).
+export type CreateBranchRequest = S["CreateBranchRequest"];
+export type BranchChangeCounts = S["BranchChangeCounts"];
+export type Branch = S["Branch"];
+export type ListBranchesResponse = S["ListBranchesResponse"];
+export type BranchChangeKind = S["BranchChangeKind"];
+export type BranchOverride = S["BranchOverride"];
+export type BranchChangeRequest = S["BranchChangeRequest"];
+export type BranchApplied = S["BranchApplied"];
+export type BranchChange = S["BranchChange"];
+export type ListBranchChangesResponse = S["ListBranchChangesResponse"];
+export type BranchMemoryOrigin = S["BranchMemoryOrigin"];
+export type BranchMemory = S["BranchMemory"];
+export type ListBranchMemoriesResponse = S["ListBranchMemoriesResponse"];
+export type MergeAction = S["MergeAction"];
+export type MergeState = S["MergeState"];
+export type FieldMergeStatus = S["FieldMergeStatus"];
+export type FieldComparison = S["FieldComparison"];
+export type BranchComparisonEntry = S["BranchComparisonEntry"];
+export type BranchCompareResponse = S["BranchCompareResponse"];
+export type MergeItem = S["MergeItem"];
+export type MergeBranchRequest = S["MergeBranchRequest"];
+export type MergeApplied = S["MergeApplied"];
+export type MergeBranchResponse = S["MergeBranchResponse"];
+
 export type ErrorBody = S["ErrorBody"];
 export type HealthResponse = S["HealthResponse"];
 

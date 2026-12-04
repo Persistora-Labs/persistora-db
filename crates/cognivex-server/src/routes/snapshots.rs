@@ -159,7 +159,7 @@ pub async fn search_snapshot(
     ApiJson(req): ApiJson<SearchRequest>,
 ) -> ApiResult<Json<SearchResponse>> {
     validate_snapshot_search(&req, &st.settings.limits)?;
-    run_search(&st, &ctx, &req, Some(id)).await.map(Json)
+    run_search(&st, &ctx, &req, Some(id), None).await.map(Json)
 }
 
 /// Compile context from the snapshot's captured versions the caller may read now.
@@ -178,7 +178,7 @@ pub async fn snapshot_context(
 ) -> ApiResult<Json<CompileContextResponse>> {
     validate_snapshot_context(&req, &st.settings.limits)?;
     let captured_at = st.store.snapshot_captured_at(&ctx, id).await?;
-    compile(&st, &ctx, &req, Some((id, captured_at)))
+    compile(&st, &ctx, &req, Some((id, captured_at)), None)
         .await
         .map(Json)
 }

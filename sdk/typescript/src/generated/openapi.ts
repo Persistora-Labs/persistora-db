@@ -196,6 +196,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's branches (admins: the tenant's), newest first. */
+        get: operations["list_branches"];
+        put?: never;
+        /**
+         * Create a branch of a snapshot the caller may open. Writers and admins. Nothing is
+         *     copied: the branch starts as the snapshot's references.
+         */
+        post: operations["create_branch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect a branch (its creator or an admin; 404 otherwise or when its snapshot can no
+         *     longer be opened by the caller).
+         */
+        get: operations["get_branch"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a branch and its changes (creator or admin). Authoritative memories and the
+         *     snapshot are never touched.
+         */
+        delete: operations["delete_branch"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The branch's changes the caller may still see (overrides and hides of captured
+         *     memories it can no longer read are omitted), oldest first.
+         */
+        get: operations["list_branch_changes"];
+        put?: never;
+        /**
+         * Add a branch-local memory, or override or hide a captured one (the branch's creator;
+         *     writer or admin). A captured memory has at most one change: a new override or hide
+         *     replaces it. New content is embedded by the server provider unless an embedding is
+         *     given.
+         */
+        post: operations["write_branch_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/changes/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a change that has not been merged (the branch's creator). */
+        delete: operations["revert_branch_change"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Three-way comparison (base snapshot version, branch, current authoritative memory) of
+         *     every change the caller may see, with a merge token for each approvable change.
+         *     Read-only.
+         */
+        get: operations["compare_branch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compile context from the branch's memories the caller may read now. */
+        post: operations["branch_context"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The branch's memories the caller may read now: captured ones with overrides applied
+         *     and hidden ones removed, plus branch-local ones. Keyset-paginated by memory id.
+         */
+        get: operations["list_branch_memories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve selected changes: each is re-checked under row locks (state and token) and
+         *     applied through the versioned, audited write path, all in one transaction. Never
+         *     automatic, never bulk by default.
+         */
+        post: operations["merge_branch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hybrid search over the branch's memories the caller may read now. `as_of` and
+         *     `granularity: segment` are rejected.
+         */
+        post: operations["search_branch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/context/compile": {
         parameters: {
             query?: never;
@@ -831,6 +1018,200 @@ export interface components {
             index: number;
             status?: components["schemas"]["WriteStatus"] | null;
         };
+        /** @description A branch as seen by the caller (its creator or a tenant admin). */
+        Branch: {
+            changes: components["schemas"]["BranchChangeCounts"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            description?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            snapshot_id: string;
+            /**
+             * Format: int64
+             * @description Total bytes of branch-local content and metadata (counts toward the quota).
+             */
+            stored_bytes: number;
+            /**
+             * Format: date-time
+             * @description Last change to the branch (create, edit, revert, merge).
+             */
+            updated_at: string;
+        };
+        /** @description Where a merged change went. */
+        BranchApplied: {
+            /** Format: date-time */
+            applied_at: string;
+            /** Format: uuid */
+            applied_by: string;
+            /**
+             * Format: uuid
+             * @description The authoritative memory created, updated or deleted.
+             */
+            memory_id: string;
+            /**
+             * Format: int32
+             * @description Its version after the merge.
+             */
+            version: number;
+        };
+        /** @description A stored branch change. */
+        BranchChange: {
+            applied?: components["schemas"]["BranchApplied"] | null;
+            /**
+             * Format: int32
+             * @description The captured version the change was made against (`override`, `hide`).
+             */
+            base_version?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description For `add`, also the branch-local memory id.
+             */
+            id: string;
+            kind: components["schemas"]["BranchChangeKind"];
+            memory?: components["schemas"]["Memory"] | null;
+            /**
+             * Format: uuid
+             * @description The captured memory (`override`, `hide`).
+             */
+            memory_id?: string | null;
+            /**
+             * Format: int32
+             * @description Increases with every edit of this change; part of the merge token.
+             */
+            revision: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Number of changes in a branch, by kind (applied ones included). */
+        BranchChangeCounts: {
+            /** Format: int32 */
+            added: number;
+            /**
+             * Format: int32
+             * @description Changes already merged into authoritative memory.
+             */
+            applied: number;
+            /** Format: int32 */
+            hidden: number;
+            /** Format: int32 */
+            overridden: number;
+        };
+        /** @enum {string} */
+        BranchChangeKind: "add" | "override" | "hide";
+        /**
+         * @description One change to a branch. `add` takes `memory`; `override` takes `memory_id` and
+         *     `changes`; `hide` takes `memory_id`. A captured memory has at most one change per
+         *     branch: a new override or hide replaces the previous one.
+         */
+        BranchChangeRequest: {
+            changes?: components["schemas"]["BranchOverride"] | null;
+            kind: components["schemas"]["BranchChangeKind"];
+            memory?: components["schemas"]["CreateMemoryRequest"] | null;
+            /**
+             * Format: uuid
+             * @description The captured memory to override or hide.
+             */
+            memory_id?: string | null;
+        };
+        BranchCompareResponse: {
+            /** Format: uuid */
+            branch_id: string;
+            /** @description Ordered by change creation time, then change id. */
+            entries: components["schemas"]["BranchComparisonEntry"][];
+            /**
+             * Format: date-time
+             * @description The single time "now" was evaluated at.
+             */
+            reference_time: string;
+            /** Format: uuid */
+            snapshot_id: string;
+        };
+        /**
+         * @description Three-way comparison of one branch change (base snapshot version, branch, current
+         *     authoritative memory) and, when approvable, its merge proposal.
+         */
+        BranchComparisonEntry: {
+            action: components["schemas"]["MergeAction"];
+            /**
+             * @description Fields changed in authoritative memory since the base version that the branch did
+             *     not change (kept on merge).
+             */
+            authoritative_changed: string[];
+            /** Format: int32 */
+            base_version?: number | null;
+            /** Format: uuid */
+            change_id: string;
+            /**
+             * Format: int32
+             * @description `null` when unavailable to the caller.
+             */
+            current_version?: number | null;
+            /**
+             * @description Readable live memories whose fact has the same entity and attribute but another
+             *     value (structured facts only; at most 10). Informational: approval does not
+             *     supersede them.
+             */
+            fact_conflicts: string[];
+            /** @description Fields the branch changed (`override`), with their three values. */
+            fields: components["schemas"]["FieldComparison"][];
+            kind: components["schemas"]["BranchChangeKind"];
+            /**
+             * Format: uuid
+             * @description The captured memory (`override`, `hide`).
+             */
+            memory_id?: string | null;
+            state: components["schemas"]["MergeState"];
+            /**
+             * @description Pass this back to approve. Present only when `state` is approvable; it changes
+             *     (and an old token is refused) when the change or the authoritative memory changes.
+             */
+            token?: string | null;
+        };
+        BranchMemory: {
+            /**
+             * Format: uuid
+             * @description The change that produced it (`overridden`, `added`).
+             */
+            change_id?: string | null;
+            /** @description The memory as the branch sees it (embedding omitted). */
+            memory: components["schemas"]["Memory"];
+            origin: components["schemas"]["BranchMemoryOrigin"];
+        };
+        /** @enum {string} */
+        BranchMemoryOrigin: "base" | "overridden" | "added";
+        /**
+         * @description Fields a branch may override on a captured memory. Omitted fields keep the captured
+         *     value. Type, owner, visibility, user, source and provenance are not overridable.
+         */
+        BranchOverride: {
+            /** Format: float */
+            confidence?: number | null;
+            content?: string | null;
+            /**
+             * @description Embedding of the new `content` (only with `content`). Without one, the server's
+             *     embedding provider embeds the new content, if configured.
+             */
+            embedding?: number[] | null;
+            embedding_model?: string | null;
+            embedding_model_version?: string | null;
+            fact?: components["schemas"]["Fact"] | null;
+            /** Format: float */
+            importance?: number | null;
+            metadata?: Record<string, unknown> | null;
+            /** Format: date-time */
+            occurred_at?: string | null;
+            /** Format: date-time */
+            valid_from?: string | null;
+            /** Format: date-time */
+            valid_to?: string | null;
+        };
         /**
          * @description The kind of change recorded in a memory's version history.
          * @enum {string}
@@ -1113,6 +1494,17 @@ export interface components {
             /** @description Shown exactly once. Store it securely; only a SHA-256 hash is persisted. */
             api_key: string;
         };
+        CreateBranchRequest: {
+            /** @description Free text, 1..=1024 bytes. */
+            description?: string | null;
+            /** @description Unique per creating agent: 1..=128 of `[A-Za-z0-9_.-]`. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The snapshot to branch from. The caller must be able to open it.
+             */
+            snapshot_id: string;
+        };
         CreateLifecyclePolicyRequest: {
             action: components["schemas"]["LifecycleAction"];
             /** @description Default `true`. Disabled policies are not previewed or applied. */
@@ -1297,6 +1689,17 @@ export interface components {
             /** @description The asserted value, e.g. `annual`. 1..=1024 bytes. */
             value: string;
         };
+        /** @description One field the branch changed, with the three values (base, branch, current). */
+        FieldComparison: {
+            base: Record<string, unknown>;
+            branch: Record<string, unknown>;
+            /** @description `null` when the current memory is unavailable to the caller. */
+            current: Record<string, unknown>;
+            field: string;
+            status: components["schemas"]["FieldMergeStatus"];
+        };
+        /** @enum {string} */
+        FieldMergeStatus: "branch_only" | "both_same" | "conflict";
         /** @enum {string} */
         Fusion: "weighted" | "rrf";
         /**
@@ -1528,6 +1931,26 @@ export interface components {
             next_before_id?: number | null;
             /** @description `tenant` for admins, `own_agent` otherwise. */
             scope: components["schemas"]["ReadScope"];
+        };
+        ListBranchChangesResponse: {
+            /** Format: uuid */
+            branch_id: string;
+            /**
+             * @description Ordered by creation time, then id. Changes whose captured memory the caller can no
+             *     longer read are omitted.
+             */
+            changes: components["schemas"]["BranchChange"][];
+        };
+        ListBranchMemoriesResponse: {
+            /** Format: uuid */
+            branch_id: string;
+            items: components["schemas"]["BranchMemory"][];
+            /** Format: uuid */
+            next_cursor?: string | null;
+        };
+        ListBranchesResponse: {
+            /** @description The caller's branches (admins: the tenant's), newest first. */
+            branches: components["schemas"]["Branch"][];
         };
         ListEventsResponse: {
             events: components["schemas"]["MemoryEvent"][];
@@ -1814,6 +2237,42 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /**
+         * @description What approving a change does to authoritative memory.
+         * @enum {string}
+         */
+        MergeAction: "create" | "update" | "delete";
+        MergeApplied: {
+            action: components["schemas"]["MergeAction"];
+            /** Format: uuid */
+            change_id: string;
+            /** Format: uuid */
+            memory_id: string;
+            /** Format: int32 */
+            version: number;
+        };
+        MergeBranchRequest: {
+            /** @description Recorded on the version rows (1..=1024 bytes). */
+            change_reason?: string | null;
+            /** @description 1..=100 changes, applied in one transaction: all or nothing. */
+            items: components["schemas"]["MergeItem"][];
+        };
+        MergeBranchResponse: {
+            applied: components["schemas"]["MergeApplied"][];
+            /** Format: uuid */
+            branch_id: string;
+        };
+        MergeItem: {
+            /** Format: uuid */
+            change_id: string;
+            /** @description The `token` from `GET /v1/branches/{id}/compare`. */
+            token: string;
+        };
+        /**
+         * @description Whether a change can be approved now.
+         * @enum {string}
+         */
+        MergeState: "ready" | "rebasable" | "conflict" | "stale" | "unavailable" | "applied";
         /** @enum {string} */
         OmissionReason: "token_budget" | "duplicate";
         OmittedItem: {
@@ -2979,6 +3438,592 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_branches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListBranchesResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_branch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBranchRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description snapshot not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description branch_name_taken or branch_quota_exceeded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_branch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_branch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_branch_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListBranchChangesResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    write_branch_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchChangeRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchChange"];
+                };
+            };
+            /** @description invalid request or override_changes_nothing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description branch, or captured memory readable by the caller, not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description branch_quota_exceeded or change_applied */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revert_branch_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+                /** @description Change id */
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reverted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description change_applied */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    compare_branch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchCompareResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    branch_context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompileContextRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompileContextResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_branch_memories: {
+        parameters: {
+            query?: {
+                /** @description 1..=200, default 50. */
+                limit?: number;
+                /** @description `next_cursor` of the previous page (a memory id; keyset by memory id). */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListBranchMemoriesResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    merge_branch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeBranchRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeBranchResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description merge_token_mismatch, merge_not_approvable, change_applied or superseded_validity */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search_branch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -230,7 +230,7 @@ pub async fn compile_context(
     ApiJson(req): ApiJson<CompileContextRequest>,
 ) -> ApiResult<Json<CompileContextResponse>> {
     validate_compile_context(&req, &st.settings.limits)?;
-    compile(&st, &ctx, &req, None).await.map(Json)
+    compile(&st, &ctx, &req, None, None).await.map(Json)
 }
 
 /// The context pipeline shared by `/v1/context/compile` and snapshot context. `req` is
@@ -241,6 +241,7 @@ pub(crate) async fn compile(
     ctx: &Ctx,
     req: &CompileContextRequest,
     snapshot: Option<(Uuid, chrono::DateTime<Utc>)>,
+    branch: Option<Uuid>,
 ) -> ApiResult<CompileContextResponse> {
     let started = Instant::now();
     let (embedding, embedding_model, embedding_model_version) = resolve_query_embedding(
@@ -281,6 +282,7 @@ pub(crate) async fn compile(
         ef_search: None,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
         snapshot: snapshot.map(|(id, _)| id),
+        branch,
     };
     let (candidates, excerpts): (Vec<PackCandidate>, Vec<Option<ContextExcerpt>>) =
         match req.granularity.unwrap_or_default() {
