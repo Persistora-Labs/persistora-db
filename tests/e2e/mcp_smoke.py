@@ -173,6 +173,59 @@ def http_smoke(binary, key):
         proc.terminate()
         proc.wait(timeout=10)
     print("mcp smoke (Streamable HTTP): ok")
+    http_oauth_smoke(binary, key)
+
+
+def http_oauth_smoke(binary, key):
+    """OAuth resource mode: RFC 9728 metadata, 401 challenges, credentials checked by the API."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    env = {k: v for k, v in os.environ.items() if k != "COGNIVEX_API_KEY"}
+    env["COGNIVEX_MCP_RESOURCE"] = f"{base}/mcp"
+    env["COGNIVEX_MCP_AUTHORIZATION_SERVERS"] = "https://idp.example.test/realms/agents"
+    proc = subprocess.Popen([binary, "--http", f"127.0.0.1:{port}"], env=env)
+
+    def post(bearer):
+        headers = {"Content-Type": "application/json", "Accept": "application/json",
+                   "MCP-Protocol-Version": "2025-06-18"}
+        if bearer:
+            headers["Authorization"] = f"Bearer {bearer}"
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+               "params": {"name": "memory_search", "arguments": {"query": "build server name"}}}
+        req = urllib.request.Request(f"{base}/mcp", data=json.dumps(msg).encode(), headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, r.headers.get("WWW-Authenticate"), json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("WWW-Authenticate"), None
+
+    try:
+        for _ in range(100):
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        with urllib.request.urlopen(f"{base}/.well-known/oauth-protected-resource/mcp", timeout=10) as r:
+            meta = json.loads(r.read())
+        assert meta["resource"] == f"{base}/mcp", meta
+        assert meta["authorization_servers"] == ["https://idp.example.test/realms/agents"], meta
+        link = f'resource_metadata="{base}/.well-known/oauth-protected-resource/mcp"'
+        status, challenge, _ = post(None)
+        assert status == 401 and link in challenge, (status, challenge)
+        # A forged credential is refused at the transport (the API said 401).
+        status, challenge, _ = post("cvx_forged")
+        assert status == 401 and 'error="invalid_token"' in challenge and link in challenge, (status, challenge)
+        # Agent API keys keep working in OAuth mode.
+        status, _, found = post(key)
+        data = found["result"]["structuredContent"]
+        assert status == 200 and any("atlas" in r["content"] for r in data["data"]["results"]), found
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    print("mcp smoke (OAuth resource mode): ok")
 
 
 if __name__ == "__main__":

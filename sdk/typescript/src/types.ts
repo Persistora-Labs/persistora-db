@@ -5,6 +5,9 @@ type S = components["schemas"];
 
 export type Agent = S["Agent"];
 export type ApiKeyInfo = S["ApiKeyInfo"];
+export type AgentIdentity = S["AgentIdentity"];
+export type CreateAgentIdentityRequest = S["CreateAgentIdentityRequest"];
+export type ListAgentIdentitiesResponse = S["ListAgentIdentitiesResponse"];
 export type Role = S["Role"];
 export type CreateTenantRequest = S["CreateTenantRequest"];
 export type CreateTenantResponse = S["CreateTenantResponse"];

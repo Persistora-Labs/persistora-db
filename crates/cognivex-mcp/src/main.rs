@@ -11,7 +11,7 @@
 //! key as `Authorization: Bearer cvx_...`; see `cognivex_mcp::http`.
 
 use cognivex_client::Client;
-use cognivex_mcp::http::{ApiBackends, HttpConfig, router};
+use cognivex_mcp::http::{ApiBackends, HttpConfig, OAuthResource, router};
 use cognivex_mcp::{HttpBackend, McpServer};
 use std::net::SocketAddr;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -33,6 +33,10 @@ Environment:
   COGNIVEX_MCP_ALLOW_BRANCH_MERGE  branch_merge may write approved changes when \"true\"
   COGNIVEX_MCP_ALLOWED_ORIGINS     HTTP: comma-separated Origin values browsers may call from
   COGNIVEX_MCP_ALLOW_NON_LOOPBACK  HTTP: \"true\" to bind a non-loopback address
+  COGNIVEX_MCP_RESOURCE            HTTP: this endpoint's OAuth resource URL (enables OAuth
+                                   resource mode: RFC 9728 metadata and 401 challenges)
+  COGNIVEX_MCP_AUTHORIZATION_SERVERS  HTTP: comma-separated issuer URLs (with RESOURCE)
+  COGNIVEX_MCP_SCOPES              HTTP: scopes clients should request (default cognivex)
 
 Over HTTP every request carries the caller's own key: Authorization: Bearer cvx_...";
 
@@ -125,14 +129,28 @@ async fn serve_http(addr: &str) -> anyhow::Result<()> {
         .map(|o| o.trim().to_string())
         .filter(|o| !o.is_empty())
         .collect();
+    let oauth = match std::env::var("COGNIVEX_MCP_RESOURCE") {
+        Ok(r) if !r.trim().is_empty() => Some(OAuthResource::new(
+            r.trim(),
+            &std::env::var("COGNIVEX_MCP_AUTHORIZATION_SERVERS").unwrap_or_default(),
+            &std::env::var("COGNIVEX_MCP_SCOPES").unwrap_or_else(|_| "cognivex".into()),
+        )?),
+        _ => None,
+    };
+    if let Some(o) = &oauth {
+        eprintln!(
+            "cognivex-mcp: OAuth resource {} (metadata at {})",
+            o.resource,
+            o.metadata_url()
+        );
+    }
     let app = router(HttpConfig {
-        backends: ApiBackends {
-            client: Client::new(server_url())?,
-        },
+        backends: ApiBackends::new(Client::new(server_url())?),
         allow_delete: env_true("COGNIVEX_MCP_ALLOW_DELETE"),
         allow_lifecycle_apply: env_true("COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY"),
         allow_branch_merge: env_true("COGNIVEX_MCP_ALLOW_BRANCH_MERGE"),
         allowed_origins,
+        oauth,
     });
     let listener = tokio::net::TcpListener::bind(addr).await?;
     eprintln!(
