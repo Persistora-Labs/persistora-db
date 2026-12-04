@@ -3,6 +3,40 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 9 (one combined PR from `phase9/combined`; lands when it is merged)
+
+v0.4 development. Nothing is tagged or published. The `v0.3.0-alpha.1` decision is
+documented in docs/RELEASE_CHECKLIST.md §0 (recommended: `79906f0`).
+
+### Added
+- **Memory snapshots (experimental)** (ADR 0015, docs/SNAPSHOTS.md).
+  - `POST/GET /v1/snapshots`, `GET/DELETE /v1/snapshots/{id}`, `…/memories`,
+    `…/memories/{memory_id}`, `…/search`, `…/context`, `…/diff`.
+  - A snapshot references immutable versions captured in one statement. Every item is
+    authorized at read time, so a snapshot never restores revoked access. Purge removes
+    memories from snapshots. Quotas hold under concurrency (`COGNIVEX_MAX_SNAPSHOTS_PER_TENANT`,
+    `COGNIVEX_MAX_SNAPSHOT_ITEMS`). Create and delete are audited.
+  - Clients: Rust, Python `db.snapshots`, TypeScript `client.snapshots`.
+  - Writable branches are designed (ADR 0015 §5) but not built.
+- **MCP tools for existing capabilities**: `memory_store_batch`, `memory_segments`,
+  `memory_query`, `memory_events`, `memory_consolidation`, `lifecycle_policies`,
+  `lifecycle_preview`, `lifecycle_apply` (a dry run unless
+  `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true` and `dry_run: false`), and `snapshot_create`,
+  `snapshot_list`, `snapshot_get`, `snapshot_search`, `snapshot_context`, `snapshot_diff`.
+  `memory_store` accepts `segmentation`.
+- **Flagship example** `examples/cognivex-agent-platform/`: five agents (intake,
+  researcher, planner, steward, auditor), deterministic and offline. It runs in CI and
+  its report must match exactly.
+- `scripts/test.sh` (test tiers mirroring CI), `.devcontainer/`, `docs/HANDOVER.md`.
+
+### Not done in this phase (see docs/HANDOVER.md)
+- OAuth protected-resource metadata and JWT validation for remote MCP.
+- Writable branches.
+- Knowledge extraction.
+- Read-throughput and history-storage work.
+- Import/export.
+- Studio snapshot views.
+
 ## [Unreleased] — Phase 8 (one combined PR from `phase8/combined`; lands when it is merged)
 
 v0.4 development. Nothing is tagged or published; the `v0.3.0-alpha.1` candidate on

@@ -9,17 +9,18 @@ Read it before changing code. If you change an invariant, change this file in th
 |---|---|---|
 | `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`) | none |
 | `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter | none |
-| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`) | PostgreSQL |
+| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`), snapshots (`snapshots.rs`) | PostgreSQL |
 | `crates/cognivex-server` | Axum HTTP server: routes, auth middleware, metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary | HTTP, DB |
 | `crates/cognivex-client` | Rust HTTP client for `/v1` | HTTP |
 | `crates/cognivex-cli` | `cognivex` command-line client | HTTP |
-| `crates/cognivex-mcp` | `cognivex-mcp` MCP stdio server (JSON-RPC 2.0) | stdio, HTTP |
+| `crates/cognivex-mcp` | `cognivex-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots | stdio, HTTP |
 | `tests/` (`cognivex-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
 | `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
 | `sdk/python` | Python SDK (stdlib only) | HTTP |
 | `sdk/typescript` | TypeScript SDK (`@cognivex/sdk`); `src/generated/openapi.ts` is generated from `docs/api/openapi.json` (`npm run generate`, CI checks it) | HTTP |
 | `studio` | Cognivex Studio console (React, Vite, Tailwind, TanStack Query, React Flow) on the TypeScript SDK; nginx container and same-origin proxy in `studio/deploy`; Playwright in `studio/e2e` | HTTP |
-| `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts | — |
+| `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts; `examples/cognivex-agent-platform` = flagship five-agent app (deterministic, CI) | — |
+| `scripts/test.sh`, `.devcontainer/` | Test entrypoint (`quick`/`sdk`/`db`/`all`, same steps as CI) and dev container | Docker |
 | `benchmarks/`, `benchmarks/evaluations/` | Benchmark harness (`run_bench.py`, `compare_qdrant.py`), labelled evaluations and retrieval-only public datasets (downloaded at run time, never committed) | HTTP |
 | `charts/cognivex` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
 | `deploy/kubernetes`, `deploy/grafana`, `deploy/sql` | Demo PostgreSQL, CNPG example, dashboard, least-privilege roles | — |
@@ -114,6 +115,12 @@ Read it before changing code. If you change an invariant, change this file in th
     modifiable, expected version, still matching, policy enabled) and changes memories
     only through the versioned, audited path. No background auto-apply, no purge, no
     content changes.
+27. **Snapshots reference, never copy, and never restore access.** A snapshot is a set
+    of `(memory_id, version)` rows captured in one statement (one MVCC snapshot); every
+    read re-checks each item with `can_read_version` now; purge cascades out of every
+    snapshot; the runtime role cannot UPDATE snapshots or UPDATE/DELETE items. MCP tools
+    never expose purge, admin, raw SQL or snapshot delete, and `lifecycle_apply` is a dry
+    run unless the operator opts in (`COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY`).
 
 ## 3. Task template (every change)
 
@@ -207,7 +214,7 @@ bypass is for the human maintainer only.
 
 ## 7. Resuming work
 
-Start with `docs/DEVELOPMENT_STATUS.md` (where `main` is, verified evidence, exact next
+Start with `docs/HANDOVER.md` (one page), then `docs/DEVELOPMENT_STATUS.md` (where `main` is, verified evidence, exact next
 tasks) and `docs/LAUNCH_SPRINT.md`, then `docs/ROADMAP.md` and the ADRs in `docs/adr/`.
 Check the latest CI run on `main` and on any open draft PR (`gh pr list`) before assuming
 DB tests, drills or e2e pass.
