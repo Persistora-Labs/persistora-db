@@ -15,16 +15,18 @@ Facts checked 2026-12-04 (`git diff --stat 168b6ce 31fe48a`, `gh run list --comm
 |---|---|---|
 | What it is | merge of PR #42 (launch materials) | merge of PR #43 = `168b6ce` + 2 docs commits |
 | Code, migrations, chart, workflows, SDKs | — | **identical** to `168b6ce` (only 6 files under `docs/` differ: DEVELOPMENT_STATUS, FINAL_STATUS, HANDOVER, RELEASE_CHECKLIST, TEST_REPORT, LIVE_DEMO_3MIN) |
-| CI on exactly this commit | push run 47415355545 **success (18/18)** | push run 47422327701 **in progress** when checked |
+| CI on exactly this commit | push run 47415355545 **success (18/18)** | push run 47422327701 **failure**: one flaky Rust unit test (`segment_excerpts_merge_overlaps_and_never_repeat_text` matched `"567"` inside a random memory id); same code passed on `168b6ce`; test fix in PR #47 |
 | Release dry run on exactly this commit | run 47415892210 **success (7/7)** | **none** (docs-only PRs do not trigger it; needs a dispatch) |
 | Website deployed from it | yes (run 47415863576) | no |
-| Pre-flight (commit + runs) | passes | would fail on the missing dry run today |
+| Pre-flight (commit + runs) | passes | **fails** today: CI failed and no dry run |
 
 **Recommendation: tag `168b6ce`.** It is the commit every gate was proven on, and
-`31fe48a` adds no code, only the documents that record `168b6ce`'s evidence. Tagging
-`31fe48a` is acceptable only if you want those records inside the tagged tree **and** both
-its CI run and a dispatched dry run (`gh workflow run release-dry-run.yml --ref main`,
-about the same duration as run 47415892210) finish green before you tag. Either way, if
+`31fe48a` adds no code, only the documents that record `168b6ce`'s evidence, and its
+own CI run failed on a flaky test. Tagging `31fe48a` would need a CI re-run
+(`gh run rerun 47422327701 --failed`) **and** a dispatched dry run
+(`gh workflow run release-dry-run.yml --ref main`) to both finish green first, for no
+change in what ships. Do not merge PR #47 (or anything else) as a prerequisite: it is a
+test-only fix and is not needed to release `168b6ce`. Either way, if
 anything else merges into `main` first, keep tagging the SHA you verified, never
 `origin/main`.
 
