@@ -34,6 +34,8 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 hex = "0.4.3"
 ipnet = "2.12.3"
+# JWT verification for OIDC bearer tokens. Pure-Rust crypto (no C toolchain); verification only.
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
 pgvector = { version = "0.4.2", features = ["sqlx"] }
 prometheus = { version = "0.14.0", default-features = false, features = ["process"] }
 proptest = "1.12.0"
@@ -48,6 +50,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "net", "io-std", "io-util"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json", "fmt"] }
+url = "2.5.9"
 utoipa = { version = "6.0.0", features = ["chrono", "uuid", "axum_extras"] }
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 

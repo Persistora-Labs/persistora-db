@@ -37,7 +37,7 @@ pub use branches::{
     DEFAULT_MAX_BRANCHES_PER_TENANT,
 };
 pub use events::EventPage;
-pub use identity::NewAgent;
+pub use identity::{IdentityMatch, NewAgent};
 pub use intelligence::{
     ConflictOutcome, ConflictSubject, ConsolidationOutcome, GraphOutcome, SupersedeOutcome,
 };

@@ -78,6 +78,12 @@ pub struct ServeArgs {
     /// load balancer's subnets.
     #[arg(long, env = "COGNIVEX_TRUSTED_PROXIES", value_delimiter = ',')]
     pub trusted_proxies: Vec<String>,
+    /// Accept OAuth 2.0 / OIDC JWT access tokens besides API keys: a JSON document with
+    /// the trusted issuers, or `@/path/to/file.json` (docs/AUTHENTICATION.md). Unset:
+    /// API keys only. Tokens act as an agent only through an identity binding an admin
+    /// created; they never select a tenant or agent by claim.
+    #[arg(long, env = "COGNIVEX_OIDC_CONFIG")]
+    pub oidc_config: Option<String>,
     #[arg(
         long,
         env = "COGNIVEX_EMBEDDING_PROVIDER",
@@ -211,6 +217,24 @@ impl ServeArgs {
     /// `COGNIVEX_TRUSTED_PROXIES` parsed: CIDRs, or single addresses (host networks).
     pub fn trusted_proxy_nets(&self) -> anyhow::Result<Vec<ipnet::IpNet>> {
         parse_nets(&self.trusted_proxies)
+    }
+
+    /// `COGNIVEX_OIDC_CONFIG` parsed and validated (inline JSON or `@file`).
+    pub fn oidc(&self) -> anyhow::Result<Option<cognivex_auth::oidc::OidcConfig>> {
+        let Some(raw) = self
+            .oidc_config
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(None);
+        };
+        let text = match raw.strip_prefix('@') {
+            Some(path) => std::fs::read_to_string(path)
+                .map_err(|e| anyhow::anyhow!("COGNIVEX_OIDC_CONFIG: cannot read {path}: {e}"))?,
+            None => raw.to_owned(),
+        };
+        Ok(Some(cognivex_auth::oidc::OidcConfig::from_json(&text)?))
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {

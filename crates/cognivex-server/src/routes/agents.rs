@@ -8,11 +8,13 @@ use axum::{Extension, Json};
 use cognivex_auth::ApiKey;
 use cognivex_core::Agent;
 use cognivex_core::api::{
-    ApiKeyInfo, CreateAgentRequest, CreateAgentResponse, ErrorBody, ListAgentsParams,
-    ListAgentsResponse, ListApiKeysResponse, RotateApiKeyRequest, RotateApiKeyResponse,
-    UpdateAgentRequest,
+    AgentIdentity, ApiKeyInfo, CreateAgentIdentityRequest, CreateAgentRequest, CreateAgentResponse,
+    ErrorBody, ListAgentIdentitiesResponse, ListAgentsParams, ListAgentsResponse,
+    ListApiKeysResponse, RotateApiKeyRequest, RotateApiKeyResponse, UpdateAgentRequest,
 };
-use cognivex_core::validation::{validate_create_agent, validate_update_agent};
+use cognivex_core::validation::{
+    validate_create_agent, validate_create_agent_identity, validate_update_agent,
+};
 use cognivex_storage::{AuditEvent, Ctx, NewAgent, StoreError};
 use uuid::Uuid;
 
@@ -199,6 +201,84 @@ pub async fn revoke_key(
         .await
         .map_err(|e| denied(&st, &ctx, "agent.key.revoke", e))?;
     Ok(Json(info))
+}
+
+/// Bind an OIDC identity to an agent (admin role). JWT access tokens from `issuer`
+/// with this `sub` then authenticate as the agent; tokens never pick a tenant or agent
+/// themselves. The issuer must be configured on the server (`COGNIVEX_OIDC_CONFIG`).
+#[utoipa::path(post, path = "/v1/agents/{id}/identities", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id")),
+    request_body = CreateAgentIdentityRequest,
+    responses((status = 201, body = AgentIdentity),
+        (status = 400, body = ErrorBody, description = "Invalid, or `issuer_not_trusted`"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "`identity_taken`")),
+    security(("api_key" = [])))]
+pub async fn create_identity(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(req): ApiJson<CreateAgentIdentityRequest>,
+) -> ApiResult<(StatusCode, Json<AgentIdentity>)> {
+    validate_create_agent_identity(&req)?;
+    if !st
+        .settings
+        .oidc
+        .as_ref()
+        .is_some_and(|o| o.trusts(&req.issuer))
+    {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "issuer_not_trusted",
+            "this server does not accept tokens from that issuer (COGNIVEX_OIDC_CONFIG)",
+        ));
+    }
+    let identity = st
+        .store
+        .create_agent_identity(&ctx, id, &req.issuer, &req.subject)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.identity.create", e))?;
+    Ok((StatusCode::CREATED, Json(identity)))
+}
+
+/// An agent's OIDC identity bindings, active and revoked (admin role).
+#[utoipa::path(get, path = "/v1/agents/{id}/identities", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id")),
+    responses((status = 200, body = ListAgentIdentitiesResponse), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn list_identities(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath(id): ApiPath<Uuid>,
+) -> ApiResult<Json<ListAgentIdentitiesResponse>> {
+    let identities = st
+        .store
+        .list_agent_identities(&ctx, id)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.identity.list", e))?;
+    Ok(Json(ListAgentIdentitiesResponse { identities }))
+}
+
+/// Revoke an identity binding (admin role, idempotent). Its tokens stop working at once.
+#[utoipa::path(delete, path = "/v1/agents/{id}/identities/{identity_id}", tag = "agents",
+    params(("id" = Uuid, Path, description = "Agent id"),
+        ("identity_id" = Uuid, Path, description = "Identity binding id")),
+    responses((status = 200, body = AgentIdentity), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)),
+    security(("api_key" = [])))]
+pub async fn revoke_identity(
+    State(st): State<AppState>,
+    Extension(ctx): Extension<Ctx>,
+    ApiPath((id, identity_id)): ApiPath<(Uuid, Uuid)>,
+) -> ApiResult<Json<AgentIdentity>> {
+    let identity = st
+        .store
+        .revoke_agent_identity(&ctx, id, identity_id)
+        .await
+        .map_err(|e| denied(&st, &ctx, "agent.identity.revoke", e))?;
+    Ok(Json(identity))
 }
 
 /// Record authorization denials in the audit log, then convert to an API error.

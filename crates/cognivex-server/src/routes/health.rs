@@ -71,6 +71,19 @@ pub async fn metrics(State(st): State<AppState>, headers: HeaderMap) -> ApiResul
         .into_response())
 }
 
+/// OAuth 2.0 Protected Resource Metadata (RFC 9728) when OIDC and a resource identifier
+/// are configured; 404 otherwise.
+pub async fn protected_resource_metadata(
+    axum::extract::State(st): axum::extract::State<crate::AppState>,
+) -> Result<Json<serde_json::Value>, crate::error::ApiError> {
+    st.settings
+        .oidc
+        .as_ref()
+        .and_then(|o| o.resource_metadata())
+        .map(Json)
+        .ok_or_else(crate::error::ApiError::not_found)
+}
+
 pub async fn openapi() -> Json<utoipa::openapi::OpenApi> {
     Json(crate::openapi::spec())
 }

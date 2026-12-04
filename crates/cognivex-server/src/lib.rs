@@ -7,6 +7,7 @@ pub mod error;
 pub mod extract;
 pub mod metrics;
 pub mod middleware;
+pub mod oidc;
 pub mod openapi;
 pub mod reaper;
 pub mod routes;
@@ -61,6 +62,8 @@ pub struct Settings {
     pub events_max_streams: usize,
     /// Delete change-feed events older than this (`None` = keep forever).
     pub event_retention: Option<Duration>,
+    /// Accept OIDC bearer JWTs (`COGNIVEX_OIDC_CONFIG`). `None`: API keys only.
+    pub oidc: Option<std::sync::Arc<oidc::Oidc>>,
 }
 
 impl Settings {
@@ -84,6 +87,7 @@ impl Settings {
             events_max_stream: Duration::from_secs(300),
             events_max_streams: 100,
             event_retention: Some(Duration::from_secs(7 * 24 * 3600)),
+            oidc: None,
         }
     }
 }

@@ -71,6 +71,10 @@ name = "branches"
 path = "integration/branches.rs"
 
 [[test]]
+name = "oidc"
+path = "security/oidc.rs"
+
+[[test]]
 name = "adversarial"
 path = "security/adversarial.rs"
 
@@ -83,6 +87,7 @@ cognivex-client.workspace = true
 cognivex-core.workspace = true
 cognivex-server.workspace = true
 cognivex-storage.workspace = true
+jsonwebtoken.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -4,8 +4,11 @@ use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use cognivex_auth::oidc::looks_like_jwt;
 use cognivex_auth::{RateDecision, hash_key, parse_bearer};
-use cognivex_storage::Ctx;
+use cognivex_core::Principal;
+use cognivex_storage::{AuditEvent, Ctx};
+use serde_json::json;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 use uuid::Uuid;
@@ -150,35 +153,54 @@ pub async fn authenticate(
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
+    let challenge = |e: ApiError| match &st.settings.oidc {
+        Some(o) => e.with_challenge(o.challenge(None)),
+        None => e,
+    };
     let Some(header) = header else {
         st.metrics
             .auth_failures
             .with_label_values(&["missing"])
             .inc();
-        return Err(ApiError::unauthorized());
+        return Err(challenge(ApiError::unauthorized()));
     };
-    let Ok(key) = parse_bearer(header) else {
-        st.metrics
-            .auth_failures
-            .with_label_values(&["malformed"])
-            .inc();
-        if let Some(p) = permit {
-            p.failed();
-        }
-        return Err(ApiError::unauthorized());
-    };
-    let principal = match st.store.principal_for_key_hash(&hash_key(key)).await? {
-        Some(p) => p,
-        None => {
-            st.metrics
-                .auth_failures
-                .with_label_values(&["unknown"])
-                .inc();
-            if let Some(p) = permit {
-                p.failed();
+    let principal = match parse_bearer(header) {
+        Ok(key) => match st.store.principal_for_key_hash(&hash_key(key)).await? {
+            Some(p) => p,
+            None => {
+                st.metrics
+                    .auth_failures
+                    .with_label_values(&["unknown"])
+                    .inc();
+                if let Some(p) = permit {
+                    p.failed();
+                }
+                return Err(challenge(ApiError::unauthorized()));
             }
-            return Err(ApiError::unauthorized());
-        }
+        },
+        Err(_) => match (&st.settings.oidc, bearer_token(header)) {
+            (Some(oidc), Some(token)) if looks_like_jwt(token) => {
+                match principal_from_jwt(&st, oidc, token).await {
+                    Ok(p) => p,
+                    Err(e) => {
+                        if let Some(p) = permit {
+                            p.failed();
+                        }
+                        return Err(e);
+                    }
+                }
+            }
+            _ => {
+                st.metrics
+                    .auth_failures
+                    .with_label_values(&["malformed"])
+                    .inc();
+                if let Some(p) = permit {
+                    p.failed();
+                }
+                return Err(challenge(ApiError::unauthorized()));
+            }
+        },
     };
     drop(permit);
     if let RateDecision::Deny(wait) = st
@@ -194,6 +216,103 @@ pub async fn authenticate(
         request_id,
     });
     Ok(next.run(req).await)
+}
+
+/// The credential of an `Authorization: Bearer` header (scheme case-insensitive).
+fn bearer_token(header: &str) -> Option<&str> {
+    let (scheme, token) = header.split_once(' ')?;
+    let token = token.trim();
+    (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
+}
+
+/// Authenticates an OIDC access token: verified signature and claims, an active
+/// identity binding to an enabled agent, and the issuer's required scopes. Tokens never
+/// choose a tenant or agent; the binding does. Failures are counted by reason; failures
+/// of tokens with a valid signature are also audited (ids, issuer and a subject hash
+/// only), against the bound tenant when there is one.
+async fn principal_from_jwt(
+    st: &AppState,
+    oidc: &crate::oidc::Oidc,
+    token: &str,
+) -> Result<Principal, ApiError> {
+    let fail = |reason: &str| {
+        st.metrics.auth_failures.with_label_values(&[reason]).inc();
+    };
+    let invalid = || ApiError::unauthorized().with_challenge(oidc.challenge(Some("invalid_token")));
+    let (verified, issuer) = match oidc.verify(token).await {
+        Ok(v) => v,
+        Err(e) => {
+            fail(e.code());
+            tracing::info!(reason = e.code(), "bearer token rejected");
+            return Err(invalid());
+        }
+    };
+    let audit =
+        |tenant: Option<uuid::Uuid>, agent: Option<uuid::Uuid>, details: serde_json::Value| {
+            let ev = AuditEvent {
+                tenant_id: tenant,
+                agent_id: agent,
+                action: "auth.oidc",
+                resource_type: Some("agent"),
+                resource_id: agent,
+                outcome: "denied",
+                request_id: crate::error::current_request_id(),
+                details,
+            };
+            let store = st.store.clone();
+            tokio::spawn(async move {
+                if let Err(err) = store.audit(&ev).await {
+                    tracing::warn!(error = %err, "failed to write authentication audit event");
+                }
+            });
+        };
+    let subject_hash = hex::encode(&hash_key(&verified.subject)[..8]);
+    let Some(bound) = st
+        .store
+        .principal_for_identity(&verified.issuer, &verified.subject)
+        .await?
+    else {
+        fail("jwt_unmapped");
+        tracing::info!(issuer = %verified.issuer, subject_sha256 = %subject_hash, "bearer token has no identity binding");
+        audit(
+            None,
+            None,
+            json!({"reason": "unmapped_identity", "issuer": verified.issuer, "subject_sha256": subject_hash}),
+        );
+        return Err(invalid());
+    };
+    let Some(principal) = bound.principal else {
+        fail("jwt_agent_disabled");
+        audit(
+            Some(bound.tenant_id),
+            Some(bound.agent_id),
+            json!({"reason": "agent_disabled", "identity_id": bound.identity_id, "issuer": verified.issuer}),
+        );
+        return Err(invalid());
+    };
+    let missing = verified.missing_scopes(&issuer.required_scopes);
+    if !missing.is_empty() {
+        fail("jwt_scope");
+        audit(
+            Some(bound.tenant_id),
+            Some(bound.agent_id),
+            json!({"reason": "insufficient_scope", "identity_id": bound.identity_id,
+                   "issuer": verified.issuer, "missing_scopes": missing}),
+        );
+        let scope = issuer.required_scopes.join(" ");
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "insufficient_scope",
+            format!(
+                "the token lacks the required scope(s): {}",
+                missing.join(" ")
+            ),
+        )
+        .with_challenge(format!(
+            "Bearer realm=\"cognivex\", error=\"insufficient_scope\", scope=\"{scope}\""
+        )));
+    }
+    Ok(principal)
 }
 
 #[cfg(test)]
