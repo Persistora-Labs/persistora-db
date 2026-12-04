@@ -22,8 +22,31 @@ v0.4 development. Nothing is tagged or published.
     `COGNIVEX_MAX_BRANCH_BYTES`.
   - Clients: Rust, Python `db.branches`, TypeScript `client.branches`, CLI `cognivex branch …`.
   - MCP `branch_*` tools. `branch_merge` requires `COGNIVEX_MCP_ALLOW_BRANCH_MERGE=true`.
+- **Studio: Snapshots & Branches.** Capture and compare snapshots, create branches, edit
+  them (override, add, hide, revert), compare with authoritative memory and merge only
+  the changes approved in a confirmation dialog. Playwright: `studio/e2e/branches.spec.ts`.
+- **OIDC / OAuth 2.0 bearer authentication (experimental, off by default)** (ADR 0016,
+  docs/AUTHENTICATION.md).
+  - `COGNIVEX_OIDC_CONFIG`: trusted issuers with JWKS URI, audiences, required scopes,
+    asymmetric algorithms and leeway. Cognivex is a resource server only.
+  - Tokens act as an agent only through admin-created identity bindings:
+    `POST/GET /v1/agents/{id}/identities`, `DELETE …/identities/{identity_id}`; CLI
+    `cognivex agent bind-identity|identities|revoke-identity`, Python and TypeScript
+    methods. Claims never select a tenant or agent.
+  - JWKS fetching with SSRF guards, bounded cache, rate-limited single-flight refresh on
+    unknown key ids, and fail-closed after one hour without a successful fetch.
+  - RFC 6750 challenges, RFC 9728 `/.well-known/oauth-protected-resource`, `auth.oidc`
+    denial audits without tokens or raw subjects.
+  - Migration `20261210000002_agent_identities.sql` (additive).
+- **MCP OAuth resource mode** for `cognivex-mcp --http` (`COGNIVEX_MCP_RESOURCE`,
+  `COGNIVEX_MCP_AUTHORIZATION_SERVERS`, `COGNIVEX_MCP_SCOPES`): protected resource
+  metadata, `401` challenges with `resource_metadata`, credentials checked with the API.
 
 ### Fixed
+- Python SDK: every path segment is percent-encoded including `/`. Memory, agent and key
+  ids were quoted with `/` left as is, so an id such as `../x` could address another route.
+- Studio e2e: a merge whose approved change went stale is refused as
+  `merge_not_approvable` (the test expected `merge_token_mismatch`; the server was right).
 - OpenAPI operation ids are unique, and a unit test enforces it. A duplicate merged two
   endpoints in the generated TypeScript types.
 

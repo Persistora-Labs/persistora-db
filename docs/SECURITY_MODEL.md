@@ -173,6 +173,7 @@ need tamper evidence.
 
 ## 9. Not provided
 
-SSO/OIDC, mTLS, encryption at rest managed by Cognivex (use disk/PostgreSQL-level
+Token issuance (Cognivex accepts OIDC access tokens as a resource server since Phase 10,
+see AUTHENTICATION.md, but is not an identity provider), mTLS, encryption at rest managed by Cognivex (use disk/PostgreSQL-level
 encryption), field-level encryption, fine-grained ACLs beyond private/tenant, external
 audit sinks, globally shared rate limiting.
