@@ -264,6 +264,19 @@ enum MemoryCmd {
         #[arg(long)]
         partial: bool,
     },
+    /// Export every memory you can read as JSON Lines that `memory import` accepts:
+    /// current versions only, no embeddings, ids, history or relations. Each line has the
+    /// idempotency key `export:<id>:v<version>`, so re-importing it is a no-op.
+    Export {
+        /// Output file (default: stdout).
+        #[arg(long)]
+        out: Option<String>,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_type: Option<MemoryType>,
+        /// Only memories with a structured fact about this entity.
+        #[arg(long)]
+        entity: Option<String>,
+    },
     /// Check a proposed fact (or a stored memory's fact) for conflicts. Deterministic.
     Conflicts {
         #[command(flatten)]
@@ -609,6 +622,44 @@ async fn run() -> Result<()> {
                 if rejected {
                     anyhow::bail!("a batch was rejected; later batches were not sent");
                 }
+                Ok(())
+            }
+            MemoryCmd::Export {
+                out,
+                memory_type,
+                entity,
+            } => {
+                use std::io::Write;
+                let mut w: Box<dyn Write> = match &out {
+                    Some(path) => Box::new(std::io::BufWriter::new(
+                        std::fs::File::create(path).with_context(|| format!("create {path}"))?,
+                    )),
+                    None => Box::new(std::io::BufWriter::new(std::io::stdout().lock())),
+                };
+                let (mut cursor, mut n) = (None, 0usize);
+                loop {
+                    let page = client
+                        .list_memories(&ListMemoriesParams {
+                            limit: Some(100),
+                            cursor: cursor.clone(),
+                            memory_type,
+                            fact_entity: entity.clone(),
+                            ..Default::default()
+                        })
+                        .await?;
+                    for m in &page.memories {
+                        let line =
+                            serde_json::to_string(&cognivex_core::portable::export_record(m))?;
+                        writeln!(w, "{line}")?;
+                        n += 1;
+                    }
+                    match page.next_cursor {
+                        Some(c) => cursor = Some(c),
+                        None => break,
+                    }
+                }
+                w.flush()?;
+                eprintln!("exported {n} memories");
                 Ok(())
             }
             MemoryCmd::Conflicts {
