@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod agents;
+pub mod branches;
 pub mod events;
 pub mod health;
 pub mod insights;
@@ -106,6 +107,27 @@ pub fn router(state: AppState) -> Router {
             post(snapshots::snapshot_context),
         )
         .route("/v1/snapshots/{id}/diff", get(snapshots::snapshot_diff))
+        .route(
+            "/v1/branches",
+            get(branches::list_branches).post(branches::create_branch),
+        )
+        .route(
+            "/v1/branches/{id}",
+            get(branches::get_branch).delete(branches::delete_branch),
+        )
+        .route(
+            "/v1/branches/{id}/changes",
+            get(branches::list_changes).post(branches::write_change),
+        )
+        .route(
+            "/v1/branches/{id}/changes/{change_id}",
+            axum::routing::delete(branches::revert_change),
+        )
+        .route("/v1/branches/{id}/memories", get(branches::list_memories))
+        .route("/v1/branches/{id}/search", post(branches::search_branch))
+        .route("/v1/branches/{id}/context", post(branches::branch_context))
+        .route("/v1/branches/{id}/compare", get(branches::compare_branch))
+        .route("/v1/branches/{id}/merge", post(branches::merge_branch))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,

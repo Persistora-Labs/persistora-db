@@ -558,4 +558,91 @@ impl Client {
         )
         .await
     }
+
+    // ---------------------------------------------------------------- branches (experimental)
+
+    /// Create a writable branch of a snapshot (writer or admin).
+    pub async fn create_branch(&self, req: &CreateBranchRequest) -> Result<Branch> {
+        self.json(Method::POST, "/v1/branches", req).await
+    }
+
+    /// The caller's branches (admins: the tenant's), newest first.
+    pub async fn list_branches(&self) -> Result<ListBranchesResponse> {
+        Self::send(self.req(Method::GET, "/v1/branches")?).await
+    }
+
+    /// Inspect a branch.
+    pub async fn get_branch(&self, id: Uuid) -> Result<Branch> {
+        Self::send(self.req(Method::GET, &format!("/v1/branches/{id}"))?).await
+    }
+
+    /// Delete a branch and its changes (creator or admin). Memories are untouched.
+    pub async fn delete_branch(&self, id: Uuid) -> Result<()> {
+        self.delete_no_content(&format!("/v1/branches/{id}")).await
+    }
+
+    /// Add, override or hide in a branch (its creator).
+    pub async fn write_branch_change(
+        &self,
+        id: Uuid,
+        req: &BranchChangeRequest,
+    ) -> Result<BranchChange> {
+        self.json(Method::POST, &format!("/v1/branches/{id}/changes"), req)
+            .await
+    }
+
+    /// The branch's changes the caller may still see.
+    pub async fn branch_changes(&self, id: Uuid) -> Result<ListBranchChangesResponse> {
+        Self::send(self.req(Method::GET, &format!("/v1/branches/{id}/changes"))?).await
+    }
+
+    /// Remove a change that has not been merged.
+    pub async fn revert_branch_change(&self, id: Uuid, change_id: Uuid) -> Result<()> {
+        self.delete_no_content(&format!("/v1/branches/{id}/changes/{change_id}"))
+            .await
+    }
+
+    /// One page of the branch's memories readable now.
+    pub async fn branch_memories(
+        &self,
+        id: Uuid,
+        params: &ListSnapshotMemoriesParams,
+    ) -> Result<ListBranchMemoriesResponse> {
+        Self::send(
+            self.req(Method::GET, &format!("/v1/branches/{id}/memories"))?
+                .query(params),
+        )
+        .await
+    }
+
+    /// Hybrid search inside a branch.
+    pub async fn search_branch(&self, id: Uuid, req: &SearchRequest) -> Result<SearchResponse> {
+        self.json(Method::POST, &format!("/v1/branches/{id}/search"), req)
+            .await
+    }
+
+    /// Compile context from a branch.
+    pub async fn branch_context(
+        &self,
+        id: Uuid,
+        req: &CompileContextRequest,
+    ) -> Result<CompileContextResponse> {
+        self.json(Method::POST, &format!("/v1/branches/{id}/context"), req)
+            .await
+    }
+
+    /// Three-way comparison and merge tokens.
+    pub async fn compare_branch(&self, id: Uuid) -> Result<BranchCompareResponse> {
+        Self::send(self.req(Method::GET, &format!("/v1/branches/{id}/compare"))?).await
+    }
+
+    /// Approve selected changes (one transaction, all or nothing).
+    pub async fn merge_branch(
+        &self,
+        id: Uuid,
+        req: &MergeBranchRequest,
+    ) -> Result<MergeBranchResponse> {
+        self.json(Method::POST, &format!("/v1/branches/{id}/merge"), req)
+            .await
+    }
 }

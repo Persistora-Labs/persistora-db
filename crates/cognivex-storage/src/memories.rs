@@ -95,6 +95,37 @@ pub(crate) async fn snapshot(
     Ok(())
 }
 
+/// A superseded memory must stay ended no later than its successor became valid;
+/// otherwise an edit could silently make two contradictory facts current again.
+/// (Supersession is undone only by a new, explicit statement, not by an edit.)
+pub(crate) async fn check_superseded_validity(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    new_from: DateTime<Utc>,
+    new_to: Option<DateTime<Utc>>,
+) -> Result<()> {
+    let successor_from: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT s.valid_from FROM memory_relations r JOIN memories s          ON s.tenant_id = r.tenant_id AND s.id = r.source_id          WHERE r.tenant_id = $1 AND r.target_id = $2 AND r.relation_type = 'supersedes'",
+    )
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    if let Some(succ) = successor_from
+        && (new_to.is_none_or(|t| t > succ) || new_from >= succ)
+    {
+        return Err(StoreError::Conflict {
+            code: "superseded_validity",
+            message: format!(
+                "this memory is superseded; its validity must end no later than                  {} (when its successor became valid)",
+                succ.to_rfc3339()
+            ),
+        });
+    }
+    Ok(())
+}
+
 async fn find_by_idempotency_key(
     conn: &mut PgConnection,
     p: &Principal,
@@ -412,29 +443,14 @@ impl Store {
         // otherwise a PATCH could silently make two contradictory facts current again.
         // (Supersession is undone only by a new, explicit statement, not by an edit.)
         if patch.valid_to.is_some() || patch.valid_from.is_some() {
-            let successor_from: Option<DateTime<Utc>> = sqlx::query_scalar(
-                "SELECT s.valid_from FROM memory_relations r JOIN memories s \
-                 ON s.tenant_id = r.tenant_id AND s.id = r.source_id \
-                 WHERE r.tenant_id = $1 AND r.target_id = $2 AND r.relation_type = 'supersedes'",
+            check_superseded_validity(
+                &mut tx,
+                p.tenant_id,
+                id,
+                patch.valid_from.unwrap_or(cur.valid_from),
+                patch.valid_to.unwrap_or(cur.valid_to),
             )
-            .bind(p.tenant_id)
-            .bind(id)
-            .fetch_optional(&mut *tx)
             .await?;
-            if let Some(succ) = successor_from {
-                let new_to = patch.valid_to.unwrap_or(cur.valid_to);
-                let new_from = patch.valid_from.unwrap_or(cur.valid_from);
-                if new_to.is_none_or(|t| t > succ) || new_from >= succ {
-                    return Err(StoreError::Conflict {
-                        code: "superseded_validity",
-                        message: format!(
-                            "this memory is superseded; its validity must end no later than \
-                             {} (when its successor became valid)",
-                            succ.to_rfc3339()
-                        ),
-                    });
-                }
-            }
         }
 
         let content = patch.content.clone().unwrap_or_else(|| cur.content.clone());

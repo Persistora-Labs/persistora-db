@@ -29,7 +29,7 @@ pub const IDEMPOTENCY_HEADER: &str = "idempotency-key";
 /// Embed `text` with the server provider. Text with no embeddable tokens (e.g. only
 /// punctuation) yields `None`: the memory is stored without an embedding and stays
 /// reachable through keyword and filter search. Provider failures are errors.
-async fn embed_optional(
+pub(crate) async fn embed_optional(
     st: &AppState,
     e: &dyn Embedder,
     text: &str,
@@ -493,7 +493,7 @@ pub async fn search_memories(
     ApiJson(req): ApiJson<SearchRequest>,
 ) -> ApiResult<Json<SearchResponse>> {
     validate_search(&req, &st.settings.limits)?;
-    run_search(&st, &ctx, &req, None).await.map(Json)
+    run_search(&st, &ctx, &req, None, None).await.map(Json)
 }
 
 /// The search pipeline shared by `/v1/memories/search` and snapshot search. `req` is
@@ -503,6 +503,7 @@ pub(crate) async fn run_search(
     ctx: &Ctx,
     req: &SearchRequest,
     snapshot: Option<Uuid>,
+    branch: Option<Uuid>,
 ) -> ApiResult<SearchResponse> {
     let started = Instant::now();
     let (embedding, embedding_model, embedding_model_version) = resolve_query_embedding(
@@ -531,6 +532,7 @@ pub(crate) async fn run_search(
         ef_search: req.ef_search,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
         snapshot,
+        branch,
     };
     let out = match req.granularity.unwrap_or_default() {
         Granularity::Memory => st.store.search(ctx, &spec).await?,

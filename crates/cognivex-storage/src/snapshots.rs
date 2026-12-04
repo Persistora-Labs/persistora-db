@@ -223,7 +223,7 @@ fn item_from_row(r: &PgRow) -> Result<SnapshotMemory> {
     })
 }
 
-fn push_items_base(qb: &mut QueryBuilder<Postgres>, p: &Principal, snapshot: Uuid) {
+pub(crate) fn push_items_base(qb: &mut QueryBuilder<Postgres>, p: &Principal, snapshot: Uuid) {
     qb.push(" WHERE si.tenant_id = ")
         .push_bind(p.tenant_id)
         .push(" AND si.snapshot_id = ")
@@ -602,11 +602,21 @@ impl Store {
                 "only the snapshot's creator or a tenant admin may delete it".into(),
             ));
         }
+        // Branches keep their snapshot (FK, NO ACTION): delete them first.
         let n = sqlx::query("DELETE FROM memory_snapshots WHERE tenant_id = $1 AND id = $2")
             .bind(p.tenant_id)
             .bind(id)
             .execute(&mut *tx)
-            .await?
+            .await
+            .map_err(|e| {
+                crate::branches::fk_violation(
+                    e.into(),
+                    StoreError::Conflict {
+                        code: "snapshot_has_branches",
+                        message: "branches are based on this snapshot; delete them first".into(),
+                    },
+                )
+            })?
             .rows_affected();
         if n == 0 {
             return Err(StoreError::NotFound);

@@ -272,6 +272,11 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         max_per_tenant: args.max_snapshots_per_tenant,
         max_items: args.max_snapshot_items,
     };
+    settings.branch_quotas = cognivex_storage::BranchQuotas {
+        max_per_tenant: args.max_branches_per_tenant,
+        max_changes: args.max_branch_changes,
+        max_bytes: args.max_branch_bytes,
+    };
     settings.max_batch_body_bytes = args.max_batch_body_bytes;
     settings.auth_failures_per_minute = args.auth_failures_per_minute;
     settings.client_ip_header = args

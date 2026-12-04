@@ -854,6 +854,829 @@
         ]
       }
     },
+    "/v1/branches": {
+      "get": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "The caller's branches (admins: the tenant's), newest first.",
+        "operationId": "list_branches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBranchesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Create a branch of a snapshot the caller may open. Writers and admins. Nothing is\ncopied: the branch starts as the snapshot's references.",
+        "operationId": "create_branch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branch"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "snapshot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "branch_name_taken or branch_quota_exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}": {
+      "get": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Inspect a branch (its creator or an admin; 404 otherwise or when its snapshot can no\nlonger be opened by the caller).",
+        "operationId": "get_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branch"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Delete a branch and its changes (creator or admin). Authoritative memories and the\nsnapshot are never touched.",
+        "operationId": "delete_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/changes": {
+      "get": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "The branch's changes the caller may still see (overrides and hides of captured\nmemories it can no longer read are omitted), oldest first.",
+        "operationId": "list_changes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBranchChangesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Add a branch-local memory, or override or hide a captured one (the branch's creator;\nwriter or admin). A captured memory has at most one change: a new override or hide\nreplaces it. New content is embedded by the server provider unless an embedding is\ngiven.",
+        "operationId": "write_change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid request or override_changes_nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "branch, or captured memory readable by the caller, not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "branch_quota_exceeded or change_applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/changes/{change_id}": {
+      "delete": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Remove a change that has not been merged (the branch's creator).",
+        "operationId": "revert_change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "change_id",
+            "in": "path",
+            "description": "Change id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Reverted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "change_applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/compare": {
+      "get": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Three-way comparison (base snapshot version, branch, current authoritative memory) of\nevery change the caller may see, with a merge token for each approvable change.\nRead-only.",
+        "operationId": "compare_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchCompareResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/context": {
+      "post": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Compile context from the branch's memories the caller may read now.",
+        "operationId": "branch_context",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompileContextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompileContextResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/memories": {
+      "get": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "The branch's memories the caller may read now: captured ones with overrides applied\nand hidden ones removed, plus branch-local ones. Keyset-paginated by memory id.",
+        "operationId": "list_memories",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1..=200, default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page (a memory id; keyset by memory id).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBranchMemoriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/merge": {
+      "post": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Approve selected changes: each is re-checked under row locks (state and token) and\napplied through the versioned, audited write path, all in one transaction. Never\nautomatic, never bulk by default.",
+        "operationId": "merge_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeBranchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "merge_token_mismatch, merge_not_approvable, change_applied or superseded_validity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/branches/{id}/search": {
+      "post": {
+        "tags": [
+          "branches"
+        ],
+        "summary": "Hybrid search over the branch's memories the caller may read now. `as_of` and\n`granularity: segment` are rejected.",
+        "operationId": "search_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/context/compile": {
       "post": {
         "tags": [
@@ -3734,6 +4557,475 @@
           }
         }
       },
+      "Branch": {
+        "type": "object",
+        "description": "A branch as seen by the caller (its creator or a tenant admin).",
+        "required": [
+          "id",
+          "name",
+          "snapshot_id",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "changes",
+          "stored_bytes"
+        ],
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/BranchChangeCounts"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stored_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total bytes of branch-local content and metadata (counts toward the quota).",
+            "minimum": 0
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last change to the branch (create, edit, revert, merge)."
+          }
+        }
+      },
+      "BranchApplied": {
+        "type": "object",
+        "description": "Where a merged change went.",
+        "required": [
+          "memory_id",
+          "version",
+          "applied_at",
+          "applied_by"
+        ],
+        "properties": {
+          "applied_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "applied_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The authoritative memory created, updated or deleted."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its version after the merge."
+          }
+        }
+      },
+      "BranchChange": {
+        "type": "object",
+        "description": "A stored branch change.",
+        "required": [
+          "id",
+          "kind",
+          "revision",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "applied": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BranchApplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The captured version the change was made against (`override`, `hide`)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "For `add`, also the branch-local memory id."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BranchChangeKind"
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Memory",
+                "description": "The memory as the branch sees it (`add`, `override`; embedding omitted). `null`\nfor `hide`, and when the captured memory is no longer readable by the caller."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The captured memory (`override`, `hide`)."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Increases with every edit of this change; part of the merge token."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BranchChangeCounts": {
+        "type": "object",
+        "description": "Number of changes in a branch, by kind (applied ones included).",
+        "required": [
+          "added",
+          "overridden",
+          "hidden",
+          "applied"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "applied": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Changes already merged into authoritative memory.",
+            "minimum": 0
+          },
+          "hidden": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overridden": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "BranchChangeKind": {
+        "type": "string",
+        "enum": [
+          "add",
+          "override",
+          "hide"
+        ]
+      },
+      "BranchChangeRequest": {
+        "type": "object",
+        "description": "One change to a branch. `add` takes `memory`; `override` takes `memory_id` and\n`changes`; `hide` takes `memory_id`. A captured memory has at most one change per\nbranch: a new override or hide replaces the previous one.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "changes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BranchOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BranchChangeKind"
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CreateMemoryRequest",
+                "description": "The new memory (`add`). `idempotency_key`, `deduplicate`, `segmentation`,\n`expires_at` and `ttl_seconds` are not supported in a branch."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The captured memory to override or hide."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchCompareResponse": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "snapshot_id",
+          "reference_time",
+          "entries"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchComparisonEntry"
+            },
+            "description": "Ordered by change creation time, then change id."
+          },
+          "reference_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The single time \"now\" was evaluated at."
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "BranchComparisonEntry": {
+        "type": "object",
+        "description": "Three-way comparison of one branch change (base snapshot version, branch, current\nauthoritative memory) and, when approvable, its merge proposal.",
+        "required": [
+          "change_id",
+          "kind",
+          "action",
+          "state",
+          "fields",
+          "authoritative_changed",
+          "fact_conflicts"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/MergeAction"
+          },
+          "authoritative_changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields changed in authoritative memory since the base version that the branch did\nnot change (kept on merge)."
+          },
+          "base_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "change_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "current_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`null` when unavailable to the caller."
+          },
+          "fact_conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Readable live memories whose fact has the same entity and attribute but another\nvalue (structured facts only; at most 10). Informational: approval does not\nsupersede them."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldComparison"
+            },
+            "description": "Fields the branch changed (`override`), with their three values."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BranchChangeKind"
+          },
+          "memory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The captured memory (`override`, `hide`)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/MergeState"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass this back to approve. Present only when `state` is approvable; it changes\n(and an old token is refused) when the change or the authoritative memory changes."
+          }
+        }
+      },
+      "BranchMemory": {
+        "type": "object",
+        "required": [
+          "memory",
+          "origin"
+        ],
+        "properties": {
+          "change_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The change that produced it (`overridden`, `added`)."
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Memory",
+            "description": "The memory as the branch sees it (embedding omitted)."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/BranchMemoryOrigin"
+          }
+        }
+      },
+      "BranchMemoryOrigin": {
+        "type": "string",
+        "enum": [
+          "base",
+          "overridden",
+          "added"
+        ]
+      },
+      "BranchOverride": {
+        "type": "object",
+        "description": "Fields a branch may override on a captured memory. Omitted fields keep the captured\nvalue. Type, owner, visibility, user, source and provenance are not overridable.",
+        "properties": {
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedding": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Embedding of the new `content` (only with `content`). Without one, the server's\nembedding provider embeds the new content, if configured."
+          },
+          "embedding_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedding_model_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "importance": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeKind": {
         "type": "string",
         "description": "The kind of change recorded in a memory's version history.",
@@ -4479,6 +5771,32 @@
           }
         }
       },
+      "CreateBranchRequest": {
+        "type": "object",
+        "required": [
+          "snapshot_id",
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free text, 1..=1024 bytes."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique per creating agent: 1..=128 of `[A-Za-z0-9_.-]`."
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The snapshot to branch from. The caller must be able to open it."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateLifecyclePolicyRequest": {
         "type": "object",
         "required": [
@@ -4976,6 +6294,43 @@
           }
         },
         "additionalProperties": false
+      },
+      "FieldComparison": {
+        "type": "object",
+        "description": "One field the branch changed, with the three values (base, branch, current).",
+        "required": [
+          "field",
+          "base",
+          "branch",
+          "current",
+          "status"
+        ],
+        "properties": {
+          "base": {
+            "type": "object"
+          },
+          "branch": {
+            "type": "object"
+          },
+          "current": {
+            "type": "object",
+            "description": "`null` when the current memory is unavailable to the caller."
+          },
+          "field": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FieldMergeStatus"
+          }
+        }
+      },
+      "FieldMergeStatus": {
+        "type": "string",
+        "enum": [
+          "branch_only",
+          "both_same",
+          "conflict"
+        ]
       },
       "Fusion": {
         "type": "string",
@@ -5515,6 +6870,67 @@
           "scope": {
             "$ref": "#/components/schemas/ReadScope",
             "description": "`tenant` for admins, `own_agent` otherwise."
+          }
+        }
+      },
+      "ListBranchChangesResponse": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "changes"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchChange"
+            },
+            "description": "Ordered by creation time, then id. Changes whose captured memory the caller can no\nlonger read are omitted."
+          }
+        }
+      },
+      "ListBranchMemoriesResponse": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "items"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchMemory"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ListBranchesResponse": {
+        "type": "object",
+        "required": [
+          "branches"
+        ],
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Branch"
+            },
+            "description": "The caller's branches (admins: the tenant's), newest first."
           }
         }
       },
@@ -6195,6 +7611,113 @@
             "format": "int32"
           }
         }
+      },
+      "MergeAction": {
+        "type": "string",
+        "description": "What approving a change does to authoritative memory.",
+        "enum": [
+          "create",
+          "update",
+          "delete"
+        ]
+      },
+      "MergeApplied": {
+        "type": "object",
+        "required": [
+          "change_id",
+          "action",
+          "memory_id",
+          "version"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/MergeAction"
+          },
+          "change_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MergeBranchRequest": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "change_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recorded on the version rows (1..=1024 bytes)."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeItem"
+            },
+            "description": "1..=100 changes, applied in one transaction: all or nothing."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeBranchResponse": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "applied"
+        ],
+        "properties": {
+          "applied": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeApplied"
+            }
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "MergeItem": {
+        "type": "object",
+        "required": [
+          "change_id",
+          "token"
+        ],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string",
+            "description": "The `token` from `GET /v1/branches/{id}/compare`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeState": {
+        "type": "string",
+        "description": "Whether a change can be approved now.",
+        "enum": [
+          "ready",
+          "rebasable",
+          "conflict",
+          "stale",
+          "unavailable",
+          "applied"
+        ]
       },
       "OmissionReason": {
         "type": "string",
@@ -7704,6 +9227,10 @@
     {
       "name": "snapshots",
       "description": "Experimental: durable snapshots of memory (references to immutable versions), authorized per item at read time"
+    },
+    {
+      "name": "branches",
+      "description": "Experimental: writable copy-on-write branches of a snapshot, three-way comparison and explicit, token-checked merge"
     },
     {
       "name": "admin",

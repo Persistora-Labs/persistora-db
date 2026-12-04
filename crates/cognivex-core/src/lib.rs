@@ -10,6 +10,7 @@
 //! Everything here is unit- and property-tested without a database.
 
 pub mod api;
+pub mod branches;
 pub mod embedding;
 pub mod error;
 pub mod events;

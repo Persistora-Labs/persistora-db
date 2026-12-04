@@ -38,6 +38,8 @@ pub struct Settings {
     pub max_batch_body_bytes: usize,
     /// Snapshot quotas (per tenant; items per snapshot).
     pub snapshot_quotas: cognivex_storage::SnapshotQuotas,
+    /// Branch quotas (per tenant; changes and bytes per branch).
+    pub branch_quotas: cognivex_storage::BranchQuotas,
     pub limits: Limits,
     /// Failed authentication attempts allowed per client IP per minute before the
     /// client is rejected without a credential lookup (0 = disabled). Per replica.
@@ -71,6 +73,7 @@ impl Settings {
             max_body_bytes: 1024 * 1024,
             max_batch_items: 500,
             snapshot_quotas: cognivex_storage::SnapshotQuotas::default(),
+            branch_quotas: cognivex_storage::BranchQuotas::default(),
             max_batch_body_bytes: 16 * 1024 * 1024,
             limits: Limits::default(),
             auth_failures_per_minute: 0,
