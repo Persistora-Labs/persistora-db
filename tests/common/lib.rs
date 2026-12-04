@@ -1,22 +1,22 @@
-//! Test harness: runs the real Cognivex router in-process on an ephemeral port against
-//! a real PostgreSQL + pgvector database given by `COGNIVEX_TEST_DATABASE_URL`.
+//! Test harness: runs the real Persistora router in-process on an ephemeral port against
+//! a real PostgreSQL + pgvector database given by `PERSISTORA_TEST_DATABASE_URL`.
 //!
 //! The URL must use a NON-superuser role, otherwise row-level security is bypassed and
 //! the RLS tests are meaningless (the harness checks this).
 //!
 //! Database tests are `#[ignore]`d by default so `cargo test` works without a database;
-//! run them with `cargo test -p cognivex-tests -- --include-ignored`.
+//! run them with `cargo test -p persistora-tests -- --include-ignored`.
 
-use cognivex_client::Client;
-use cognivex_core::api::CreateTenantRequest;
-use cognivex_server::embedding::{Embedder, HashEmbedder};
-use cognivex_server::{AppState, Settings, router};
-use cognivex_storage::{Store, StoreConfig};
+use persistora_client::Client;
+use persistora_core::api::CreateTenantRequest;
+use persistora_server::embedding::{Embedder, HashEmbedder};
+use persistora_server::{AppState, Settings, router};
+use persistora_storage::{Store, StoreConfig};
 use std::sync::Arc;
 use uuid::Uuid;
 
 pub const ADMIN_TOKEN: &str = "test-admin-token-0123456789abcdef0123456789";
-pub const DB_IGNORE: &str = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)";
+pub const DB_IGNORE: &str = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)";
 
 pub struct TestServer {
     pub base: String,
@@ -32,15 +32,15 @@ impl Drop for TestServer {
 }
 
 pub fn database_url() -> String {
-    std::env::var("COGNIVEX_TEST_DATABASE_URL")
-        .expect("COGNIVEX_TEST_DATABASE_URL must be set for database tests")
+    persistora_core::compat::env_var("PERSISTORA_TEST_DATABASE_URL")
+        .expect("PERSISTORA_TEST_DATABASE_URL must be set for database tests")
 }
 
-/// Optional owner-role URL for migrations (`COGNIVEX_TEST_MIGRATION_DATABASE_URL`).
+/// Optional owner-role URL for migrations (`PERSISTORA_TEST_MIGRATION_DATABASE_URL`).
 /// When set, tests run like production: migrations as the owner, traffic as the
-/// DML-only runtime role in `COGNIVEX_TEST_DATABASE_URL`.
+/// DML-only runtime role in `PERSISTORA_TEST_DATABASE_URL`.
 pub fn migration_url() -> Option<String> {
-    std::env::var("COGNIVEX_TEST_MIGRATION_DATABASE_URL")
+    persistora_core::compat::env_var("PERSISTORA_TEST_MIGRATION_DATABASE_URL")
         .ok()
         .filter(|s| !s.is_empty())
 }
@@ -67,7 +67,7 @@ pub async fn connect_store() -> Store {
     }
     assert!(
         !store.role_bypasses_rls().await.expect("role check"),
-        "COGNIVEX_TEST_DATABASE_URL must use a NOSUPERUSER NOBYPASSRLS role (else RLS is bypassed)"
+        "PERSISTORA_TEST_DATABASE_URL must use a NOSUPERUSER NOBYPASSRLS role (else RLS is bypassed)"
     );
     store
 }
@@ -85,11 +85,11 @@ pub struct Options {
     /// `application_name` or a single connection).
     pub store: Option<Store>,
     /// Snapshot quotas (default: the server defaults).
-    pub snapshot_quotas: Option<cognivex_storage::SnapshotQuotas>,
+    pub snapshot_quotas: Option<persistora_storage::SnapshotQuotas>,
     /// Branch quotas (default: the server defaults).
-    pub branch_quotas: Option<cognivex_storage::BranchQuotas>,
+    pub branch_quotas: Option<persistora_storage::BranchQuotas>,
     /// Accept OIDC JWT access tokens (default: API keys only).
-    pub oidc: Option<cognivex_auth::oidc::OidcConfig>,
+    pub oidc: Option<persistora_auth::oidc::OidcConfig>,
 }
 
 impl Default for Options {
@@ -172,7 +172,7 @@ pub async fn start_with(opts: Options) -> TestServer {
     }
     if let Some(cfg) = opts.oidc {
         settings.oidc = Some(Arc::new(
-            cognivex_server::oidc::Oidc::new(cfg).expect("OIDC configuration"),
+            persistora_server::oidc::Oidc::new(cfg).expect("OIDC configuration"),
         ));
     }
     let state = AppState::new(store.clone(), opts.embedder, settings).expect("state");
@@ -229,11 +229,11 @@ pub async fn new_tenant_with_key(ts: &TestServer) -> (Client, String) {
 pub async fn new_agent(
     ts: &TestServer,
     admin: &Client,
-    role: cognivex_core::Role,
+    role: persistora_core::Role,
     rate: Option<u32>,
 ) -> Client {
     let r = admin
-        .create_agent(&cognivex_core::api::CreateAgentRequest {
+        .create_agent(&persistora_core::api::CreateAgentRequest {
             name: unique("agent"),
             role,
             rate_limit_per_minute: rate,

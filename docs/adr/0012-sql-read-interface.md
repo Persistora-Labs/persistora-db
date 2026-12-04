@@ -19,7 +19,7 @@ audit details) that are not part of the API.
 `POST /v1/query` accepts `{sql, params}` and treats the text as a **specification, not
 code**:
 
-1. **Own lexer and recursive-descent parser** in `cognivex-core::query` (no I/O). Only
+1. **Own lexer and recursive-descent parser** in `persistora-core::query` (no I/O). Only
    `SELECT … FROM <virtual table> [WHERE] [GROUP BY] [ORDER BY] [LIMIT] [OFFSET]` with
    comparison, `IN`, `IS NULL`, `LIKE`/`ILIKE`, `BETWEEN`, boolean logic and the five
    aggregates. Everything else (joins, subqueries, CTEs, set operations, casts,

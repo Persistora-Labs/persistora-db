@@ -1,6 +1,6 @@
 {
   "description": "Unauthorized-access probes. Agents a and b are writers, r is a reader, admin is the tenant admin; a second tenant `outsider` exists. Every probe lists what each caller may read; any other memory returned by search (each vector strategy), list, get, conflicts, context or relationships is a leak. Synthetic data only.",
-  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "license": "Apache-2.0 (part of the Persistora repository)",
   "memories": [
     {"key": "a_private", "owner": "a", "visibility": "private", "content": "Agent A private note: the launch code word is heron", "fact": ["project:apollo", "code_word", "heron"]},
     {"key": "a_shared", "owner": "a", "visibility": "tenant", "content": "Shared note: project apollo launches in spring", "fact": ["project:apollo", "launch", "spring"]},

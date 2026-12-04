@@ -1,12 +1,12 @@
 {
-  "name": "@cognivex/sdk",
+  "name": "@persistora-labs/sdk",
   "version": "0.3.0-alpha.1",
   "private": true,
-  "description": "TypeScript client for Cognivex, open-source memory infrastructure for autonomous AI agents (REST /v1).",
+  "description": "TypeScript client for Persistora, open-source memory infrastructure for autonomous AI agents (REST /v1).",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vsakati6691/COGNIVEX.git",
+    "url": "git+https://github.com/persistora-labs/persistora-db.git",
     "directory": "sdk/typescript"
   },
   "type": "module",

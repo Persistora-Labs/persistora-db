@@ -1,4 +1,4 @@
-# Cognivex: technical architecture overview
+# Persistora: technical architecture overview
 
 For architects and platform engineers evaluating `v0.3.0-alpha.1` (alpha, not
 production-ready). This is a reader's summary; the engineering documents are the
@@ -6,21 +6,21 @@ source of truth and are linked from every section.
 
 ## 1. Design in one paragraph
 
-Cognivex is a stateless Rust service (Axum, Tokio, sqlx) in front of **one PostgreSQL
+Persistora is a stateless Rust service (Axum, Tokio, sqlx) in front of **one PostgreSQL
 ≥15 database with pgvector**. Every API call is one PostgreSQL transaction scoped to
 the caller's tenant. All state, including memories, versions, relationships, agents,
 keys and audit events, lives in PostgreSQL, so any number of API replicas can run
-side by side. Cognivex does not implement its own storage engine, replication or
+side by side. Persistora does not implement its own storage engine, replication or
 consensus: those are PostgreSQL's ([ADR 0001](../../adr/0001-postgresql-pgvector-initial-storage.md)).
 
 ```text
  agents / apps ──► Python SDK · TypeScript SDK · Rust client · CLI ─┐
- MCP hosts ─────► cognivex-mcp (stdio, one agent key)               ├─ HTTP(S) /v1, Bearer cvx_…
+ MCP hosts ─────► persistora-mcp (stdio, one agent key)               ├─ HTTP(S) /v1, Bearer cvx_…
  operators ─────► Studio (browser; key held in memory only)  ───────┘
                                    ▼
-               cognivex-server replicas (stateless)
+               persistora-server replicas (stateless)
    observe (request id, deadline, metrics) → pre-auth limiter → authenticate
-   (key → principal, per-agent rate limit) → validate (cognivex-core) →
+   (key → principal, per-agent rate limit) → validate (persistora-core) →
    optional embedder → storage
                                    ▼
                PostgreSQL + pgvector, FORCEd row-level security
@@ -115,7 +115,7 @@ role or a superuser; rate limits per replica; no OIDC/SSO for operators. Details
 |---|---|---|
 | Docker Compose | PostgreSQL 18 + pgvector, one-shot migration as the owner role, server as the runtime role, Studio | `quickstart` CI job from a clean checkout |
 | Helm chart | Stateless Deployment, migration Job (hook or GitOps mode) + wait-for-schema init container, API and metrics Services, NetworkPolicy (strict mode for production examples), restricted Pod Security, optional Ingress / HPA / PDB / ServiceMonitor / PrometheusRule, optional Studio | helm lint / unittest / kubeconform; Kind e2e in CI: install, restart, DB outage, NetworkPolicy probes, rollback, uninstall and reinstall |
-| Images | `ghcr.io/vsakati6691/cognivex` (server, CLI, MCP) and `cognivex-studio`; amd64 + arm64; distroless, non-root, read-only root filesystem; SBOM; cosign keyless signatures | Release dry run in CI; **nothing published until the maintainer tags** |
+| Images | `ghcr.io/persistora-labs/persistora-db` (server, CLI, MCP) and `persistora-studio`; amd64 + arm64; distroless, non-root, read-only root filesystem; SBOM; cosign keyless signatures | Release dry run in CI; **nothing published until the maintainer tags** |
 
 Rules that hold in every deployment: server pods never run migrations; readiness
 requires the exact expected schema; Secrets are referenced, never templated;

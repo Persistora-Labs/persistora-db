@@ -1,4 +1,4 @@
-import type { Memory, RelationType } from "@cognivex/sdk";
+import type { Memory, RelationType } from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow } from "@xyflow/react";
 import { type FormEvent, useMemo, useState } from "react";

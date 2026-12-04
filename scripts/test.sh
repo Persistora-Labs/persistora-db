@@ -8,7 +8,7 @@
 #                                # container (needs Docker); same roles and steps as CI
 #   bash scripts/test.sh all     # quick + sdk + db
 #
-# The db tier starts container `cognivex-test-pg` on 127.0.0.1:${COGNIVEX_TEST_PG_PORT:-55432}
+# The db tier starts container `persistora-test-pg` on 127.0.0.1:${PERSISTORA_TEST_PG_PORT:-55432}
 # with throwaway local passwords and removes it afterwards (keep it: KEEP_PG=1).
 # It never touches another database. Results are printed, not recorded: put evidence in
 # docs/DEVELOPMENT_STATUS.md only from CI runs or runs you can link to.
@@ -29,7 +29,7 @@ quick() {
   say "Python SDK unit tests"
   "$PY" -m unittest discover -s sdk/python/tests
   say "flagship example: offline decision tests"
-  "$PY" -m unittest discover -s examples/cognivex-agent-platform
+  "$PY" -m unittest discover -s examples/persistora-agent-platform
 }
 
 sdk() {
@@ -41,7 +41,7 @@ sdk() {
 
 db() {
   command -v docker > /dev/null || { echo "the db tier needs Docker" >&2; exit 1; }
-  local port=${COGNIVEX_TEST_PG_PORT:-55432} name=cognivex-test-pg
+  local port=${PERSISTORA_TEST_PG_PORT:-55432} name=persistora-test-pg
   local su_pw=local-superuser-pw owner_pw=local-owner-pw app_pw=local-app-pw
   say "PostgreSQL+pgvector container $name on 127.0.0.1:$port"
   docker rm -f "$name" > /dev/null 2>&1 || true
@@ -55,18 +55,18 @@ db() {
   done
   docker exec -i "$name" psql -U postgres -d cognivex -v ON_ERROR_STOP=1 \
     -v owner_pw="$owner_pw" -v app_pw="$app_pw" -f - < deploy/sql/roles.sql > /dev/null
-  export COGNIVEX_TEST_DATABASE_URL="postgres://cognivex:$app_pw@127.0.0.1:$port/cognivex"
-  export COGNIVEX_TEST_MIGRATION_DATABASE_URL="postgres://cognivex_owner:$owner_pw@127.0.0.1:$port/cognivex"
-  export COGNIVEX_DATABASE_URL=$COGNIVEX_TEST_DATABASE_URL
-  export COGNIVEX_MIGRATION_DATABASE_URL=$COGNIVEX_TEST_MIGRATION_DATABASE_URL
-  export COGNIVEX_ADMIN_TOKEN=local-admin-token-not-a-secret-0123456789abcdef
+  export PERSISTORA_TEST_DATABASE_URL="postgres://cognivex:$app_pw@127.0.0.1:$port/cognivex"
+  export PERSISTORA_TEST_MIGRATION_DATABASE_URL="postgres://cognivex_owner:$owner_pw@127.0.0.1:$port/cognivex"
+  export PERSISTORA_DATABASE_URL=$PERSISTORA_TEST_DATABASE_URL
+  export PERSISTORA_MIGRATION_DATABASE_URL=$PERSISTORA_TEST_MIGRATION_DATABASE_URL
+  export PERSISTORA_ADMIN_TOKEN=local-admin-token-not-a-secret-0123456789abcdef
   say "DB-backed tests (integration, security, correctness)"
-  cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
+  cargo test -p persistora-tests --no-fail-fast -- --include-ignored
   say "end to end (binaries, restart, CLI, MCP, Python live)"
-  cargo build -p cognivex-server -p cognivex-cli -p cognivex-mcp
+  cargo build -p persistora-server -p persistora-cli -p persistora-mcp
   bash scripts/e2e.sh
   say "OpenAPI document is current"
-  ./target/debug/cognivex-server openapi | diff -u docs/api/openapi.json -
+  ./target/debug/persistora-server openapi | diff -u docs/api/openapi.json -
 }
 
 case "$tier" in

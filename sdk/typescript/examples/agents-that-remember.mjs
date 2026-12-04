@@ -1,16 +1,16 @@
 // Two agents share one customer memory, the customer changes their mind, and a third
 // request gets only the current fact, with the history still inspectable.
 //
-//   COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... node examples/agents-that-remember.mjs
+//   PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... node examples/agents-that-remember.mjs
 //
 // Runs offline (no model, no paid service). Uses the built SDK (`npm run build`).
-import { CognivexApiError, CognivexClient } from "../dist/index.js";
+import { PersistoraApiError, PersistoraClient } from "../dist/index.js";
 
-const baseUrl = process.env.COGNIVEX_URL ?? "http://127.0.0.1:8080";
-const adminToken = process.env.COGNIVEX_ADMIN_TOKEN;
-if (!adminToken) throw new Error("set COGNIVEX_ADMIN_TOKEN (the operator token the server was started with)");
+const baseUrl = process.env.PERSISTORA_URL ?? "http://127.0.0.1:8080";
+const adminToken = process.env.PERSISTORA_ADMIN_TOKEN;
+if (!adminToken) throw new Error("set PERSISTORA_ADMIN_TOKEN (the operator token the server was started with)");
 
-const operator = new CognivexClient({ baseUrl, adminToken });
+const operator = new PersistoraClient({ baseUrl, adminToken });
 const tenant = await operator.admin.createTenant({ name: `example-${Date.now()}` });
 const admin = operator.withApiKey(tenant.api_key);
 const support = operator.withApiKey((await admin.agents.create({ name: "support-agent", role: "writer" })).api_key);
@@ -56,6 +56,6 @@ try {
   await outsider.memories.get(secret.id);
   throw new Error("authorization failure: private memory was readable");
 } catch (e) {
-  if (!(e instanceof CognivexApiError) || e.status !== 404) throw e;
+  if (!(e instanceof PersistoraApiError) || e.status !== 404) throw e;
   console.log("outsider denied: 404 (as designed)");
 }

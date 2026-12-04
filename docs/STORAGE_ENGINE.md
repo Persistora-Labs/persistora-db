@@ -2,7 +2,7 @@
 
 ## 1. v0.1: PostgreSQL + pgvector (Implemented)
 
-Cognivex stores everything in PostgreSQL (≥15; Compose and CI use 18) with the pgvector
+Persistora stores everything in PostgreSQL (≥15; Compose and CI use 18) with the pgvector
 extension (0.8.7 in Compose/CI; ≥0.8 recommended). Rationale and alternatives:
 [ADR 0001](adr/0001-postgresql-pgvector-initial-storage.md).
 

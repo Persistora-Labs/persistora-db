@@ -16,7 +16,7 @@ nothing should be until the maintainer has tagged the release and approved the t
 
 ## Rules for every file in this kit
 
-- Facts about Cognivex come from [DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md),
+- Facts about Persistora come from [DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md),
   [TEST_REPORT.md](../../TEST_REPORT.md) and [BENCHMARKS.md](../../BENCHMARKS.md), each
   with its caveat (synthetic fixtures, retrieval-only LoCoMo, shared-runner smoke runs).
 - Facts about other products come only from COMPETITIVE_ANALYSIS.md §9, with its check
@@ -30,8 +30,8 @@ nothing should be until the maintainer has tagged the release and approved the t
 ## Rendering the deck (optional)
 
 ```bash
-npx @marp-team/marp-cli docs/business/launch/DECK.md --html --allow-local-files -o /tmp/cognivex-deck.html
-npx @marp-team/marp-cli docs/business/launch/DECK.md --pdf  --allow-local-files -o /tmp/cognivex-deck.pdf
+npx @marp-team/marp-cli docs/business/launch/DECK.md --html --allow-local-files -o /tmp/persistora-deck.html
+npx @marp-team/marp-cli docs/business/launch/DECK.md --pdf  --allow-local-files -o /tmp/persistora-deck.pdf
 ```
 
 `--allow-local-files` is needed because the slides use the CI screenshots in

@@ -1,4 +1,4 @@
-import { CognivexAbortError, CognivexApiError, CognivexError, CognivexNetworkError, CognivexTimeoutError } from "./errors.js";
+import { PersistoraAbortError, PersistoraApiError, PersistoraError, PersistoraNetworkError, PersistoraTimeoutError } from "./errors.js";
 import type * as T from "./types.js";
 
 export const VERSION = "0.3.0-alpha.1";
@@ -7,7 +7,7 @@ export const VERSION = "0.3.0-alpha.1";
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 export interface ClientOptions {
-  /** Base URL of the Cognivex API, e.g. `http://127.0.0.1:8080`, or `""` / `"/"` for
+  /** Base URL of the Persistora API, e.g. `http://127.0.0.1:8080`, or `""` / `"/"` for
    * same-origin requests in a browser (Studio). */
   baseUrl: string;
   /** Agent API key (`cvx_…`). Held in a private field: never enumerable, serialized or logged by the SDK. */
@@ -51,14 +51,14 @@ interface InternalRequest extends RequestOptions {
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
 
 /**
- * Typed client for the Cognivex REST API (`/v1`).
+ * Typed client for the Persistora REST API (`/v1`).
  *
  * - Every method accepts `{ signal, timeoutMs }` for cancellation and deadlines.
  * - Only requests that are safe to repeat are retried (network errors and 429/502/503/504),
  *   never a write without an idempotency key, never after a timeout.
- * - Errors are `CognivexError` subclasses with a stable `code`.
+ * - Errors are `PersistoraError` subclasses with a stable `code`.
  */
-export class CognivexClient {
+export class PersistoraClient {
   readonly baseUrl: string;
   readonly #apiKey: string | undefined;
   readonly #adminToken: string | undefined;
@@ -87,13 +87,13 @@ export class CognivexClient {
     this.#maxRetries = Math.max(0, options.maxRetries ?? 2);
     this.#retryBaseDelayMs = options.retryBaseDelayMs ?? 200;
     const f = options.fetch ?? globalThis.fetch;
-    if (typeof f !== "function") throw new CognivexError("no fetch implementation available", "configuration");
+    if (typeof f !== "function") throw new PersistoraError("no fetch implementation available", "configuration");
     // Bind: browsers throw "Illegal invocation" when fetch is called with another `this`.
     this.#fetch = f.bind(globalThis);
     this.#headers = { ...(options.headers ?? {}) };
     for (const h of Object.keys(this.#headers)) {
       if (h.toLowerCase() === "authorization") {
-        throw new CognivexError("pass credentials as apiKey/adminToken, not in headers", "configuration");
+        throw new PersistoraError("pass credentials as apiKey/adminToken, not in headers", "configuration");
       }
     }
     this.memories = new MemoriesApi(this);
@@ -109,8 +109,8 @@ export class CognivexClient {
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
-  withApiKey(apiKey: string): CognivexClient {
-    return new CognivexClient({ ...this.#options(), apiKey });
+  withApiKey(apiKey: string): PersistoraClient {
+    return new PersistoraClient({ ...this.#options(), apiKey });
   }
 
   /** Whether an agent API key is configured (the key itself is not exposed). */
@@ -134,7 +134,7 @@ export class CognivexClient {
       await this.request({ ...opts, method: "GET", path: "/ready", auth: "none", retry: false });
       return true;
     } catch (e) {
-      if (e instanceof CognivexApiError && e.status === 503) return false;
+      if (e instanceof PersistoraApiError && e.status === 503) return false;
       throw e;
     }
   }
@@ -169,7 +169,7 @@ export class CognivexClient {
           if (attempt + 1 < attempts) continue;
           throw e.error;
         }
-        if (e instanceof CognivexNetworkError && attempt + 1 < attempts) {
+        if (e instanceof PersistoraNetworkError && attempt + 1 < attempts) {
           lastError = e;
           continue;
         }
@@ -182,14 +182,14 @@ export class CognivexClient {
   /**
    * @internal Opens a streaming GET (Server-Sent Events) with the agent key. No
    * timeout applies once the response has started; cancel with `signal`. Non-2xx
-   * answers throw {@link CognivexApiError} like {@link request}.
+   * answers throw {@link PersistoraApiError} like {@link request}.
    */
   async openStream(path: string, query: Record<string, string | number | undefined>, headers: Record<string, string>, signal?: AbortSignal): Promise<Response> {
     const url = new URL(this.baseUrl + path, this.baseUrl ? undefined : globalThis.location?.href);
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined) url.searchParams.set(k, String(v));
     }
-    if (!this.#apiKey) throw new CognivexError("this call needs an agent apiKey", "missing_credentials");
+    if (!this.#apiKey) throw new PersistoraError("this call needs an agent apiKey", "missing_credentials");
     let res: Response;
     try {
       const init: RequestInit = {
@@ -201,8 +201,8 @@ export class CognivexClient {
       if (signal) init.signal = signal;
       res = await this.#fetch(url.toString(), init);
     } catch (e) {
-      if (signal?.aborted) throw new CognivexAbortError(signal.reason);
-      throw new CognivexNetworkError(e);
+      if (signal?.aborted) throw new PersistoraAbortError(signal.reason);
+      throw new PersistoraNetworkError(e);
     }
     if (res.ok) return res;
     const text = await res.text().catch(() => "");
@@ -217,7 +217,7 @@ export class CognivexClient {
     } catch {
       // keep the raw status
     }
-    throw new CognivexApiError(res.status, code, message, res.headers.get("x-request-id") ?? undefined, body);
+    throw new PersistoraApiError(res.status, code, message, res.headers.get("x-request-id") ?? undefined, body);
   }
 
   async #once<R>(req: InternalRequest): Promise<R> {
@@ -230,7 +230,7 @@ export class CognivexClient {
     const credential = auth === "admin" ? this.#adminToken : auth === "agent" ? this.#apiKey : undefined;
     if (auth !== "none") {
       if (!credential) {
-        throw new CognivexError(
+        throw new PersistoraError(
           auth === "admin" ? "this call needs an operator adminToken" : "this call needs an agent apiKey",
           "missing_credentials",
         );
@@ -256,7 +256,7 @@ export class CognivexClient {
     const onAbort = () => controller.abort(req.signal?.reason);
     if (req.signal?.aborted) {
       clearTimeout(timer);
-      throw new CognivexAbortError(req.signal.reason);
+      throw new PersistoraAbortError(req.signal.reason);
     }
     req.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -276,9 +276,9 @@ export class CognivexClient {
     } catch (e) {
       clearTimeout(timer);
       req.signal?.removeEventListener("abort", onAbort);
-      if (timedOut) throw new CognivexTimeoutError(timeoutMs);
-      if (req.signal?.aborted) throw new CognivexAbortError(req.signal.reason);
-      throw new CognivexNetworkError(e);
+      if (timedOut) throw new PersistoraTimeoutError(timeoutMs);
+      if (req.signal?.aborted) throw new PersistoraAbortError(req.signal.reason);
+      throw new PersistoraNetworkError(e);
     }
 
     try {
@@ -289,7 +289,7 @@ export class CognivexClient {
         try {
           return JSON.parse(text) as R;
         } catch (e) {
-          throw new CognivexError("server returned invalid JSON", "invalid_response", res.status, requestId, { cause: e });
+          throw new PersistoraError("server returned invalid JSON", "invalid_response", res.status, requestId, { cause: e });
         }
       }
       let code = `http_${res.status}`;
@@ -303,12 +303,12 @@ export class CognivexClient {
       } catch {
         // Not an ErrorBody (e.g. a proxy error page): keep the raw status.
       }
-      const error = new CognivexApiError(res.status, code, message, requestId, body);
+      const error = new PersistoraApiError(res.status, code, message, requestId, body);
       if (RETRY_STATUSES.has(res.status)) throw new RetryableStatus(error, parseRetryAfter(res.headers.get("retry-after")));
       throw error;
     } catch (e) {
-      if (timedOut) throw new CognivexTimeoutError(timeoutMs);
-      if (req.signal?.aborted) throw new CognivexAbortError(req.signal.reason);
+      if (timedOut) throw new PersistoraTimeoutError(timeoutMs);
+      if (req.signal?.aborted) throw new PersistoraAbortError(req.signal.reason);
       throw e;
     } finally {
       clearTimeout(timer);
@@ -319,7 +319,7 @@ export class CognivexClient {
 
 class RetryableStatus extends Error {
   constructor(
-    readonly error: CognivexApiError,
+    readonly error: PersistoraApiError,
     readonly retryAfterMs: number | undefined,
   ) {
     super(error.message);
@@ -339,14 +339,14 @@ function backoff(base: number, attempt: number): number {
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new CognivexAbortError(signal.reason));
+    if (signal?.aborted) return reject(new PersistoraAbortError(signal.reason));
     const t = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
     }, ms);
     const onAbort = () => {
       clearTimeout(t);
-      reject(new CognivexAbortError(signal?.reason));
+      reject(new PersistoraAbortError(signal?.reason));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -360,7 +360,7 @@ function isBatchResponse(v: unknown): v is T.BatchCreateMemoriesResponse {
 
 /** Memory CRUD, search, history and intelligence operations. */
 export class MemoriesApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** Create a memory. With `idempotency_key`, a retry returns the original result
    * (`status: "idempotent_replay"`), so only then is the request retried automatically. */
@@ -378,7 +378,7 @@ export class MemoriesApi {
     try {
       return await this.c.request({ ...opts, method: "POST", path: "/v1/memories/batch", body: req, retry });
     } catch (e) {
-      if (e instanceof CognivexApiError && (e.status === 400 || e.status === 409) && isBatchResponse(e.body)) {
+      if (e instanceof PersistoraApiError && (e.status === 400 || e.status === 409) && isBatchResponse(e.body)) {
         return e.body;
       }
       throw e;
@@ -535,7 +535,7 @@ export class MemoriesApi {
 
 /** Context compilation. */
 export class ContextApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** Pack authorized, currently valid memories into a token budget (approximate counts). */
   compile(req: T.CompileContextRequest, opts?: RequestOptions): Promise<T.CompileContextResponse> {
@@ -545,7 +545,7 @@ export class ContextApi {
 
 /** Agent identity and governance (most calls need the admin role). */
 export class AgentsApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** The calling agent. */
   me(opts?: RequestOptions): Promise<T.Agent> {
@@ -612,7 +612,7 @@ export class AgentsApi {
 
 /** Read-only statistics and audit, limited to what the calling agent may read. */
 export class InsightsApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** Counts over what the caller may read (tenant-wide for admins), in one snapshot. */
   stats(opts?: RequestOptions): Promise<T.StatsResponse> {
@@ -652,7 +652,7 @@ export class InsightsApi {
 
 /** The read-only SQL interface (`POST /v1/query`, docs/SQL.md). */
 export class QueryApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /**
    * Run one `SELECT` from the documented subset over the virtual tables (`memories`,
@@ -677,7 +677,7 @@ export class QueryApi {
  * `dryRun: false`** and re-checks every item under the caller's own rights.
  */
 export class LifecycleApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** The tenant's policies (any agent may read them). */
   listPolicies(opts?: RequestOptions): Promise<T.ListLifecyclePoliciesResponse> {
@@ -724,7 +724,7 @@ export class LifecycleApi {
  * restores access that was revoked; purge always wins. Snapshots never change memory.
  */
 export class SnapshotsApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** Capture the caller's readable live memories (writer or admin). */
   create(body: T.CreateSnapshotRequest, opts?: RequestOptions): Promise<T.Snapshot> {
@@ -785,7 +785,7 @@ export class SnapshotsApi {
  * restores revoked access, and purge removes every change derived from the memory.
  */
 export class BranchesApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** Create a branch of a snapshot the caller can open (writer or admin). */
   create(body: T.CreateBranchRequest, opts?: RequestOptions): Promise<T.Branch> {
@@ -862,7 +862,7 @@ export class BranchesApi {
  * order, at least once. Deduplicate on `event.id`; resume with `cursor`.
  */
 export class EventsApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** One page of events after `params.after` (a cursor, or `"now"`). */
   list(params: ListEventsParams = {}, opts?: RequestOptions): Promise<T.ListEventsResponse> {
@@ -879,7 +879,7 @@ export class EventsApi {
    * Live events over Server-Sent Events, as an async iterator. The server ends each
    * stream after a while (and on shutdown); the iterator then reconnects with
    * `Last-Event-ID`, so no event is lost. Stop with `opts.signal` or by leaving the
-   * `for await` loop. Throws {@link CognivexApiError} for `cursor_expired`,
+   * `for await` loop. Throws {@link PersistoraApiError} for `cursor_expired`,
    * `unauthorized` and other non-transient errors.
    */
   async *stream(params: ListEventsParams = {}, opts: StreamOptions = {}): AsyncGenerator<T.MemoryEvent> {
@@ -893,7 +893,7 @@ export class EventsApi {
         res = await this.c.openStream("/v1/events/stream", { ...eventQuery(params), after: lastId }, headers, opts.signal);
       } catch (e) {
         if (opts.signal?.aborted) return;
-        const transient = e instanceof CognivexNetworkError || (e instanceof CognivexApiError && (e.status === 502 || e.status === 503 || e.status === 504));
+        const transient = e instanceof PersistoraNetworkError || (e instanceof PersistoraApiError && (e.status === 502 || e.status === 503 || e.status === 504));
         if (!transient || ++failures > (opts.maxReconnects ?? 5)) throw e;
         await sleep(backoff(opts.reconnectDelayMs ?? 1000, failures), opts.signal).catch(() => undefined);
         continue;
@@ -909,7 +909,7 @@ export class EventsApi {
             // keep the generic code
           }
           if (code === "unavailable" || code === "query_timeout") break;
-          throw new CognivexApiError(code === "cursor_expired" ? 410 : code === "unauthorized" ? 401 : 500, code, `event stream ended: ${code}`, undefined, undefined);
+          throw new PersistoraApiError(code === "cursor_expired" ? 410 : code === "unauthorized" ? 401 : 500, code, `event stream ended: ${code}`, undefined, undefined);
         }
         if (msg.event && msg.data) yield JSON.parse(msg.data) as T.MemoryEvent;
       }
@@ -1038,7 +1038,7 @@ export interface ListAuditParams {
 
 /** Operator endpoints (operator `adminToken`). */
 export class AdminApi {
-  constructor(private readonly c: CognivexClient) {}
+  constructor(private readonly c: PersistoraClient) {}
 
   /** Create a tenant and its first admin agent; the API key is returned once. Never retried. */
   createTenant(req: T.CreateTenantRequest, opts?: RequestOptions): Promise<T.CreateTenantResponse> {

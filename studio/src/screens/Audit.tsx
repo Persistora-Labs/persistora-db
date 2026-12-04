@@ -1,4 +1,4 @@
-import type { AuditOutcome, AuditRecord } from "@cognivex/sdk";
+import type { AuditOutcome, AuditRecord } from "@persistora-labs/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";

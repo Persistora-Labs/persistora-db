@@ -55,13 +55,13 @@ test("lock discards the session and a bad key is refused", async ({ page }) => {
 test("a revoked key locks the open session on its next request", async ({ page }) => {
   const k = keys();
   // A dedicated agent so the revocation does not affect other tests.
-  const created = await fetch(`${process.env.COGNIVEX_TEST_URL ?? "http://127.0.0.1:8080"}/v1/agents`, {
+  const created = await fetch(`${process.env.PERSISTORA_TEST_URL ?? "http://127.0.0.1:8080"}/v1/agents`, {
     method: "POST",
     headers: { authorization: `Bearer ${k.admin}`, "content-type": "application/json" },
     body: JSON.stringify({ name: `temp-${Date.now()}`, role: "reader" }),
   }).then((r) => r.json() as Promise<{ agent: { id: string }; api_key: string }>);
   await signIn(page, created.api_key);
-  await fetch(`${process.env.COGNIVEX_TEST_URL ?? "http://127.0.0.1:8080"}/v1/agents/${created.agent.id}`, {
+  await fetch(`${process.env.PERSISTORA_TEST_URL ?? "http://127.0.0.1:8080"}/v1/agents/${created.agent.id}`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${k.admin}`, "content-type": "application/json" },
     body: JSON.stringify({ disabled: true }),

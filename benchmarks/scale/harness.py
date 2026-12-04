@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared driver for the scale benchmarks (Cognivex vs plain pgvector vs Qdrant).
+"""Shared driver for the scale benchmarks (Persistora vs plain pgvector vs Qdrant).
 
 Every system is measured by the same code path, so the numbers differ only by the
 system under test:
@@ -63,7 +63,7 @@ def add_scale_args(ap):
     ap.add_argument("--concurrency", type=int, default=8, help="client processes for the concurrent phase")
     ap.add_argument("--concurrent-queries", type=int, default=2000,
                     help="approximate queries on `all` in the concurrent phase (cycling the query set)")
-    ap.add_argument("--ef", type=int, default=100, help="HNSW ef_search / hnsw_ef (Cognivex's default)")
+    ap.add_argument("--ef", type=int, default=100, help="HNSW ef_search / hnsw_ef (Persistora's default)")
     ap.add_argument("--history-records", type=int, default=1000,
                     help="records updated in the update/history phase (0 = skip)")
     ap.add_argument("--history-rounds", type=int, default=5, help="updates per record in that phase")

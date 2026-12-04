@@ -15,7 +15,7 @@ node_modules/
 .idea/
 .vscode/
 benchmarks/results/*.tmp
-.cognivex-demo-state.json
+.persistora-demo-state.json
 sdk/typescript/dist/
 sdk/typescript/.generated-check.ts
 studio/dist/
@@ -26,3 +26,6 @@ studio/node_modules/
 # Public evaluation datasets are downloaded at run time, never committed (LoCoMo is CC BY-NC).
 locomo10.json
 longmemeval_*.json
+
+# Pre-rebrand names of the same local files (docs/REBRANDING.md)
+.cognivex-demo-state.json

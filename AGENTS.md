@@ -1,28 +1,28 @@
-# AGENTS.md — Cognivex engineering contract
+# AGENTS.md — Persistora engineering contract
 
-This file is the shared contract for every human and AI agent working on Cognivex DB.
+This file is the shared contract for every human and AI agent working on Persistora DB.
 Read it before changing code. If you change an invariant, change this file in the same PR.
 
 ## 1. Crate map
 
 | Path | Responsibility | I/O? |
 |---|---|---|
-| `crates/cognivex-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`), branch overrides, three-way comparison and merge tokens (`branches.rs`) | none |
-| `crates/cognivex-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter; `oidc.rs` = OIDC config validation, JWT verification against a JWKS, SSRF address checks (pure, no I/O) | none |
-| `crates/cognivex-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`), snapshots (`snapshots.rs`), writable branches and merge (`branches.rs`) | PostgreSQL |
-| `crates/cognivex-server` | Axum HTTP server: routes, auth middleware (API keys and OIDC bearer tokens), metrics, OpenAPI, embedding providers, reaper, `cognivex-server` binary; `oidc.rs` = JWKS fetch/cache, RFC 9728 metadata, challenges | HTTP, DB |
-| `crates/cognivex-client` | Rust HTTP client for `/v1` | HTTP |
-| `crates/cognivex-cli` | `cognivex` command-line client | HTTP |
-| `crates/cognivex-mcp` | `cognivex-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots, branches; `http.rs` = optional OAuth protected-resource mode | stdio, HTTP |
-| `tests/` (`cognivex-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
+| `crates/persistora-core` | Domain model (`Memory`, `MemoryVersion`, `Principal`, `Role`, `Fact`, `RelationType`…), API wire types (`api.rs`), validation of all untrusted input (`validation.rs`), deterministic ranking (`ranking.rs`), conflict rules and context packing (`intelligence.rs`), offline hash embeddings (`embedding.rs`), SQL-subset lexer/parser/allowlist (`query.rs`), change-feed cursors (`events.rs`), lifecycle evaluation (`lifecycle.rs`), legacy `COGNIVEX_*` env fallback (`compat.rs`), branch overrides, three-way comparison and merge tokens (`branches.rs`) | none |
+| `crates/persistora-auth` | API-key generation/parsing/hashing, constant-time compare, per-agent token-bucket rate limiter; `oidc.rs` = OIDC config validation, JWT verification against a JWKS, SSRF address checks (pure, no I/O) | none |
+| `crates/persistora-storage` | PostgreSQL + pgvector persistence (sqlx): identities, memories, versions, search, audit, expiry, SQL-subset execution (`query.rs`), change feed (`events.rs`), lifecycle policies/preview/apply (`lifecycle.rs`), snapshots (`snapshots.rs`), writable branches and merge (`branches.rs`) | PostgreSQL |
+| `crates/persistora-server` | Axum HTTP server: routes, auth middleware (API keys and OIDC bearer tokens), metrics, OpenAPI, embedding providers, reaper, `persistora-server` binary; `oidc.rs` = JWKS fetch/cache, RFC 9728 metadata, challenges | HTTP, DB |
+| `crates/persistora-client` | Rust HTTP client for `/v1` | HTTP |
+| `crates/persistora-cli` | `persistora` command-line client | HTTP |
+| `crates/persistora-mcp` | `persistora-mcp` MCP server, stdio and Streamable HTTP (JSON-RPC 2.0); `extended.rs` = tools over batch, SQL subset, events, consolidation, lifecycle, snapshots, branches; `http.rs` = optional OAuth protected-resource mode | stdio, HTTP |
+| `tests/` (`persistora-tests`) | DB-backed integration, security, correctness tests; harness in `tests/common/lib.rs` | DB |
 | `migrations/` | sqlx migrations (embedded via `sqlx::migrate!`) | — |
 | `sdk/python` | Python SDK (stdlib only) | HTTP |
-| `sdk/typescript` | TypeScript SDK (`@cognivex/sdk`); `src/generated/openapi.ts` is generated from `docs/api/openapi.json` (`npm run generate`, CI checks it) | HTTP |
-| `studio` | Cognivex Studio console (React, Vite, Tailwind, TanStack Query, React Flow) on the TypeScript SDK; nginx container and same-origin proxy in `studio/deploy`; Playwright in `studio/e2e` | HTTP |
-| `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts; `examples/cognivex-agent-platform` = flagship five-agent app (deterministic, CI) | — |
+| `sdk/typescript` | TypeScript SDK (`@persistora-labs/sdk`); `src/generated/openapi.ts` is generated from `docs/api/openapi.json` (`npm run generate`, CI checks it) | HTTP |
+| `studio` | Persistora Studio console (React, Vite, Tailwind, TanStack Query, React Flow) on the TypeScript SDK; nginx container and same-origin proxy in `studio/deploy`; Playwright in `studio/e2e` | HTTP |
+| `examples/`, `scripts/e2e.sh`, `tests/e2e/` | Demo and end-to-end scripts; `examples/persistora-agent-platform` = flagship five-agent app (deterministic, CI) | — |
 | `scripts/test.sh`, `.devcontainer/` | Test entrypoint (`quick`/`sdk`/`db`/`all`, same steps as CI) and dev container | Docker |
 | `benchmarks/`, `benchmarks/evaluations/` | Benchmark harness (`run_bench.py`, `compare_qdrant.py`), labelled evaluations and retrieval-only public datasets (downloaded at run time, never committed) | HTTP |
-| `charts/cognivex` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
+| `charts/persistora-db` | Helm chart (API tier, migration Job, NetworkPolicy, monitoring); `unittests/` = helm-unittest | K8s |
 | `deploy/kubernetes`, `deploy/grafana`, `deploy/sql` | Demo PostgreSQL, CNPG example, dashboard, least-privilege roles | — |
 | `scripts/k8s-e2e.sh`, `scripts/ci/`, `scripts/explain-plans.sh` | Kind e2e, pinned CI tool installer, EXPLAIN capture | K8s, DB |
 | `scripts/release-drills.sh`, `scripts/drills/` | Upgrade from v0.2, mixed versions, replicas, HTTPS, backup/restore, PostgreSQL TLS | Docker, DB |
@@ -51,7 +51,7 @@ Read it before changing code. If you change an invariant, change this file in th
    Historical versions follow `Principal::can_read_version` (tenant-visible when recorded
    AND now, unless owner/admin).
    403 is only for resources the caller can read but not modify.
-7. **All untrusted input is validated in `cognivex-core::validation` before storage**,
+7. **All untrusted input is validated in `persistora-core::validation` before storage**,
    including provider-generated embeddings.
 8. **The app never connects as a PostgreSQL superuser** (superusers bypass RLS); the test
    harness asserts this.
@@ -63,7 +63,7 @@ Read it before changing code. If you change an invariant, change this file in th
 12. **Multi-statement reads use one snapshot** (`Isolation::RepeatableRead` +
     `with_retry`, bounded and deterministic) and bind one `now()`.
 13. **Vectors are compared only within one embedding space** (model, version, dimension).
-14. **Server pods never run migrations** (`COGNIVEX_AUTO_MIGRATE=false` in the chart); only
+14. **Server pods never run migrations** (`PERSISTORA_AUTO_MIGRATE=false` in the chart); only
     the migration Job with the owner role does. Migrations are additive (expand/contract);
     readiness requires the exact schema the binary expects (applied checksums match).
     Never edit an applied migration. A migration that older binaries cannot run against
@@ -72,7 +72,7 @@ Read it before changing code. If you change an invariant, change this file in th
     the `memory_versions` fact guard trigger); prove it with a test that replays the
     older binary's SQL or a drill that runs the older binary.
 17. **Forwarded client addresses are trusted only from configured proxies**
-    (`COGNIVEX_TRUSTED_PROXIES`); governance never leaves a tenant without a usable admin.
+    (`PERSISTORA_TRUSTED_PROXIES`); governance never leaves a tenant without a usable admin.
 15. **Kubernetes manifests never contain secret values**: Secrets are referenced
     (`existingSecret`/`secretKeyRef`), never generated or templated by the chart. Pods keep
     the restricted Pod Security profile; `/metrics` is never routed through the API
@@ -102,7 +102,7 @@ Read it before changing code. If you change an invariant, change this file in th
     and post-load ANALYZE; comparisons with other systems run on the same data and host
     and publish unfavorable results.
 24. **The SQL interface never executes user SQL.** `POST /v1/query` parses with
-    `cognivex-core::query`, accepts only the allowlisted `SELECT` subset over virtual
+    `persistora-core::query`, accepts only the allowlisted `SELECT` subset over virtual
     tables, and runs rewritten SQL with bound values, the tenant filter and the REST read
     rules (`can_read_version` for history). Never pass user text to PostgreSQL, never
     claim wire compatibility.
@@ -121,8 +121,8 @@ Read it before changing code. If you change an invariant, change this file in th
     snapshot; the runtime role cannot UPDATE snapshots or UPDATE/DELETE items. MCP tools
     never expose purge, admin, raw SQL, snapshot delete or branch delete;
     `lifecycle_apply` is a dry run unless the operator opts in
-    (`COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY`), and `branch_merge` is refused unless the
-    operator opts in (`COGNIVEX_MCP_ALLOW_BRANCH_MERGE`).
+    (`PERSISTORA_MCP_ALLOW_LIFECYCLE_APPLY`), and `branch_merge` is refused unless the
+    operator opts in (`PERSISTORA_MCP_ALLOW_BRANCH_MERGE`).
 28. **Branches are overlays that merge only by explicit, token-checked approval.** A
     branch stores changes, never copies of authoritative rows. Authoritative reads
     (search, context, SQL, change feed) never see branch rows. Every branch read and
@@ -136,10 +136,19 @@ Read it before changing code. If you change an invariant, change this file in th
     through an admin-created, tenant-closed `agent_identities` binding of (issuer,
     subject) for an issuer the operator configured; no other claim selects a tenant,
     agent or role. Only asymmetric algorithms; the JWKS URI is operator-configured (no
-    discovery) and fetched with the SSRF guards in `cognivex-server::oidc`. Cognivex is a
+    discovery) and fetched with the SSRF guards in `persistora-server::oidc`. Persistora is a
     resource server only: never issue, exchange or introspect tokens. Denials of valid
     tokens are audited without tokens or raw subjects. The MCP adapter forwards a
     credential only to the API it fronts, which re-validates it on every call.
+30. **The rebrand never renames stored or database identifiers.** The product is
+    Persistora DB (formerly Cognivex DB). Database roles (`cognivex`, `cognivex_owner`,
+    `cognivex_backup`), the `cognivex.tenant_id`/`cognivex.bypass_rls` settings, trigger
+    functions, applied migrations, the `cognivex-hash-v1` embedding model id, hash domain
+    separators, `provenance.cognivex_branch` and the `cvx_` key prefix keep their names
+    (docs/REBRANDING.md §3). Every `PERSISTORA_*` environment variable also accepts its
+    `COGNIVEX_*` name when unset (`persistora_core::compat`); new code reads variables only
+    through clap `env` (with `compat::with_legacy_env`) or `compat::env_var`, never
+    `std::env::var` directly.
 
 ## 3. Task template (every change)
 
@@ -172,7 +181,7 @@ python -m unittest discover -s sdk/python/tests -v
 `scripts/check-bundle.mjs` fails the build on key-shaped strings or source maps). Studio
 calls only the public `/v1` API through the TypeScript SDK and never simulates a
 successful operation; destructive actions need a confirmation. Playwright needs a live
-server: `COGNIVEX_TEST_URL` and `COGNIVEX_TEST_ADMIN_TOKEN`, then `npm run e2e`.
+server: `PERSISTORA_TEST_URL` and `PERSISTORA_TEST_ADMIN_TOKEN`, then `npm run e2e`.
 
 **Database tests** need PostgreSQL ≥15 with pgvector and the least-privilege roles from
 `deploy/sql/roles.sql` (owner for migrations, DML-only runtime role; no superuser):
@@ -180,13 +189,13 @@ server: `COGNIVEX_TEST_URL` and `COGNIVEX_TEST_ADMIN_TOKEN`, then `npm run e2e`.
 ```bash
 # as a superuser, in database cognivex
 psql -v ON_ERROR_STOP=1 -v owner_pw='...' -v app_pw='...' -d cognivex -f deploy/sql/roles.sql
-export COGNIVEX_TEST_DATABASE_URL=postgres://cognivex:...@localhost:5432/cognivex
-export COGNIVEX_TEST_MIGRATION_DATABASE_URL=postgres://cognivex_owner:...@localhost:5432/cognivex
-cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
+export PERSISTORA_TEST_DATABASE_URL=postgres://cognivex:...@localhost:5432/cognivex
+export PERSISTORA_TEST_MIGRATION_DATABASE_URL=postgres://cognivex_owner:...@localhost:5432/cognivex
+cargo test -p persistora-tests --no-fail-fast -- --include-ignored
 # end-to-end (binaries, restart, CLI, MCP, Python live tests):
-COGNIVEX_DATABASE_URL=$COGNIVEX_TEST_DATABASE_URL \
-COGNIVEX_MIGRATION_DATABASE_URL=$COGNIVEX_TEST_MIGRATION_DATABASE_URL \
-COGNIVEX_ADMIN_TOKEN=<32+ chars> bash scripts/e2e.sh
+PERSISTORA_DATABASE_URL=$PERSISTORA_TEST_DATABASE_URL \
+PERSISTORA_MIGRATION_DATABASE_URL=$PERSISTORA_TEST_MIGRATION_DATABASE_URL \
+PERSISTORA_ADMIN_TOKEN=<32+ chars> bash scripts/e2e.sh
 ```
 
 **Windows notes.** Development has been done with the `stable-x86_64-pc-windows-gnu`
@@ -197,8 +206,8 @@ platforms). PostgreSQL tests on Windows need a native PostgreSQL+pgvector or Doc
 
 **Kubernetes:** `bash scripts/ci/install-k8s-tools.sh` (pinned helm/kind/kubeconform/
 helm-unittest, Linux amd64), then
-`helm unittest -f 'unittests/*_test.yaml' charts/cognivex`,
-`helm lint --strict charts/cognivex -f charts/cognivex/examples/values-local.yaml`, and the
+`helm unittest -f 'unittests/*_test.yaml' charts/persistora-db`,
+`helm lint --strict charts/persistora-db -f charts/persistora-db/examples/values-local.yaml`, and the
 full Kind run `bash scripts/k8s-e2e.sh` (needs Docker). Keep
 `deploy/kubernetes/postgres-demo.yaml`'s embedded copy of `deploy/sql/roles.sql` identical
 (the e2e diffs them).
@@ -207,7 +216,7 @@ full Kind run `bash scripts/k8s-e2e.sh` (needs Docker). Keep
 create tags, publish releases, change package visibility or edit environments.
 
 **OpenAPI:** after changing routes or wire types, regenerate
-`cargo run -p cognivex-server -- openapi > docs/api/openapi.json` (CI diffs it).
+`cargo run -p persistora-server -- openapi > docs/api/openapi.json` (CI diffs it).
 
 ## 5. Definition of done
 
@@ -227,7 +236,7 @@ checks by job name**, with no bypass (newer jobs — TLS, arm64, helm, Kind e2e 
 required yet; a maintainer may add them); (2) PR-only with 1 approval and resolved conversations, which
 repository admins may bypass when merging a PR. Renaming or removing a CI job blocks
 every merge until ruleset 1 is updated in the same change
-(`gh api repos/vsakati6691/COGNIVEX/rulesets`). AI agents never merge, never use the
+(`gh api repos/persistora-labs/persistora-db/rulesets`). AI agents never merge, never use the
 admin review bypass (`gh pr merge --admin`) and never edit or disable the rulesets; the
 bypass is for the human maintainer only.
 

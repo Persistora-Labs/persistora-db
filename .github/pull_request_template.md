@@ -24,7 +24,7 @@ Title: a conventional commit (feat:, fix:, docs:, test:, refactor:, perf:, ci:, 
 
 ## 7. Documentation changes
 
-<!-- API reference, data model, OpenAPI (`cargo run -p cognivex-server -- openapi > docs/api/openapi.json`), DEVELOPMENT_STATUS.md evidence, ADRs. -->
+<!-- API reference, data model, OpenAPI (`cargo run -p persistora-server -- openapi > docs/api/openapi.json`), DEVELOPMENT_STATUS.md evidence, ADRs. -->
 
 ## 8. Review findings
 

@@ -1,16 +1,16 @@
 # AI provider model
 
-Cognivex must work fully with **no AI service** (AGENTS.md invariant 10). Models are
+Persistora must work fully with **no AI service** (AGENTS.md invariant 10). Models are
 optional helpers whose output is treated like any other untrusted input.
 
 ## Modes
 
 | Mode | Configuration | What the server does | Status |
 |---|---|---|---|
-| Offline (default for tests) | `COGNIVEX_EMBEDDING_PROVIDER=none` | Keyword and recency ranking only; client may send embeddings | shipped (v0.1) |
+| Offline (default for tests) | `PERSISTORA_EMBEDDING_PROVIDER=none` | Keyword and recency ranking only; client may send embeddings | shipped (v0.1) |
 | Deterministic hash embeddings | `=hash` | Local feature-hashing vectors: no network, reproducible, low quality | shipped (v0.1) |
 | Client-supplied embeddings | any; request carries `embedding` + `embedding_model` | Validated, stored per embedding space, never mixed across spaces | shipped (v0.1/v0.2) |
-| OpenAI-compatible endpoint | `=openai` + `COGNIVEX_EMBEDDING_URL`, model, dimension, key from a Secret | Server computes embeddings; failures degrade to keyword search | shipped (v0.2) |
+| OpenAI-compatible endpoint | `=openai` + `PERSISTORA_EMBEDDING_URL`, model, dimension, key from a Secret | Server computes embeddings; failures degrade to keyword search | shipped (v0.2) |
 | Ollama | `=openai` pointing at Ollama's OpenAI-compatible `/v1` | Same as above; fully local | works through the OpenAI-compatible mode; not CI-tested |
 | LLM-assisted fact proposals | client-side (`examples/intelligent-agent-memory/llm_extract.py`) | Nothing special: the server sees an ordinary request | example only |
 
@@ -22,7 +22,7 @@ These are binding for any current or future model-assisted feature.
 
 1. **A model proposes; deterministic code and authorization decide.**
    - Model output may become a *proposed* fact, relationship or consolidation.
-   - Proposals go through the same validation (`cognivex-core::validation`), the same
+   - Proposals go through the same validation (`persistora-core::validation`), the same
      conflict rules ([MEMORY_INTELLIGENCE.md](MEMORY_INTELLIGENCE.md)) and the same
      permission checks as a request typed by hand.
    - There is no "trusted model" path, and no endpoint accepts a model's say-so in
@@ -41,7 +41,7 @@ These are binding for any current or future model-assisted feature.
 4. **Keep provenance.**
    - A model-derived memory should record `source` (for example `llm-extraction`) and
      `provenance` (model name or version).
-   - Agents and reviewers can then filter or discount it. Cognivex does not change
+   - Agents and reviewers can then filter or discount it. Persistora does not change
      `confidence` on the model's behalf.
 5. **No vendor lock or mandatory network.**
    - Every feature must have a deterministic path that passes the test suite with
@@ -54,7 +54,7 @@ These are binding for any current or future model-assisted feature.
 
 LLM-based "update or delete" decisions (as in several memory products; see
 [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md)) catch contradictions in free text,
-which Cognivex's structured matching cannot. Cognivex chooses structured matching as
+which Persistora's structured matching cannot. Persistora chooses structured matching as
 its core because model decisions have costs:
 
 - **Non-deterministic.** The same input can yield a different outcome on a different
@@ -64,5 +64,5 @@ its core because model decisions have costs:
 - **An attack surface.** Prompt injection or memory poisoning can talk a model into
   deleting or overriding true memories.
 
-The intended combination is a model that **extracts facts** (a proposal), Cognivex
+The intended combination is a model that **extracts facts** (a proposal), Persistora
 that **compares facts** (deterministic), and an authorized caller that **approves**.

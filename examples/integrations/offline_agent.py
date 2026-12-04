@@ -2,9 +2,9 @@
 """An agent that remembers correctly, with no external AI service.
 
 The pattern any agent framework (LangGraph node, OpenAI-compatible tool loop, custom
-loop) can follow with Cognivex:
+loop) can follow with Persistora:
 
-  1. Before writing a fact, ask Cognivex whether it conflicts with what is stored
+  1. Before writing a fact, ask Persistora whether it conflicts with what is stored
      (deterministic rules, no model involved).
   2. Act on the recommendation: skip duplicates, keep temporal changes, supersede only
      what this agent may modify, and leave everything else for human review.
@@ -16,7 +16,7 @@ The "reasoning" here is a few lines of rules so the example runs offline and in 
 OpenAI-compatible endpoint (for example a local Ollama at http://127.0.0.1:11434/v1):
 see docs/INTEGRATIONS.md.
 
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... python3 examples/integrations/offline_agent.py
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... python3 examples/integrations/offline_agent.py
 
 All data is synthetic. Exits non-zero if any expectation fails.
 """
@@ -29,15 +29,15 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "sdk", "python"))
-from cognivex import Cognivex  # noqa: E402
+from persistora import Persistora  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
 
 
 class MemoryAgent:
-    """Minimal agent: remembers facts through Cognivex and answers from compiled context."""
+    """Minimal agent: remembers facts through Persistora and answers from compiled context."""
 
-    def __init__(self, db: Cognivex, name: str):
+    def __init__(self, db: Persistora, name: str):
         self.db, self.name = db, name
 
     def learn(self, entity: str, attribute: str, value: str, content: str, *,
@@ -81,12 +81,12 @@ class MemoryAgent:
 
 
 def main() -> None:
-    op = Cognivex(URL, admin_token=os.environ["COGNIVEX_ADMIN_TOKEN"])
+    op = Persistora(URL, admin_token=os.environ["PERSISTORA_ADMIN_TOKEN"])
     tenant = op.create_tenant(f"offline-agent-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(URL, api_key=tenant["api_key"])
+    admin = Persistora(URL, api_key=tenant["api_key"])
     keys = {n: admin.agents.create(n, "writer")["api_key"] for n in ("account-agent", "sales-agent")}
-    account = MemoryAgent(Cognivex(URL, api_key=keys["account-agent"]), "account-agent")
-    sales = MemoryAgent(Cognivex(URL, api_key=keys["sales-agent"]), "sales-agent")
+    account = MemoryAgent(Persistora(URL, api_key=keys["account-agent"]), "account-agent")
+    sales = MemoryAgent(Persistora(URL, api_key=keys["sales-agent"]), "sales-agent")
 
     t0 = datetime.now(timezone.utc) - timedelta(days=30)
     q, ent = "What support tier does Globex have?", "customer:globex"

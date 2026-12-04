@@ -3,7 +3,7 @@
 // Every screen that shows them must render them as text: no element or attribute
 // injection, no script execution, the payload visible literally. The API is replaced by
 // a fetch stub so each screen renders exactly these hostile responses.
-import type { Agent, AuditRecord, CompileContextResponse, ConflictAssessment, Memory, MemoryVersion, ScoreBreakdown } from "@cognivex/sdk";
+import type { Agent, AuditRecord, CompileContextResponse, ConflictAssessment, Memory, MemoryVersion, ScoreBreakdown } from "@persistora-labs/sdk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";

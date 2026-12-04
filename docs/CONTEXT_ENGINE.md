@@ -1,6 +1,6 @@
 # Context engine — `POST /v1/context/compile`
 
-Status: v0.3.0-alpha (unreleased). Code: `cognivex-core::intelligence::{pack,
+Status: v0.3.0-alpha (unreleased). Code: `persistora-core::intelligence::{pack,
 find_conflicts, estimate_tokens}` (pure) and `routes/intelligence.rs::compile_context`.
 
 The context engine returns what an agent should put in its prompt: the authorized,
@@ -136,7 +136,7 @@ Each item keeps the four quantities separate (see [MEMORY_INTELLIGENCE.md §5](M
 | `approx_utf8_bytes_div_3` | ceil(UTF-8 bytes / 3) per line, plus 1 per newline | Code, numbers, URLs, non-Latin scripts. About 1 token per CJK character; more conservative than ÷4 for ASCII |
 
 `messages` also reserves 4 tokens per message for role and separators. No model
-tokenizer is bundled, so Cognivex does not add a tokenizer dependency or model
+tokenizer is bundled, so Persistora does not add a tokenizer dependency or model
 vocabularies. Model-specific counts are the client's job (see below).
 
 - It is a common rule of thumb for English prose with BPE tokenizers, not a tokenizer.

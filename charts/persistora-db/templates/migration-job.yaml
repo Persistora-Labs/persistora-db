@@ -1,0 +1,94 @@
+{{- if .Values.migration.enabled }}
+{{- $m := .Values.migration -}}
+{{- $mdb := merge (deepCopy $m.database) (pick .Values.database "host" "port" "name" "sslMode") -}}
+{{- if and (not $mdb.existingSecret) (not $mdb.passwordSecret.name) }}
+{{- fail "migration.database: set existingSecret (owner-role URL) or passwordSecret.name. The migration role must own the schema (deploy/sql/roles.sql); it is never the runtime role." }}
+{{- end }}
+{{- $ca := include "persistora.dbCaEnabled" . -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  {{- if eq $m.mode "hook" }}
+  name: {{ include "persistora.fullname" . }}-migrate
+  {{- else }}
+  # One Job per release revision: Job templates are immutable.
+  name: {{ include "persistora.fullname" . }}-migrate-{{ .Release.Revision }}
+  {{- end }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "persistora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    {{- if eq $m.mode "hook" }}
+    # Runs before the release's resources are installed/upgraded, so a new server
+    # version never starts against an old schema. It references only pre-existing
+    # Secrets (never chart-created resources), so a fresh install cannot deadlock.
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    # Keep the last (possibly failed) Job for inspection until the next run.
+    "helm.sh/hook-delete-policy": before-hook-creation
+    {{- end }}
+    {{- with $m.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ $m.backoffLimit }}
+  activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ $m.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "persistora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      {{- with $m.serviceAccountName }}
+      serviceAccountName: {{ . | quote }}
+      {{- end }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "persistora.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "persistora.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # sqlx takes a PostgreSQL advisory lock while migrating, so concurrent runs
+          # (retries, overlapping upgrades) are serialized; applied migrations are
+          # skipped, so re-running is safe.
+          args: ["migrate"]
+          env:
+            - name: PERSISTORA_LOG
+              value: {{ .Values.config.logLevel | quote }}
+            - name: PERSISTORA_DB_MAX_CONNECTIONS
+              value: "2"
+            - name: PERSISTORA_DB_CONNECT_RETRY_SECS
+              value: {{ .Values.database.connectRetrySecs | quote }}
+            {{- include "persistora.databaseEnv" (dict "db" $mdb "ca" $ca "path" "migration.database") | nindent 12 }}
+          securityContext:
+            {{- include "persistora.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $m.resources | nindent 12 }}
+          {{- if $ca }}
+          volumeMounts:
+            - name: db-ca
+              mountPath: /etc/persistora/db-ca
+              readOnly: true
+          {{- end }}
+      {{- if $ca }}
+      volumes:
+        {{- include "persistora.dbCaVolume" . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

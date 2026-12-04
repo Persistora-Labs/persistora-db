@@ -32,7 +32,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Prometheus text exposition. Protected by `COGNIVEX_METRICS_TOKEN` when configured. */
+        /** Prometheus text exposition. Protected by `PERSISTORA_METRICS_TOKEN` when configured. */
         get: operations["metrics"];
         put?: never;
         post?: never;
@@ -73,7 +73,7 @@ export interface paths {
         put?: never;
         /**
          * Operator endpoint: create a tenant and its initial admin agent.
-         *     Enabled only when `COGNIVEX_ADMIN_TOKEN` is configured.
+         *     Enabled only when `PERSISTORA_ADMIN_TOKEN` is configured.
          */
         post: operations["create_tenant"];
         delete?: never;
@@ -151,7 +151,7 @@ export interface paths {
         /**
          * Bind an OIDC identity to an agent (admin role). JWT access tokens from `issuer`
          *     with this `sub` then authenticate as the agent; tokens never pick a tenant or agent
-         *     themselves. The issuer must be configured on the server (`COGNIVEX_OIDC_CONFIG`).
+         *     themselves. The issuer must be configured on the server (`PERSISTORA_OIDC_CONFIG`).
          */
         post: operations["create_identity"];
         delete?: never;
@@ -469,7 +469,7 @@ export interface paths {
         /**
          * Server-Sent Events: each event's `id` is its cursor, `event` its type and `data`
          *     the JSON `MemoryEvent`. Reconnect with `Last-Event-ID` (or `after`) to resume. The
-         *     stream ends after `COGNIVEX_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is
+         *     stream ends after `PERSISTORA_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is
          *     revoked; an `error` event with a JSON `{code}` precedes an end caused by an error.
          */
         get: operations["stream_events"];
@@ -1536,7 +1536,7 @@ export interface components {
         /**
          * @description Bind an OIDC identity to an agent (admin): JWT access tokens from `issuer` whose
          *     `sub` is `subject` then act as this agent. The issuer must be one the server trusts
-         *     (`COGNIVEX_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.
+         *     (`PERSISTORA_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.
          */
         CreateAgentIdentityRequest: {
             /** @description The exact `iss` of the tokens, e.g. `https://login.example.com/realms/agents`. */
@@ -2263,7 +2263,7 @@ export interface components {
             with_fact: number;
         };
         /**
-         * @description The four memory types of the Cognivex agent-memory model.
+         * @description The four memory types of the Persistora agent-memory model.
          * @enum {string}
          */
         MemoryType: "episodic" | "semantic" | "procedural" | "working";
@@ -2379,7 +2379,7 @@ export interface components {
          * @description `POST /v1/query`: one read-only `SELECT` in the documented subset (docs/SQL.md) over
          *     the virtual tables `memories`, `memory_versions`, `memory_relationships`,
          *     `memory_segments`, `agents` and `audit_events`. The SQL is parsed and checked by
-         *     Cognivex and re-generated over allowlisted columns with bound parameters; it is
+         *     Persistora and re-generated over allowlisted columns with bound parameters; it is
          *     never executed as written. Results contain only rows the caller may read.
          */
         QueryRequest: {

@@ -43,7 +43,7 @@ test("create, edit with optimistic concurrency, history and soft delete", async 
   await page.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete memory" }).click();
   await expect(page).toHaveURL(/\/memories$/);
-  const gone = await fetch(`${process.env.COGNIVEX_TEST_URL ?? "http://127.0.0.1:8080"}/v1/memories/${id}`, {
+  const gone = await fetch(`${process.env.PERSISTORA_TEST_URL ?? "http://127.0.0.1:8080"}/v1/memories/${id}`, {
     headers: { authorization: `Bearer ${k.support}` },
   });
   expect(gone.status).toBe(404);

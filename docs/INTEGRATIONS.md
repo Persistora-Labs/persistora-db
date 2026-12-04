@@ -1,6 +1,6 @@
 # Integrations
 
-Cognivex is a service that agents call; it does not embed an agent framework. Every
+Persistora is a service that agents call; it does not embed an agent framework. Every
 integration below uses the public `/v1` API with an **agent API key** (one key per
 agent, so identity, visibility and audit are per agent). Nothing requires an external
 AI service.
@@ -8,18 +8,18 @@ AI service.
 | Integration | What it is | Verified how |
 |---|---|---|
 | Offline agent loop (Python) | `examples/integrations/offline_agent.py`: conflict check before write, supersede own memories, leave cross-agent conflicts for review, answer from compiled context | Runs in CI against a real server (`live clients` job), asserts every outcome |
-| TypeScript agents | `@cognivex/sdk` (`sdk/typescript`), example `sdk/typescript/examples/agents-that-remember.mjs` | Unit + live tests and the example in CI |
-| Python agents | `cognivex` package (`sdk/python`, standard library only) | Unit tests; live tests in CI |
-| MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio or Streamable HTTP (`--http`) server: the core memory tools plus batch, segments, SQL subset, change feed, consolidation, lifecycle (dry run by default) and snapshot tools (list below) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
+| TypeScript agents | `@persistora-labs/sdk` (`sdk/typescript`), example `sdk/typescript/examples/agents-that-remember.mjs` | Unit + live tests and the example in CI |
+| Python agents | `persistora` package (`sdk/python`, standard library only) | Unit tests; live tests in CI |
+| MCP (Claude Desktop and other MCP clients) | `persistora-mcp` stdio or Streamable HTTP (`--http`) server: the core memory tools plus batch, segments, SQL subset, change feed, consolidation, lifecycle (dry run by default) and snapshot tools (list below) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
 | OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | The wire protocol is unit-tested against a local stub (request shape, bearer key only when set, dimension and value validation, no key or URL in errors). No real Ollama or hosted model runs in CI; the server tests use the offline `hash` provider. Configuration is validated at startup |
 | OpenAI-compatible chat models | `compile_context(format="messages")` returns chat messages ready for any `/v1/chat/completions` endpoint (recipe below) | The `messages` format is tested (DB test, escaping unit tests); the recipe's model call is not run in CI |
-| LangGraph | Use Cognivex from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
+| LangGraph | Use Persistora from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
 
 ## Offline agent (runs anywhere)
 
 ```bash
 bash scripts/quickstart.sh --no-seed      # or any running server
-COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN="$(sed -n 's/^COGNIVEX_ADMIN_TOKEN=//p' .env)" \
+PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN="$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env)" \
   python3 examples/integrations/offline_agent.py
 ```
 
@@ -31,19 +31,19 @@ instead of guessing.
 
 ## MCP: Claude Desktop
 
-Build or install `cognivex-mcp` (`cargo install --path crates/cognivex-mcp`, or use the
+Build or install `persistora-mcp` (`cargo install --path crates/persistora-mcp`, or use the
 binary from the container image), create an agent for the assistant, then add to the
 client's MCP configuration (for Claude Desktop, `claude_desktop_config.json`):
 
 ```json
-{ "mcpServers": { "cognivex": {
-    "command": "cognivex-mcp",
-    "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "<agent key>" } } } }
+{ "mcpServers": { "persistora": {
+    "command": "persistora-mcp",
+    "env": { "PERSISTORA_URL": "http://127.0.0.1:8080", "PERSISTORA_API_KEY": "<agent key>" } } } }
 ```
 
 Use a dedicated `writer` agent (not the tenant admin) so the assistant's memories are
 attributable and its reach is limited. `memory_delete` is hidden unless
-`COGNIVEX_MCP_ALLOW_DELETE=true`. The key stays in the client's local configuration;
+`PERSISTORA_MCP_ALLOW_DELETE=true`. The key stays in the client's local configuration;
 treat that file as a secret.
 
 ## MCP tools
@@ -58,11 +58,11 @@ treat that file as a secret.
 | `memory_events` | `GET /v1/events` | Content-free change feed; resume with `after` |
 | `memory_consolidation` | `POST /v1/memories/consolidation` | Proposals only; nothing is merged |
 | `lifecycle_policies`, `lifecycle_preview` | lifecycle policies and preview | Read-only |
-| `lifecycle_apply` | `POST /v1/lifecycle/apply` | **Dry run by default.** `dry_run: false` is refused unless the operator sets `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true`; the server still re-checks every item and the agent's rights |
+| `lifecycle_apply` | `POST /v1/lifecycle/apply` | **Dry run by default.** `dry_run: false` is refused unless the operator sets `PERSISTORA_MCP_ALLOW_LIFECYCLE_APPLY=true`; the server still re-checks every item and the agent's rights |
 | `snapshot_create`, `snapshot_list`, `snapshot_get`, `snapshot_search`, `snapshot_context`, `snapshot_diff` | `/v1/snapshots…` ([SNAPSHOTS.md](SNAPSHOTS.md)) | No snapshot delete over MCP |
 | `branch_create`, `branch_list`, `branch_changes`, `branch_add`, `branch_override`, `branch_hide`, `branch_revert`, `branch_search`, `branch_context`, `branch_compare` | `/v1/branches…` ([BRANCHES.md](BRANCHES.md)) | Branch writes never touch authoritative memory. No branch delete over MCP. |
-| `branch_merge` | `POST /v1/branches/{id}/merge` | **Refused unless the operator sets `COGNIVEX_MCP_ALLOW_BRANCH_MERGE=true`.** Each item needs the token from `branch_compare`. |
-| `memory_delete` | soft delete | Only when `COGNIVEX_MCP_ALLOW_DELETE=true` |
+| `branch_merge` | `POST /v1/branches/{id}/merge` | **Refused unless the operator sets `PERSISTORA_MCP_ALLOW_BRANCH_MERGE=true`.** Each item needs the token from `branch_compare`. |
+| `memory_delete` | soft delete | Only when `PERSISTORA_MCP_ALLOW_DELETE=true` |
 
 Tools that return memory content wrap it as untrusted data (`notice` + `data`). Every
 argument object is strict: unknown fields such as `tenant_id` or `agent_id` are
@@ -74,25 +74,25 @@ are not exposed.
 For MCP clients that connect to a URL instead of starting a process:
 
 ```bash
-COGNIVEX_URL=http://127.0.0.1:8080 cognivex-mcp --http 127.0.0.1:8765
+PERSISTORA_URL=http://127.0.0.1:8080 persistora-mcp --http 127.0.0.1:8765
 # endpoint: http://127.0.0.1:8765/mcp
 ```
 
 The client sends its own agent key on every request, `Authorization: Bearer <agent key>`.
-The process holds no key (`COGNIVEX_API_KEY` is not used in this mode), so one endpoint
+The process holds no key (`PERSISTORA_API_KEY` is not used in this mode), so one endpoint
 can serve several agents, and each request runs as the agent of its key (ADR 0011).
 
 - **Stateless.** `POST /mcp` answers with `application/json`; notifications get `202`.
   There is no `Mcp-Session-Id` and no SSE stream, so `GET` and `DELETE` return `405`.
   Batches are rejected.
 - **Browsers.** A request with an `Origin` header is served only if the origin is listed
-  in `COGNIVEX_MCP_ALLOWED_ORIGINS` (comma-separated, exact match; none by default). This
+  in `PERSISTORA_MCP_ALLOWED_ORIGINS` (comma-separated, exact match; none by default). This
   protects against DNS rebinding.
 - **Network.** The process binds only loopback addresses unless
-  `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`. Keys travel in plain HTTP, so expose it beyond the
+  `PERSISTORA_MCP_ALLOW_NON_LOOPBACK=true`. Keys travel in plain HTTP, so expose it beyond the
   host only behind a TLS-terminating proxy.
 - **Authorization.** By default this is bearer API-key authentication. With
-  `COGNIVEX_MCP_RESOURCE` and `COGNIVEX_MCP_AUTHORIZATION_SERVERS` set, the endpoint is an
+  `PERSISTORA_MCP_RESOURCE` and `PERSISTORA_MCP_AUTHORIZATION_SERVERS` set, the endpoint is an
   OAuth protected resource for the MCP authorization flow: RFC 9728 metadata at
   `/.well-known/oauth-protected-resource/mcp`, `401` challenges with `resource_metadata`,
   and IdP access tokens bound to agents by a tenant admin
@@ -106,9 +106,9 @@ can serve several agents, and each request runs as the agent of its key (ADR 001
 Embeddings (server side), in `.env` for Compose:
 
 ```bash
-COGNIVEX_EMBEDDING_PROVIDER=openai
-COGNIVEX_EMBEDDING_URL=http://host.docker.internal:11434/v1
-COGNIVEX_EMBEDDING_MODEL=nomic-embed-text
+PERSISTORA_EMBEDDING_PROVIDER=openai
+PERSISTORA_EMBEDDING_URL=http://host.docker.internal:11434/v1
+PERSISTORA_EMBEDDING_MODEL=nomic-embed-text
 ```
 
 Vectors are compared only within one embedding space (model, version, dimension);
@@ -124,10 +124,10 @@ instructions.
 
 ```python
 import json, urllib.request
-from cognivex import Cognivex
+from persistora import Persistora
 
 QUESTION = "Which billing plan is Acme on?"
-db = Cognivex("http://127.0.0.1:8080", api_key=AGENT_KEY)
+db = Persistora("http://127.0.0.1:8080", api_key=AGENT_KEY)
 ctx = db.compile_context(800, QUESTION, entity="customer:acme", format="messages")
 if ctx["conflicts"]:
     answer = "My memory holds conflicting statements; escalating."   # never guess
@@ -155,12 +155,12 @@ example does.
 
 ## LangGraph (recipe, not CI-tested)
 
-Keep Cognivex calls in ordinary nodes so the graph stays framework-agnostic:
+Keep Persistora calls in ordinary nodes so the graph stays framework-agnostic:
 
 ```python
-from cognivex import Cognivex
+from persistora import Persistora
 
-db = Cognivex("http://127.0.0.1:8080", api_key=AGENT_KEY)
+db = Persistora("http://127.0.0.1:8080", api_key=AGENT_KEY)
 
 def recall(state):                       # node: before the model call
     ctx = db.compile_context(800, state["question"], entity=state.get("entity"),
@@ -180,14 +180,14 @@ def remember(state):                     # node: after the model proposes a fact
     return {}
 ```
 
-Route on `memory_conflicts` / `needs_review` with a conditional edge. Use one Cognivex
+Route on `memory_conflicts` / `needs_review` with a conditional edge. Use one Persistora
 agent key per LangGraph agent (not per graph run) so audit and visibility stay meaningful.
 
 ## Rules for every integration
 
 - One agent key per agent; least privilege (`reader` for agents that only recall).
 - Never put keys in prompts, tool outputs, logs or URLs.
-- Treat model output as an untrusted proposal; conflicts are decided by Cognivex's rules,
+- Treat model output as an untrusted proposal; conflicts are decided by Persistora's rules,
   and supersession of another agent's memory needs an operator or an agent with modify
   rights.
 - Token counts are approximate (`approx_chars_div_4`); context never truncates a memory.

@@ -1,6 +1,6 @@
 # Competitive positioning
 
-**Cognivex: open-source, governed memory infrastructure for autonomous AI agents.**
+**Persistora: open-source, governed memory infrastructure for autonomous AI agents.**
 
 Status: launch draft for `v0.3.0-alpha.1` (untagged), 2026-12-02.
 
@@ -15,11 +15,11 @@ Related: [PRODUCT_POSITIONING.md](PRODUCT_POSITIONING.md) (the product in one pa
 
 > For **teams running long-lived or multi-agent AI systems on their own infrastructure**,
 > who need to know which facts their agents hold, since when, from whom, and who may see
-> them, **Cognivex** is an **open-source memory service on PostgreSQL**. It
+> them, **Persistora** is an **open-source memory service on PostgreSQL**. It
 > decides conflicts between structured facts with deterministic rules, keeps bitemporal
 > history, and enforces per-agent access in the database.
 > **Unlike** memory layers that rely on an LLM to decide what is true, or that leave
-> authorization to the application, Cognivex makes those decisions explicit,
+> authorization to the application, Persistora makes those decisions explicit,
 > transactional and auditable. It does not replace extraction: it is the governed store
 > that extraction writes into.
 
@@ -40,7 +40,7 @@ Retrieval quality matters but is table stakes. Vector search is commoditized
 
 ## 3. The alternatives a buyer actually weighs
 
-| Alternative | It is the better choice when… | Cognivex fits better when… |
+| Alternative | It is the better choice when… | Persistora fits better when… |
 |---|---|---|
 | **Mem0** (OSS or Platform) | You want LLM extraction from conversations out of the box, or a managed service with published benchmark claims. | You need decisions without a model, and per-agent access control in the self-hosted edition. Mem0 OSS scopes by ids with no RBAC; its governance is documented for the Platform. |
 | **Zep Cloud** | You want a managed temporal knowledge graph with RBAC/ABAC and audit, and can send data to a hosted service. | You must self-host. Zep Community Edition was discontinued in 2025-04. |
@@ -49,26 +49,26 @@ Retrieval quality matters but is table stakes. Vector search is commoditized
 | **LangMem / LangGraph store** | You are inside LangGraph and want memory in-process with minimal setup. | Memory must be a separate service shared across agents, with audit and access control. |
 | **Cognee** | You want graph + vector knowledge extraction (including local GLiNER) with dataset-level ACLs in open source. | You want memory-level visibility, fact validity time, deterministic conflict rules and a Helm-packaged service. |
 | **Qdrant** | Vector scale and filtered ANN are the main requirement. | You need memory semantics (facts, validity, history, conflicts, audit) more than ANN throughput. |
-| **PostgreSQL + pgvector yourself** | You have the team to build RLS, history, conflict rules and audit, and want no extra service. | You would rather adopt those pieces tested and packaged. Cognivex runs on the same PostgreSQL. |
+| **PostgreSQL + pgvector yourself** | You have the team to build RLS, history, conflict rules and audit, and want no extra service. | You would rather adopt those pieces tested and packaged. Persistora runs on the same PostgreSQL. |
 
-## 4. Three defensible reasons to choose Cognivex
+## 4. Three defensible reasons to choose Persistora
 
-Full claims, evidence, contrasts and caveats: [COMPETITIVE_ANALYSIS.md §9.5](../COMPETITIVE_ANALYSIS.md#95-three-defensible-reasons-to-choose-cognivex).
+Full claims, evidence, contrasts and caveats: [COMPETITIVE_ANALYSIS.md §9.5](../COMPETITIVE_ANALYSIS.md#95-three-defensible-reasons-to-choose-persistora).
 Always say the caveat with the claim.
 
 | # | Reason | Caveat to say out loud |
 |---|---|---|
 | R1 | **Contradictions are decided without a model and resolved in one audited transaction.** Deterministic rules on structured facts; supersession writes a version row, a `supersedes` edge and an audit event together. | It only sees facts the writer supplies. Free-text contradictions, paraphrases and entity aliases are missed; LLM-based systems can catch them. No precision/recall evaluation has been run yet. |
-| R2 | **Bitemporal facts without a graph database or a mandatory LLM.** "What was true at T" and "what did we know at T", on PostgreSQL alone, offline. | Graphiti also has bitemporal edges (it needs a graph DB and an LLM). Cognivex does not extract valid times from text. `as_of` search over history is not indexed yet. |
+| R2 | **Bitemporal facts without a graph database or a mandatory LLM.** "What was true at T" and "what did we know at T", on PostgreSQL alone, offline. | Graphiti also has bitemporal edges (it needs a graph DB and an LLM). Persistora does not extract valid times from text. `as_of` search over history is not indexed yet. |
 | R3 | **Self-hosted, database-enforced per-agent access control and audit, packaged for Kubernetes, in the open-source edition.** | Cognee's open source has dataset ACLs, so never say "only". Zep Cloud and Mem0 Platform offer governance as managed services. No external security audit; the audit log is not tamper-evident against a superuser; no OIDC/SSO yet. |
 
 ## 5. Where we lose today
 
 Be the first to say it. Details: [COMPETITIVE_ANALYSIS.md §9.6](../COMPETITIVE_ANALYSIS.md#96-where-competitors-are-stronger-be-candid).
 
-- **No QA benchmark results.** Mem0, Zep, Letta and Memori publish LoCoMo or LongMemEval scores (vendor claims). Cognivex has none. Retrieval-only runs are in review (PR #10), with no results yet.
-- **No extraction.** Cognivex does not turn conversations into facts. Mem0, Graphiti, LangMem, Letta and Cognee do.
-- **Scale.** Qdrant's filter-aware HNSW is purpose-built. Cognivex inherits pgvector post-filtering. One CI smoke run (not a benchmark) showed HNSW recall@10 of 0.356 on a worst-case uniform set. Adaptive exact search is in review (PR #9).
+- **No QA benchmark results.** Mem0, Zep, Letta and Memori publish LoCoMo or LongMemEval scores (vendor claims). Persistora has none. Retrieval-only runs are in review (PR #10), with no results yet.
+- **No extraction.** Persistora does not turn conversations into facts. Mem0, Graphiti, LangMem, Letta and Cognee do.
+- **Scale.** Qdrant's filter-aware HNSW is purpose-built. Persistora inherits pgvector post-filtering. One CI smoke run (not a benchmark) showed HNSW recall@10 of 0.356 on a worst-case uniform set. Adaptive exact search is in review (PR #9).
 - **No managed service** and no package-registry releases yet.
 - **Maturity.** Untagged alpha, with no external users or audit to cite.
 
@@ -91,7 +91,7 @@ Be the first to say it. Details: [COMPETITIVE_ANALYSIS.md §9.6](../COMPETITIVE_
 | Correct | "Agents don't get a coin flip when facts disagree: they get the conflict, and an authorized resolution." | R1; demo steps 4–6 |
 | Accountable | "Every fact has a validity period, a version history and an audit trail without content." | R2; demo steps 7–8, 11 |
 | Contained | "Each agent sees only what it may read, enforced by PostgreSQL, in the edition you run yourself." | R3; `tests/security/` |
-| Boring underneath | "PostgreSQL does durability and backups. Cognivex adds stateless replicas and a Helm chart." | [TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md), drills |
+| Boring underneath | "PostgreSQL does durability and backups. Persistora adds stateless replicas and a Helm chart." | [TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md), drills |
 
 Words to avoid are listed in [PRODUCT_POSITIONING.md](PRODUCT_POSITIONING.md#messages-to-avoid)
 and [COMPETITIVE_ANALYSIS.md §9.7](../COMPETITIVE_ANALYSIS.md#97-wording-rules-for-launch-material).
@@ -100,8 +100,8 @@ and [COMPETITIVE_ANALYSIS.md §9.7](../COMPETITIVE_ANALYSIS.md#97-wording-rules-
 
 | Objection | Honest answer |
 |---|---|
-| "Why not just PostgreSQL + pgvector?" | You can, and Cognivex runs on exactly that. What you would build yourself: per-agent keys and roles, forced RLS plus tenant filters, versioned bitemporal rows, conflict rules, transactional supersession, a content-free audit log, a Helm chart. Cognivex packages these and tests them in CI. If you have the team for it, building it yourself is a reasonable choice. |
-| "Mem0 / Zep publish LoCoMo scores. What's yours?" | We have none. Those are QA scores from the vendors' own setups, not reproduced, and they measure extraction plus answering, which Cognivex does not do. Retrieval-only runs are in review. We will publish them with their setup, including unfavorable results. |
+| "Why not just PostgreSQL + pgvector?" | You can, and Persistora runs on exactly that. What you would build yourself: per-agent keys and roles, forced RLS plus tenant filters, versioned bitemporal rows, conflict rules, transactional supersession, a content-free audit log, a Helm chart. Persistora packages these and tests them in CI. If you have the team for it, building it yourself is a reasonable choice. |
+| "Mem0 / Zep publish LoCoMo scores. What's yours?" | We have none. Those are QA scores from the vendors' own setups, not reproduced, and they measure extraction plus answering, which Persistora does not do. Retrieval-only runs are in review. We will publish them with their setup, including unfavorable results. |
 | "Without an LLM, how do you find contradictions?" | Only from structured facts that the writer (an agent, an app, or a reviewed model proposal) supplies. That is the trade: decisions are reproducible and auditable, but free text is invisible to the rules. |
 | "Is it production-ready?" | No. It is an alpha. [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md) lists what is tested and what is not. |
 | "Is it ACID?" | Each API call is one PostgreSQL transaction. Guarantees and non-guarantees are listed in [TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md). We claim nothing beyond that. |

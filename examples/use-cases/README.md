@@ -1,6 +1,6 @@
 # Use-case demos
 
-Three short, copyable programs that show what Cognivex does for real agent workloads.
+Three short, copyable programs that show what Persistora does for real agent workloads.
 Each one:
 
 - uses only the stdlib Python SDK in `sdk/python` (no `pip install`);
@@ -19,7 +19,7 @@ Each one:
 | [`enterprise_multi_agent.py`](enterprise_multi_agent.py) | A tenant admin runs several assistants with different roles. | Agents API (roles, disable, key rotation and revocation), shared vs private memory, `/v1/audit`, valid-time queries, persistence across a server restart |
 
 All three run in CI on every change (job `live clients`, step "Use-case demos") against
-a real server on PostgreSQL + pgvector with `COGNIVEX_EMBEDDING_PROVIDER=hash`. The
+a real server on PostgreSQL + pgvector with `PERSISTORA_EMBEDDING_PROVIDER=hash`. The
 multi-agent demo is split into `--phase write` and `--phase verify`, and CI restarts the
 server between the two.
 
@@ -30,16 +30,16 @@ server between the two.
 Requirements: Docker with Compose v2, `python3` 3.9+, `curl`.
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
 bash scripts/quickstart.sh --no-seed        # writes .env with random secrets, starts everything
-export COGNIVEX_URL=http://127.0.0.1:8080
-export COGNIVEX_ADMIN_TOKEN="$(sed -n 's/^COGNIVEX_ADMIN_TOKEN=//p' .env | tail -1)"
-curl -fsS "$COGNIVEX_URL/ready"
+export PERSISTORA_URL=http://127.0.0.1:8080
+export PERSISTORA_ADMIN_TOKEN="$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env | tail -1)"
+curl -fsS "$PERSISTORA_URL/ready"
 ```
 
 Compose uses the offline `hash` embedding provider by default. To run from source
 instead, see [docs/QUICKSTART.md](../../docs/QUICKSTART.md) and start the server with
-`COGNIVEX_EMBEDDING_PROVIDER=hash` (or `none`).
+`PERSISTORA_EMBEDDING_PROVIDER=hash` (or `none`).
 
 ### 2. Run the demos
 
@@ -49,17 +49,17 @@ python3 examples/use-cases/devops_sre.py
 
 # multi-agent: write, restart the server, verify
 python3 examples/use-cases/enterprise_multi_agent.py --phase write
-docker compose restart cognivex
+docker compose restart persistora
 python3 examples/use-cases/enterprise_multi_agent.py --phase verify
-rm .cognivex-enterprise-demo.json          # it holds the demo agents' API keys
+rm .persistora-enterprise-demo.json          # it holds the demo agents' API keys
 ```
 
 `enterprise_multi_agent.py` without `--phase` runs both phases without a restart.
-`--state PATH` (or `COGNIVEX_ENTERPRISE_DEMO_STATE`) moves the state file; it is
+`--state PATH` (or `PERSISTORA_ENTERPRISE_DEMO_STATE`) moves the state file; it is
 created with mode 600.
 
-PowerShell: set the variables with `$env:COGNIVEX_URL = "http://127.0.0.1:8080"` and
-`$env:COGNIVEX_ADMIN_TOKEN = "..."`, then run the same `python` commands.
+PowerShell: set the variables with `$env:PERSISTORA_URL = "http://127.0.0.1:8080"` and
+`$env:PERSISTORA_ADMIN_TOKEN = "..."`, then run the same `python` commands.
 
 Each run creates a new tenant (`synthetic-support-…`, `synthetic-sre-…`,
 `synthetic-enterprise-…`); nothing is shared between runs. `docker compose down -v`

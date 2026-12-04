@@ -1,4 +1,4 @@
-import type { BranchChange, BranchCompareResponse, BranchMemory, MemoryType, MergeBranchResponse, MergeState } from "@cognivex/sdk";
+import type { BranchChange, BranchCompareResponse, BranchMemory, MemoryType, MergeBranchResponse, MergeState } from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";

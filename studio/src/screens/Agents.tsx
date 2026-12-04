@@ -1,4 +1,4 @@
-import type { Agent, CreateAgentRequest, Role, UpdateAgentRequest } from "@cognivex/sdk";
+import type { Agent, CreateAgentRequest, Role, UpdateAgentRequest } from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Badge, Button, Card, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select, ScrollRegion } from "../components/ui";

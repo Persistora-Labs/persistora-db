@@ -1,8 +1,8 @@
-// The Studio session: one agent API key, held only inside a CognivexClient instance in
+// The Studio session: one agent API key, held only inside a PersistoraClient instance in
 // this module's React state. It is never written to localStorage, sessionStorage,
 // IndexedDB, cookies, the URL or logs (see docs/STUDIO.md, threat model). Reloading
 // the page, locking, an idle timeout or a 401 from the server all discard it.
-import { type Agent, CognivexApiError, CognivexClient } from "@cognivex/sdk";
+import { type Agent, PersistoraApiError, PersistoraClient } from "@persistora-labs/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
@@ -12,7 +12,7 @@ export const IDLE_LOCK_MS = 15 * 60 * 1000;
 export type LockReason = "signed_out" | "idle" | "rejected";
 
 interface Session {
-  client: CognivexClient;
+  client: PersistoraClient;
   agent: Agent;
 }
 
@@ -42,7 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signIn = useCallback(async (apiKey: string) => {
-    const client = new CognivexClient({ baseUrl: "", apiKey: apiKey.trim(), timeoutMs: 15_000 });
+    const client = new PersistoraClient({ baseUrl: "", apiKey: apiKey.trim(), timeoutMs: 15_000 });
     const agent = await client.agents.me();
     setSession({ client, agent });
     setLockReason(null);
@@ -68,7 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     const onError = (error: unknown) => {
-      if (error instanceof CognivexApiError && error.status === 401) lock("rejected");
+      if (error instanceof PersistoraApiError && error.status === 401) lock("rejected");
     };
     const unsubQ = queryClient.getQueryCache().subscribe((ev) => {
       if (ev.type === "updated" && ev.action.type === "error") onError(ev.action.error);
@@ -93,7 +93,7 @@ export function useSession(): SessionApi {
 }
 
 /** The signed-in session; only call below the sign-in gate. */
-export function useClient(): { client: CognivexClient; agent: Agent; isAdmin: boolean; canWrite: boolean } {
+export function useClient(): { client: PersistoraClient; agent: Agent; isAdmin: boolean; canWrite: boolean } {
   const { session } = useSession();
   if (!session) throw new Error("no session");
   const role = session.agent.role;

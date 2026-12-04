@@ -13,11 +13,11 @@ modes insert into larger indexes (the order is recorded; use --reverse to check 
                 (exactly-once + dedup locks); default: no key, deduplicate=false
                 (what the scale benchmark loads with)
 
-With COGNIVEX_MAINT_DATABASE_URL and `psql` on PATH, it also verifies per mode that
+With PERSISTORA_MAINT_DATABASE_URL and `psql` on PATH, it also verifies per mode that
 memories, memory_versions and audit_events each grew by exactly --records rows for the
 mode's tenant (the guarantees above), and reports bytes per record.
 
-Environment: COGNIVEX_URL (default http://127.0.0.1:8080), COGNIVEX_ADMIN_TOKEN.
+Environment: PERSISTORA_URL (default http://127.0.0.1:8080), PERSISTORA_ADMIN_TOKEN.
 Stdlib only. Results are smoke numbers on whatever host runs it: label them.
 """
 
@@ -85,7 +85,7 @@ def table_counts(url, tenant):
 
 def run_mode(args, corpus, size, model):
     base = args.url
-    admin = Http(base, admin=os.environ["COGNIVEX_ADMIN_TOKEN"])
+    admin = Http(base, admin=os.environ["PERSISTORA_ADMIN_TOKEN"])
     tenant = admin.post("/v1/admin/tenants", {"name": f"ingest-{size}-{uuid.uuid4().hex[:8]}"})
     tadmin = Http(base, key=tenant["api_key"])
     w = tadmin.post("/v1/agents", {"name": "ingest-writer", "role": "writer",
@@ -174,8 +174,8 @@ def main():
     ap.add_argument("--reverse", action="store_true", help="run the modes in reverse order")
     ap.add_argument("--out")
     args = ap.parse_args()
-    args.url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-    args.maint = os.environ.get("COGNIVEX_MAINT_DATABASE_URL") if shutil.which("psql") else None
+    args.url = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+    args.maint = os.environ.get("PERSISTORA_MAINT_DATABASE_URL") if shutil.which("psql") else None
     sizes = [int(s) for s in args.batch_sizes.split(",")]
     if args.reverse:
         sizes.reverse()

@@ -1,7 +1,7 @@
 // Small, accessible UI primitives (Tailwind). Dialogs and tabs use Radix primitives
 // for focus management and keyboard support.
 import * as RDialog from "@radix-ui/react-dialog";
-import { CognivexError } from "@cognivex/sdk";
+import { PersistoraError } from "@persistora-labs/sdk";
 import {
   type ButtonHTMLAttributes,
   type ComponentProps,
@@ -141,7 +141,7 @@ export function Loading({ label = "Loading" }: { label?: string }) {
 /** An error from the API, shown with its stable code and request id (for audit lookups). */
 export function ErrorNotice({ error }: { error: unknown }) {
   if (!error) return null;
-  const e = error instanceof CognivexError ? error : null;
+  const e = error instanceof PersistoraError ? error : null;
   const message =
     e?.status === 404
       ? "Not found, or not readable with this agent's permissions."

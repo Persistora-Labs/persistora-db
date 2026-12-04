@@ -8,12 +8,12 @@
 //! `application_name` and touches only those backends, so parallel tests are unaffected.
 
 use chrono::{DateTime, Utc};
-use cognivex_client::{Client, ClientError};
-use cognivex_core::api::*;
-use cognivex_core::embedding::hash_embed;
-use cognivex_core::validation::content_hash;
-use cognivex_core::{Fact, MemoryType, RelationType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::{Client, ClientError};
+use persistora_core::api::*;
+use persistora_core::embedding::hash_embed;
+use persistora_core::validation::content_hash;
+use persistora_core::{Fact, MemoryType, RelationType, Role, Visibility};
+use persistora_tests::*;
 use sqlx::PgPool;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -128,7 +128,7 @@ fn api_error(r: &Result<impl std::fmt::Debug, ClientError>) -> (u16, String) {
 /// same pool succeeds. A create interrupted while it waits on its deduplication lock
 /// leaves no row behind, so retrying it with the same idempotency key creates it once.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn database_interruption_mid_write_is_all_or_nothing_and_the_pool_recovers() {
     let app = unique("cvx-fault");
     let store = tagged_store(&app, 4).await;
@@ -448,7 +448,7 @@ fn to_json<T: serde::Serialize>(v: &T) -> String {
 /// interleaving. After the flips stop, the visible history is exactly the
 /// tenant-recorded versions, and nothing while the memory is private.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn visibility_flips_never_disclose_private_versions_to_concurrent_readers() {
     const ROUNDS: usize = 21; // odd: ends private
     let ts = start().await;
@@ -679,7 +679,7 @@ async fn audit_count(admin: &Client, actor: Uuid, action: &str) -> usize {
 /// Documented in-flight semantics (docs/SECURITY_MODEL.md section 2): a request that
 /// authenticated before the revocation committed may still finish.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn requests_started_after_a_key_revocation_commits_are_rejected() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -831,7 +831,7 @@ async fn requests_started_after_a_key_revocation_commits_are_rejected() {
 /// request sent after the change committed gets 401 and writes nothing; once the
 /// in-flight request finished, nothing more of that agent is ever written.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn in_flight_requests_finish_but_nothing_after_revocation_or_disable_is_accepted() {
     let app = unique("cvx-revoke");
     let store = tagged_store(&app, 6).await;

@@ -13,7 +13,7 @@ const run = (args, cwd) =>
     .trim();
 
 const pkgDir = resolve(".");
-const out = mkdtempSync(join(tmpdir(), "cognivex-sdk-pack-"));
+const out = mkdtempSync(join(tmpdir(), "persistora-sdk-pack-"));
 try {
   run(["pack", "--pack-destination", out], pkgDir);
   const tgz = readdirSync(out).find((f) => f.endsWith(".tgz"));
@@ -31,16 +31,16 @@ try {
   writeFileSync(
     join(app, "smoke.mjs"),
     [
-      'import { CognivexClient, CognivexError, VERSION } from "@cognivex/sdk";',
-      'const c = new CognivexClient({ baseUrl: "http://127.0.0.1:9", timeoutMs: 500, maxRetries: 0 });',
+      'import { PersistoraClient, PersistoraError, VERSION } from "@persistora-labs/sdk";',
+      'const c = new PersistoraClient({ baseUrl: "http://127.0.0.1:9", timeoutMs: 500, maxRetries: 0 });',
       'if (typeof c.memories.create !== "function") throw new Error("memories.create missing");',
       'if (!VERSION) throw new Error("VERSION missing");',
       "try { await c.health(); throw new Error('expected a network error'); }",
-      "catch (e) { if (!(e instanceof CognivexError)) throw e; }",
+      "catch (e) { if (!(e instanceof PersistoraError)) throw e; }",
       'console.log("pack smoke ok", VERSION);',
     ].join("\n"),
   );
-  if (!existsSync(join(app, "node_modules", "@cognivex", "sdk", "dist", "index.d.ts"))) {
+  if (!existsSync(join(app, "node_modules", "@persistora-labs", "sdk", "dist", "index.d.ts"))) {
     throw new Error("type declarations not installed");
   }
   console.log(execFileSync("node", ["smoke.mjs"], { cwd: app }).toString().trim());

@@ -1,0 +1,79 @@
+{{- if and .Values.metrics.enabled .Values.metrics.prometheusRule.enabled }}
+{{- if not (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule") }}
+{{- fail "metrics.prometheusRule.enabled requires the Prometheus Operator CRDs (monitoring.coreos.com/v1); this chart never installs CRDs" }}
+{{- end }}
+{{- $r := .Values.metrics.prometheusRule -}}
+{{- $sel := printf "namespace=%q, service=%q" .Release.Namespace (printf "%s-metrics" (include "persistora.fullname" .)) -}}
+# Suggested alerts. Thresholds are starting objectives, not measured SLOs: tune them
+# after observing your workload (docs/operations/SCALING.md, docs/BENCHMARKS.md).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "persistora.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "persistora.labels" . | nindent 4 }}
+    {{- with $r.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: persistora.rules
+      rules:
+        - alert: PersistoraDown
+          expr: absent(up{ {{ $sel }} } == 1)
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: No Persistora server is being scraped successfully.
+        - alert: PersistoraHighErrorRate
+          expr: |
+            sum(rate(persistora_http_requests_total{ {{ $sel }}, status=~"5.." }[5m]))
+              / clamp_min(sum(rate(persistora_http_requests_total{ {{ $sel }} }[5m])), 1e-9)
+              * 100 > {{ $r.errorRatePercent }}
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: More than {{ $r.errorRatePercent }}% of requests fail with 5xx.
+        - alert: PersistoraHighLatency
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(persistora_http_request_duration_seconds_bucket{ {{ $sel }} }[5m])))
+              > {{ $r.p95LatencySeconds }}
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: p95 request latency above {{ $r.p95LatencySeconds }}s.
+        - alert: PersistoraDbPoolSaturated
+          expr: |
+            max(persistora_db_pool_connections{ {{ $sel }}, state="in_use" }
+              / clamp_min(persistora_db_pool_max_connections{ {{ $sel }} }, 1)) * 100
+              > {{ $r.poolSaturationPercent }}
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: Database connection pool above {{ $r.poolSaturationPercent }}% in use.
+        - alert: PersistoraSchemaNotReady
+          expr: min(persistora_schema_ready{ {{ $sel }} }) == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: A server reports missing or failed migrations; check the migration Job.
+        - alert: PersistoraReaperStalled
+          expr: time() - max(persistora_reaper_last_success_timestamp_seconds{ {{ $sel }} }) > {{ $r.reaperStalledSeconds }}
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: No successful expiry reaper run for {{ $r.reaperStalledSeconds }}s.
+        - alert: PersistoraAuthFailureSpike
+          expr: sum(rate(persistora_auth_failures_total{ {{ $sel }} }[5m])) > {{ $r.authFailuresPerSecond }}
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: Sustained authentication failures (credential stuffing or misconfigured client).
+        - alert: PersistoraEmbeddingFailures
+          expr: sum(rate(persistora_embedding_failures_total{ {{ $sel }} }[5m])) > 0
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: The embedding provider is failing; vector search is degraded.
+{{- end }}

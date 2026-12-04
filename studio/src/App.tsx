@@ -69,7 +69,7 @@ function Shell() {
         <div className="flex items-center gap-2 px-4 py-4">
           <img src="/favicon.svg" alt="" className="h-7 w-7" />
           <div>
-            <div className="text-sm font-semibold">Cognivex Studio</div>
+            <div className="text-sm font-semibold">Persistora Studio</div>
             <div className="text-xs text-zinc-600 dark:text-zinc-400">alpha · real API</div>
           </div>
         </div>

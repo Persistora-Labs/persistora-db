@@ -2,18 +2,18 @@
 """Scale benchmark: Qdrant over REST, measured by the shared driver (harness.py).
 
 Same dataset, workloads and phases as benchmarks/compare_pgvector.py and
-scale_cognivex.py; collection configured as in benchmarks/compare_qdrant.py (cosine,
+scale_persistora.py; collection configured as in benchmarks/compare_qdrant.py (cosine,
 HNSW m=16, ef_construct=64, full_scan_threshold and indexing_threshold --full-scan-kb,
 keyword payload index `agent` with is_tenant=true). Per repeat the collection is deleted
 and re-created. Loads are one point per request (PUT points?wait=true), --load-workers
-processes, so the operation matches Cognivex's one memory per request; after the load
+processes, so the operation matches Persistora's one memory per request; after the load
 the driver waits until the collection is green with the optimizer idle. Queries are
 POST points/query with params.hnsw_ef = --ef (approximate) or params.exact = true,
 with_payload false, plus a filter agent = "0" on `filtered`.
 
 Disk: `du -sb` of the collection directory inside the container (--container qdrant=ID).
 
-What differs from Cognivex: no API keys, TLS, audit, history or ranking; responses carry
+What differs from Persistora: no API keys, TLS, audit, history or ranking; responses carry
 ids and scores only.
 
 Environment: QDRANT_URL (default http://127.0.0.1:6333).
@@ -26,7 +26,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harness  # noqa: E402
 
-COLLECTION = "cognivex_scale"
+COLLECTION = "persistora_scale"
 
 
 class QdrantAdapter(harness.Adapter):

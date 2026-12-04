@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability (private)
-    url: https://github.com/vsakati6691/COGNIVEX/security/advisories/new
+    url: https://github.com/persistora-labs/persistora-db/security/advisories/new
     about: Never open a public issue for a vulnerability. Use GitHub private vulnerability reporting, as described in SECURITY.md.
   - name: Security policy
-    url: https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md
+    url: https://github.com/persistora-labs/persistora-db/blob/main/SECURITY.md
     about: Supported versions, scope, and what to expect after you report.
   - name: Verification status and known limitations
-    url: https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md
+    url: https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md
     about: What is implemented and tested, and what is not, before you file an issue.

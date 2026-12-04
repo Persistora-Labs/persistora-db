@@ -1,6 +1,6 @@
 name: Publish SDK packages
 
-# Publishes the Python SDK (PyPI: cognivex) and the TypeScript SDK (npm: @cognivex/sdk).
+# Publishes the Python SDK (PyPI: persistora) and the TypeScript SDK (npm: @persistora-labs/sdk).
 #
 # Never runs on its own: a maintainer dispatches it from a release TAG (vX.Y.Z[-pre.N])
 # after the Release workflow succeeded. By default it is a DRY RUN that builds, checks
@@ -66,7 +66,7 @@ jobs:
           python -m build sdk/python --outdir dist/python
           twine check --strict dist/python/*
           python -m venv /tmp/use && /tmp/use/bin/pip install --quiet dist/python/*.whl
-          cd /tmp && /tmp/use/bin/python -c "import cognivex; assert cognivex.Cognivex"
+          cd /tmp && /tmp/use/bin/python -c "import persistora; assert persistora.Persistora"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -136,8 +136,8 @@ jobs:
         env:
           V: ${{ needs.build.outputs.version }}
         run: |
-          if npm view "@cognivex/sdk@${V}" version 2>/dev/null | grep -qx "$V"; then
-            echo "::notice::@cognivex/sdk@${V} is already published; nothing to do"
+          if npm view "@persistora-labs/sdk@${V}" version 2>/dev/null | grep -qx "$V"; then
+            echo "::notice::@persistora-labs/sdk@${V} is already published; nothing to do"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - name: npm publish (provenance, pre-releases under the `next` tag)

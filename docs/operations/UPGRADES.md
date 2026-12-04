@@ -31,7 +31,7 @@ configuration; read CHANGELOG.md before upgrading. The image version and chart
 
 ## How the chart applies upgrades
 
-1. `helm upgrade` → the `pre-upgrade` hook Job runs `cognivex-server migrate` as the owner
+1. `helm upgrade` → the `pre-upgrade` hook Job runs `persistora-server migrate` as the owner
    role (advisory lock; already-applied migrations skipped). If it fails, Helm stops: the
    old pods keep serving the old version.
 2. The Deployment rolls (`maxUnavailable: 0`). New pods wait in `wait-for-schema` until
@@ -46,20 +46,20 @@ you if ordering is not enforced.
 ## Procedure
 
 ```bash
-helm get values cognivex -n cognivex > previous-values.yaml
-helm history cognivex -n cognivex
+helm get values persistora -n persistora > previous-values.yaml
+helm history persistora -n persistora
 # 1. Backup / snapshot the database (managed snapshot or pg_dump)
 # 2. Read CHANGELOG.md for the target version
-helm upgrade cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version <new> \
-  -n cognivex -f previous-values.yaml --wait --timeout 15m
-kubectl -n cognivex logs job/cognivex-migrate
-helm test cognivex -n cognivex
+helm upgrade persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version <new> \
+  -n persistora -f previous-values.yaml --wait --timeout 15m
+kubectl -n persistora logs job/persistora-db-migrate
+helm test persistora-db -n persistora
 ```
 
 ## Rollback
 
 ```bash
-helm rollback cognivex <revision> -n cognivex --wait
+helm rollback persistora <revision> -n persistora --wait
 ```
 
 - Rolls the API tier back; **does not** roll back the schema (no pre-rollback hook).
@@ -77,13 +77,13 @@ a version-to-version upgrade with populated data is covered by the release drill
 
 - New migrations `20261202000003_governance_indexes` and `20261202000004_runtime_privileges`
   (additive; the latter revokes TRUNCATE/DELETE privileges the runtime role never needed).
-- New configuration: `COGNIVEX_METRICS_BIND`, `COGNIVEX_AUTH_FAILURES_PER_MINUTE` (default 120),
-  `COGNIVEX_CLIENT_IP_HEADER` + `COGNIVEX_TRUSTED_PROXIES` (the header now requires
-  trusted proxies), `COGNIVEX_SHUTDOWN_DELAY_SECS`, `COGNIVEX_DB_ACQUIRE_TIMEOUT_MS`,
-  `COGNIVEX_DB_CONNECT_RETRY_SECS`, `COGNIVEX_EMBEDDING_MODEL_VERSION`.
+- New configuration: `PERSISTORA_METRICS_BIND`, `PERSISTORA_AUTH_FAILURES_PER_MINUTE` (default 120),
+  `PERSISTORA_CLIENT_IP_HEADER` + `PERSISTORA_TRUSTED_PROXIES` (the header now requires
+  trusted proxies), `PERSISTORA_SHUTDOWN_DELAY_SECS`, `PERSISTORA_DB_ACQUIRE_TIMEOUT_MS`,
+  `PERSISTORA_DB_CONNECT_RETRY_SECS`, `PERSISTORA_EMBEDDING_MODEL_VERSION`.
 - Behavior: a search embedding now **requires** `embedding_model` (400 otherwise); vectors
   from different models/versions/dimensions are never compared.
-- New commands: `cognivex-server schema-status [--wait-secs N]`, `prune-audit`.
+- New commands: `persistora-server schema-status [--wait-secs N]`, `prune-audit`.
 
 ## 0.2.0-alpha.1 → 0.3.0-alpha.1
 

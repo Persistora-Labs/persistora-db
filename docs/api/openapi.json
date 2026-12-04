@@ -1,10 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Cognivex DB API",
+    "title": "Persistora DB API",
     "description": "AI-native agent memory database. All `/v1` memory and agent endpoints require an agent API key; tenant and agent identity are derived from it.",
     "contact": {
-      "name": "Cognivex DB contributors"
+      "name": "Persistora DB contributors"
     },
     "license": {
       "name": "Apache-2.0",
@@ -38,7 +38,7 @@
         "tags": [
           "operations"
         ],
-        "summary": "Prometheus text exposition. Protected by `COGNIVEX_METRICS_TOKEN` when configured.",
+        "summary": "Prometheus text exposition. Protected by `PERSISTORA_METRICS_TOKEN` when configured.",
         "operationId": "metrics",
         "responses": {
           "200": {
@@ -84,7 +84,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Operator endpoint: create a tenant and its initial admin agent.\nEnabled only when `COGNIVEX_ADMIN_TOKEN` is configured.",
+        "summary": "Operator endpoint: create a tenant and its initial admin agent.\nEnabled only when `PERSISTORA_ADMIN_TOKEN` is configured.",
         "operationId": "create_tenant",
         "requestBody": {
           "content": {
@@ -557,7 +557,7 @@
         "tags": [
           "agents"
         ],
-        "summary": "Bind an OIDC identity to an agent (admin role). JWT access tokens from `issuer`\nwith this `sub` then authenticate as the agent; tokens never pick a tenant or agent\nthemselves. The issuer must be configured on the server (`COGNIVEX_OIDC_CONFIG`).",
+        "summary": "Bind an OIDC identity to an agent (admin role). JWT access tokens from `issuer`\nwith this `sub` then authenticate as the agent; tokens never pick a tenant or agent\nthemselves. The issuer must be configured on the server (`PERSISTORA_OIDC_CONFIG`).",
         "operationId": "create_identity",
         "parameters": [
           {
@@ -2098,7 +2098,7 @@
         "tags": [
           "events"
         ],
-        "summary": "Server-Sent Events: each event's `id` is its cursor, `event` its type and `data`\nthe JSON `MemoryEvent`. Reconnect with `Last-Event-ID` (or `after`) to resume. The\nstream ends after `COGNIVEX_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is\nrevoked; an `error` event with a JSON `{code}` precedes an end caused by an error.",
+        "summary": "Server-Sent Events: each event's `id` is its cursor, `event` its type and `data`\nthe JSON `MemoryEvent`. Reconnect with `Last-Event-ID` (or `after`) to resume. The\nstream ends after `PERSISTORA_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is\nrevoked; an `error` event with a JSON `{code}` precedes an end caused by an error.",
         "operationId": "stream_events",
         "parameters": [
           {
@@ -5993,7 +5993,7 @@
       },
       "CreateAgentIdentityRequest": {
         "type": "object",
-        "description": "Bind an OIDC identity to an agent (admin): JWT access tokens from `issuer` whose\n`sub` is `subject` then act as this agent. The issuer must be one the server trusts\n(`COGNIVEX_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.",
+        "description": "Bind an OIDC identity to an agent (admin): JWT access tokens from `issuer` whose\n`sub` is `subject` then act as this agent. The issuer must be one the server trusts\n(`PERSISTORA_OIDC_CONFIG`). Tokens never choose a tenant or agent themselves.",
         "required": [
           "issuer",
           "subject"
@@ -7823,7 +7823,7 @@
       },
       "MemoryType": {
         "type": "string",
-        "description": "The four memory types of the Cognivex agent-memory model.",
+        "description": "The four memory types of the Persistora agent-memory model.",
         "enum": [
           "episodic",
           "semantic",
@@ -8142,7 +8142,7 @@
       },
       "QueryRequest": {
         "type": "object",
-        "description": "`POST /v1/query`: one read-only `SELECT` in the documented subset (docs/SQL.md) over\nthe virtual tables `memories`, `memory_versions`, `memory_relationships`,\n`memory_segments`, `agents` and `audit_events`. The SQL is parsed and checked by\nCognivex and re-generated over allowlisted columns with bound parameters; it is\nnever executed as written. Results contain only rows the caller may read.",
+        "description": "`POST /v1/query`: one read-only `SELECT` in the documented subset (docs/SQL.md) over\nthe virtual tables `memories`, `memory_versions`, `memory_relationships`,\n`memory_segments`, `agents` and `audit_events`. The SQL is parsed and checked by\nPersistora and re-generated over allowlisted columns with bound parameters; it is\nnever executed as written. Results contain only rows the caller may read.",
         "required": [
           "sql"
         ],
@@ -9494,7 +9494,7 @@
       "admin_token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Operator token (COGNIVEX_ADMIN_TOKEN)."
+        "description": "Operator token (PERSISTORA_ADMIN_TOKEN)."
       },
       "api_key": {
         "type": "http",

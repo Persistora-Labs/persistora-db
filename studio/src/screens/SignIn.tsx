@@ -1,4 +1,4 @@
-import { CognivexApiError } from "@cognivex/sdk";
+import { PersistoraApiError } from "@persistora-labs/sdk";
 import { type FormEvent, useRef, useState } from "react";
 import { Button, ErrorNotice, Field, Input } from "../components/ui";
 import { IDLE_LOCK_MS, useSession } from "../lib/session";
@@ -29,7 +29,7 @@ export function SignIn() {
     try {
       await signIn(key);
     } catch (err) {
-      setError(err instanceof CognivexApiError && err.status === 401 ? new CognivexApiError(401, "unauthorized", "The key was not accepted.", err.requestId) : err);
+      setError(err instanceof PersistoraApiError && err.status === 401 ? new PersistoraApiError(401, "unauthorized", "The key was not accepted.", err.requestId) : err);
     } finally {
       setPending(false);
     }
@@ -41,7 +41,7 @@ export function SignIn() {
         <div className="mb-5 flex items-center gap-3">
           <img src="/favicon.svg" alt="" className="h-9 w-9" />
           <div>
-            <h1 className="text-lg font-semibold">Cognivex Studio</h1>
+            <h1 className="text-lg font-semibold">Persistora Studio</h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">Open-source memory infrastructure for autonomous AI agents</p>
           </div>
         </div>
@@ -64,7 +64,7 @@ export function SignIn() {
               <Input
                 id={id}
                 ref={input}
-                name="cognivex-agent-key"
+                name="persistora-agent-key"
                 type="password"
                 autoComplete="off"
                 spellCheck={false}

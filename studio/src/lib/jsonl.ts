@@ -2,7 +2,7 @@
 // turns text into request objects and reports which lines could not be parsed, so a
 // malformed file is caught before any request is sent. The server still validates every
 // record (and is the only authority on what is accepted).
-import type { CreateMemoryRequest } from "@cognivex/sdk";
+import type { CreateMemoryRequest } from "@persistora-labs/sdk";
 
 /** The server's default `max_batch_items`. A deployment may configure fewer, in which case
  * the server rejects the request with a clear error. */

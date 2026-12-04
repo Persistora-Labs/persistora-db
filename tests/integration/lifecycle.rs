@@ -6,10 +6,10 @@
 //! only through the versioned, audited write path. Database-backed
 //! (PostgreSQL + pgvector).
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::{ChangeKind, MemoryType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::{ChangeKind, MemoryType, Role, Visibility};
+use persistora_tests::*;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -82,7 +82,7 @@ async fn audit(admin: &Client, action: &str, resource: Option<Uuid>) -> Vec<Audi
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn policies_are_admin_managed_and_tenant_closed() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -218,7 +218,7 @@ async fn policies_are_admin_managed_and_tenant_closed() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn preview_is_read_only_deterministic_and_authorized() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -371,7 +371,7 @@ async fn preview_is_read_only_deterministic_and_authorized() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn apply_is_a_dry_run_by_default_and_rechecks_everything() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -539,7 +539,7 @@ async fn apply_is_a_dry_run_by_default_and_rechecks_everything() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn expire_and_delete_keep_history_and_never_postpone() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;

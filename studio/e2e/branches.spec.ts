@@ -113,7 +113,7 @@ test("a reader can open shared snapshots but cannot create branches", async ({ p
   await signIn(page, k.auditor);
   await nav(page, "Snapshots & Branches");
   await expect(page.getByRole("form", { name: "New snapshot" })).toHaveCount(0);
-  const r = await fetch(`${process.env.COGNIVEX_TEST_URL ?? "http://127.0.0.1:8080"}/v1/branches`, {
+  const r = await fetch(`${process.env.PERSISTORA_TEST_URL ?? "http://127.0.0.1:8080"}/v1/branches`, {
     method: "POST",
     headers: { authorization: `Bearer ${k.auditor}`, "content-type": "application/json" },
     body: JSON.stringify({ snapshot_id: "00000000-0000-0000-0000-000000000000", name: "nope" }),

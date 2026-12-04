@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""MCP end-to-end smoke test: drives the real `cognivex-mcp` binary over stdio, then
+"""MCP end-to-end smoke test: drives the real `persistora-mcp` binary over stdio, then
 over Streamable HTTP (`--http`), against a running server. Usage:
-mcp_smoke.py <path-to-cognivex-mcp> (env: COGNIVEX_URL, COGNIVEX_API_KEY)."""
+mcp_smoke.py <path-to-persistora-mcp> (env: PERSISTORA_URL, PERSISTORA_API_KEY)."""
 
 import json
 import os
@@ -117,7 +117,7 @@ def main():
     proc.stdin.close()
     proc.wait(timeout=10)
     print("mcp smoke (stdio): ok")
-    http_smoke(sys.argv[1], os.environ["COGNIVEX_API_KEY"])
+    http_smoke(sys.argv[1], os.environ["PERSISTORA_API_KEY"])
 
 
 def http_smoke(binary, key):
@@ -125,7 +125,7 @@ def http_smoke(binary, key):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    env = {k: v for k, v in os.environ.items() if k != "COGNIVEX_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if k != "PERSISTORA_API_KEY"}
     proc = subprocess.Popen([binary, "--http", f"127.0.0.1:{port}"], env=env)
     url = f"http://127.0.0.1:{port}/mcp"
 
@@ -182,9 +182,9 @@ def http_oauth_smoke(binary, key):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
-    env = {k: v for k, v in os.environ.items() if k != "COGNIVEX_API_KEY"}
-    env["COGNIVEX_MCP_RESOURCE"] = f"{base}/mcp"
-    env["COGNIVEX_MCP_AUTHORIZATION_SERVERS"] = "https://idp.example.test/realms/agents"
+    env = {k: v for k, v in os.environ.items() if k != "PERSISTORA_API_KEY"}
+    env["PERSISTORA_MCP_RESOURCE"] = f"{base}/mcp"
+    env["PERSISTORA_MCP_AUTHORIZATION_SERVERS"] = "https://idp.example.test/realms/agents"
     proc = subprocess.Popen([binary, "--http", f"127.0.0.1:{port}"], env=env)
 
     def post(bearer):

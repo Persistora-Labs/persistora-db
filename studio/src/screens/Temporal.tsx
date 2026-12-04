@@ -1,4 +1,4 @@
-import type { Memory } from "@cognivex/sdk";
+import type { Memory } from "@persistora-labs/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -93,7 +93,7 @@ export function Temporal() {
         title="Temporal Intelligence"
         description={
           <>
-            Two clocks: <strong>valid time</strong> (when a statement was true in the world) and <strong>transaction time</strong> (when Cognivex
+            Two clocks: <strong>valid time</strong> (when a statement was true in the world) and <strong>transaction time</strong> (when Persistora
             recorded it). Supersession ends validity without deleting anything; history is append-only.
           </>
         }

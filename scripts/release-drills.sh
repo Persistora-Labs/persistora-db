@@ -104,10 +104,11 @@ stop_server() { # stop_server LOGNAME
 
 # ---- build -------------------------------------------------------------------------
 step "build: new binary (with TLS) and the v0.2 binary from $V02_REF"
-cargo build -p cognivex-server --features tls
-NEW_BIN="$PWD/target/debug/cognivex-server"
+cargo build -p persistora-server --features tls
+NEW_BIN="$PWD/target/debug/persistora-server"
 "$NEW_BIN" --version
 git worktree add --detach "$WORK/v02-src" "$V02_REF" >/dev/null
+# The v0.2 source predates the rebrand: its package and binary are still cognivex-server.
 CARGO_TARGET_DIR="$PWD/target/v02" cargo build --manifest-path "$WORK/v02-src/Cargo.toml" -p cognivex-server
 OLD_BIN="$PWD/target/v02/debug/cognivex-server"
 "$OLD_BIN" --version
@@ -153,7 +154,7 @@ pass "multi-replica: OCC, idempotency, supersession, disable/revoke visible acro
 step "certificates (throwaway CA, valid 2 days)"
 CERTS="$WORK/certs"; mkdir -p "$CERTS"
 mkca() { # mkca NAME
-  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Cognivex drill $1" \
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Persistora drill $1" \
     -keyout "$CERTS/$1.key" -out "$CERTS/$1.crt" \
     -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
 }

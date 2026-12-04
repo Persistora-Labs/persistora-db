@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Use case: a DevOps / SRE agent with operational memory.
 
-An on-call agent and a platform agent share one Cognivex tenant. The script shows, and
+An on-call agent and a platform agent share one Persistora tenant. The script shows, and
 checks:
 
   1. incidents remembered as episodic memories with service metadata;
@@ -15,10 +15,10 @@ checks:
   6. context optimization: the same question compiled into a large and a small token
      budget, with duplicates and over-budget items reported in `omitted`.
 
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \
         python3 examples/use-cases/devops_sre.py
 
-Fully offline: run the server with COGNIVEX_EMBEDDING_PROVIDER=hash (or none). Every
+Fully offline: run the server with PERSISTORA_EMBEDDING_PROVIDER=hash (or none). Every
 claim printed below is checked; the script exits non-zero at the first mismatch.
 
 All data is SYNTHETIC: services, hosts, incident and postmortem numbers are invented.
@@ -34,9 +34,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "python"))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
 RUNBOOK = "runbook:checkout-api/db-pool-exhaustion"
 # The more conservative of the two approximate estimators (UTF-8 bytes / 3).
 CONSERVATIVE_ESTIMATOR = "approx_utf8_bytes_div_3"
@@ -61,7 +61,7 @@ def check(cond, msg):
 def expect_error(status, fn, what):
     try:
         fn()
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == status, f"{what}: HTTP {e.status} {e.code} (expected {status})")
         return e
     check(False, f"{what}: expected HTTP {status}, but the call succeeded")
@@ -107,19 +107,19 @@ def parse_args(argv=None):
 
 def main(argv=None):
     parse_args(argv)
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("COGNIVEX_ADMIN_TOKEN is required (the operator token configured on the server)")
-    op = Cognivex(URL, admin_token=token)
+        sys.exit("PERSISTORA_ADMIN_TOKEN is required (the operator token configured on the server)")
+    op = Persistora(URL, admin_token=token)
     wait_ready(op)
 
     print("== Use case: DevOps / SRE agent (synthetic data, offline)")
     tenant = op.create_tenant(f"synthetic-sre-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(URL, api_key=tenant["api_key"])
+    admin = Persistora(URL, api_key=tenant["api_key"])
     sre_agent = admin.agents.create("sre-oncall", "writer")
     plat_agent = admin.agents.create("platform-agent", "writer")
-    sre = Cognivex(URL, api_key=sre_agent["api_key"])
-    plat = Cognivex(URL, api_key=plat_agent["api_key"])
+    sre = Persistora(URL, api_key=sre_agent["api_key"])
+    plat = Persistora(URL, api_key=plat_agent["api_key"])
     say(f"fresh tenant {tenant['tenant_id']} with sre-oncall and platform-agent (writers)")
     now = datetime.now(timezone.utc)
 
@@ -181,7 +181,7 @@ def main(argv=None):
     first = conflicts["conflicts"][0] if conflicts["conflicts"] else {}
     say(f"{first.get('conflict_type')}: {first.get('explanation')}")
     check(first.get("existing_memory_id") == rb1["id"] and first.get("conflict_type") == "contradiction",
-          "Cognivex reports the new remediation contradicts runbook v1")
+          "Persistora reports the new remediation contradicts runbook v1")
     check(first.get("recommended_resolution") == "supersede_existing", "recommendation: supersede_existing")
     rb2 = sre.memories.create(
         "procedural",

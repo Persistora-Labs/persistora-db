@@ -54,8 +54,8 @@ jobs:
         image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
         ports: ["11434:11434"]
     env:
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
       MODEL: ${{ inputs.model || 'nomic-embed-text:v1.5' }}
       DIM: ${{ inputs.dim || '768' }}
       LME_QUESTIONS: ${{ inputs.longmemeval_questions || '30' }}
@@ -74,11 +74,11 @@ jobs:
           psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
-      - run: cargo build --release -p cognivex-server
+      - run: cargo build --release -p persistora-server
       - name: Migrate as the owner role
-        run: ./target/release/cognivex-server migrate
+        run: ./target/release/persistora-server migrate
         env:
-          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+          PERSISTORA_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       - name: Pull the embedding model
         run: |
           set -euo pipefail
@@ -97,7 +97,7 @@ jobs:
           set -euo pipefail
           start_server() {  # label, then env assignments
             local label=$1; shift
-            env "$@" ./target/release/cognivex-server serve > "results/server-$label.log" 2>&1 &
+            env "$@" ./target/release/persistora-server serve > "results/server-$label.log" 2>&1 &
             echo $! > server.pid
             for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && return 0; sleep 0.5; done
             echo "server $label did not become ready"; return 1
@@ -114,13 +114,13 @@ jobs:
               --embedding-provider "$provider" --out "results/longmemeval-$label.json" > /dev/null
           }
           # 1. The CI profile: no embedding provider (keyword + filters; lexical only).
-          start_server none COGNIVEX_EMBEDDING_PROVIDER=none
+          start_server none PERSISTORA_EMBEDDING_PROVIDER=none
           run_profile none none
           stop_server
           # 2. A local semantic model through the OpenAI-compatible provider.
-          start_server semantic COGNIVEX_EMBEDDING_PROVIDER=openai \
-            COGNIVEX_EMBEDDING_URL=http://127.0.0.1:11434/v1 COGNIVEX_EMBEDDING_MODEL="$MODEL" \
-            COGNIVEX_EMBEDDING_MODEL_VERSION="$(cat results/model-digest.txt)" COGNIVEX_EMBEDDING_DIM="$DIM"
+          start_server semantic PERSISTORA_EMBEDDING_PROVIDER=openai \
+            PERSISTORA_EMBEDDING_URL=http://127.0.0.1:11434/v1 PERSISTORA_EMBEDDING_MODEL="$MODEL" \
+            PERSISTORA_EMBEDDING_MODEL_VERSION="$(cat results/model-digest.txt)" PERSISTORA_EMBEDDING_DIM="$DIM"
           run_profile semantic "openai-compatible:ollama/$MODEL@$(cat results/model-digest.txt)"
           stop_server
       - name: Summary

@@ -1,6 +1,6 @@
 # Demo: AI agents that remember correctly
 
-Two agents learn contradictory facts about a customer. Cognivex does not guess: it flags
+Two agents learn contradictory facts about a customer. Persistora does not guess: it flags
 the conflict, an operator resolves it in Studio, history is kept, and every later
 answer, timeline, context and graph reflects the resolution. Private memories stay
 private throughout.
@@ -13,7 +13,7 @@ The screenshots in `docs/images/studio/` come from that CI run. All data is synt
 ## Run it yourself
 
 ```bash
-bash scripts/quickstart.sh      # PostgreSQL + Cognivex + Studio, then seeds this scenario
+bash scripts/quickstart.sh      # PostgreSQL + Persistora + Studio, then seeds this scenario
 ```
 
 Open http://127.0.0.1:3000 and sign in with the **admin** key the seed printed. The seed

@@ -2,8 +2,8 @@ import { API } from "./api";
 
 /** Creates a fresh tenant with an admin, two writers and a reader for this run. */
 export default async function globalSetup() {
-  const op = process.env.COGNIVEX_TEST_ADMIN_TOKEN;
-  if (!op) throw new Error("COGNIVEX_TEST_ADMIN_TOKEN is required for Studio e2e tests");
+  const op = process.env.PERSISTORA_TEST_ADMIN_TOKEN;
+  if (!op) throw new Error("PERSISTORA_TEST_ADMIN_TOKEN is required for Studio e2e tests");
   const ready = await fetch(`${API}/ready`);
   if (!ready.ok) throw new Error(`server not ready at ${API}`);
   const t = await fetch(`${API}/v1/admin/tenants`, {

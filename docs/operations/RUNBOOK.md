@@ -1,6 +1,6 @@
 # Operations Runbook
 
-Cognivex is **not** declared production-ready. Kubernetes specifics:
+Persistora is **not** declared production-ready. Kubernetes specifics:
 [deployment/KUBERNETES.md](../deployment/KUBERNETES.md); see also
 [BACKUP_RESTORE](BACKUP_RESTORE.md), [SCALING](SCALING.md), [UPGRADES](UPGRADES.md),
 [TROUBLESHOOTING](TROUBLESHOOTING.md). This runbook describes how the
@@ -9,76 +9,76 @@ exercised in CI.
 
 ## 1. Configuration
 
-Empty values are treated as unset. Server binary: `cognivex-server serve`.
+Empty values are treated as unset. Server binary: `persistora-server serve`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `COGNIVEX_DATABASE_URL` | — (required) | `serve`: the DML-only runtime role (`cognivex`); `migrate`: the owner role (`cognivex_owner`). Never a superuser or `BYPASSRLS` role |
-| `COGNIVEX_DB_MAX_CONNECTIONS` | 20 | sqlx pool size (per replica) |
-| `COGNIVEX_DB_ACQUIRE_TIMEOUT_MS` | 5000 | Wait for a pooled connection |
-| `COGNIVEX_HNSW_EF_SEARCH` | 100 | pgvector `hnsw.ef_search` floor for vector search (1–1000); recall vs. CPU |
-| `COGNIVEX_EXACT_SEARCH_MAX_ROWS` | 2000 | Adaptive retrieval: exact vector search when the caller's readable candidates are at most this many (0 = always the HNSW index); see QUERY_ENGINE.md §5 |
-| `COGNIVEX_DB_CONNECT_RETRY_SECS` | 0 | Keep retrying the initial connection this long (containers starting before the database) |
-| `COGNIVEX_BIND` | `127.0.0.1:8080` | Use `0.0.0.0:8080` in containers |
-| `COGNIVEX_ADMIN_TOKEN` | unset | ≥32 chars; unset disables `/v1/admin/*` (404) |
-| `COGNIVEX_METRICS_TOKEN` | unset | ≥16 chars; unset leaves `/metrics` open |
-| `COGNIVEX_METRICS_BIND` | unset | e.g. `0.0.0.0:9090`: serve `/metrics` (+ `/health`, `/ready`) there and not on the API port |
-| `COGNIVEX_AUTH_FAILURES_PER_MINUTE` | 120 | Pre-auth limiter per client IP per replica; 0 disables |
-| `COGNIVEX_CLIENT_IP_HEADER` | unset | Proxy header with the client IP, e.g. `x-forwarded-for`; honored only from `COGNIVEX_TRUSTED_PROXIES` (required with it) |
-| `COGNIVEX_TRUSTED_PROXIES` | unset | Comma-separated CIDRs/addresses of the proxies allowed to set the header |
-| `COGNIVEX_SHUTDOWN_DELAY_SECS` | 0 | Readiness fails this long before draining on SIGTERM |
-| `COGNIVEX_EMBEDDING_PROVIDER` | `none` | `none` · `hash` · `openai` |
-| `COGNIVEX_EMBEDDING_DIM` | 384 (`hash`) | `hash`: output size; `openai`: enforced if set |
-| `COGNIVEX_EMBEDDING_URL` / `_MODEL` / `_API_KEY` | unset | For `openai` (any OpenAI-compatible `/embeddings`) |
-| `COGNIVEX_EMBEDDING_MODEL_VERSION` | unset | Recorded with every server-made embedding; part of the embedding space |
-| `COGNIVEX_WORKING_MEMORY_TTL_SECS` | 86400 | Default TTL for `working` memories |
-| `COGNIVEX_REAPER_INTERVAL_SECS` | 30 | Expiry reaper period (batches of 500) |
-| `COGNIVEX_REQUEST_TIMEOUT_MS` | 30000 | Whole-request deadline → 503 |
-| `COGNIVEX_MAX_BODY_BYTES` | 1048576 | → 413 |
-| `COGNIVEX_MAX_BATCH_ITEMS` | 500 | Items per `POST /v1/memories/batch` (1..1000) |
-| `COGNIVEX_MAX_BATCH_BODY_BYTES` | 16777216 | Body limit of the batch route only → 413 |
-| `COGNIVEX_AUTO_MIGRATE` | true | Apply migrations at startup |
-| `COGNIVEX_AUDIT_READS` | true | Audit get/search/versions |
-| `COGNIVEX_READ_AUDIT_ASYNC_COMMIT` | false | Opt-in. Read transactions (get, search, versions, context, conflicts) commit without waiting for the WAL flush (`SET LOCAL synchronous_commit = off`). Reads stay audited and each audit row is still atomic with its read, but a PostgreSQL crash (not an app crash) may lose the read-audit rows of roughly the last 3 × `wal_writer_delay` (600 ms by default). Writes and their audit rows always commit synchronously. Leave off where read audit must survive a database crash |
-| `COGNIVEX_LOG_FORMAT` | `text` | `json` for log shippers |
-| `COGNIVEX_LOG` | `info` | tracing filter, e.g. `cognivex=debug,info` |
-| `COGNIVEX_TLS_CERT` / `COGNIVEX_TLS_KEY` | unset | Requires `--features tls` (enabled in the image); HTTPS serving not covered by an automated test |
+| `PERSISTORA_DATABASE_URL` | — (required) | `serve`: the DML-only runtime role (`cognivex`); `migrate`: the owner role (`cognivex_owner`). Never a superuser or `BYPASSRLS` role |
+| `PERSISTORA_DB_MAX_CONNECTIONS` | 20 | sqlx pool size (per replica) |
+| `PERSISTORA_DB_ACQUIRE_TIMEOUT_MS` | 5000 | Wait for a pooled connection |
+| `PERSISTORA_HNSW_EF_SEARCH` | 100 | pgvector `hnsw.ef_search` floor for vector search (1–1000); recall vs. CPU |
+| `PERSISTORA_EXACT_SEARCH_MAX_ROWS` | 2000 | Adaptive retrieval: exact vector search when the caller's readable candidates are at most this many (0 = always the HNSW index); see QUERY_ENGINE.md §5 |
+| `PERSISTORA_DB_CONNECT_RETRY_SECS` | 0 | Keep retrying the initial connection this long (containers starting before the database) |
+| `PERSISTORA_BIND` | `127.0.0.1:8080` | Use `0.0.0.0:8080` in containers |
+| `PERSISTORA_ADMIN_TOKEN` | unset | ≥32 chars; unset disables `/v1/admin/*` (404) |
+| `PERSISTORA_METRICS_TOKEN` | unset | ≥16 chars; unset leaves `/metrics` open |
+| `PERSISTORA_METRICS_BIND` | unset | e.g. `0.0.0.0:9090`: serve `/metrics` (+ `/health`, `/ready`) there and not on the API port |
+| `PERSISTORA_AUTH_FAILURES_PER_MINUTE` | 120 | Pre-auth limiter per client IP per replica; 0 disables |
+| `PERSISTORA_CLIENT_IP_HEADER` | unset | Proxy header with the client IP, e.g. `x-forwarded-for`; honored only from `PERSISTORA_TRUSTED_PROXIES` (required with it) |
+| `PERSISTORA_TRUSTED_PROXIES` | unset | Comma-separated CIDRs/addresses of the proxies allowed to set the header |
+| `PERSISTORA_SHUTDOWN_DELAY_SECS` | 0 | Readiness fails this long before draining on SIGTERM |
+| `PERSISTORA_EMBEDDING_PROVIDER` | `none` | `none` · `hash` · `openai` |
+| `PERSISTORA_EMBEDDING_DIM` | 384 (`hash`) | `hash`: output size; `openai`: enforced if set |
+| `PERSISTORA_EMBEDDING_URL` / `_MODEL` / `_API_KEY` | unset | For `openai` (any OpenAI-compatible `/embeddings`) |
+| `PERSISTORA_EMBEDDING_MODEL_VERSION` | unset | Recorded with every server-made embedding; part of the embedding space |
+| `PERSISTORA_WORKING_MEMORY_TTL_SECS` | 86400 | Default TTL for `working` memories |
+| `PERSISTORA_REAPER_INTERVAL_SECS` | 30 | Expiry reaper period (batches of 500) |
+| `PERSISTORA_REQUEST_TIMEOUT_MS` | 30000 | Whole-request deadline → 503 |
+| `PERSISTORA_MAX_BODY_BYTES` | 1048576 | → 413 |
+| `PERSISTORA_MAX_BATCH_ITEMS` | 500 | Items per `POST /v1/memories/batch` (1..1000) |
+| `PERSISTORA_MAX_BATCH_BODY_BYTES` | 16777216 | Body limit of the batch route only → 413 |
+| `PERSISTORA_AUTO_MIGRATE` | true | Apply migrations at startup |
+| `PERSISTORA_AUDIT_READS` | true | Audit get/search/versions |
+| `PERSISTORA_READ_AUDIT_ASYNC_COMMIT` | false | Opt-in. Read transactions (get, search, versions, context, conflicts) commit without waiting for the WAL flush (`SET LOCAL synchronous_commit = off`). Reads stay audited and each audit row is still atomic with its read, but a PostgreSQL crash (not an app crash) may lose the read-audit rows of roughly the last 3 × `wal_writer_delay` (600 ms by default). Writes and their audit rows always commit synchronously. Leave off where read audit must survive a database crash |
+| `PERSISTORA_LOG_FORMAT` | `text` | `json` for log shippers |
+| `PERSISTORA_LOG` | `info` | tracing filter, e.g. `persistora=debug,info` |
+| `PERSISTORA_TLS_CERT` / `PERSISTORA_TLS_KEY` | unset | Requires `--features tls` (enabled in the image); HTTPS serving not covered by an automated test |
 
 Per-agent settings (`rate_limit_per_minute`, `query_timeout_ms`, capped at 30 s by the
 server) are set when the agent is created and changed with `PATCH /v1/agents/{id}`.
 
-Other commands: `cognivex-server migrate`, `schema-status [--wait-secs N]`,
+Other commands: `persistora-server migrate`, `schema-status [--wait-secs N]`,
 `create-tenant`, `prune-audit --older-than-days N [--batch N]` (owner role),
 `openapi`.
 
 ## 2. Deploy
 
 - Compose: see [QUICKSTART.md](../QUICKSTART.md). The image runs as UID 10001.
-- Bare metal / VM: run `cognivex-server serve` under a supervisor (systemd) with the
+- Bare metal / VM: run `persistora-server serve` under a supervisor (systemd) with the
   environment above; put a TLS-terminating reverse proxy (with request-rate limits) in front.
 - Probes: liveness `GET /health`, readiness `GET /ready`.
 - Shutdown: SIGTERM/Ctrl-C triggers graceful shutdown (in-flight requests finish, reaper
   stops); the log line "shut down cleanly" confirms it.
-- Bootstrap without the admin API: `cognivex-server create-tenant --name acme` (uses
-  `COGNIVEX_DATABASE_URL`; prints the admin key once).
+- Bootstrap without the admin API: `persistora-server create-tenant --name acme` (uses
+  `PERSISTORA_DATABASE_URL`; prints the admin key once).
 
 ## 3. Migrations
 
 Embedded in the binary (`migrations/`), tracked in `_sqlx_migrations`. Run with
-`COGNIVEX_AUTO_MIGRATE=true` or `cognivex-server migrate` before rolling out a new version.
+`PERSISTORA_AUTO_MIGRATE=true` or `persistora-server migrate` before rolling out a new version.
 Migrations are forward-only; take a backup first. `/ready` fails if migrations are missing.
 The migration creates the `vector` extension if absent — that needs a role allowed to
 create it, so pre-create it as a superuser (Compose's `init-db.sh` does).
 
 ## 4. Backup and restore
 
-Cognivex has no backup tooling of its own; use PostgreSQL's.
+Persistora has no backup tooling of its own; use PostgreSQL's.
 
 ```bash
 # Logical backup (consistent snapshot)
-pg_dump -Fc -d "$URL" -f cognivex-$(date +%F).dump
+pg_dump -Fc -d "$URL" -f persistora-$(date +%F).dump
 # Restore into an empty database that has the vector extension and the app role
-pg_restore --no-owner --role=cognivex -d "$NEW_URL" cognivex-YYYY-MM-DD.dump
+pg_restore --no-owner --role=cognivex -d "$NEW_URL" persistora-YYYY-MM-DD.dump
 ```
 
 For point-in-time recovery use WAL archiving (`archive_mode`, `archive_command`) or a tool
@@ -105,14 +105,14 @@ still contain the data until rotated.
 
 | Metric | Watch for |
 |---|---|
-| `cognivex_http_requests_total{method,route,status}` | 5xx rate, 429 rate |
-| `cognivex_http_request_duration_seconds` | p95/p99 by route |
-| `cognivex_auth_failures_total{reason}` | spikes (credential stuffing, misconfigured clients) |
-| `cognivex_rate_limited_total` | agents hitting limits |
-| `cognivex_memory_writes_total{op,status}` | write errors |
-| `cognivex_search_results{mode}` | empty-result trends |
-| `cognivex_memories_expired_total` | reaper progress |
-| `cognivex_db_pool_connections{state}` | pool exhaustion |
+| `persistora_http_requests_total{method,route,status}` | 5xx rate, 429 rate |
+| `persistora_http_request_duration_seconds` | p95/p99 by route |
+| `persistora_auth_failures_total{reason}` | spikes (credential stuffing, misconfigured clients) |
+| `persistora_rate_limited_total` | agents hitting limits |
+| `persistora_memory_writes_total{op,status}` | write errors |
+| `persistora_search_results{mode}` | empty-result trends |
+| `persistora_memories_expired_total` | reaper progress |
+| `persistora_db_pool_connections{state}` | pool exhaustion |
 
 Also monitor PostgreSQL itself (connections, replication lag, disk, autovacuum on
 `memories`/`memory_versions`).
@@ -130,7 +130,7 @@ curl -X DELETE $URL/v1/agents/$AGENT/keys/$KEY_ID -H "Authorization: Bearer $ADM
 curl -X PATCH $URL/v1/agents/$AGENT -H "Authorization: Bearer $ADMIN_KEY" -H 'Content-Type: application/json' -d '{"disabled": true}'
 curl -X PATCH $URL/v1/agents/$AGENT -H "Authorization: Bearer $ADMIN_KEY" -H 'Content-Type: application/json' -d '{"rate_limit_per_minute": 1200, "query_timeout_ms": 10000}'
 # Audit retention (owner role; records an audit.prune event)
-COGNIVEX_DATABASE_URL=$OWNER_URL cognivex-server prune-audit --older-than-days 365
+PERSISTORA_DATABASE_URL=$OWNER_URL persistora-server prune-audit --older-than-days 365
 ```
 
 Break-glass only (no audit event is written by SQL):
@@ -153,7 +153,7 @@ so the cause is inferred).
 
 | Symptom | Likely cause |
 |---|---|
-| `/ready` 503 | DB unreachable, migrations not applied, an applied migration was edited (`modified`) or a newer migration is marked breaking (`incompatible`); run `cognivex-server schema-status` |
+| `/ready` 503 | DB unreachable, migrations not applied, an applied migration was edited (`modified`) or a newer migration is marked breaking (`incompatible`); run `persistora-server schema-status` |
 | Server exits with `refusing to start: the database role is a superuser or has BYPASSRLS` | Connect as a `NOSUPERUSER NOBYPASSRLS` role (see QUICKSTART) |
 | All memory queries return nothing | `cognivex.tenant_id` not set (code bug) or rows belong to another tenant |
 | 504 `query_timeout` | Agent `query_timeout_ms` too low, or `as_of` search over large history |

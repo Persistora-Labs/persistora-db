@@ -10,7 +10,7 @@ name: Website
 #   source "GitHub Actions" and set up that environment (website/README.md).
 #
 # Site URL and base path default to the GitHub Pages project site
-# (https://vsakati6691.github.io/COGNIVEX/); override them with the repository variables
+# (https://persistora-labs.github.io/persistora-db/); override them with the repository variables
 # WEBSITE_SITE and WEBSITE_BASE (e.g. a custom domain with base "/").
 on:
   pull_request:
@@ -47,8 +47,8 @@ jobs:
       run:
         working-directory: website
     env:
-      COGNIVEX_SITE: ${{ vars.WEBSITE_SITE || 'https://vsakati6691.github.io' }}
-      COGNIVEX_BASE: ${{ vars.WEBSITE_BASE || '/COGNIVEX' }}
+      PERSISTORA_SITE: ${{ vars.WEBSITE_SITE || 'https://persistora-labs.github.io' }}
+      PERSISTORA_BASE: ${{ vars.WEBSITE_BASE || '/persistora-db' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

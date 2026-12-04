@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]  # PEP 639 license expression
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cognivex"
+name = "persistora"
 version = "0.3.0a1"
-description = "Python client for Cognivex, open-source memory infrastructure for autonomous AI agents"
+description = "Python client for Persistora, open-source memory infrastructure for autonomous AI agents"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.9"
@@ -19,12 +19,14 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/vsakati6691/COGNIVEX"
-Documentation = "https://github.com/vsakati6691/COGNIVEX/tree/main/sdk/python"
-Changelog = "https://github.com/vsakati6691/COGNIVEX/blob/main/CHANGELOG.md"
+Repository = "https://github.com/persistora-labs/persistora-db"
+Documentation = "https://github.com/persistora-labs/persistora-db/tree/main/sdk/python"
+Changelog = "https://github.com/persistora-labs/persistora-db/blob/main/CHANGELOG.md"
 
 [tool.setuptools.package-data]
+persistora = ["py.typed"]
 cognivex = ["py.typed"]
 
 [tool.setuptools.packages.find]
-include = ["cognivex*"]
+# `cognivex` is a deprecated alias package kept for code written before the rebrand.
+include = ["persistora*", "cognivex*"]

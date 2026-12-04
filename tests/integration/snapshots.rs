@@ -10,11 +10,11 @@
 //!
 //! Database-backed (PostgreSQL + pgvector).
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::{MemoryType, Role, Visibility};
-use cognivex_storage::SnapshotQuotas;
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::{MemoryType, Role, Visibility};
+use persistora_storage::SnapshotQuotas;
+use persistora_tests::*;
 use uuid::Uuid;
 
 fn mem(content: &str, vis: Visibility) -> CreateMemoryRequest {
@@ -75,7 +75,7 @@ fn search(q: &str) -> SearchRequest {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn snapshot_returns_captured_versions_whatever_happens_later() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -248,7 +248,7 @@ async fn snapshot_returns_captured_versions_whatever_happens_later() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn snapshot_reads_are_authorized_now_and_never_restore_access() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -480,7 +480,7 @@ async fn snapshot_reads_are_authorized_now_and_never_restore_access() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn purge_wins_over_snapshots() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -518,7 +518,7 @@ async fn purge_wins_over_snapshots() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn quotas_hold_under_concurrency_and_filters_narrow_capture() {
     let ts = start_with(Options {
         snapshot_quotas: Some(SnapshotQuotas {
@@ -592,7 +592,7 @@ async fn quotas_hold_under_concurrency_and_filters_narrow_capture() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn capture_is_one_mvcc_snapshot_not_a_timestamp() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -668,7 +668,7 @@ async fn capture_is_one_mvcc_snapshot_not_a_timestamp() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn schema_forbids_cross_tenant_items_and_rewrites() {
     let ts = start().await;
     let a = new_tenant(&ts).await;

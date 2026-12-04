@@ -3,9 +3,9 @@ marp: true
 theme: default
 paginate: true
 size: 16:9
-title: Cognivex v0.3.0-alpha.1
+title: Persistora v0.3.0-alpha.1
 description: Open-source, governed memory infrastructure for autonomous AI agents (public alpha)
-footer: "Cognivex · v0.3.0-alpha.1 · alpha, not production-ready · Apache-2.0"
+footer: "Persistora · v0.3.0-alpha.1 · alpha, not production-ready · Apache-2.0"
 style: |
   section {
     font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
@@ -35,7 +35,7 @@ style: |
 
 <!--
 Source rules for this deck (keep them when editing):
-- Cognivex facts: README.md, docs/DEVELOPMENT_STATUS.md, docs/TEST_REPORT.md, docs/BENCHMARKS.md.
+- Persistora facts: README.md, docs/DEVELOPMENT_STATUS.md, docs/TEST_REPORT.md, docs/BENCHMARKS.md.
 - Competitor facts: docs/COMPETITIVE_ANALYSIS.md §9 only (sources checked 2026-12-02).
 - Business statements: docs/business/BUSINESS_MODEL.md, GO_TO_MARKET.md (hypotheses, not decisions).
 - No revenue, customers, users, funding, adoption, SLA, market size or "faster than" claims.
@@ -46,7 +46,7 @@ Render (optional): npx @marp-team/marp-cli docs/business/launch/DECK.md --html -
 <!-- _class: lead -->
 <!-- _paginate: false -->
 
-# Cognivex
+# Persistora
 
 ## Open-source, governed memory infrastructure for autonomous AI agents
 
@@ -57,7 +57,7 @@ Not production-ready. Every claim on these slides is backed by evidence in the r
 <!--
 Speaker notes (about 30 s):
 - Say "alpha" in the first minute. This is an untagged alpha until the maintainer tags it.
-- One sentence: Cognivex is a memory service for AI agents. Each agent has its own identity,
+- One sentence: Persistora is a memory service for AI agents. Each agent has its own identity,
   facts carry validity time, conflicts are decided by rules, and every change is audited.
 - It runs on PostgreSQL + pgvector. It is not a new storage engine.
 -->
@@ -86,7 +86,7 @@ Speaker notes (about 40 s):
 
 # Product solution
 
-| Need | What Cognivex does |
+| Need | What Persistora does |
 |---|---|
 | Identity | Every agent authenticates with its own API key and role (admin / writer / reader) |
 | Facts with time | Structured facts (entity, attribute, value) with valid time and transaction time |
@@ -185,7 +185,7 @@ Speaker notes (about 40 s):
 agents · apps · MCP hosts · Studio
         │  HTTPS /v1, Bearer cvx_… (one key per agent)
         ▼
-cognivex-server replicas (stateless, Rust / Axum)
+persistora-server replicas (stateless, Rust / Axum)
   observe → authenticate (key → principal, rate limit) → validate → embed (optional) → store
         │  one transaction per call: SET LOCAL tenant + statement_timeout
         ▼
@@ -241,16 +241,16 @@ Speaker notes (about 60 s):
 | Vector scale and filter-aware ANN | Qdrant |
 | A full agent runtime | Letta |
 
-**Cognivex fits when:** facts are structured, decisions must be reproducible and audited, and per-agent access must be enforced in the self-hosted edition.
+**Persistora fits when:** facts are structured, decisions must be reproducible and audited, and per-agent access must be enforced in the self-hosted edition.
 
-<p class="caveat">Not "the only": Cognee's open source has dataset ACLs; Graphiti has bitemporal edges. Cognivex is an untagged alpha with no external users or audit to cite.</p>
+<p class="caveat">Not "the only": Cognee's open source has dataset ACLs; Graphiti has bitemporal edges. Persistora is an untagged alpha with no external users or audit to cite.</p>
 
 <!--
 Speaker notes (about 45 s):
 - Never skip this slide; it builds trust.
 - Source of every row: docs/COMPETITIVE_ANALYSIS.md §9.2 and §9.6; wording rules in §9.7.
 - If asked for competitor benchmark numbers: they exist (§9.3), they are vendor claims with
-  different setups, and Cognivex has no QA score to put next to them.
+  different setups, and Persistora has no QA score to put next to them.
 - Customer-facing version: COMPARISON.md in this folder.
 -->
 
@@ -258,7 +258,7 @@ Speaker notes (about 45 s):
 
 # Target customer segments (hypotheses)
 
-| Segment | Signal | Why Cognivex may fit | Why it may not |
+| Segment | Signal | Why Persistora may fit | Why it may not |
 |---|---|---|---|
 | **S1. Multi-agent product teams** | Several agents share changing facts about the same entities | Conflicts decided and resolved explicitly; history | May prefer LLM extraction to writing structured facts |
 | **S2. Platform / security teams** | Agent data cannot leave their infrastructure | Self-hosted per-agent access and audit; works offline | Alpha; no external audit; no SSO yet |
@@ -284,7 +284,7 @@ Speaker notes (about 30 s):
 | Enterprise support for private deployments | Response-time commitments, upgrade help, advisories | Hypothesis H1 |
 | Add-ons for regulated buyers | e.g. OIDC/SSO, external audit sinks, evidence packs | Hypothesis H2; only if 2+ partners name the blocker |
 | Paid pilots and integration work | Fixed-scope help after a free phase | Hypothesis H4 |
-| Managed infrastructure | Hosted Cognivex | Hypothesis H3; roadmap lists a hosted cloud as a **non-goal for now** |
+| Managed infrastructure | Hosted Persistora | Hypothesis H3; roadmap lists a hosted cloud as a **non-goal for now** |
 
 <p class="caveat">No revenue, no prices, no paying customers, no funding. Details: BUSINESS_MODEL.md, PRICING_HYPOTHESES.md.</p>
 
@@ -307,7 +307,7 @@ Speaker notes (about 40 s):
 **We are looking for design partners** running multi-agent systems on their own infrastructure:
 8 weeks · self-hosted · synthetic or anonymized data · no payments either way
 
-**github.com/vsakati6691/COGNIVEX** · security reports via GitHub private advisories
+**github.com/persistora-labs/persistora-db** · security reports via GitHub private advisories
 
 <!--
 Speaker notes (about 40 s):

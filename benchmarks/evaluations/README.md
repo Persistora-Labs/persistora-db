@@ -71,11 +71,11 @@ Mapping:
 Each conversation or question uses a fresh tenant.
 
 ```bash
-COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \
+PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \
   python benchmarks/evaluations/run_evals.py --strict --out evals.json
-COGNIVEX_URL=... COGNIVEX_ADMIN_TOKEN=... \
+PERSISTORA_URL=... PERSISTORA_ADMIN_TOKEN=... \
   python benchmarks/evaluations/public_retrieval.py locomo --out locomo.json
-COGNIVEX_URL=... COGNIVEX_ADMIN_TOKEN=... \
+PERSISTORA_URL=... PERSISTORA_ADMIN_TOKEN=... \
   python benchmarks/evaluations/public_retrieval.py longmemeval --limit 50 --out lme.json
 ```
 
@@ -112,4 +112,4 @@ Manual workflow. On one runner and the same data, it runs:
 
 No hosted AI service or key is needed. The model digest is recorded as the embedding
 model version. Results are retrieval-only and shared-runner. They are reported whether
-or not they favour Cognivex.
+or not they favour Persistora.

@@ -1,7 +1,7 @@
-# Cognivex Studio
+# Persistora Studio
 
-Studio is the browser console for Cognivex DB. It is a static React + TypeScript
-application served by unprivileged nginx, which also proxies the API to the Cognivex
+Studio is the browser console for Persistora DB. It is a static React + TypeScript
+application served by unprivileged nginx, which also proxies the API to the Persistora
 server, so the browser talks to **one origin**. Studio has no backend of its own and no
 database access: every screen calls the public `/v1` API through the TypeScript SDK
 (`sdk/typescript`, compiled from source into the bundle) with the signed-in agent's key,
@@ -15,14 +15,14 @@ and sees exactly what that key may read.
 
 | How | Command | URL |
 |---|---|---|
-| Five-minute quickstart (Compose: PostgreSQL, Cognivex, Studio, demo seed) | `bash scripts/quickstart.sh` | http://127.0.0.1:3000 |
-| Container against an existing server | `docker build -f studio/Dockerfile -t cognivex-studio .` then `docker run --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:8080 -e COGNIVEX_API_UPSTREAM=http://<api-host>:8080 cognivex-studio` | http://127.0.0.1:3000 |
+| Five-minute quickstart (Compose: PostgreSQL, Persistora, Studio, demo seed) | `bash scripts/quickstart.sh` | http://127.0.0.1:3000 |
+| Container against an existing server | `docker build -f studio/Dockerfile -t persistora-studio .` then `docker run --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:8080 -e PERSISTORA_API_UPSTREAM=http://<api-host>:8080 persistora-studio` | http://127.0.0.1:3000 |
 | Kubernetes (Helm, disabled by default) | `--set studio.enabled=true` (see below) | your Ingress host |
-| Development | `cd studio && npm ci && COGNIVEX_STUDIO_API=http://127.0.0.1:8080 npm run dev` | http://127.0.0.1:5173 |
+| Development | `cd studio && npm ci && PERSISTORA_STUDIO_API=http://127.0.0.1:8080 npm run dev` | http://127.0.0.1:5173 |
 
 Sign in with an **agent API key** (`cvx_…`). An admin agent sees the whole tenant and can
 manage agents; writers and readers see what their role and visibility rules allow. The
-operator token (`COGNIVEX_ADMIN_TOKEN`) is never used by Studio.
+operator token (`PERSISTORA_ADMIN_TOKEN`) is never used by Studio.
 
 ## Screens
 
@@ -83,7 +83,7 @@ Accepted residual risks:
 ## Kubernetes
 
 ```bash
-helm upgrade --install cognivex charts/cognivex -n cognivex -f my-values.yaml \
+helm upgrade --install persistora-db charts/persistora-db -n persistora -f my-values.yaml \
   --set studio.enabled=true \
   --set studio.ingress.enabled=true --set studio.ingress.host=studio.example.com \
   --set 'studio.ingress.tls[0].secretName=studio-tls' --set 'studio.ingress.tls[0].hosts[0]=studio.example.com'
@@ -96,7 +96,7 @@ an **existing** Secret; the chart never creates secrets) and, when
 `studio.networkPolicy.from`, required in strict mode), egress only to DNS and the API
 pods. The API's own policy admits the Studio pods. `studio.apiUpstream` overrides the
 default upstream (this release's API Service). The image is
-`ghcr.io/vsakati6691/cognivex-studio` (tag defaults to the chart appVersion; pin
+`ghcr.io/persistora-labs/persistora-studio` (tag defaults to the chart appVersion; pin
 `studio.image.digest` in production). Images are published only by the maintainer's
 release workflow (both architectures, scanned, signed, with provenance; the released
 chart pins both image digests).
@@ -132,7 +132,7 @@ binds Studio to 127.0.0.1 only, so there the shared budget is the local user's.
 | Lint (incl. storage/console bans), types, unit tests, build + bundle credential check, `npm audit` | `studio/` | `studio` job |
 | Image: amd64 + arm64 build, read-only/no-capability smoke test, CSP and security headers, SPA fallback, proxy, no keys or source maps, SBOM, grype | `studio/Dockerfile` | `studio-container` job |
 | Playwright against the real container and a real server: credential handling, lock, disabled-agent lock, reader isolation, explorer CRUD with history, dashboard = `/v1/stats`, axe WCAG 2 A/AA on every screen in light and dark, keyboard skip link, the 11-step demo | `studio/e2e/` | `live clients` job (screenshots in the `studio-e2e` artifact) |
-| Helm: defaults off, restricted pod, image/digest, Ingress TLS, NetworkPolicy, strict mode | `charts/cognivex/unittests/studio_test.yaml` | `helm` job |
+| Helm: defaults off, restricted pod, image/digest, Ingress TLS, NetworkPolicy, strict mode | `charts/persistora-db/unittests/studio_test.yaml` | `helm` job |
 | Compose quickstart incl. Studio | `scripts/quickstart.sh` | `quickstart` job |
 | Kubernetes: Studio from the chart in Kind (pod security context, uid 101, read-only root, CSP, same-origin proxy, NetworkPolicy both ways, pre-auth limiter per client behind Studio) and the Playwright suite against the Kind deployment | `scripts/k8s-e2e.sh` step 15 | `kubernetes e2e (kind)`; with the **packaged** chart and the scanned image in the release dry run |
 | Release: amd64 + arm64 images pushed by digest, smoke test, critical-CVE gate, SBOM, provenance, cosign signature, chart pins the Studio digest, anonymous pull + signature verification | `.github/workflows/release.yml` | on a maintainer's tag only |
@@ -141,5 +141,5 @@ Local Playwright run (needs a running server and the operator token in the envir
 
 ```bash
 cd studio && npm ci && npx playwright install chromium
-COGNIVEX_TEST_URL=http://127.0.0.1:8080 COGNIVEX_TEST_ADMIN_TOKEN=... npm run build && npm run e2e
+PERSISTORA_TEST_URL=http://127.0.0.1:8080 PERSISTORA_TEST_ADMIN_TOKEN=... npm run build && npm run e2e
 ```

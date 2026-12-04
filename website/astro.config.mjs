@@ -3,14 +3,14 @@ import { defineConfig, passthroughImageService } from "astro/config";
 import starlight from "@astrojs/starlight";
 
 // Where the site is served. The defaults fit a GitHub Pages *project* site
-// (https://vsakati6691.github.io/COGNIVEX/). Override both for a custom domain, e.g.
-//   COGNIVEX_SITE=https://cognivex.example COGNIVEX_BASE=/ npm run build
-const site = process.env.COGNIVEX_SITE || "https://vsakati6691.github.io";
-const rawBase = process.env.COGNIVEX_BASE ?? "/COGNIVEX";
+// (https://persistora-labs.github.io/persistora-db/). Override both for a custom domain, e.g.
+//   PERSISTORA_SITE=https://persistora.example PERSISTORA_BASE=/ npm run build
+const site = process.env.PERSISTORA_SITE || "https://persistora-labs.github.io";
+const rawBase = process.env.PERSISTORA_BASE ?? "/persistora-db";
 const base = rawBase === "" || rawBase === "/" ? "/" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
 const baseSlash = base === "/" ? "/" : `${base}/`;
 
-const repo = "https://github.com/vsakati6691/COGNIVEX";
+const repo = "https://github.com/persistora-labs/persistora-db";
 const ogImage = new URL(`${baseSlash}images/studio/05-conflict-assessment.png`, site).href;
 
 export default defineConfig({
@@ -24,12 +24,12 @@ export default defineConfig({
   image: { service: passthroughImageService() },
   integrations: [
     starlight({
-      title: "Cognivex",
+      title: "Persistora DB",
       description:
         "Open-source, governed memory infrastructure for autonomous AI agents: persistent, temporally aware memory with explainable retrieval on PostgreSQL + pgvector.",
-      logo: { src: "./src/assets/logo.svg", alt: "Cognivex", replacesTitle: false },
+      logo: { src: "./src/assets/logo.svg", alt: "Persistora DB", replacesTitle: false },
       favicon: "/favicon.svg",
-      social: [{ icon: "github", label: "Cognivex on GitHub", href: repo }],
+      social: [{ icon: "github", label: "Persistora on GitHub", href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/website/` },
       lastUpdated: false,
       credits: false,
@@ -39,7 +39,7 @@ export default defineConfig({
       },
       head: [
         { tag: "meta", attrs: { property: "og:image", content: ogImage } },
-        { tag: "meta", attrs: { property: "og:image:alt", content: "Cognivex Studio showing a deterministic conflict assessment between two agents' facts" } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: "Persistora Studio showing a deterministic conflict assessment between two agents' facts" } },
         { tag: "meta", attrs: { name: "twitter:image", content: ogImage } },
         { tag: "meta", attrs: { name: "theme-color", content: "#4f46e5" } },
       ],
@@ -59,7 +59,7 @@ export default defineConfig({
           items: [{ slug: "quickstart" }, { slug: "docker" }, { slug: "kubernetes" }],
         },
         {
-          label: "Build with Cognivex",
+          label: "Build with Persistora",
           items: [
             { slug: "studio" },
             { slug: "python-sdk" },

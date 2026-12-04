@@ -2,7 +2,7 @@
 --
 --   psql -v ON_ERROR_STOP=1 -v backup_pw="$BACKUP_PW" -d cognivex -f deploy/sql/backup-role.sql
 --
--- Why a separate role: every Cognivex table with tenant data uses FORCE ROW LEVEL
+-- Why a separate role: every Persistora table with tenant data uses FORCE ROW LEVEL
 -- SECURITY, which applies to the table owner too, and neither cognivex_owner nor the
 -- runtime role has BYPASSRLS. pg_dump turns row security off and therefore REFUSES to
 -- dump those tables as either role ("query would be affected by row-level security
@@ -17,7 +17,7 @@
 --
 -- Verified by scripts/release-drills.sh (CI job "release readiness drills").
 
--- pg_read_all_data needs PostgreSQL 14+ (Cognivex requires 15+).
+-- pg_read_all_data needs PostgreSQL 14+ (Persistora requires 15+).
 CREATE ROLE cognivex_backup LOGIN PASSWORD :'backup_pw'
     NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
 GRANT pg_read_all_data TO cognivex_backup;

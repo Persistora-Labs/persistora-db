@@ -1,14 +1,14 @@
 # Import and export (JSON Lines)
 
 ```bash
-cognivex memory export --out memories.jsonl          # everything you can read now
-cognivex memory export --entity customer:acme --type semantic --out acme.jsonl
-cognivex memory import memories.jsonl                # POST /v1/memories/batch, 100 per request
+persistora memory export --out memories.jsonl          # everything you can read now
+persistora memory export --entity customer:acme --type semantic --out acme.jsonl
+persistora memory import memories.jsonl                # POST /v1/memories/batch, 100 per request
 ```
 
 The format is one `POST /v1/memories` create request per line, so an export is valid
 input to `memory import`. Studio's Batch Import accepts the same lines.
-`cognivex_core::portable::export_record` defines the mapping.
+`persistora_core::portable::export_record` defines the mapping.
 
 | Kept | Not kept |
 |---|---|

@@ -13,7 +13,7 @@ deterministic, explainable, dry-run first, and never beyond its own rights.
      refused (`forbidden`), and a note edited after the preview is skipped
      (`version_conflict`) instead of being changed on stale information.
 
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \\
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \\
         python3 examples/use-cases/lifecycle_janitor.py
 
 Fully offline. Every claim printed below is checked; the script exits non-zero at the
@@ -28,9 +28,9 @@ import sys
 import uuid
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "python"))
-from cognivex import Cognivex  # noqa: E402
+from persistora import Persistora  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
 
 
 def step(n, title):
@@ -45,16 +45,16 @@ def check(cond, msg):
 
 
 def main() -> None:
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("set COGNIVEX_ADMIN_TOKEN")
+        sys.exit("set PERSISTORA_ADMIN_TOKEN")
     run = uuid.uuid4().hex[:8]
 
     step(1, "An admin defines lifecycle policies (configuration, never actions)")
-    t = Cognivex(URL, admin_token=token).create_tenant(f"orbit-labs-{run}")
-    admin = Cognivex(URL, api_key=t["api_key"])
-    janitor = Cognivex(URL, api_key=admin.agents.create(f"janitor-{run}", "writer")["api_key"])
-    peer = Cognivex(URL, api_key=admin.agents.create(f"planner-{run}", "writer")["api_key"])
+    t = Persistora(URL, admin_token=token).create_tenant(f"orbit-labs-{run}")
+    admin = Persistora(URL, api_key=t["api_key"])
+    janitor = Persistora(URL, api_key=admin.agents.create(f"janitor-{run}", "writer")["api_key"])
+    peer = Persistora(URL, api_key=admin.agents.create(f"planner-{run}", "writer")["api_key"])
     admin.lifecycle.create_policy(
         "expire-working-notes", "expire", {"unchanged_for_hours": 0, "memory_types": ["working"]},
         expire_after_hours=12)

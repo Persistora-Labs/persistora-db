@@ -30,7 +30,7 @@ an alpha cannot honestly give.
 
 | Partners get | We ask |
 |---|---|
-| Direct access to the maintainers during the program | Run Cognivex on their own infrastructure against synthetic or anonymized data |
+| Direct access to the maintainers during the program | Run Persistora on their own infrastructure against synthetic or anonymized data |
 | Influence on the roadmap (issues prioritized by blocker severity) | Three structured conversations (§4) and honest written feedback |
 | Help integrating with their agent framework; fixes contributed upstream | Permission to turn generic findings into public issues, with no identifying details |
 | Security fixes on the same terms as everyone else: [SECURITY.md](../../SECURITY.md) promises no private early access | Report security issues privately per SECURITY.md |
@@ -52,7 +52,7 @@ tested only afterwards.
 
 ## 5. Data handling
 
-- Partners run Cognivex **on their own infrastructure**. We never receive their memories, keys or database dumps.
+- Partners run Persistora **on their own infrastructure**. We never receive their memories, keys or database dumps.
 - Bug reports use synthetic reproductions. Issues must never contain keys, tokens or real content.
 - Workload shapes are recorded as counts and distributions only.
 - Studio and the SDKs never send data to the maintainers; the product has no telemetry.
@@ -75,7 +75,7 @@ assumed here.
 2. When two agents disagree about a fact, what happens now? Who finds out?
 3. Who must be able to answer "what did the agent know on date X"? How often?
 4. Which agent data must never be visible to which other agents? How is that enforced today?
-5. What would stop you from running Cognivex in production? (Rank.)
+5. What would stop you from running Persistora in production? (Rank.)
 6. What would you need from us beyond the open-source code? (Do not suggest answers.)
 
 ## 8. Partner log (template)

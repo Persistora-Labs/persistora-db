@@ -3,6 +3,39 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Rebrand: Cognivex DB is now Persistora DB
+
+Nothing is tagged, published or transferred. Details, legacy identifiers and the
+maintainer's migration steps: [docs/REBRANDING.md](docs/REBRANDING.md). Entries below
+this one use the old names as they were written.
+
+### Changed
+- **Product, organization and repository.** The product is Persistora DB by Persistora
+  Labs ("The database for autonomous intelligence."). The repository is
+  `persistora-labs/persistora-db` once the maintainer transfers it; the old URLs redirect.
+- **Names.** Crates `persistora-*`; binaries `persistora-server`, `persistora` (CLI) and
+  `persistora-mcp`; images `ghcr.io/persistora-labs/persistora-db` and `…/persistora-studio`;
+  the chart `oci://ghcr.io/persistora-labs/charts/persistora-db`; PyPI `persistora`; npm
+  `@persistora-labs/sdk`; MCP Registry id `io.github.persistora-labs/persistora-db`;
+  Prometheus metrics `persistora_*` and alerts `Persistora*`; the website at
+  `https://persistora-labs.github.io/persistora-db/` (not deployed).
+- **Environment variables** are `PERSISTORA_*`.
+- **Studio** is Persistora Studio, with a new logo. Its functionality, security controls
+  and accessibility are unchanged.
+- **Helm.** The chart name `persistora-db` changes its selector labels, so an existing
+  `cognivex` release cannot be upgraded in place (REBRANDING.md §3). The MCP OAuth
+  default scope is `persistora`.
+
+### Compatibility
+- Every `COGNIVEX_*` variable is still read when its `PERSISTORA_*` name is unset
+  (server, CLI, MCP, build, Compose `.env`, Studio image). Each prints a deprecation
+  warning without the value. Covered by unit tests, tests on the real binaries, and a CI
+  Compose check.
+- `import cognivex` and the TypeScript `Cognivex*` names remain as deprecated aliases.
+- Unchanged on purpose: database roles and name, RLS settings, migrations, trigger
+  functions, the `cognivex-hash-v1` embedding id, hash domain separators,
+  `provenance.cognivex_branch` and the `cvx_` key prefix.
+
 ## [Unreleased] — Phase 10 (one combined PR; lands when it is merged)
 
 v0.4 development. Nothing is tagged or published.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OPTIONAL: let a language model propose a structured fact, then let Cognivex judge it.
+"""OPTIONAL: let a language model propose a structured fact, then let Persistora judge it.
 
 Not run in CI and not needed for the offline demo. It shows the provider model of
 docs/AI_PROVIDER_MODEL.md: model output is an untrusted *proposal*. It is parsed
@@ -10,7 +10,7 @@ server for the agent key used.
 Works with any OpenAI-compatible chat endpoint, including a local Ollama
 (`LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_MODEL=llama3.1`). No paid API is required.
 
-  LLM_BASE_URL=... LLM_MODEL=... [LLM_API_KEY=...] COGNIVEX_API_KEY=cvx_... \
+  LLM_BASE_URL=... LLM_MODEL=... [LLM_API_KEY=...] PERSISTORA_API_KEY=cvx_... \
     python examples/intelligent-agent-memory/llm_extract.py "Acme now wants annual billing" [--apply]
 """
 
@@ -21,7 +21,7 @@ import sys
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "sdk", "python"))
-from cognivex import Cognivex  # noqa: E402
+from persistora import Persistora  # noqa: E402
 
 PROMPT = (
     "Extract at most one fact from the user's text as JSON with exactly the keys "
@@ -61,8 +61,8 @@ def main():
     if not args:
         sys.exit(__doc__)
     text, apply = args[0], "--apply" in sys.argv
-    db = Cognivex(os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080"),
-                  api_key=os.environ["COGNIVEX_API_KEY"])
+    db = Persistora(os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080"),
+                  api_key=os.environ["PERSISTORA_API_KEY"])
     fact = propose(text)
     if fact is None:
         print("model proposed no valid fact; nothing to do")

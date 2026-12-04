@@ -3,9 +3,9 @@
 //! regressions. Database-backed (PostgreSQL + pgvector).
 
 use chrono::{Duration, Utc};
-use cognivex_core::api::*;
-use cognivex_core::{Fact, MemoryType, RelationType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_core::api::*;
+use persistora_core::{Fact, MemoryType, RelationType, Role, Visibility};
+use persistora_tests::*;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -56,12 +56,12 @@ fn relate(target: Uuid, t: RelationType) -> CreateRelationRequest {
     }
 }
 
-fn code(e: &cognivex_client::ClientError) -> (Option<u16>, Option<String>) {
+fn code(e: &persistora_client::ClientError) -> (Option<u16>, Option<String>) {
     (e.status(), e.code().map(str::to_string))
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn facts_are_stored_canonically_and_kept_in_history() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -97,7 +97,7 @@ async fn facts_are_stored_canonically_and_kept_in_history() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn conflicts_are_detected_on_structured_facts_only() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -157,7 +157,7 @@ async fn conflicts_are_detected_on_structured_facts_only() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn conflict_detection_never_reveals_unreadable_memories() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -203,7 +203,7 @@ async fn conflict_detection_never_reveals_unreadable_memories() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn supersession_is_transactional_and_preserves_history() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -323,7 +323,7 @@ async fn supersession_is_transactional_and_preserves_history() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn supersession_rejects_self_cycles_competitors_and_stale_versions() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -369,7 +369,7 @@ async fn supersession_rejects_self_cycles_competitors_and_stale_versions() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn only_authorized_agents_can_supersede() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -428,7 +428,7 @@ async fn only_authorized_agents_can_supersede() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_supersessions_have_exactly_one_winner() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -479,7 +479,7 @@ async fn concurrent_supersessions_have_exactly_one_winner() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn relationships_are_authorized_idempotent_and_acyclic() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -558,7 +558,7 @@ async fn relationships_are_authorized_idempotent_and_acyclic() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn traversal_checks_authorization_at_every_hop() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -665,7 +665,7 @@ async fn traversal_checks_authorization_at_every_hop() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn context_compilation_is_authorized_current_and_within_budget() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -780,7 +780,7 @@ async fn context_compilation_is_authorized_current_and_within_budget() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn context_reports_unresolved_contradictions() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -812,9 +812,9 @@ async fn context_reports_unresolved_contradictions() {
 /// (migration 20261204000001) must keep the fact in that version row, and a memory
 /// without a fact must keep NULLs.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn v02_writers_cannot_drop_fact_history() {
-    // The exact v0.2 statements (crates/cognivex-storage/src/{memories,rows}.rs at de75741).
+    // The exact v0.2 statements (crates/persistora-storage/src/{memories,rows}.rs at de75741).
     const V02_UPDATE: &str = "UPDATE memories SET content = $3, version = version + 1, \
         updated_at = clock_timestamp() WHERE id = $1 AND tenant_id = $2 RETURNING updated_at";
     const V02_SUPERSEDE: &str = "UPDATE memory_versions SET superseded_at = $1 \
@@ -933,7 +933,7 @@ fn billing_at(
 /// key were compared, so an old but still valid contradiction behind 500 newer, closed
 /// statements was missed. Candidates are now generated per validity class.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn conflict_candidates_are_not_limited_to_the_newest_500() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -1015,7 +1015,7 @@ async fn conflict_candidates_are_not_limited_to_the_newest_500() {
 
 /// Conflicts are decided on valid time, also for statements entirely in the past.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn conflict_candidates_respect_historical_validity() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -1079,7 +1079,7 @@ async fn conflict_candidates_respect_historical_validity() {
 /// Context formats: stored content is data in every format and cannot add lines,
 /// items or messages; budgets hold for every format and estimator.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn context_formats_keep_memory_content_as_data() {
     let ts = start().await;
     let (c, key) = new_tenant_with_key(&ts).await;
@@ -1181,14 +1181,14 @@ async fn context_formats_keep_memory_content_as_data() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn consolidation_proposes_duplicates_without_writing_or_widening_access() {
     let ts = start().await;
     let (admin, key) = new_tenant_with_key(&ts).await;
     let wa = new_agent(&ts, &admin, Role::Writer, None).await;
     let wb = new_agent(&ts, &admin, Role::Writer, None).await;
     let reader = new_agent(&ts, &admin, Role::Reader, None).await;
-    let create = async |c: &cognivex_client::Client, req: CreateMemoryRequest| {
+    let create = async |c: &persistora_client::Client, req: CreateMemoryRequest| {
         c.create_memory(&req).await.unwrap().memory
     };
     let m1 = create(&wa, billing("annual", Visibility::Tenant)).await;
@@ -1308,7 +1308,7 @@ async fn consolidation_proposes_duplicates_without_writing_or_widening_access() 
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn context_keeps_the_original_copy_of_identical_content() {
     // Regression for the context evaluation defect: identical copies tie on relevance
     // and the newer one wins the tie-break, so deduplication kept a later re-import
@@ -1431,7 +1431,7 @@ fn consolidation_view(r: &ConsolidationResponse) -> ConsolidationView {
 /// nothing but its own content-free read audit event (whose counts cover only readable
 /// memories).
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn consolidation_never_widens_access_for_any_role_or_tenant_and_never_writes() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -1439,7 +1439,7 @@ async fn consolidation_never_widens_access_for_any_role_or_tenant_and_never_writ
     let wa = new_agent(&ts, &admin, Role::Writer, None).await;
     let wb = new_agent(&ts, &admin, Role::Writer, None).await;
     let reader = new_agent(&ts, &admin, Role::Reader, None).await;
-    let create = async |c: &cognivex_client::Client, req: CreateMemoryRequest| {
+    let create = async |c: &persistora_client::Client, req: CreateMemoryRequest| {
         c.create_memory(&req).await.unwrap().memory.id
     };
     let initech = |vis| CreateMemoryRequest {
@@ -1566,7 +1566,7 @@ async fn consolidation_never_widens_access_for_any_role_or_tenant_and_never_writ
         confidence: None,
     };
     let denied =
-        |r: Result<CreateRelationResponse, cognivex_client::ClientError>| r.unwrap_err().status();
+        |r: Result<CreateRelationResponse, persistora_client::ClientError>| r.unwrap_err().status();
     assert_eq!(
         denied(reader.create_relation(m2, &dup(m1)).await),
         Some(403)
@@ -1600,7 +1600,7 @@ fn documented_lines(s: &str) -> Vec<&str> {
 /// per included memory, in rank order, with the exact stored content; the untrusted-data
 /// notice is present and the system message holds the notice only.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn context_framing_holds_in_every_format_against_forged_structure() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -1660,7 +1660,7 @@ async fn context_framing_holds_in_every_format_against_forged_structure() {
         deduplicate: Some(false),
         ..Default::default()
     };
-    let notice = cognivex_core::intelligence::UNTRUSTED_NOTICE;
+    let notice = persistora_core::intelligence::UNTRUSTED_NOTICE;
 
     // Text: header + one line per memory, each ending with its own id, in rank order.
     let r = c.compile_context(&base).await.unwrap();
@@ -1749,9 +1749,9 @@ async fn context_framing_holds_in_every_format_against_forged_structure() {
 ///
 /// Regression test: VT, FF, FS, GS and RS used to pass through unescaped in the text
 /// format, and NEL, LS and PS through `serde_json` in the json and messages formats
-/// (fixed in `cognivex_core::intelligence::{one_line, render_json}`).
+/// (fixed in `persistora_core::intelligence::{one_line, render_json}`).
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn context_framing_escapes_every_unicode_line_break() {
     let ts = start().await;
     let c = new_tenant(&ts).await;

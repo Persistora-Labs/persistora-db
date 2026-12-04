@@ -2,7 +2,7 @@
 # Kubernetes end-to-end test of the Helm chart on a local Kind cluster.
 #
 # Requires: docker, kind, kubectl, helm, curl, python3, openssl.
-# Usage:    bash scripts/k8s-e2e.sh            (creates/reuses Kind cluster "cognivex-e2e")
+# Usage:    bash scripts/k8s-e2e.sh            (creates/reuses Kind cluster "persistora-e2e")
 #           KEEP_CLUSTER=1 bash scripts/k8s-e2e.sh
 #
 # Covers: PostgreSQL+pgvector, least-privilege roles, migration Job, install under the
@@ -14,15 +14,15 @@
 # security, same-origin proxy, NetworkPolicy) and, with STUDIO_PLAYWRIGHT=1, the browser suite.
 set -euo pipefail
 
-CLUSTER="${CLUSTER:-cognivex-e2e}"
-NS="${NS:-cognivex}"
-REL="${REL:-cognivex}"
-IMAGE_REPO="${IMAGE_REPO:-cognivex}"
+CLUSTER="${CLUSTER:-persistora-e2e}"
+NS="${NS:-persistora}"
+REL="${REL:-persistora-db}"
+IMAGE_REPO="${IMAGE_REPO:-persistora}"
 IMAGE_TAG="${IMAGE_TAG:-e2e}"
 # CHART may be the source directory or a packaged chart (.tgz): the release dry run
 # installs exactly what `helm package` produced. Values come from the source tree.
-CHART="${CHART:-charts/cognivex}"
-VALUES_FILE="${VALUES_FILE:-charts/cognivex/examples/values-local.yaml}"
+CHART="${CHART:-charts/persistora-db}"
+VALUES_FILE="${VALUES_FILE:-charts/persistora-db/examples/values-local.yaml}"
 PF_PORT=18080
 METRICS_PORT=19090
 PF_PID=""
@@ -35,8 +35,8 @@ diag() {
   kubectl -n "$NS" get all,pvc,jobs,networkpolicy -o wide || true
   kubectl -n "$NS" get events --sort-by=.lastTimestamp | tail -60 || true
   kubectl -n "$NS" describe pods | tail -150 || true
-  kubectl -n "$NS" logs -l app.kubernetes.io/name=cognivex --all-containers --prefix --tail=150 || true
-  kubectl -n "$NS" logs statefulset/cognivex-postgres --tail=80 || true
+  kubectl -n "$NS" logs -l app.kubernetes.io/name=persistora-db --all-containers --prefix --tail=150 || true
+  kubectl -n "$NS" logs statefulset/persistora-postgres --tail=80 || true
 }
 cleanup() {
   rc=$?
@@ -131,7 +131,7 @@ if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
 fi
 kubectl config use-context "kind-$CLUSTER" >/dev/null
 if [ -z "${SKIP_BUILD:-}" ]; then
-  docker build -t "$IMAGE_REPO:$IMAGE_TAG" --build-arg "COGNIVEX_GIT_COMMIT=$(git rev-parse HEAD)" .
+  docker build -t "$IMAGE_REPO:$IMAGE_TAG" --build-arg "PERSISTORA_GIT_COMMIT=$(git rev-parse HEAD)" .
 fi
 kind load docker-image "$IMAGE_REPO:$IMAGE_TAG" --name "$CLUSTER"
 
@@ -141,16 +141,16 @@ kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
 kubectl label namespace "$NS" --overwrite \
   pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
 ADMIN_TOKEN=$(openssl rand -hex 32)
-kubectl -n "$NS" create secret generic cognivex-db \
+kubectl -n "$NS" create secret generic persistora-db \
   --from-literal=superuser-password="$(openssl rand -hex 24)" \
   --from-literal=owner-password="$(openssl rand -hex 24)" \
   --from-literal=password="$(openssl rand -hex 24)" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n "$NS" create secret generic cognivex-admin \
+kubectl -n "$NS" create secret generic persistora-admin \
   --from-literal=admin-token="$ADMIN_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n "$NS" apply -f deploy/kubernetes/postgres-demo.yaml
-kubectl -n "$NS" get configmap cognivex-postgres-init -o jsonpath='{.data.roles\.sql\.in}' \
+kubectl -n "$NS" get configmap persistora-postgres-init -o jsonpath='{.data.roles\.sql\.in}' \
   | diff -u deploy/sql/roles.sql - || die "postgres-demo.yaml roles.sql copy is out of date"
-kubectl -n "$NS" rollout status statefulset/cognivex-postgres --timeout=300s
+kubectl -n "$NS" rollout status statefulset/persistora-postgres --timeout=300s
 
 # ---- 3. install ---------------------------------------------------------------------
 step "3. helm install (migration hook Job, wait-for-schema init container)"
@@ -192,8 +192,8 @@ api GET "/v1/memories/$MID" "$WKEY" >/dev/null || die "memory lost after app res
 
 # ---- 7. database restart ------------------------------------------------------------
 step "7. Database restart: pool recovers, data persists"
-kubectl -n "$NS" delete pod cognivex-postgres-0 --wait
-kubectl -n "$NS" rollout status statefulset/cognivex-postgres --timeout=300s
+kubectl -n "$NS" delete pod persistora-postgres-0 --wait
+kubectl -n "$NS" rollout status statefulset/persistora-postgres --timeout=300s
 wait_ready_replicas 1 120
 pf_start
 for _ in $(seq 1 30); do api GET "/v1/memories/$MID" "$WKEY" >/dev/null 2>&1 && break; sleep 2; done
@@ -211,8 +211,8 @@ step "9. Schema readiness metric on the metrics port"
 kubectl -n "$NS" port-forward "svc/$REL-metrics" "$METRICS_PORT:9090" >/tmp/mpf.log 2>&1 &
 MPF_PID=$!
 for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$METRICS_PORT/metrics" >/tmp/metrics.txt 2>/dev/null && break; sleep 1; done
-grep -q '^cognivex_schema_ready 1' /tmp/metrics.txt || die "schema_ready metric is not 1"
-grep -q '^cognivex_build_info{' /tmp/metrics.txt || die "build_info metric missing"
+grep -q '^persistora_schema_ready 1' /tmp/metrics.txt || die "schema_ready metric is not 1"
+grep -q '^persistora_build_info{' /tmp/metrics.txt || die "build_info metric missing"
 kill "$MPF_PID" 2>/dev/null || true; MPF_PID=""
 
 # ---- 10. scale out ----------------------------------------------------------------
@@ -235,13 +235,13 @@ done
 [ -n "$settled" ] || die "expected exactly 3 server pods before the outage: $(restart_counts | tr '
 ' ' ')"
 BEFORE=$(restart_counts)
-kubectl -n "$NS" scale statefulset/cognivex-postgres --replicas=0
-kubectl -n "$NS" wait --for=delete pod/cognivex-postgres-0 --timeout=120s
+kubectl -n "$NS" scale statefulset/persistora-postgres --replicas=0
+kubectl -n "$NS" wait --for=delete pod/persistora-postgres-0 --timeout=120s
 wait_ready_replicas 0 120
 echo "all API pods unready during outage; holding for 75s (> liveness window)"
 sleep 75
-kubectl -n "$NS" scale statefulset/cognivex-postgres --replicas=1
-kubectl -n "$NS" rollout status statefulset/cognivex-postgres --timeout=300s
+kubectl -n "$NS" scale statefulset/persistora-postgres --replicas=1
+kubectl -n "$NS" rollout status statefulset/persistora-postgres --timeout=300s
 wait_ready_replicas 3 240
 AFTER=$(restart_counts)
 [ "$BEFORE" = "$AFTER" ] || die "server containers restarted during DB outage: before=[$BEFORE] after=[$AFTER]"
@@ -251,24 +251,24 @@ echo "no restarts during outage: $AFTER"
 
 # ---- 12. network policy -----------------------------------------------------------
 step "12. NetworkPolicy enforcement"
-PG_IMAGE=$(kubectl -n "$NS" get statefulset cognivex-postgres -o jsonpath='{.spec.template.spec.containers[0].image}')
-# PostgreSQL accepts only Cognivex pods. Probes run as UID 10001, which has no passwd
+PG_IMAGE=$(kubectl -n "$NS" get statefulset persistora-postgres -o jsonpath='{.spec.template.spec.containers[0].image}')
+# PostgreSQL accepts only Persistora pods. Probes run as UID 10001, which has no passwd
 # entry in the postgres image: without -U, libpq cannot pick a default user and
 # pg_isready exits 3 ("no attempt") without connecting. Exit codes: 0 accepting,
 # 1 rejecting, 2 no response (dropped by the policy), 3 no attempt.
-PG_PROBE=(pg_isready -h cognivex-postgres -p 5432 -U cognivex -d cognivex -t 5)
-rc=$(probe_pod np-db-allowed '{ app.kubernetes.io/name: cognivex }' "$PG_IMAGE" "${PG_PROBE[@]}")
-[ "$rc" = "0" ] || die "Cognivex-labelled pod could not reach PostgreSQL (rc=$rc)"
+PG_PROBE=(pg_isready -h persistora-postgres -p 5432 -U cognivex -d cognivex -t 5)
+rc=$(probe_pod np-db-allowed '{ app.kubernetes.io/name: persistora-db }' "$PG_IMAGE" "${PG_PROBE[@]}")
+[ "$rc" = "0" ] || die "Persistora-labelled pod could not reach PostgreSQL (rc=$rc)"
 # Same command, other labels: must time out (2), not fail for any other reason.
 rc=$(probe_pod np-db-denied '{ app: np-probe }' "$PG_IMAGE" "${PG_PROBE[@]}")
 [ "$rc" = "2" ] || die "unlabelled pod: expected no response from PostgreSQL (2), got rc=$rc"
 # Restrict API ingress to labelled clients.
 helm_install --set replicaCount=3 \
-  --set-string 'networkPolicy.ingress.from[0].podSelector.matchLabels.cognivex-client=true'
+  --set-string 'networkPolicy.ingress.from[0].podSelector.matchLabels.persistora-client=true'
 URL="http://$REL.$NS.svc:8080"
-rc=$(probe_pod np-api-allowed '{ cognivex-client: "true" }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$URL" health)
+rc=$(probe_pod np-api-allowed '{ persistora-client: "true" }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/persistora --url "$URL" health)
 [ "$rc" = "0" ] || die "allowed client could not reach the API (rc=$rc)"
-rc=$(probe_pod np-api-denied '{ app: np-probe }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$URL" health)
+rc=$(probe_pod np-api-denied '{ app: np-probe }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/persistora --url "$URL" health)
 [ "$rc" != "0" ] || die "non-allowed client reached the API"
 kubectl -n "$NS" delete pod np-db-denied np-db-allowed np-api-allowed np-api-denied --ignore-not-found >/dev/null
 echo "network policies enforced"
@@ -283,13 +283,13 @@ docs = sys.stdin.read().split("\n---")
 mig = [d for d in docs if "name: '"$REL"'-migrate" in d]
 assert len(mig) == 1, "migration NetworkPolicy not rendered"
 print(mig[0])' | kubectl -n "$NS" apply -f - >/dev/null
-MIG_LABELS="{ app.kubernetes.io/name: cognivex, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: migration }"
+MIG_LABELS="{ app.kubernetes.io/name: persistora-db, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: migration }"
 rc=$(probe_pod np-mig-db "$MIG_LABELS" "$PG_IMAGE" "${PG_PROBE[@]}")
 [ "$rc" = "0" ] || die "migration-labelled pod could not reach PostgreSQL (rc=$rc)"
 # The API Service admits labelled clients only (see above); give the probe that label
 # too, so only the migration EGRESS policy can block it.
-MIG_CLIENT_LABELS="{ app.kubernetes.io/name: cognivex, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: migration, cognivex-client: \"true\" }"
-rc=$(probe_pod np-mig-api "$MIG_CLIENT_LABELS" "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$URL" health)
+MIG_CLIENT_LABELS="{ app.kubernetes.io/name: persistora-db, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: migration, persistora-client: \"true\" }"
+rc=$(probe_pod np-mig-api "$MIG_CLIENT_LABELS" "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/persistora --url "$URL" health)
 [ "$rc" != "0" ] || die "migration pod reached the API: egress is not restricted"
 kubectl -n "$NS" delete networkpolicy "$REL-migrate" >/dev/null
 kubectl -n "$NS" delete pod np-mig-db np-mig-api --ignore-not-found >/dev/null
@@ -316,7 +316,7 @@ helm test "$REL" -n "$NS" --timeout 3m
 step "14. Uninstall keeps the database; re-install serves existing data"
 helm uninstall "$REL" -n "$NS" --wait
 kubectl -n "$NS" get deploy "$REL" >/dev/null 2>&1 && die "deployment still present after uninstall"
-kubectl -n "$NS" get pvc data-cognivex-postgres-0 >/dev/null || die "database volume removed"
+kubectl -n "$NS" get pvc data-persistora-postgres-0 >/dev/null || die "database volume removed"
 helm_install
 wait_ready_replicas 1 180
 pf_start
@@ -326,12 +326,12 @@ echo "$SEARCH" | json "[h['memory']['id'] for h in d['results']]" | grep -q "$MI
 helm test "$REL" -n "$NS" --timeout 3m
 
 # ---- 15. Studio (optional component) ---------------------------------------------------
-# Runs when STUDIO_IMAGE is set (e.g. cognivex-studio:e2e). STUDIO_PLAYWRIGHT=1 also runs
+# Runs when STUDIO_IMAGE is set (e.g. persistora-studio:e2e). STUDIO_PLAYWRIGHT=1 also runs
 # the browser suite (studio/e2e) against the Studio Service through a port-forward.
 if [ -n "${STUDIO_IMAGE:-}" ]; then
   step "15. Studio from the chart: pod security, same-origin proxy, browser tests, NetworkPolicy"
   if [ -z "${SKIP_BUILD:-}" ]; then
-    docker build -f studio/Dockerfile -t "$STUDIO_IMAGE" --build-arg "COGNIVEX_GIT_COMMIT=$(git rev-parse HEAD)" .
+    docker build -f studio/Dockerfile -t "$STUDIO_IMAGE" --build-arg "PERSISTORA_GIT_COMMIT=$(git rev-parse HEAD)" .
   fi
   kind load docker-image "$STUDIO_IMAGE" --name "$CLUSTER"
   # The API trusts x-forwarded-for from the pod network (Kind: 10.244.0.0/16) so it sees
@@ -381,11 +381,11 @@ print("studio pod spec ok:", c["image"], r)'
   # Anything outside the proxied paths is the SPA, never the API (e.g. /metrics, /admin).
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$STUDIO_PORT/metrics")
   body=$(curl -s "http://127.0.0.1:$STUDIO_PORT/metrics")
-  echo "$body" | grep -q 'cognivex_' && die "Studio proxies /metrics (HTTP $code)"
+  echo "$body" | grep -q 'persistora_' && die "Studio proxies /metrics (HTTP $code)"
   echo "studio proxy ok"
 
   if [ -n "${STUDIO_PLAYWRIGHT:-}" ]; then
-    (cd studio && COGNIVEX_TEST_URL="http://127.0.0.1:$PF_PORT" COGNIVEX_TEST_ADMIN_TOKEN="$ADMIN_TOKEN" \
+    (cd studio && PERSISTORA_TEST_URL="http://127.0.0.1:$PF_PORT" PERSISTORA_TEST_ADMIN_TOKEN="$ADMIN_TOKEN" \
       STUDIO_BASE_URL="http://127.0.0.1:$STUDIO_PORT" CI=1 npx playwright test) || die "Studio browser tests failed"
     echo "studio browser tests passed against the Kubernetes deployment"
   fi
@@ -411,16 +411,16 @@ print("studio pod spec ok:", c["image"], r)'
   # chart adds), Studio to labelled clients. The CLI's `health` goes to /health, which
   # Studio proxies to the API, so a success crosses BOTH policies.
   helm_install "${STUDIO_ARGS[@]}" \
-    --set-string 'networkPolicy.ingress.from[0].podSelector.matchLabels.cognivex-client=true' \
+    --set-string 'networkPolicy.ingress.from[0].podSelector.matchLabels.persistora-client=true' \
     --set-string 'studio.networkPolicy.from[0].podSelector.matchLabels.studio-client=true'
   kubectl -n "$NS" rollout status "deploy/$REL-studio" --timeout=180s
   SURL="http://$REL-studio.$NS.svc:8080"
-  rc=$(probe_pod np-studio-allowed '{ studio-client: "true" }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$SURL" health)
+  rc=$(probe_pod np-studio-allowed '{ studio-client: "true" }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/persistora --url "$SURL" health)
   [ "$rc" = "0" ] || die "allowed client could not reach the API through Studio (rc=$rc)"
-  rc=$(probe_pod np-studio-denied '{ app: np-probe }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/cognivex --url "$SURL" health)
+  rc=$(probe_pod np-studio-denied '{ app: np-probe }' "$IMAGE_REPO:$IMAGE_TAG" /usr/local/bin/persistora --url "$SURL" health)
   [ "$rc" != "0" ] || die "non-allowed client reached Studio"
   # Studio's egress is DNS + API pods only: a pod with Studio's labels cannot reach PostgreSQL.
-  STUDIO_LABELS="{ app.kubernetes.io/name: cognivex, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: studio }"
+  STUDIO_LABELS="{ app.kubernetes.io/name: persistora-db, app.kubernetes.io/instance: $REL, app.kubernetes.io/component: studio }"
   rc=$(probe_pod np-studio-db "$STUDIO_LABELS" "$PG_IMAGE" "${PG_PROBE[@]}")
   [ "$rc" = "2" ] || die "Studio-labelled pod: expected no response from PostgreSQL (2), got rc=$rc"
   kubectl -n "$NS" delete pod np-studio-allowed np-studio-denied np-studio-db --ignore-not-found >/dev/null

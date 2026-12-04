@@ -6,10 +6,10 @@ body:
     attributes:
       value: |
         Proposals are weighed against the engineering contract in
-        [AGENTS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/AGENTS.md) (invariants in §2)
-        and the [roadmap](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/ROADMAP.md).
+        [AGENTS.md](https://github.com/persistora-labs/persistora-db/blob/main/AGENTS.md) (invariants in §2)
+        and the [roadmap](https://github.com/persistora-labs/persistora-db/blob/main/docs/ROADMAP.md).
         Larger design changes need an ADR in `docs/adr/`. Security issues go through
-        [SECURITY.md](https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md), not here.
+        [SECURITY.md](https://github.com/persistora-labs/persistora-db/blob/main/SECURITY.md), not here.
   - type: textarea
     id: problem
     attributes:

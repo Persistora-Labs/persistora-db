@@ -1,10 +1,10 @@
 //! Agent governance: listing, permissions, budgets, disable/enable, key rotation and
 //! revocation, audit trail, pre-authentication abuse protection, metrics exposure.
 
-use cognivex_client::Client;
-use cognivex_core::Role;
-use cognivex_core::api::*;
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::Role;
+use persistora_core::api::*;
+use persistora_tests::*;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -29,7 +29,7 @@ fn client(ts: &TestServer, key: &str) -> Client {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn admin_lists_and_reads_agents_others_cannot() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -96,7 +96,7 @@ async fn admin_lists_and_reads_agents_others_cannot() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn disable_enable_and_permission_changes_take_effect_immediately() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -193,7 +193,7 @@ async fn disable_enable_and_permission_changes_take_effect_immediately() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn key_rotation_and_revocation() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -287,7 +287,7 @@ async fn key_rotation_and_revocation() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn admins_cannot_lock_themselves_out_and_non_admins_cannot_manage() {
     let ts = start().await;
     let (admin, admin_key) = new_tenant_with_key(&ts).await;
@@ -344,7 +344,7 @@ async fn admins_cannot_lock_themselves_out_and_non_admins_cannot_manage() {
 /// the winner committed), 403 (its caller was disabled meanwhile) or 409 `last_admin`.
 async fn assert_one_winner_and_admin_survives(
     ts: &TestServer,
-    results: [Result<(), cognivex_client::ClientError>; 2],
+    results: [Result<(), persistora_client::ClientError>; 2],
     keys: [&str; 2],
 ) {
     let wins = results.iter().filter(|r| r.is_ok()).count();
@@ -366,7 +366,7 @@ async fn assert_one_winner_and_admin_survives(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_admin_changes_never_remove_every_admin() {
     let ts = start().await;
     for _ in 0..5 {
@@ -425,7 +425,7 @@ async fn concurrent_admin_changes_never_remove_every_admin() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn governance_actions_are_audited_without_secrets() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -495,7 +495,7 @@ async fn governance_actions_are_audited_without_secrets() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn repeated_auth_failures_are_rejected_before_credential_lookup() {
     let ts = start_with(Options {
         auth_failures_per_minute: 3,
@@ -563,13 +563,13 @@ async fn repeated_auth_failures_are_rejected_before_credential_lookup() {
         .await
         .unwrap();
     assert!(
-        metrics.contains("cognivex_preauth_rejected_total 3"),
+        metrics.contains("persistora_preauth_rejected_total 3"),
         "{metrics}"
     );
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn forwarded_header_from_untrusted_peer_cannot_evade_preauth_limit() {
     // The header is configured, but the connecting peer (loopback) is not a trusted
     // proxy: rotating X-Forwarded-For must not give the client fresh budgets.
@@ -604,7 +604,7 @@ async fn forwarded_header_from_untrusted_peer_cannot_evade_preauth_limit() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_failed_auth_cannot_overshoot_the_preauth_budget() {
     let ts = start_with(Options {
         auth_failures_per_minute: 5,
@@ -646,7 +646,7 @@ async fn concurrent_failed_auth_cannot_overshoot_the_preauth_budget() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn metrics_can_be_moved_off_the_api_listener() {
     let ts = start_with(Options {
         metrics_on_main_listener: false,
@@ -656,7 +656,7 @@ async fn metrics_can_be_moved_off_the_api_listener() {
     let r = reqwest::get(format!("{}/metrics", ts.base)).await.unwrap();
     assert_eq!(r.status(), 404);
     // The dedicated router serves it.
-    let app = cognivex_server::metrics_router(ts.state.clone());
+    let app = persistora_server::metrics_router(ts.state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let task = tokio::spawn(async move {
@@ -668,8 +668,8 @@ async fn metrics_can_be_moved_off_the_api_listener() {
         .text()
         .await
         .unwrap();
-    assert!(body.contains("cognivex_build_info"));
-    assert!(body.contains("cognivex_db_pool_max_connections"));
+    assert!(body.contains("persistora_build_info"));
+    assert!(body.contains("persistora_db_pool_max_connections"));
     let r = reqwest::get(format!("http://{addr}/v1/agents/me"))
         .await
         .unwrap();

@@ -1,10 +1,10 @@
 //! Security tests: authentication, authorization, tenant isolation (API and RLS),
 //! injection resistance, input limits and rate limiting.
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::{MemoryType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::{MemoryType, Role, Visibility};
+use persistora_tests::*;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -17,7 +17,7 @@ fn mem(content: &str) -> CreateMemoryRequest {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn authentication_required_and_validated() {
     let ts = start().await;
     let http = reqwest::Client::new();
@@ -53,7 +53,7 @@ async fn authentication_required_and_validated() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn cross_tenant_isolation_via_api() {
     let ts = start().await;
     let a = new_tenant(&ts).await;
@@ -129,7 +129,7 @@ async fn cross_tenant_isolation_via_api() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn request_supplied_identity_is_rejected() {
     let ts = start().await;
     let a = new_tenant(&ts).await;
@@ -159,7 +159,7 @@ async fn request_supplied_identity_is_rejected() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn role_and_visibility_enforcement() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -271,7 +271,7 @@ async fn role_and_visibility_enforcement() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn row_level_security_blocks_unfiltered_queries() {
     let ts = start().await;
     let a = new_tenant(&ts).await;
@@ -316,7 +316,7 @@ async fn row_level_security_blocks_unfiltered_queries() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn sql_injection_payloads_are_inert() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -363,7 +363,7 @@ async fn sql_injection_payloads_are_inert() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn input_limits_and_vector_validation() {
     let ts = start_with(Options {
         max_body_bytes: 256 * 1024,
@@ -448,7 +448,7 @@ async fn input_limits_and_vector_validation() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn rate_limit_enforced_per_agent() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -464,9 +464,9 @@ async fn rate_limit_enforced_per_agent() {
     let _ = Client::new(&ts.base);
 }
 
-fn status<T: std::fmt::Debug>(r: Result<T, cognivex_client::ClientError>) -> u16 {
+fn status<T: std::fmt::Debug>(r: Result<T, persistora_client::ClientError>) -> u16 {
     match r {
-        Err(cognivex_client::ClientError::Api { status, .. }) => status,
+        Err(persistora_client::ClientError::Api { status, .. }) => status,
         other => panic!("expected an API error, got {other:?}"),
     }
 }
@@ -482,7 +482,7 @@ async fn owner_and_peer(ts: &TestServer) -> (Client, Client, Client) {
 /// Review P1: content recorded while private must not leak to peers after the memory
 /// is later made tenant-visible (history, as-of reads and as-of search).
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn history_does_not_disclose_versions_recorded_while_private() {
     let ts = start().await;
     let (admin, a, b) = owner_and_peer(&ts).await;
@@ -538,7 +538,7 @@ async fn history_does_not_disclose_versions_recorded_while_private() {
 
 /// Review P1: making a memory private revokes peers' access to its history too.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn making_a_memory_private_revokes_historical_access() {
     let ts = start().await;
     let (_admin, a, b) = owner_and_peer(&ts).await;
@@ -592,7 +592,7 @@ async fn making_a_memory_private_revokes_historical_access() {
 
 /// Review P1: the runtime role cannot switch row-level security off for itself.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn runtime_role_cannot_bypass_or_alter_rls() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -643,7 +643,7 @@ async fn runtime_role_cannot_bypass_or_alter_rls() {
             "ALTER TABLE memories DISABLE ROW LEVEL SECURITY",
             "ALTER TABLE memories NO FORCE ROW LEVEL SECURITY",
             "DROP POLICY memories_tenant_isolation ON memories",
-            "CREATE TABLE cognivex_probe (x int)",
+            "CREATE TABLE persistora_probe (x int)",
             "DROP TRIGGER audit_events_no_update_delete ON audit_events",
         ] {
             assert!(

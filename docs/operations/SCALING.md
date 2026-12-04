@@ -4,7 +4,7 @@
 
 - **API tier**: stateless, horizontally scalable. Any replica can serve any request.
 - **PostgreSQL**: the single source of truth and the scaling limit (single primary).
-  Read replicas are not used by Cognivex in 0.2.
+  Read replicas are not used by Persistora in 0.2.
 - **Distributed mode** (sharding, multi-primary) is design-only (DISTRIBUTED_DESIGN.md).
 
 ## What is per replica
@@ -31,8 +31,8 @@ replicas_max × database.maxConnections + migration (2) + admin/maintenance head
 On RDS/Aurora the default `max_connections` is derived from instance memory (check the
 parameter group); HPA max 8 × 10 = 80 fits most instance classes. A small CNPG/demo instance
 with `max_connections = 100` fits at most ~8 replicas × 10. Watch
-`cognivex_db_pool_connections{state="in_use"}` and `cognivex_db_pool_acquire_duration_seconds`.
-Use PgBouncer in **transaction** mode only if you understand that Cognivex sets
+`persistora_db_pool_connections{state="in_use"}` and `persistora_db_pool_acquire_duration_seconds`.
+Use PgBouncer in **transaction** mode only if you understand that Persistora sets
 transaction-local settings (`SET LOCAL`, `set_config(..., true)`), which is compatible
 with transaction pooling; session pooling is not needed.
 

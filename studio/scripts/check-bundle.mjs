@@ -15,12 +15,12 @@ const files = [];
 
 const forbidden = [
   [/cvx_[0-9a-f]{64}/, "an agent API key"],
-  [/COGNIVEX_ADMIN_TOKEN/, "the operator token variable"],
+  [/PERSISTORA_ADMIN_TOKEN/, "the operator token variable"],
   [/VITE_[A-Z_]*(KEY|TOKEN|SECRET)/, "a build-time secret variable"],
   [/\.map$/, "a source map"],
 ];
 // Values of secrets present in the build environment must not appear either.
-const secretValues = ["COGNIVEX_ADMIN_TOKEN", "COGNIVEX_TEST_ADMIN_TOKEN", "COGNIVEX_STUDIO_TEST_KEY"]
+const secretValues = ["PERSISTORA_ADMIN_TOKEN", "PERSISTORA_TEST_ADMIN_TOKEN", "PERSISTORA_STUDIO_TEST_KEY"]
   .map((name) => [name, process.env[name]])
   .filter(([, v]) => v && v.length >= 16);
 

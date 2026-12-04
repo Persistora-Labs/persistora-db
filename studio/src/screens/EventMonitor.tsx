@@ -1,4 +1,4 @@
-import type { MemoryEvent } from "@cognivex/sdk";
+import type { MemoryEvent } from "@persistora-labs/sdk";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {

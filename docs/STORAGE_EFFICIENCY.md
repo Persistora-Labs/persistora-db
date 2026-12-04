@@ -7,7 +7,7 @@ are smoke results from a shared GitHub runner. The per-component figures are
 ## 1. What was measured
 
 The CI benchmark smoke job of PR #24 (run
-[47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245)) loaded
+[47123111245](https://github.com/persistora-labs/persistora-db/actions/runs/47123111245)) loaded
 20,000 records five times into fresh tenants. Each record had a short synthetic text
 and a client-supplied 384-d float32 embedding. After each mode the job measured the
 growth of `pg_total_relation_size` (heap, TOAST and every index) of `memories`,

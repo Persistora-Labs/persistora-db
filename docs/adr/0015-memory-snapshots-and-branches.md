@@ -8,7 +8,7 @@
 
 Agents want to reason about "the knowledge as it was" (reproducible context, audits,
 evaluations) and to try alternative knowledge without changing authoritative memory.
-Cognivex already keeps an append-only bitemporal history (ADR 0004): every mutation
+Persistora already keeps an append-only bitemporal history (ADR 0004): every mutation
 writes an immutable `memory_versions` row, and `as_of` search reads that history.
 
 The obvious design, "a snapshot is a timestamp and reads use `as_of`", is not durable:
@@ -40,8 +40,8 @@ item is four fixed-size columns.
   deleted, not expired at the capture time; non-admins: own or tenant-visible),
   narrowed by optional filters (memory types, user, owning agents, metadata
   containment, fact entity). Each item is the memory's current version.
-- **Quotas.** At most `COGNIVEX_MAX_SNAPSHOTS_PER_TENANT` (default 100) snapshots per
-  tenant and `COGNIVEX_MAX_SNAPSHOT_ITEMS` (default 10,000) items per snapshot. Creates
+- **Quotas.** At most `PERSISTORA_MAX_SNAPSHOTS_PER_TENANT` (default 100) snapshots per
+  tenant and `PERSISTORA_MAX_SNAPSHOT_ITEMS` (default 10,000) items per snapshot. Creates
   for one tenant are serialized by a transaction-scoped advisory lock, so concurrent
   creates cannot exceed the quota. A capture above the item limit fails with
   `400 snapshot_too_large` and writes nothing. Narrow it with filters.
@@ -132,7 +132,7 @@ memory. User guide: [BRANCHES.md](../BRANCHES.md).
   search, context and paging reuse the snapshot read path and the same per-item
   authorization (`can_read_version` now, plus re-opening the branch and its snapshot on
   every call).
-- **Comparison** is a pure, property-tested function (`cognivex-core::branches`) over base,
+- **Comparison** is a pure, property-tested function (`persistora-core::branches`) over base,
   branch and current memory, field by field. States: `ready`, `rebasable` (memory moved,
   but not in a field the branch changed), `conflict`, `stale` (a hide whose memory moved),
   `unavailable`, `applied`. The first design allowed only `ready`. Approving `rebasable`

@@ -15,7 +15,7 @@ These rules are restated from [AGENTS.md](../AGENTS.md) and the launch brief:
 - **The maintainer decides releases and merges.** Agents never merge, tag, publish
   packages or releases, change package visibility, or edit rulesets. Promotional content is
   never posted automatically.
-- **Storage is honest.** Cognivex runs on PostgreSQL + pgvector. It is not an independent
+- **Storage is honest.** Persistora runs on PostgreSQL + pgvector. It is not an independent
   storage engine. This sprint has no custom engine, no Raft and no distributed
   transactions.
 - **Claims need evidence.** Never claim customers, revenue, funding, SOC 2, production
@@ -34,14 +34,14 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 
 | # | Item | Status | Evidence / next action |
 |---|---|---|---|
-| 0.1 | PR #2 review fixes: trusted proxies, pre-auth race, last-admin race, schema readiness, NetworkPolicy strict mode, Kind e2e steps 1–14 | done | Merged as `de75741`; CI [run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827) |
-| 0.2 | Release dry run: native amd64/arm64 builds, smoke tests, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the **packaged** chart; draft-release asset fix | done | PR #3 merged as `a22988a`; dry run [46949932671](https://github.com/vsakati6691/COGNIVEX/actions/runs/46949932671) green. Re-runs on `fix/alpha-release-readiness` at 0.3.0-alpha.1 |
-| 0.3 | Ineffective negated CI guards (`! cmd` under `set -e`) | done | PR #3; `main` CI [46970575183](https://github.com/vsakati6691/COGNIVEX/actions/runs/46970575183) green with explicit guards |
-| 0.4 | v0.3 review: P1 mixed-version fact-history loss, P1 backup role, P2 superseded validity, P3 graph truncation; version sync | done | PR #5 merged as `cf1aec4`; `main` CI [47001159494](https://github.com/vsakati6691/COGNIVEX/actions/runs/47001159494) |
+| 0.1 | PR #2 review fixes: trusted proxies, pre-auth race, last-admin race, schema readiness, NetworkPolicy strict mode, Kind e2e steps 1–14 | done | Merged as `de75741`; CI [run 46934938827](https://github.com/persistora-labs/persistora-db/actions/runs/46934938827) |
+| 0.2 | Release dry run: native amd64/arm64 builds, smoke tests, SBOM, CVE gate, digest pin, `helm package`, Kind e2e of the **packaged** chart; draft-release asset fix | done | PR #3 merged as `a22988a`; dry run [46949932671](https://github.com/persistora-labs/persistora-db/actions/runs/46949932671) green. Re-runs on `fix/alpha-release-readiness` at 0.3.0-alpha.1 |
+| 0.3 | Ineffective negated CI guards (`! cmd` under `set -e`) | done | PR #3; `main` CI [46970575183](https://github.com/persistora-labs/persistora-db/actions/runs/46970575183) green with explicit guards |
+| 0.4 | v0.3 review: P1 mixed-version fact-history loss, P1 backup role, P2 superseded validity, P3 graph truncation; version sync | done | PR #5 merged as `cf1aec4`; `main` CI [47001159494](https://github.com/persistora-labs/persistora-db/actions/runs/47001159494) |
 | 0.4a | Studio in the release (image + chart component) and in the Kind e2e; SDK publish workflow (dry run); single maintainer release checklist | done | PR #8 merged as `398f89c` |
-| 0.4b | Fail-closed release pre-flight, chart provenance, npm guards, checklist for PyPI `0.3.0a1` / npm `0.3.0-alpha.1` | done | PR #14 merged as `35c09b8`: CI 18/18, release dry run [47036788177](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788177) 7/7 |
+| 0.4b | Fail-closed release pre-flight, chart provenance, npm guards, checklist for PyPI `0.3.0a1` / npm `0.3.0-alpha.1` | done | PR #14 merged as `35c09b8`: CI 18/18, release dry run [47036788177](https://github.com/persistora-labs/persistora-db/actions/runs/47036788177) 7/7 |
 | 0.5 | Tag `v0.3.0-alpha.1` and run `release.yml` (push, attest, sign, chart OCI, anonymous pull) | blocked (maintainer) | After 0.4 is green and merged. Then make the GHCR packages public and re-run `verify` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)) |
-| 0.6 | Fresh install of the published chart from `oci://ghcr.io/vsakati6691/charts/cognivex` with the published image | open | After 0.5: `CHART=oci://… bash scripts/k8s-e2e.sh` with the registry image |
+| 0.6 | Fresh install of the published chart from `oci://ghcr.io/persistora-labs/charts/persistora-db` with the published image | open | After 0.5: `CHART=oci://… bash scripts/k8s-e2e.sh` with the registry image |
 
 ## P1: correctness and operations
 
@@ -88,7 +88,7 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
 
 | # | Item | Status |
 |---|---|---|
-| 5.1 | 100K benchmarks on documented hardware; plain pgvector baseline; unfavorable results included | in review (PR #19: 100K vs plain pgvector and Qdrant on one shared runner; Cognivex slower; dedicated hardware still open). Earlier CI smoke: strategy comparison (run 47007386550) and Cognivex vs Qdrant on one runner (runs 47010965927, 47013000215; Qdrant faster; recorded with caveats in BENCHMARKS.md §5) |
+| 5.1 | 100K benchmarks on documented hardware; plain pgvector baseline; unfavorable results included | in review (PR #19: 100K vs plain pgvector and Qdrant on one shared runner; Persistora slower; dedicated hardware still open). Earlier CI smoke: strategy comparison (run 47007386550) and Persistora vs Qdrant on one runner (runs 47010965927, 47013000215; Qdrant faster; recorded with caveats in BENCHMARKS.md §5) |
 | 5.2 | Competitive analysis refresh, sourced and dated | done (PR #4; launch refresh §9 in PR #11) |
 | 5.3 | Static site (deploying it needs maintainer approval) | in review (PR #18: 21 pages, build green; not deployed) |
 | 5.6 | Three use-case demos (synthetic, offline, tested) | done (PR #15 merged as `1b16d99`) |
@@ -105,7 +105,7 @@ Status values used below: `done` (merged, with evidence), `in review` (PR open),
     - The synthetic fixture packs 3/3 facts at 400 tokens with `compact`.
     - Defaults are unchanged.
     - The 0.75 target is not reached.
-  - #19: 100K scale benchmark, Cognivex vs plain pgvector vs Qdrant, all on one runner. Cognivex is slower; filtered `auto` has an open latency anomaly.
+  - #19: 100K scale benchmark, Persistora vs plain pgvector vs Qdrant, all on one runner. Persistora is slower; filtered `auto` has an open latency anomaly.
   - #20: adversarial security tests and two P3 fixes.
   - #15: demos. #17: launch kit. #18: website (not deployed).
   - #14: release pre-flight and provenance. **Release is NO-GO until maintainer setup** (RELEASE_CHECKLIST.md).

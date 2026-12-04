@@ -1,11 +1,11 @@
-// Live integration tests against a running Cognivex server. Skipped unless
-// COGNIVEX_TEST_URL and COGNIVEX_TEST_ADMIN_TOKEN are set (CI sets both). Each run creates
+// Live integration tests against a running Persistora server. Skipped unless
+// PERSISTORA_TEST_URL and PERSISTORA_TEST_ADMIN_TOKEN are set (CI sets both). Each run creates
 // its own tenant, so it never touches other data.
 import { beforeAll, describe, expect, it } from "vitest";
-import { CognivexApiError, CognivexClient, type Memory } from "../../src/index.js";
+import { PersistoraApiError, PersistoraClient, type Memory } from "../../src/index.js";
 
-const URL_ = process.env.COGNIVEX_TEST_URL;
-const ADMIN = process.env.COGNIVEX_TEST_ADMIN_TOKEN;
+const URL_ = process.env.PERSISTORA_TEST_URL;
+const ADMIN = process.env.PERSISTORA_TEST_ADMIN_TOKEN;
 const live = Boolean(URL_ && ADMIN);
 
 const fact = (value: string) => ({ entity: "customer:acme", attribute: "billing_preference", value });
@@ -15,20 +15,20 @@ async function status(p: Promise<unknown>): Promise<number | undefined> {
     await p;
     return undefined;
   } catch (e) {
-    if (e instanceof CognivexApiError) return e.status;
+    if (e instanceof PersistoraApiError) return e.status;
     throw e;
   }
 }
 
 describe.runIf(live)("live server", () => {
-  let admin: CognivexClient;
-  let a: CognivexClient;
-  let b: CognivexClient;
-  let reader: CognivexClient;
+  let admin: PersistoraClient;
+  let a: PersistoraClient;
+  let b: PersistoraClient;
+  let reader: PersistoraClient;
   let aId: string;
 
   beforeAll(async () => {
-    const op = new CognivexClient({ baseUrl: URL_!, adminToken: ADMIN! });
+    const op = new PersistoraClient({ baseUrl: URL_!, adminToken: ADMIN! });
     expect(await op.ready()).toBe(true);
     const t = await op.admin.createTenant({ name: `ts-sdk-${Date.now()}-${Math.random().toString(16).slice(2, 8)}` });
     admin = op.withApiKey(t.api_key);

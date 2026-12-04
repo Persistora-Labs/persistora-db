@@ -10,7 +10,7 @@ proposal [DESIGN_PARTNER_PROGRAM.md](../DESIGN_PARTNER_PROGRAM.md).
 
 ## 1. What this is
 
-Cognivex `v0.3.0-alpha.1` is an **alpha**: open-source (Apache-2.0), governed memory
+Persistora `v0.3.0-alpha.1` is an **alpha**: open-source (Apache-2.0), governed memory
 infrastructure for AI agents, running on PostgreSQL + pgvector. It is **not
 production-ready**. We are looking for a small number of teams that run, or plan to
 run, several AI agents sharing facts that change over time, and that will tell us
@@ -30,7 +30,7 @@ honestly what works and what blocks them.
 - Direct access to the maintainers for the duration of the program (channel agreed at
   the intro call).
 - Influence on the roadmap: issues are prioritized by how badly they block you.
-- Help integrating Cognivex with your agent framework (SDKs, MCP); generic fixes go
+- Help integrating Persistora with your agent framework (SDKs, MCP); generic fixes go
   upstream into the open-source repository.
 - Security fixes on the **same terms as everyone else** ([SECURITY.md](../../../SECURITY.md));
   there is no private early access.
@@ -39,7 +39,7 @@ honestly what works and what blocks them.
 
 ## 4. What we ask
 
-- Run Cognivex **on your own infrastructure** against **synthetic or anonymized** data.
+- Run Persistora **on your own infrastructure** against **synthetic or anonymized** data.
 - Three structured conversations (weeks 0, 4 and 7) and honest written feedback,
   including what you dislike.
 - Permission to turn generic findings into public GitHub issues, with no identifying
@@ -62,9 +62,9 @@ honestly what works and what blocks them.
 ## 6. Getting started (week 1)
 
 1. Read [QUICKSTART.md](../../QUICKSTART.md) and run `bash scripts/quickstart.sh`
-   (Docker Compose; PostgreSQL + Cognivex + Studio with a seeded demo).
+   (Docker Compose; PostgreSQL + Persistora + Studio with a seeded demo).
 2. Follow [DEMO.md](../../DEMO.md) in Studio at http://127.0.0.1:3000.
-3. Create one agent per real agent you have (`cognivex agent create --name … --role writer`)
+3. Create one agent per real agent you have (`persistora agent create --name … --role writer`)
    so each gets its own key and permissions. Never share one key between agents.
 4. Pick an integration path: [INTEGRATIONS.md](../../INTEGRATIONS.md) (MCP, Python,
    TypeScript, OpenAI-compatible embeddings, LangGraph recipe). Note that the LangGraph
@@ -75,9 +75,9 @@ honestly what works and what blocks them.
 
 ## 7. Security and data handling
 
-- **We never receive your data.** You run Cognivex yourself. We do not ask for, and
+- **We never receive your data.** You run Persistora yourself. We do not ask for, and
   will not accept, memories, keys, database dumps or production logs.
-- **No telemetry.** Cognivex, Studio and the SDKs send nothing to the maintainers.
+- **No telemetry.** Persistora, Studio and the SDKs send nothing to the maintainers.
 - **Bug reports use synthetic reproductions.** Issues and messages must never contain
   API keys, tokens, real memory content or personal data. Redact request ids only if
   they could identify you; they contain no content.
@@ -104,7 +104,7 @@ You can leave at any time, for any reason, with no obligation.
   edit them; we will remove anything identifying.
 - **Your code:** integration code you wrote is yours. Generic fixes already merged
   upstream stay Apache-2.0.
-- **The software:** Cognivex stays Apache-2.0. Leaving the program does not change your
+- **The software:** Persistora stays Apache-2.0. Leaving the program does not change your
   right to use it.
 
 ## 9. Contact

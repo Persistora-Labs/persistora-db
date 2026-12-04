@@ -8,11 +8,11 @@ Reporting vulnerabilities: [SECURITY.md](../SECURITY.md). Threats and mitigation
 
 | Principal | Credential | Can do |
 |---|---|---|
-| Operator | `COGNIVEX_ADMIN_TOKEN` (≥32 chars; admin API disabled if unset) | `POST /v1/admin/tenants` only |
+| Operator | `PERSISTORA_ADMIN_TOKEN` (≥32 chars; admin API disabled if unset) | `POST /v1/admin/tenants` only |
 | Agent (role `admin`) | API key | Everything in its tenant: create agents, read/modify any memory, purge |
 | Agent (role `writer`) | API key | Create memories; read own + `tenant` memories; modify/delete own |
 | Agent (role `reader`) | API key | Read own + `tenant` memories; search; no writes |
-| Metrics scraper | `COGNIVEX_METRICS_TOKEN` (≥16 chars) if set | `GET /metrics` |
+| Metrics scraper | `PERSISTORA_METRICS_TOKEN` (≥16 chars) if set | `GET /metrics` |
 
 Disabled agents and revoked keys are rejected on the next request (no caching).
 
@@ -76,7 +76,7 @@ Disabled agents and revoked keys are rejected on the next request (no caching).
      the same validation and authorization ([AI_PROVIDER_MODEL.md](AI_PROVIDER_MODEL.md)).
 
 The application database role must **not** be a superuser or have `BYPASSRLS`
-(superusers bypass RLS even when FORCEd). `cognivex-server serve` checks the connected
+(superusers bypass RLS even when FORCEd). `persistora-server serve` checks the connected
 role at startup and refuses to run if it is either.
 
 ### Database roles (least privilege)
@@ -85,8 +85,8 @@ role at startup and refuses to run if it is either.
 
 | Role | Used by | Privileges |
 |---|---|---|
-| `cognivex_owner` | `cognivex-server migrate` only | Owns all tables (CREATE on schema) |
-| `cognivex` | `cognivex-server serve` | CONNECT, schema USAGE, SELECT/INSERT/UPDATE/DELETE on tables, `audit_events` INSERT/SELECT only |
+| `cognivex_owner` | `persistora-server migrate` only | Owns all tables (CREATE on schema) |
+| `cognivex` | `persistora-server serve` | CONNECT, schema USAGE, SELECT/INSERT/UPDATE/DELETE on tables, `audit_events` INSERT/SELECT only |
 
 The runtime role does not own any table, so it cannot disable or drop RLS policies,
 drop the audit trigger or create objects. There is **no RLS bypass** of any kind:
@@ -108,15 +108,15 @@ query ≤1024 chars, limit ≤100, body ≤1 MiB), NUL bytes rejected, all SQL p
   per-agent `statement_timeout`; request deadline; body limit.
 - **Pre-authentication limiter**: failed authentications (malformed or unknown API keys,
   wrong operator token) are counted per client IP; after
-  `COGNIVEX_AUTH_FAILURES_PER_MINUTE` (default 120) further requests from that IP get
+  `PERSISTORA_AUTH_FAILURES_PER_MINUTE` (default 120) further requests from that IP get
   429 **before** any key lookup or body parsing, including on `/v1/admin/tenants`
-  (metric `cognivex_preauth_rejected_total`). Each attempt reserves budget atomically
+  (metric `persistora_preauth_rejected_total`). Each attempt reserves budget atomically
   before the key lookup and is refunded unless it fails, so concurrent attempts cannot
   overshoot the budget. Tracking is bounded (100k IPs); clients without failures are not
   tracked.
-- **Client IP and proxies**: the client IP is the TCP peer. `COGNIVEX_CLIENT_IP_HEADER`
+- **Client IP and proxies**: the client IP is the TCP peer. `PERSISTORA_CLIENT_IP_HEADER`
   (e.g. `x-forwarded-for`) is honored only for connections whose TCP peer is in
-  `COGNIVEX_TRUSTED_PROXIES` (CIDRs; required with the header, the server refuses to
+  `PERSISTORA_TRUSTED_PROXIES` (CIDRs; required with the header, the server refuses to
   start otherwise). The header list is walked right to left skipping trusted proxies;
   the first untrusted address is the client. A client that reaches pods directly cannot
   choose its identity by sending the header (`forwarded_header_from_untrusted_peer_*`
@@ -127,7 +127,7 @@ query ≤1024 chars, limit ≤100, body ≤1 MiB), NUL bytes rejected, all SQL p
 
 ## 6. Audit
 
-`audit_events` records creates, reads (if `COGNIVEX_AUDIT_READS=true`), searches,
+`audit_events` records creates, reads (if `PERSISTORA_AUDIT_READS=true`), searches,
 updates, deletes, purges, expiry, tenant/agent creation and denials, with the request id.
 Details never include memory content. A trigger blocks UPDATE/DELETE on the table;
 a database superuser can still alter it — ship audit rows to external storage if you
@@ -136,12 +136,12 @@ need tamper evidence.
 ## 7. Transport and secrets
 
 - TLS serving: `tls` cargo feature (enabled in the container image;
-  `COGNIVEX_TLS_CERT`/`COGNIVEX_TLS_KEY`). Built, linted and unit-tested in CI; HTTPS
+  `PERSISTORA_TLS_CERT`/`PERSISTORA_TLS_KEY`). Built, linted and unit-tested in CI; HTTPS
   serving end to end is not yet covered by an automated test. Recommended: terminate TLS
   at the ingress/load balancer.
 - TLS to PostgreSQL: use `sslmode=verify-full` with a CA bundle (the Helm chart mounts it
-  at `/etc/cognivex/db-ca/ca.crt` and adds `sslrootcert`).
-- `/metrics` can be served on a separate listener (`COGNIVEX_METRICS_BIND`; the Helm
+  at `/etc/persistora/db-ca/ca.crt` and adds `sslrootcert`).
+- `/metrics` can be served on a separate listener (`PERSISTORA_METRICS_BIND`; the Helm
   chart always does), so it is never reachable through the API port or Ingress;
   optionally bearer-token protected.
 - Kubernetes: restricted Pod Security (non-root, read-only root FS, no capabilities,
@@ -167,13 +167,13 @@ need tamper evidence.
   (migration `20261202000004_runtime_privileges.sql`, DB test
   `database_role_privileges_are_least_privilege`).
 - **Audit tamper evidence**: the owner role and superusers can alter `audit_events`;
-  `cognivex-server prune-audit` (owner role) deletes old events and records an
+  `persistora-server prune-audit` (owner role) deletes old events and records an
   `audit.prune` event. Ship events externally if you need tamper evidence.
 - **Per-replica limits** (§5).
 
 ## 9. Not provided
 
-Token issuance (Cognivex accepts OIDC access tokens as a resource server since Phase 10,
-see AUTHENTICATION.md, but is not an identity provider), mTLS, encryption at rest managed by Cognivex (use disk/PostgreSQL-level
+Token issuance (Persistora accepts OIDC access tokens as a resource server since Phase 10,
+see AUTHENTICATION.md, but is not an identity provider), mTLS, encryption at rest managed by Persistora (use disk/PostgreSQL-level
 encryption), field-level encryption, fine-grained ACLs beyond private/tenant, external
 audit sinks, globally shared rate limiting.

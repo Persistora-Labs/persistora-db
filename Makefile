@@ -11,25 +11,25 @@ lint:
 test:
 	cargo test --workspace
 
-# Requires COGNIVEX_TEST_DATABASE_URL pointing at a NON-superuser role.
+# Requires PERSISTORA_TEST_DATABASE_URL pointing at a NON-superuser role.
 test-db:
-	cargo test -p cognivex-tests -- --include-ignored
+	cargo test -p persistora-tests -- --include-ignored
 
 build:
-	cargo build --release -p cognivex-server -p cognivex-cli -p cognivex-mcp
+	cargo build --release -p persistora-server -p persistora-cli -p persistora-mcp
 
 e2e:
-	cargo build -p cognivex-server -p cognivex-cli -p cognivex-mcp
+	cargo build -p persistora-server -p persistora-cli -p persistora-mcp
 	bash scripts/e2e.sh
 
 openapi:
-	cargo run -q -p cognivex-server -- openapi > docs/api/openapi.json
+	cargo run -q -p persistora-server -- openapi > docs/api/openapi.json
 
 py-test:
 	python3 -m unittest discover -s sdk/python/tests -v
 
 docker:
-	docker build -t cognivex:local .
+	docker build -t persistora:local .
 
 up:
 	docker compose up -d --build

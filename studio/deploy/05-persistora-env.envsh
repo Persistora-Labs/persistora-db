@@ -1,0 +1,13 @@
+# Sourced by the nginx image entrypoint (/docker-entrypoint.d/*.envsh) before the
+# templates are rendered. PERSISTORA_API_UPSTREAM wins; the pre-rebrand name
+# COGNIVEX_API_UPSTREAM is still accepted (docs/REBRANDING.md); the default is the
+# Compose service http://persistora:8080. Only the variable name is ever printed.
+if [ -z "${PERSISTORA_API_UPSTREAM:-}" ]; then
+  if [ -n "${COGNIVEX_API_UPSTREAM:-}" ]; then
+    echo "warning: COGNIVEX_API_UPSTREAM is deprecated; set PERSISTORA_API_UPSTREAM instead (the old name still works)" >&2
+    PERSISTORA_API_UPSTREAM=$COGNIVEX_API_UPSTREAM
+  else
+    PERSISTORA_API_UPSTREAM=http://persistora:8080
+  fi
+  export PERSISTORA_API_UPSTREAM
+fi

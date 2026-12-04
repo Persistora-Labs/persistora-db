@@ -11,7 +11,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
 const dist = resolve(process.cwd(), "dist");
-const rawBase = process.env.COGNIVEX_BASE ?? "/COGNIVEX";
+const rawBase = process.env.PERSISTORA_BASE ?? "/persistora-db";
 const base = rawBase === "" || rawBase === "/" ? "/" : `/${rawBase.replace(/^\/+|\/+$/g, "")}/`;
 
 const REQUIRED = [
@@ -36,9 +36,10 @@ const REQUIRED = [
   "demo/",
   "docs/",
 ];
-const HEADLINE = "Memory infrastructure for autonomous AI.";
+const HEADLINE = "Persistora DB";
+const TAGLINE = "The database for autonomous intelligence.";
 const MESSAGE =
-  "Give AI agents persistent, governed and temporally aware memory with explainable retrieval and self-hosted infrastructure.";
+  "Persistent, governed and temporally aware memory infrastructure for AI agents.";
 
 const problems = [];
 const fail = (msg) => problems.push(msg);
@@ -66,6 +67,7 @@ for (const extra of ["robots.txt", "sitemap-index.xml", "404.html", "favicon.svg
 
 const home = existsSync(join(dist, "index.html")) ? readFileSync(join(dist, "index.html"), "utf8") : "";
 if (!home.includes(HEADLINE)) fail("homepage: headline missing or changed");
+if (!home.includes(TAGLINE)) fail("homepage: tagline missing or changed");
 if (!home.includes(MESSAGE)) fail("homepage: supporting message missing or changed");
 for (const action of ["Get started", "View GitHub repository", "Explore documentation", "See product demo"]) {
   if (!home.includes(action)) fail(`homepage: action "${action}" missing`);

@@ -9,24 +9,34 @@ Background and failure handling: [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 
 | Artifact | Where | Built by | Integrity |
 |---|---|---|---|
-| Cognivex DB image, linux/amd64 + linux/arm64 (native runners) | `ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1` | `release.yml` (tag) | cosign keyless signature, GitHub build-provenance attestation, BuildKit SLSA provenance + SBOM, SPDX SBOM release asset |
-| Cognivex Studio image, linux/amd64 + linux/arm64 (native runners) | `ghcr.io/vsakati6691/cognivex-studio:0.3.0-alpha.1` | `release.yml` (tag) | same as above |
-| Helm chart, both image digests pinned in its defaults | `oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1` | `release.yml` (tag) | cosign keyless signature on the OCI digest, build-provenance attestation on the `.tgz` |
+| Persistora DB image, linux/amd64 + linux/arm64 (native runners) | `ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1` | `release.yml` (tag) | cosign keyless signature, GitHub build-provenance attestation, BuildKit SLSA provenance + SBOM, SPDX SBOM release asset |
+| Persistora Studio image, linux/amd64 + linux/arm64 (native runners) | `ghcr.io/persistora-labs/persistora-studio:0.3.0-alpha.1` | `release.yml` (tag) | same as above |
+| Helm chart, both image digests pinned in its defaults | `oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1` | `release.yml` (tag) | cosign keyless signature on the OCI digest, build-provenance attestation on the `.tgz` |
 | SBOMs (SPDX), chart `.tgz` | **draft** GitHub release assets | `release.yml` (tag) | |
-| Python SDK `cognivex==0.3.0a1` | PyPI | `publish-packages.yml` (manual, from the tag) | trusted publishing (OIDC) + PyPI attestations |
-| TypeScript SDK `@cognivex/sdk@0.3.0-alpha.1` (dist-tag `next`) | npm | by hand for this first version (see §1.4), `publish-packages.yml` afterwards | trusted publishing + npm provenance from the second version on |
+| Python SDK `persistora==0.3.0a1` | PyPI | `publish-packages.yml` (manual, from the tag) | trusted publishing (OIDC) + PyPI attestations |
+| TypeScript SDK `@persistora-labs/sdk@0.3.0-alpha.1` (dist-tag `next`) | npm | by hand for this first version (see §1.4), `publish-packages.yml` afterwards | trusted publishing + npm provenance from the second version on |
 
 Nothing needs a repository secret: images and chart use `GITHUB_TOKEN` and keyless
 Sigstore signing; PyPI and npm use OIDC trusted publishing.
 
-## 0. Which commit to release (maintainer decision, updated 2026-12-03, Phase 9)
+## 0. Which commit to release (maintainer decision, updated 2026-12-04, rebrand)
+
+> **Rebrand (2026-12-04).** The project is now Persistora DB, at
+> `persistora-labs/persistora-db` once the maintainer transfers it. `79906f0` predates the
+> rebrand. The rebranded `v0.3.0-alpha.1` candidate is cut from it on `release/v0.3`
+> and recorded in `main`'s history without relaxing the pre-flight:
+> [REBRANDING.md §5](REBRANDING.md#5-release-readiness-v030-alpha1). Everything below
+> still applies, with that candidate's SHA in place of `79906f0`. Transfer the repository
+> and create the environments first ([REBRANDING.md §4](REBRANDING.md#4-organization-migration-maintainer-only-do-not-let-an-agent-do-this)).
+
+### Earlier decision (2026-12-03, Phase 9)
 
 Verified on 2026-12-03 (Phase 9 baseline):
 
 | Commit | What it is | CI | Release dry run on this exact SHA |
 |---|---|---|---|
-| `79906f08a4717d48dc562e9c119846f0203e3a0e` | Phase 7 release candidate (merged as PR #29), on `main` (`compare main...79906f0` → `behind`) | [47199393798](https://github.com/vsakati6691/COGNIVEX/actions/runs/47199393798) success | **none yet.** [47189699557](https://github.com/vsakati6691/COGNIVEX/actions/runs/47189699557) passed on `999ae1a`, whose tree is identical, but the pre-flight requires the exact SHA |
-| `f9382292de2b804fef2fdf20966860a1d5d1e895` | `main` after Phase 8 (PR #33, which contains #30–#32): adds the experimental SQL subset, change feed and lifecycle | [47257193118](https://github.com/vsakati6691/COGNIVEX/actions/runs/47257193118) success | none yet (the Phase 8 PR dry run [47214791168](https://github.com/vsakati6691/COGNIVEX/actions/runs/47214791168) ran on the PR head) |
+| `79906f08a4717d48dc562e9c119846f0203e3a0e` | Phase 7 release candidate (merged as PR #29), on `main` (`compare main...79906f0` → `behind`) | [47199393798](https://github.com/persistora-labs/persistora-db/actions/runs/47199393798) success | **none yet.** [47189699557](https://github.com/persistora-labs/persistora-db/actions/runs/47189699557) passed on `999ae1a`, whose tree is identical, but the pre-flight requires the exact SHA |
+| `f9382292de2b804fef2fdf20966860a1d5d1e895` | `main` after Phase 8 (PR #33, which contains #30–#32): adds the experimental SQL subset, change feed and lifecycle | [47257193118](https://github.com/persistora-labs/persistora-db/actions/runs/47257193118) success | none yet (the Phase 8 PR dry run [47214791168](https://github.com/persistora-labs/persistora-db/actions/runs/47214791168) ran on the PR head) |
 
 Both commits carry version `0.3.0-alpha.1` everywhere (`scripts/check-versions.sh`).
 Phase 9 (snapshots, new MCP tools, flagship example) is **v0.4 experimental work** on
@@ -44,7 +54,7 @@ SHA=79906f08a4717d48dc562e9c119846f0203e3a0e
 git push origin "$SHA:refs/heads/release/v0.3"          # maintenance branch (maintainer)
 gh workflow run release-dry-run.yml --ref release/v0.3
 gh run list --workflow release-dry-run.yml --commit "$SHA" --limit 1 --json databaseId,status
-GITHUB_REPOSITORY=vsakati6691/COGNIVEX bash scripts/ci/release-preflight.sh "$SHA" release pypi npm
+GITHUB_REPOSITORY=persistora-labs/persistora-db bash scripts/ci/release-preflight.sh "$SHA" release pypi npm
 ```
 
 Then continue at §2 with `SHA` set as above (not `origin/main`), and tag in §3. Later
@@ -68,7 +78,7 @@ in the alpha. Choose this only if you want them in it.
 
 `release.yml` and `publish-packages.yml` run `scripts/ci/release-preflight.sh` first and
 **stop** unless this section is done. As of 2026-12-02 the repository has **no**
-environments (`gh api repos/vsakati6691/COGNIVEX/environments` → `total_count: 0`);
+environments (`gh api repos/persistora-labs/persistora-db/environments` → `total_count: 0`);
 without the pre-flight GitHub would create them on first use with no protection.
 
 ### 1.1 Environments
@@ -84,7 +94,7 @@ Settings → Environments → New environment, three times: `release`, `pypi`, `
 Check (prints one line per environment with `required_reviewers` and a non-null policy):
 
 ```bash
-gh api repos/vsakati6691/COGNIVEX/environments \
+gh api repos/persistora-labs/persistora-db/environments \
   --jq '.environments[] | {name, rules: [.protection_rules[].type], policy: .deployment_branch_policy}'
 ```
 
@@ -103,10 +113,10 @@ Verified against <https://docs.pypi.org/trusted-publishers/creating-a-project-th
 on 2026-12-02. On pypi.org → your account → Publishing → "Add a new pending publisher" →
 GitHub:
 
-- [ ] PyPI project name `cognivex`, owner `vsakati6691`, repository `COGNIVEX`, workflow
+- [ ] PyPI project name `persistora`, owner `persistora-labs`, repository `persistora-db`, workflow
       `publish-packages.yml`, environment `pypi`.
-- [ ] A pending publisher does **not** reserve the name; if someone registers `cognivex`
-      first the publisher is invalidated. Check <https://pypi.org/project/cognivex/> is
+- [ ] A pending publisher does **not** reserve the name; if someone registers `persistora`
+      first the publisher is invalidated. Check <https://pypi.org/project/persistora/> is
       still free shortly before publishing.
 - `pypa/gh-action-pypi-publish` (v1.14.3, pinned) uploads PEP 740 attestations by default
   with trusted publishing; no token is configured anywhere.
@@ -120,19 +130,19 @@ matches the GitHub repository (it does), and the package **must already exist** 
 registry. A new trusted-publisher configuration must complete a publish within 2 days
 or it expires. Provenance is automatic for a public package published this way.
 
-- [ ] The npm organization `cognivex` (scope `@cognivex`) exists and you own it.
+- [ ] The npm organization `persistora-labs` (scope `@persistora-labs`) exists and you own it.
 - [ ] **First version (`0.3.0-alpha.1`) by hand**, from the tarball CI built on the tag
       (after §3, from the `sdk-packages` artifact of the publish-packages dry run in §6):
       ```bash
       gh run download <publish-packages-dry-run-id> -n sdk-packages -D sdk-packages
-      npm publish sdk-packages/npm/cognivex-sdk-0.3.0-alpha.1.tgz --access public --tag next
+      npm publish sdk-packages/npm/persistora-sdk-0.3.0-alpha.1.tgz --access public --tag next
       ```
       (interactive login with 2FA; no long-lived token). Alternatively
       `npm stage publish` the same tarball and promote it on npmjs.com. This version has
       **no** npm provenance; say so in the release notes.
 - [ ] Then, right before the next release (the configuration expires after 2 days
-      without a publish): npmjs.com → `@cognivex/sdk` → Settings → Trusted publishing →
-      GitHub Actions: organization or user `vsakati6691`, repository `COGNIVEX`, workflow
+      without a publish): npmjs.com → `@persistora-labs/sdk` → Settings → Trusted publishing →
+      GitHub Actions: organization or user `persistora-labs`, repository `persistora-db`, workflow
       filename `publish-packages.yml`, environment `npm` (or `npm trust github …` with
       npm ≥ 11.10.0; see `npm trust github --help`). Then set Publishing access to
       "Require two-factor authentication and disallow tokens".
@@ -168,13 +178,13 @@ echo "$SHA"
       gh run watch <databaseId>
       ```
 - [ ] The same check the release runs, locally:
-      `GITHUB_REPOSITORY=vsakati6691/COGNIVEX bash scripts/ci/release-preflight.sh "$SHA" release pypi npm`
+      `GITHUB_REPOSITORY=persistora-labs/persistora-db bash scripts/ci/release-preflight.sh "$SHA" release pypi npm`
       → `release pre-flight passed`.
 - [ ] Versions agree (Cargo workspace, chart `version`/`appVersion`, Studio and TypeScript
       `package.json`, Python `0.3.0a1`): `git checkout "$SHA" && bash scripts/check-versions.sh`
       prints `0.3.0-alpha.1`.
 - [ ] `docs/api/openapi.json` is current:
-      `cargo run -q -p cognivex-server -- openapi | diff - docs/api/openapi.json`
+      `cargo run -q -p persistora-server -- openapi | diff - docs/api/openapi.json`
 - [ ] `CHANGELOG.md` has the `0.3.0-alpha.1` section; `docs/DEVELOPMENT_STATUS.md` lists the
       evidence (run URLs) and known limitations.
 
@@ -183,7 +193,7 @@ echo "$SHA"
 `git tag -s` needs a configured signing key (GPG, or SSH with `gpg.format=ssh`).
 
 ```bash
-git tag -s v0.3.0-alpha.1 "$SHA" -m "Cognivex v0.3.0-alpha.1"
+git tag -s v0.3.0-alpha.1 "$SHA" -m "Persistora v0.3.0-alpha.1"
 git tag -v v0.3.0-alpha.1
 git push origin v0.3.0-alpha.1
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
@@ -208,20 +218,20 @@ release is skipped. That is expected.
 
 - [ ] For each package, Package settings → Danger Zone → Change visibility → **Public**.
       This cannot be undone.
-      - <https://github.com/users/vsakati6691/packages/container/cognivex/settings>
-      - <https://github.com/users/vsakati6691/packages/container/cognivex-studio/settings>
-      - <https://github.com/users/vsakati6691/packages/container/charts%2Fcognivex/settings>
+      - <https://github.com/orgs/persistora-labs/packages/container/package/persistora-db/settings>
+      - <https://github.com/orgs/persistora-labs/packages/container/package/persistora-studio/settings>
+      - <https://github.com/orgs/persistora-labs/packages/container/package/charts%2Fpersistora-db/settings>
 - [ ] The images are linked to the repository through their
       `org.opencontainers.image.source` label; the chart is not: on its page use
-      "Connect repository" → `vsakati6691/COGNIVEX`. Under "Manage Actions access" the
+      "Connect repository" → `persistora-labs/persistora-db`. Under "Manage Actions access" the
       repository must keep **Write** on all three (future releases push with
       `GITHUB_TOKEN`).
 - [ ] Anonymous pull, with empty credentials:
       ```bash
       export DOCKER_CONFIG=$(mktemp -d) HELM_REGISTRY_CONFIG=$(mktemp -d)/config.json
-      docker pull ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1
-      docker pull ghcr.io/vsakati6691/cognivex-studio:0.3.0-alpha.1
-      helm pull oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1 -d /tmp
+      docker pull ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1
+      docker pull ghcr.io/persistora-labs/persistora-studio:0.3.0-alpha.1
+      helm pull oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1 -d /tmp
       ```
 - [ ] Re-run the failed jobs (`verify`, then `github-release` runs):
       `gh run rerun <run-id> --failed` and `gh run watch <run-id>`.
@@ -230,17 +240,17 @@ release is skipped. That is expected.
 
 ```bash
 V=0.3.0-alpha.1
-ID='^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v'
+ID='^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
 ISS=https://token.actions.githubusercontent.com
-for img in ghcr.io/vsakati6691/cognivex ghcr.io/vsakati6691/cognivex-studio; do
+for img in ghcr.io/persistora-labs/persistora-db ghcr.io/persistora-labs/persistora-studio; do
   docker buildx imagetools inspect "$img:$V"      # linux/amd64 and linux/arm64
   cosign verify "$img:$V" --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" > /dev/null && echo "signed: $img"
-  gh attestation verify "oci://$img:$V" --repo vsakati6691/COGNIVEX
+  gh attestation verify "oci://$img:$V" --repo persistora-labs/persistora-db
 done
-cosign verify "ghcr.io/vsakati6691/charts/cognivex:$V" --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" > /dev/null && echo "signed: chart"
-helm pull oci://ghcr.io/vsakati6691/charts/cognivex --version "$V"
-gh attestation verify "cognivex-$V.tgz" --repo vsakati6691/COGNIVEX
-helm show values "cognivex-$V.tgz" | grep 'digest: "sha256:'   # two lines: server, Studio
+cosign verify "ghcr.io/persistora-labs/charts/persistora-db:$V" --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" > /dev/null && echo "signed: chart"
+helm pull oci://ghcr.io/persistora-labs/charts/persistora-db --version "$V"
+gh attestation verify "persistora-$V.tgz" --repo persistora-labs/persistora-db
+helm show values "persistora-db-$V.tgz" | grep 'digest: "sha256:'   # two lines: server, Studio
 ```
 
 The digests must equal the ones in the draft release notes.
@@ -248,15 +258,15 @@ The digests must equal the ones in the draft release notes.
 Install the published chart (Kind, demo PostgreSQL, as in `scripts/k8s-e2e.sh`):
 
 ```bash
-kind create cluster --name cognivex-release
-kubectl create namespace cognivex
+kind create cluster --name persistora-release
+kubectl create namespace persistora
 # demo database + roles + Secrets: follow docs/deployment/KUBERNETES.md with
-# deploy/kubernetes/postgres-demo.yaml and charts/cognivex/examples/values-local.yaml
-helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version "$V" \
-  -n cognivex -f charts/cognivex/examples/values-local.yaml --set studio.enabled=true --wait
-helm test cognivex -n cognivex
-kubectl -n cognivex get pods -o jsonpath='{range .items[*]}{.spec.containers[*].image}{"\n"}{end}'   # image@sha256 refs
-kind delete cluster --name cognivex-release
+# deploy/kubernetes/postgres-demo.yaml and charts/persistora-db/examples/values-local.yaml
+helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version "$V" \
+  -n persistora -f charts/persistora-db/examples/values-local.yaml --set studio.enabled=true --wait
+helm test persistora-db -n persistora
+kubectl -n persistora get pods -o jsonpath='{range .items[*]}{.spec.containers[*].image}{"\n"}{end}'   # image@sha256 refs
+kind delete cluster --name persistora-release
 ```
 
 ## 6. Publish the SDKs (maintainer)
@@ -275,13 +285,13 @@ gh workflow run publish-packages.yml --ref v0.3.0-alpha.1 -f publish=true
 Check in clean environments:
 
 ```bash
-python3 -m venv /tmp/cx && /tmp/cx/bin/pip install cognivex==0.3.0a1 \
-  && /tmp/cx/bin/python -c "import cognivex, importlib.metadata as m; print(m.version('cognivex'), cognivex.Cognivex)"
-pipx run pypi-attestations verify pypi --repository https://github.com/vsakati6691/COGNIVEX \
-  pypi:cognivex-0.3.0a1-py3-none-any.whl
-npm view @cognivex/sdk@0.3.0-alpha.1 version dist-tags   # `next` = 0.3.0-alpha.1, no `latest` change
-mkdir /tmp/cxjs && cd /tmp/cxjs && npm init -y > /dev/null && npm install @cognivex/sdk@0.3.0-alpha.1 \
-  && node --input-type=module -e "import { VERSION } from '@cognivex/sdk'; console.log(VERSION)" \
+python3 -m venv /tmp/cx && /tmp/cx/bin/pip install persistora==0.3.0a1 \
+  && /tmp/cx/bin/python -c "import persistora, importlib.metadata as m; print(m.version('persistora'), persistora.Persistora)"
+pipx run pypi-attestations verify pypi --repository https://github.com/persistora-labs/persistora-db \
+  pypi:persistora-0.3.0a1-py3-none-any.whl
+npm view @persistora-labs/sdk@0.3.0-alpha.1 version dist-tags   # `next` = 0.3.0-alpha.1, no `latest` change
+mkdir /tmp/cxjs && cd /tmp/cxjs && npm init -y > /dev/null && npm install @persistora-labs/sdk@0.3.0-alpha.1 \
+  && node --input-type=module -e "import { VERSION } from '@persistora-labs/sdk'; console.log(VERSION)" \
   && npm audit signatures   # registry signatures; provenance only from the second version on
 ```
 
@@ -303,5 +313,5 @@ Tags and published versions are **never moved, overwritten or reused**; fix forw
 | Draft release is wrong, not yet published | Fix the notes, or `gh release delete v0.3.0-alpha.1` (the git tag stays). |
 | Published GitHub release is bad | Edit it: title prefix "DO NOT USE", link the fixed version; unmark "latest". |
 | Bad image or chart | Release a fixed version and say so in the bad release. Deleting a GHCR version is permanent and breaks every install pinned by digest; do it only for a leaked secret or malicious content, and record why. |
-| Bad PyPI release | pypi.org → `cognivex` → Manage → Releases → `0.3.0a1` → Options → **Yank** (with a reason). Pinned installs still work; resolvers skip it. Never delete. |
-| Bad npm release | `npm deprecate @cognivex/sdk@0.3.0-alpha.1 "<reason>; use 0.3.0-alpha.2"` and `npm dist-tag add @cognivex/sdk@0.3.0-alpha.2 next`. Avoid `npm unpublish` (version numbers can never be reused). |
+| Bad PyPI release | pypi.org → `persistora` → Manage → Releases → `0.3.0a1` → Options → **Yank** (with a reason). Pinned installs still work; resolvers skip it. Never delete. |
+| Bad npm release | `npm deprecate @persistora-labs/sdk@0.3.0-alpha.1 "<reason>; use 0.3.0-alpha.2"` and `npm dist-tag add @persistora-labs/sdk@0.3.0-alpha.2 next`. Avoid `npm unpublish` (version numbers can never be reused). |

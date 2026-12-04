@@ -5,7 +5,7 @@ changes for agents that need to react to what other agents do, without polling
 memories and without a message broker (no Kafka, no Redis).
 
 ```bash
-cognivex events --after now --follow          # one JSON event per line
+persistora events --after now --follow          # one JSON event per line
 ```
 
 ```python
@@ -45,7 +45,7 @@ normal API, which applies the normal authorization at that moment.
 | **Authorized per event** | Evaluated when delivered, with the REST read rules: admins see the tenant's events; an owner always sees its memory's events; any other agent sees a memory event only if the memory was tenant-visible when the change was recorded **and** is tenant-visible now (`Principal::can_read_version`); a relationship event needs both endpoints readable now. Making a memory private therefore hides its whole event history from peers; a purged memory's events are visible only to its owner and admins. Filters (`memory_id`, `types`) never widen access. |
 | **Tenant isolation** | Row-level security plus an explicit `tenant_id` filter, as everywhere. |
 | **Progress past unreadable events** | The cursor advances over events the caller may not read, so polling never rescans them. On SSE, `id`-only messages (no `event`, no `data`) carry that progress. |
-| **Retention** | The reaper deletes events older than `COGNIVEX_EVENT_RETENTION_HOURS` (default 168 = 7 days; 0 keeps them forever), a prefix of each tenant's feed at a time, and records the highest deleted position. A cursor below it gets **410 `cursor_expired`**: the consumer missed events and must resynchronise (e.g. `after=now` plus a listing). |
+| **Retention** | The reaper deletes events older than `PERSISTORA_EVENT_RETENTION_HOURS` (default 168 = 7 days; 0 keeps them forever), a prefix of each tenant's feed at a time, and records the highest deleted position. A cursor below it gets **410 `cursor_expired`**: the consumer missed events and must resynchronise (e.g. `after=now` plus a listing). |
 
 ## `GET /v1/events`
 
@@ -62,10 +62,10 @@ Same query parameters; `Last-Event-ID` overrides `after`. Each message has `id: 
 |---|---|
 | Errors before the stream starts | Bad parameters → 400, expired cursor → 410, too many streams → 503 `too_many_streams` (HTTP errors, not in-stream) |
 | Backpressure | The server reads the next page only after the client consumed the previous one (at most one page buffered per stream) |
-| Stream life | Ends after `COGNIVEX_EVENTS_MAX_STREAM_SECS` (default 300) and on server shutdown; the last message carries the newest cursor. The SDKs reconnect automatically |
+| Stream life | Ends after `PERSISTORA_EVENTS_MAX_STREAM_SECS` (default 300) and on server shutdown; the last message carries the newest cursor. The SDKs reconnect automatically |
 | Revocation | The key is re-checked every 10 s: a revoked key or disabled agent ends the stream with `event: error`, `data: {"code":"unauthorized"}`. Visibility changes apply to the next event delivered |
-| Idle polling | Every `COGNIVEX_EVENTS_POLL_MS` (default 1000) per open stream: one indexed query |
-| Limits | `COGNIVEX_EVENTS_MAX_STREAMS` open streams per replica (default 100; per replica, not global) |
+| Idle polling | Every `PERSISTORA_EVENTS_POLL_MS` (default 1000) per open stream: one indexed query |
+| Limits | `PERSISTORA_EVENTS_MAX_STREAMS` open streams per replica (default 100; per replica, not global) |
 | Proxies | Responses carry `X-Accel-Buffering: no`; the Studio nginx config disables buffering for this path |
 
 An in-stream `event: error` with `code` `unavailable` or `query_timeout` is transient (the

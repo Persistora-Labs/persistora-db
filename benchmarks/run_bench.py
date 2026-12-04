@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible Cognivex retrieval benchmark (standard library only).
+"""Reproducible Persistora retrieval benchmark (standard library only).
 
 Measures, against a running server:
   * write throughput (memories/s) for N records with client-supplied embeddings,
@@ -21,7 +21,7 @@ Vectors are deterministic (seeded), so runs are repeatable. Two distributions:
 Results are written as JSON (see docs/BENCHMARKS.md for methodology and caveats).
 
 Usage:
-  COGNIVEX_URL=... COGNIVEX_ADMIN_TOKEN=... python benchmarks/run_bench.py \
+  PERSISTORA_URL=... PERSISTORA_ADMIN_TOKEN=... python benchmarks/run_bench.py \
       --records 10000 --dim 384 --queries 200 --k 10 --out benchmarks/results/run.json
 """
 
@@ -41,7 +41,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk", "python"))
-from cognivex import Cognivex  # noqa: E402
+from persistora import Persistora  # noqa: E402
 
 WORDS = ("alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
          "november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu").split()
@@ -144,15 +144,15 @@ def main():
     args = ap.parse_args()
     strategies = [x for x in args.strategies.split(",") if x]
 
-    url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-    op = Cognivex(url, admin_token=os.environ["COGNIVEX_ADMIN_TOKEN"], timeout=120)
+    url = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+    op = Persistora(url, admin_token=os.environ["PERSISTORA_ADMIN_TOKEN"], timeout=120)
     tenant = op.create_tenant(f"bench-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(url, api_key=tenant["api_key"], timeout=120)
+    admin = Persistora(url, api_key=tenant["api_key"], timeout=120)
 
     # Dedicated agents with a high rate limit so the limiter does not distort results.
     def agent(name, role):
         a = admin.agents.create(name, role=role, rate_limit_per_minute=1_000_000, query_timeout_ms=60000)
-        return a["agent"]["id"], Cognivex(url, api_key=a["api_key"], timeout=120)
+        return a["agent"]["id"], Persistora(url, api_key=a["api_key"], timeout=120)
 
     writers = [agent(f"bench-{i}", "writer") for i in range(max(1, args.agents))]
     reader_admin = agent("bench-admin", "admin")[1] if args.agents > 1 else None

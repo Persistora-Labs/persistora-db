@@ -1,6 +1,6 @@
-# How Cognivex compares (customer-facing)
+# How Persistora compares (customer-facing)
 
-Status: draft for `v0.3.0-alpha.1`, 2026-12-02. Cognivex is an **alpha** and is not
+Status: draft for `v0.3.0-alpha.1`, 2026-12-02. Persistora is an **alpha** and is not
 production-ready.
 
 How to read this page:
@@ -16,7 +16,7 @@ How to read this page:
 
 ## Summary
 
-Cognivex is a governed, self-hosted store for facts that are **already structured**. It
+Persistora is a governed, self-hosted store for facts that are **already structured**. It
 decides conflicts between them with deterministic rules, keeps bitemporal history, and
 enforces per-agent access in PostgreSQL. It does **not** extract memories from
 conversations. Many teams will want an extraction layer **and** a governed store; the
@@ -24,7 +24,7 @@ two are complementary.
 
 ## Side by side
 
-| | Cognivex | Mem0 (OSS / Platform) | Zep Cloud / Graphiti | Letta | LangMem | Cognee | Qdrant |
+| | Persistora | Mem0 (OSS / Platform) | Zep Cloud / Graphiti | Letta | LangMem | Cognee | Qdrant |
 |---|---|---|---|---|---|---|---|
 | What it is | Memory service on PostgreSQL + pgvector | Memory library and server / managed platform | Managed temporal graph / open-source graph engine | Agent runtime with memory | Memory library for LangGraph | Graph + vector knowledge engine | Vector database |
 | License, how you run it | Apache-2.0, self-hosted | Apache-2.0 / proprietary managed | Proprietary managed / Apache-2.0 library on Neo4j, FalkorDB or Neptune | Apache-2.0; self-hosted (Docker Compose, Railway, Fly) | MIT library | Apache-2.0 | Apache-2.0, self-hosted |
@@ -42,37 +42,37 @@ two are complementary.
 Be the first to say this:
 
 1. **Extraction from conversations.** Mem0, Graphiti, LangMem, Letta and Cognee turn
-   unstructured text into memories. Cognivex stores what it is given; a writer must
+   unstructured text into memories. Persistora stores what it is given; a writer must
    supply the structured fact.
 2. **Free-text contradictions, paraphrases and entity aliases.** LLM-based systems can
-   catch "Acme Corp" vs "ACME" or a contradiction phrased in prose. Cognivex's rules
+   catch "Acme Corp" vs "ACME" or a contradiction phrased in prose. Persistora's rules
    cannot. On our own synthetic set, the four cases labelled as these limitations all
    fail, as expected.
 3. **Published end-to-end QA results.** Mem0, Zep, Letta and Memori publish LoCoMo or
-   LongMemEval scores. Cognivex has none; its LoCoMo run measures retrieval only and is
+   LongMemEval scores. Persistora has none; its LoCoMo run measures retrieval only and is
    not comparable.
 4. **Vector scale and filtered ANN.** Qdrant is purpose-built for it. In one CI smoke run
-   on a shared runner (not a benchmark), Qdrant was faster than Cognivex at p50 on every
+   on a shared runner (not a benchmark), Qdrant was faster than Persistora at p50 on every
    workload measured.
-5. **Managed service.** Mem0 Platform and Zep Cloud are managed. Cognivex is self-hosted only.
+5. **Managed service.** Mem0 Platform and Zep Cloud are managed. Persistora is self-hosted only.
 6. **Knowledge graphs built from text.** Graphiti, Zep and Cognee build entity graphs.
-   Cognivex has typed relationships between memories, asserted by callers.
+   Persistora has typed relationships between memories, asserted by callers.
 7. **Distribution and maturity.** Other projects publish SDKs to package registries and
-   ship tagged releases. Cognivex's SDKs are not published yet, and it has no external
+   ship tagged releases. Persistora's SDKs are not published yet, and it has no external
    users or security audit to point to.
-8. **Agent runtime.** Letta is a full runtime. Cognivex is only a memory service that
+8. **Agent runtime.** Letta is a full runtime. Persistora is only a memory service that
    runtimes call.
 
-## Where Cognivex fits
+## Where Persistora fits
 
 Each point comes with its limit.
 
-| Cognivex fits when you need… | Limit to keep in mind |
+| Persistora fits when you need… | Limit to keep in mind |
 |---|---|
 | Conflicts between structured facts decided **without a model**, reproducibly, and resolved in **one audited transaction** | Only facts the writer supplies; no precision/recall on real-world data yet (synthetic fixtures only) |
 | **Bitemporal history** on PostgreSQL alone, working offline | Graphiti also has bitemporal edges (with a graph database and an LLM); valid times are supplied, not extracted; `as_of` search is not indexed yet |
 | **Per-agent access control and audit enforced in the database**, in the open-source edition you host yourself, with a Helm chart | Not the only one: Cognee OSS has dataset ACLs. No external audit; no SSO for operators; per-replica rate limits |
-| A memory store that **stays in your PostgreSQL** | You can build it yourself on PostgreSQL + pgvector; Cognivex packages and tests those pieces |
+| A memory store that **stays in your PostgreSQL** | You can build it yourself on PostgreSQL + pgvector; Persistora packages and tests those pieces |
 
 ## Questions to ask any memory vendor, including us
 
@@ -87,5 +87,5 @@ Each point comes with its limit.
 ## Sources
 
 [COMPETITIVE_ANALYSIS.md §9.8](../../COMPETITIVE_ANALYSIS.md#98-sources-for-9-all-checked-2026-12-02)
-lists every source URL (S1–S27). Cognivex evidence: [DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md),
+lists every source URL (S1–S27). Persistora evidence: [DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md),
 [TEST_REPORT.md](../../TEST_REPORT.md), [BENCHMARKS.md](../../BENCHMARKS.md).

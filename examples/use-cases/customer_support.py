@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Use case: a customer support AI that remembers customers correctly.
 
-Two support agents share one Cognivex tenant. The script shows, and checks:
+Two support agents share one Persistora tenant. The script shows, and checks:
 
   1. persistent customer preferences, recorded as structured facts;
   2. a second agent retrieving them in a later session;
@@ -12,10 +12,10 @@ Two support agents share one Cognivex tenant. The script shows, and checks:
      readable by the second agent, a private note is not (404, existence not revealed);
   6. compiled, token-bounded context for answering a new ticket.
 
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \
         python3 examples/use-cases/customer_support.py
 
-Fully offline: run the server with COGNIVEX_EMBEDDING_PROVIDER=hash (or none). No AI
+Fully offline: run the server with PERSISTORA_EMBEDDING_PROVIDER=hash (or none). No AI
 service and no API key from any vendor is used. Every claim printed below is checked;
 the script exits non-zero at the first mismatch.
 
@@ -32,9 +32,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "python"))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
 CUSTOMER = "customer:C-1042"  # synthetic customer of the fictional Lumen & Pine Home Goods
 
 
@@ -56,7 +56,7 @@ def check(cond, msg):
 def expect_error(status, fn, what):
     try:
         fn()
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == status, f"{what}: HTTP {e.status} {e.code} (expected {status})")
         return e
     check(False, f"{what}: expected HTTP {status}, but the call succeeded")
@@ -92,19 +92,19 @@ def parse_args(argv=None):
 
 def main(argv=None):
     parse_args(argv)
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("COGNIVEX_ADMIN_TOKEN is required (the operator token configured on the server)")
-    op = Cognivex(URL, admin_token=token)
+        sys.exit("PERSISTORA_ADMIN_TOKEN is required (the operator token configured on the server)")
+    op = Persistora(URL, admin_token=token)
     wait_ready(op)
 
     print("== Use case: customer support AI (synthetic data, offline)")
     tenant = op.create_tenant(f"synthetic-support-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(URL, api_key=tenant["api_key"])
+    admin = Persistora(URL, api_key=tenant["api_key"])
     t1 = admin.agents.create("support-tier1", "writer")
     t2 = admin.agents.create("support-tier2", "writer")
-    tier1 = Cognivex(URL, api_key=t1["api_key"])
-    tier2 = Cognivex(URL, api_key=t2["api_key"])
+    tier1 = Persistora(URL, api_key=t1["api_key"])
+    tier2 = Persistora(URL, api_key=t2["api_key"])
     say(f"fresh tenant {tenant['tenant_id']} with support-tier1 and support-tier2 (writers)")
 
     now = datetime.now(timezone.utc)

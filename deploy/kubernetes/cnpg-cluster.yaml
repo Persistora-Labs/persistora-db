@@ -1,4 +1,4 @@
-# CloudNativePG cluster for Cognivex (example; requires the CNPG operator, see
+# CloudNativePG cluster for Persistora (example; requires the CNPG operator, see
 # https://cloudnative-pg.io). Three instances with synchronous replication and
 # continuous WAL archiving to object storage = point-in-time recovery.
 #
@@ -6,21 +6,21 @@
 # storage, resources and backup settings, and test restores before relying on it.
 #
 # Pre-create (never commit values):
-#   kubectl -n cognivex create secret generic cognivex-owner \
+#   kubectl -n persistora create secret generic persistora-owner \
 #     --type=kubernetes.io/basic-auth --from-literal=username=cognivex_owner --from-literal=password="$(openssl rand -hex 24)"
-#   kubectl -n cognivex create secret generic cognivex-runtime \
+#   kubectl -n persistora create secret generic persistora-runtime \
 #     --type=kubernetes.io/basic-auth --from-literal=username=cognivex --from-literal=password="$(openssl rand -hex 24)"
 #
-# CNPG then publishes the service cognivex-pg-rw (primary) with TLS from its own CA in
-# Secret cognivex-pg-ca (key ca.crt). Chart values (no secrets inline):
-#   database:  { host: cognivex-pg-rw, user: cognivex, passwordSecret: { name: cognivex-runtime, key: password },
-#                sslMode: verify-full, tls: { caSecret: { name: cognivex-pg-ca, key: ca.crt } } }
-#   migration: { database: { user: cognivex_owner, passwordSecret: { name: cognivex-owner, key: password } } }
+# CNPG then publishes the service persistora-pg-rw (primary) with TLS from its own CA in
+# Secret persistora-pg-ca (key ca.crt). Chart values (no secrets inline):
+#   database:  { host: persistora-pg-rw, user: cognivex, passwordSecret: { name: persistora-runtime, key: password },
+#                sslMode: verify-full, tls: { caSecret: { name: persistora-pg-ca, key: ca.crt } } }
+#   migration: { database: { user: cognivex_owner, passwordSecret: { name: persistora-owner, key: password } } }
 # (verify-full works because CNPG's server certificate covers <cluster>-rw.)
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: cognivex-pg
+  name: persistora-pg
 spec:
   instances: 3
   # CNPG "standard" images include pgvector.
@@ -37,7 +37,7 @@ spec:
     initdb:
       database: cognivex
       owner: cognivex_owner
-      secret: { name: cognivex-owner }
+      secret: { name: persistora-owner }
       postInitApplicationSQL:
         - CREATE EXTENSION IF NOT EXISTS vector
         # Created here so the grants below work; spec.managed.roles then enables LOGIN
@@ -58,7 +58,7 @@ spec:
         createdb: false
         createrole: false
         inherit: true
-        passwordSecret: { name: cognivex-runtime }
+        passwordSecret: { name: persistora-runtime }
   storage:
     size: 20Gi
     # storageClass: gp3
@@ -75,7 +75,7 @@ spec:
   # backup:
   #   retentionPolicy: 30d
   #   barmanObjectStore:
-  #     destinationPath: s3://my-bucket/cognivex
+  #     destinationPath: s3://my-bucket/persistora
   #     s3Credentials:
   #       inheritFromIAMRole: true
   #     wal: { compression: gzip }
@@ -84,8 +84,8 @@ spec:
 # apiVersion: postgresql.cnpg.io/v1
 # kind: ScheduledBackup
 # metadata:
-#   name: cognivex-pg-daily
+#   name: persistora-pg-daily
 # spec:
 #   schedule: "0 0 3 * * *"
 #   backupOwnerReference: self
-#   cluster: { name: cognivex-pg }
+#   cluster: { name: persistora-pg }

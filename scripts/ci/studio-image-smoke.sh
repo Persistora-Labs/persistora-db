@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test of a Cognivex Studio image: non-root (uid 101), read-only root filesystem,
+# Smoke test of a Persistora Studio image: non-root (uid 101), read-only root filesystem,
 # no capabilities, security headers, SPA fallback, API proxy, no key-shaped strings and no
 # source maps in the shipped files. Used by CI, the release dry run and the release.
 #
@@ -22,7 +22,7 @@ if [ -n "$VERSION" ]; then
   [ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$REF")" = "$VERSION" ] || fail "version label"
 fi
 docker run -d --name "$NAME" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  -e COGNIVEX_API_UPSTREAM=http://127.0.0.1:9 -p "127.0.0.1:$PORT:8080" "$REF" >/dev/null
+  -e PERSISTORA_API_UPSTREAM=http://127.0.0.1:9 -p "127.0.0.1:$PORT:8080" "$REF" >/dev/null
 for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && break; sleep 1; done
 curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null || fail "/healthz not served"
 tmp=$(mktemp -d)
@@ -43,5 +43,16 @@ if docker run --rm --entrypoint sh "$REF" -c "ls /usr/share/nginx/html/assets/*.
   fail "source maps in the image"
 fi
 [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" = "true" ] || fail "container exited"
+# The pre-rebrand variable name still configures the upstream (docs/REBRANDING.md): with
+# only COGNIVEX_API_UPSTREAM set, nginx starts (the default upstream host would not
+# resolve here) and proxies to it.
+LEGACY="studio-smoke-legacy-$$"
+LPORT=$((PORT + 1))
+docker run -d --name "$LEGACY" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges   -e COGNIVEX_API_UPSTREAM=http://127.0.0.1:9 -p "127.0.0.1:$LPORT:8080" "$REF" >/dev/null
+for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$LPORT/healthz" >/dev/null 2>&1 && break; sleep 1; done
+lcode=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$LPORT/v1/agents/me" || true)
+docker logs "$LEGACY" 2>&1 | grep -q 'COGNIVEX_API_UPSTREAM is deprecated' || { docker rm -f "$LEGACY" >/dev/null; fail "no deprecation warning for COGNIVEX_API_UPSTREAM"; }
+docker rm -f "$LEGACY" >/dev/null
+[ "$lcode" = "502" ] || fail "legacy COGNIVEX_API_UPSTREAM not honored (got $lcode)"
 docker image inspect "$REF" --format 'size={{.Size}} arch={{.Architecture}}'
 echo "studio image smoke test passed: $REF"

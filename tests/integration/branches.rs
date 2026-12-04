@@ -12,11 +12,11 @@
 //!
 //! Database-backed (PostgreSQL + pgvector).
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::{Fact, MemoryType, Role, Visibility};
-use cognivex_storage::BranchQuotas;
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::{Fact, MemoryType, Role, Visibility};
+use persistora_storage::BranchQuotas;
+use persistora_tests::*;
 use uuid::Uuid;
 
 fn mem(content: &str, vis: Visibility) -> CreateMemoryRequest {
@@ -155,7 +155,7 @@ fn approve(entries: &[&BranchComparisonEntry]) -> MergeBranchRequest {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn branch_is_an_overlay_and_merges_explicitly() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -459,7 +459,7 @@ async fn branch_is_an_overlay_and_merges_explicitly() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn conflicts_stale_hides_and_concurrent_merges() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -555,7 +555,7 @@ async fn conflicts_stale_hides_and_concurrent_merges() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn branch_reads_are_authorized_now_and_never_restore_access() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -768,7 +768,7 @@ async fn branch_reads_are_authorized_now_and_never_restore_access() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn purge_removes_every_change_derived_from_a_memory() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -826,7 +826,7 @@ async fn purge_removes_every_change_derived_from_a_memory() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn quotas_hold_and_the_schema_is_tenant_closed() {
     let ts = start_with(Options {
         branch_quotas: Some(BranchQuotas {

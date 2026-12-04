@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline memory evaluations against a live Cognivex server (standard library only).
+"""Offline memory evaluations against a live Persistora server (standard library only).
 
 Runs the labelled synthetic fixtures in ``datasets/`` and reports metrics as JSON:
 
@@ -18,7 +18,7 @@ These are *synthetic* tests of deterministic behaviour. They are not a measure o
 real-world AI memory quality; see README.md for LongMemEval / LoCoMo retrieval runs.
 
 Usage:
-  COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \\
+  PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \\
       python benchmarks/evaluations/run_evals.py --out evals.json [--strict]
 
 ``--strict`` exits 1 on any access leak or on any mismatch in a case that is not tagged
@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "sdk", "python"))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
 STRATEGIES = ("auto", "exact", "approximate")
 
@@ -72,14 +72,14 @@ class Env:
 
     def __init__(self, url, admin_token):
         self.url = url
-        self.op = Cognivex(url, admin_token=admin_token, timeout=60)
+        self.op = Persistora(url, admin_token=admin_token, timeout=60)
         t = self.op.create_tenant(f"eval-{uuid.uuid4().hex[:8]}")
-        self.admin = Cognivex(url, api_key=t["api_key"], timeout=60)
+        self.admin = Persistora(url, api_key=t["api_key"], timeout=60)
         self.clients = {"admin": self.admin}
         self.ids = {"admin": self.admin.agents.me()["id"]}
         for name, role in (("a", "writer"), ("b", "writer"), ("r", "reader")):
             r = self.admin.agents.create(f"eval-{name}", role=role, rate_limit_per_minute=1_000_000)
-            self.clients[name] = Cognivex(url, api_key=r["api_key"], timeout=60)
+            self.clients[name] = Persistora(url, api_key=r["api_key"], timeout=60)
             self.ids[name] = r["agent"]["id"]
 
 
@@ -157,7 +157,7 @@ def eval_access(env, url, admin_token):
     data = load("access.json")
     outsider_t = env.op.create_tenant(f"eval-out-{uuid.uuid4().hex[:8]}")
     clients = dict(env.clients)
-    clients["outsider"] = Cognivex(url, api_key=outsider_t["api_key"], timeout=60)
+    clients["outsider"] = Persistora(url, api_key=outsider_t["api_key"], timeout=60)
     key_of = {}
     for m in data["memories"]:
         c = clients[m["owner"]]
@@ -192,7 +192,7 @@ def eval_access(env, url, admin_token):
             try:
                 c.memories.get(mid)
                 check(caller, "get", [mid])
-            except CognivexError as e:
+            except PersistoraError as e:
                 if e.status != 404:
                     leaks.append({"caller": caller, "surface": "get", "memory": k, "status": e.status})
         r = c.memories.detect_conflicts(fact={"entity": "project:apollo", "attribute": "code_word", "value": "kestrel"})
@@ -206,7 +206,7 @@ def eval_access(env, url, admin_token):
             g = c.memories.relationships(id_of["a_shared"], depth=2)
             check(caller, "relationships", [n["memory"]["id"] for n in g["nodes"]]
                   + [e["target_id"] for e in g["edges"]] + [e["source_id"] for e in g["edges"]])
-        except CognivexError as e:
+        except PersistoraError as e:
             if e.status != 404:
                 raise
     return {"callers": len(clients), "checks": checks, "leaks": len(leaks), "leak_details": leaks}
@@ -280,8 +280,8 @@ def main():
     ap.add_argument("--out", default="")
     ap.add_argument("--strict", action="store_true")
     args = ap.parse_args()
-    url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-    token = os.environ["COGNIVEX_ADMIN_TOKEN"]
+    url = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+    token = os.environ["PERSISTORA_ADMIN_TOKEN"]
     now = datetime.now(timezone.utc).replace(microsecond=0)
     # Every evaluation runs in its own fresh tenant: the fixtures share entities (Acme),
     # and one fixture's memories must not compete in another's search or context budget.

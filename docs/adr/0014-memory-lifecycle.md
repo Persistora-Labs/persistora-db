@@ -19,7 +19,7 @@ never presented as calibrated probabilities).
    structured criteria (age since last change, type, importance, confidence,
    supersession, validity) and one action: `expire` (set `expires_at`), `delete` (soft
    delete) or `lower_importance`. No expression language, no content, no similarity.
-2. **Evaluation is a pure function** (`cognivex_core::lifecycle::evaluate`) of the policy,
+2. **Evaluation is a pure function** (`persistora_core::lifecycle::evaluate`) of the policy,
    the memory's structured fields and an explicit reference time. It returns one
    human-readable reason per criterion with the compared values, and declines no-op
    actions (never postpones an expiry, never "lowers" to the same importance).

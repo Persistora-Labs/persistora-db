@@ -5,12 +5,12 @@ revisit when one of the triggers in §6 is met with measured evidence.
 
 ## 1. Question
 
-Should Cognivex replace PostgreSQL + pgvector (ADR 0001) with its own storage engine?
+Should Persistora replace PostgreSQL + pgvector (ADR 0001) with its own storage engine?
 Such an engine would have its own log, its own pages and vector index, and an
 LSM-backed or columnar history. The goals would be latency, footprint or
 memory-specific features.
 
-## 2. What PostgreSQL gives Cognivex today (and a native engine would have to re-earn)
+## 2. What PostgreSQL gives Persistora today (and a native engine would have to re-earn)
 
 | Guarantee | How it is met now | Native-engine cost |
 |---|---|---|
@@ -25,7 +25,7 @@ Each row took the project weeks of verified work in PostgreSQL. A native engine
 restarts all of them at once, and most design partners will also ask "can we run it on
 our managed Postgres?".
 
-## 3. Where PostgreSQL measurably costs Cognivex
+## 3. Where PostgreSQL measurably costs Persistora
 
 These come from measured, smoke-labelled runs:
 
@@ -92,6 +92,6 @@ These are planning estimates, not measurements.
   1. version-row vector de-duplication;
   2. `halfvec`/quantization behind evaluation gates;
   3. tenant partitioning for the largest tenants;
-  4. keeping the storage layer behind `cognivex-storage`, so an engine change would
+  4. keeping the storage layer behind `persistora-storage`, so an engine change would
      stay contained if a trigger is ever met.
 - Re-assess at the first trigger, with the scale harness on dedicated hardware.

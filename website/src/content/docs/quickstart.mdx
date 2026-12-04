@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Run Cognivex with Studio and demo data in about five minutes with Docker Compose, by hand, or from source against your own PostgreSQL.
+description: Run Persistora with Studio and demo data in about five minutes with Docker Compose, by hand, or from source against your own PostgreSQL.
 ---
 
 import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -20,7 +20,7 @@ the API). The from-source path is exercised by `scripts/e2e.sh` in the `integrat
 Requirements: Docker with Compose v2, `python3`, `curl`.
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
 bash scripts/quickstart.sh
 ```
 
@@ -38,8 +38,8 @@ Then open **http://127.0.0.1:3000** and sign in with the admin key.
 <Steps>
 
 1. Create the environment file and replace every `change-me` value
-   (`POSTGRES_PASSWORD`, `COGNIVEX_DB_PASSWORD`, `COGNIVEX_OWNER_DB_PASSWORD`,
-   `COGNIVEX_ADMIN_TOKEN` of at least 32 characters):
+   (`POSTGRES_PASSWORD`, `PERSISTORA_DB_PASSWORD`, `PERSISTORA_OWNER_DB_PASSWORD`,
+   `PERSISTORA_ADMIN_TOKEN` of at least 32 characters):
 
    ```bash
    cp .env.example .env
@@ -57,7 +57,7 @@ Then open **http://127.0.0.1:3000** and sign in with the admin key.
 
    ```bash
    curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
-     -H "Authorization: Bearer $COGNIVEX_ADMIN_TOKEN" \
+     -H "Authorization: Bearer $PERSISTORA_ADMIN_TOKEN" \
      -H "Content-Type: application/json" \
      -d '{"name": "acme"}'
    ```
@@ -65,24 +65,24 @@ Then open **http://127.0.0.1:3000** and sign in with the admin key.
 3. Create a writer agent (tenant admin):
 
    ```bash
-   export COGNIVEX_API_KEY=cvx_...   # the admin key from step 2
+   export PERSISTORA_API_KEY=cvx_...   # the admin key from step 2
    curl -s -X POST http://127.0.0.1:8080/v1/agents \
-     -H "Authorization: Bearer $COGNIVEX_API_KEY" -H "Content-Type: application/json" \
+     -H "Authorization: Bearer $PERSISTORA_API_KEY" -H "Content-Type: application/json" \
      -d '{"name": "support-bot", "role": "writer"}'
    ```
 
 4. Store and search as that agent:
 
    ```bash
-   export COGNIVEX_API_KEY=cvx_...   # the support-bot key
+   export PERSISTORA_API_KEY=cvx_...   # the support-bot key
    curl -s -X POST http://127.0.0.1:8080/v1/memories \
-     -H "Authorization: Bearer $COGNIVEX_API_KEY" -H "Content-Type: application/json" \
+     -H "Authorization: Bearer $PERSISTORA_API_KEY" -H "Content-Type: application/json" \
      -H "Idempotency-Key: note-1" \
      -d '{"memory_type": "semantic", "content": "Customer Ada prefers email over phone.",
           "user_id": "ada", "importance": 0.8}'
 
    curl -s -X POST http://127.0.0.1:8080/v1/memories/search \
-     -H "Authorization: Bearer $COGNIVEX_API_KEY" -H "Content-Type: application/json" \
+     -H "Authorization: Bearer $PERSISTORA_API_KEY" -H "Content-Type: application/json" \
      -d '{"query": "how should we contact Ada", "filters": {"user_id": "ada"}, "limit": 5}'
    ```
 
@@ -91,7 +91,7 @@ Then open **http://127.0.0.1:3000** and sign in with the admin key.
 </Steps>
 
 PowerShell users: use `Invoke-RestMethod` with
-`-Headers @{ Authorization = "Bearer $env:COGNIVEX_API_KEY" }` and
+`-Headers @{ Authorization = "Bearer $env:PERSISTORA_API_KEY" }` and
 `-ContentType application/json`, or the CLI below.
 
 ## Clients
@@ -99,17 +99,17 @@ PowerShell users: use `Invoke-RestMethod` with
 <Tabs>
 <TabItem label="CLI">
 
-The image contains the `cognivex` CLI; locally, build it with `cargo build -p cognivex-cli`.
+The image contains the `persistora` CLI; locally, build it with `cargo build -p persistora-cli`.
 
 ```bash
-export COGNIVEX_URL=http://127.0.0.1:8080
-cognivex admin create-tenant --name acme            # needs COGNIVEX_ADMIN_TOKEN
-cognivex agent whoami                               # needs COGNIVEX_API_KEY
-cognivex memory add --type episodic "Ada reported a login bug on 2026-11-30" --user-id ada
-cognivex memory search "login bug" --limit 5
-cognivex memory update <id> --content "Ada's login bug was fixed in 2.3.1" --reason "fixed"
-cognivex memory history <id>
-cognivex memory get <id> --as-of 2026-12-01T00:00:00Z
+export PERSISTORA_URL=http://127.0.0.1:8080
+persistora admin create-tenant --name acme            # needs PERSISTORA_ADMIN_TOKEN
+persistora agent whoami                               # needs PERSISTORA_API_KEY
+persistora memory add --type episodic "Ada reported a login bug on 2026-11-30" --user-id ada
+persistora memory search "login bug" --limit 5
+persistora memory update <id> --content "Ada's login bug was fixed in 2.3.1" --reason "fixed"
+persistora memory history <id>
+persistora memory get <id> --as-of 2026-12-01T00:00:00Z
 ```
 
 </TabItem>
@@ -120,9 +120,9 @@ pip install -e sdk/python      # from the checkout; standard library only, not o
 ```
 
 ```python
-from cognivex import Cognivex
+from persistora import Persistora
 
-db = Cognivex("http://127.0.0.1:8080", api_key="cvx_...")
+db = Persistora("http://127.0.0.1:8080", api_key="cvx_...")
 m = db.memories.create("semantic", "Ada prefers email", user_id="ada", importance=0.8)
 hits = db.memories.search("contact preference", user_id="ada", limit=5)
 for h in hits["results"]:
@@ -139,9 +139,9 @@ cd sdk/typescript && npm ci && npm run build && npm pack   # not on npm yet
 ```
 
 ```ts
-import { CognivexClient } from "@cognivex/sdk";
+import { PersistoraClient } from "@persistora-labs/sdk";
 
-const cvx = new CognivexClient({ baseUrl: "http://127.0.0.1:8080", apiKey: process.env.COGNIVEX_API_KEY });
+const cvx = new PersistoraClient({ baseUrl: "http://127.0.0.1:8080", apiKey: process.env.PERSISTORA_API_KEY });
 await cvx.memories.create({ memory_type: "semantic", content: "Ada prefers email" });
 const hits = await cvx.memories.search({ query: "contact preference", limit: 5 });
 ```
@@ -151,7 +151,7 @@ More: [TypeScript SDK](../typescript-sdk/).
 </TabItem>
 <TabItem label="MCP">
 
-Build `cognivex-mcp` (`cargo build --release -p cognivex-mcp`) and register it with your
+Build `persistora-mcp` (`cargo build --release -p persistora-mcp`) and register it with your
 MCP host. Details: [MCP integration](../mcp/).
 
 </TabItem>
@@ -160,8 +160,8 @@ MCP host. Details: [MCP integration](../mcp/).
 ## Demo across a restart
 
 ```bash
-COGNIVEX_ADMIN_TOKEN=... python examples/agent_demo.py seed
-docker compose restart cognivex
+PERSISTORA_ADMIN_TOKEN=... python examples/agent_demo.py seed
+docker compose restart persistora
 python examples/agent_demo.py recall
 ```
 
@@ -186,18 +186,18 @@ time-travels with `as_of`, and exits non-zero if any check fails. `scripts/e2e.s
 3. Apply migrations as the owner role, then run the server as the runtime role:
 
    ```bash
-   COGNIVEX_DATABASE_URL=postgres://cognivex_owner:...@127.0.0.1:5432/cognivex \
-     cargo run --release -p cognivex-server -- migrate
+   PERSISTORA_DATABASE_URL=postgres://cognivex_owner:...@127.0.0.1:5432/cognivex \
+     cargo run --release -p persistora-server -- migrate
 
-   export COGNIVEX_DATABASE_URL=postgres://cognivex:...@127.0.0.1:5432/cognivex
-   export COGNIVEX_ADMIN_TOKEN=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
-   export COGNIVEX_EMBEDDING_PROVIDER=hash
-   cargo run --release -p cognivex-server -- serve
+   export PERSISTORA_DATABASE_URL=postgres://cognivex:...@127.0.0.1:5432/cognivex
+   export PERSISTORA_ADMIN_TOKEN=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
+   export PERSISTORA_EMBEDDING_PROVIDER=hash
+   cargo run --release -p persistora-server -- serve
    ```
 
 </Steps>
 
 Windows notes (GNU toolchain + WinLibs) are in
-[AGENTS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/AGENTS.md#4-build-and-test).
-Configuration reference: [operations runbook](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/operations/RUNBOOK.md).
-Source: [QUICKSTART.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/QUICKSTART.md).
+[AGENTS.md](https://github.com/persistora-labs/persistora-db/blob/main/AGENTS.md#4-build-and-test).
+Configuration reference: [operations runbook](https://github.com/persistora-labs/persistora-db/blob/main/docs/operations/RUNBOOK.md).
+Source: [QUICKSTART.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/QUICKSTART.md).

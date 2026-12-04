@@ -3,13 +3,13 @@
 //! search, cross-tenant history, purge, database role privileges, RLS for the owner
 //! role, tenant-context leakage through pooled connections, pool recovery.
 
-use cognivex_auth::hash_key;
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::embedding::hash_embed;
-use cognivex_core::{MemoryType, Role, Visibility};
-use cognivex_storage::Ctx;
-use cognivex_tests::*;
+use persistora_auth::hash_key;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::embedding::hash_embed;
+use persistora_core::{MemoryType, Role, Visibility};
+use persistora_storage::Ctx;
+use persistora_tests::*;
 use uuid::Uuid;
 
 fn mem(content: &str, vis: Visibility) -> CreateMemoryRequest {
@@ -21,7 +21,7 @@ fn mem(content: &str, vis: Visibility) -> CreateMemoryRequest {
     }
 }
 
-fn status<T>(r: Result<T, cognivex_client::ClientError>) -> u16 {
+fn status<T>(r: Result<T, persistora_client::ClientError>) -> u16 {
     match r {
         Ok(_) => 200,
         Err(e) => e.status().unwrap_or(0),
@@ -62,7 +62,7 @@ async fn found_as_of(c: &Client, id: Uuid, q: &str, t: chrono::DateTime<chrono::
 /// tenant-visible when recorded, and only while the memory is tenant-visible now, via
 /// every read path (get as_of, history, keyword and vector as_of search).
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn visibility_round_trip_controls_every_historical_read_path() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -156,7 +156,7 @@ async fn visibility_round_trip_controls_every_historical_read_path() {
 
 /// Another tenant (even its admin) can never reach any version of a memory, by any path.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn cross_tenant_history_is_unreachable() {
     let ts = start().await;
     let a = new_tenant(&ts).await;
@@ -193,7 +193,7 @@ async fn cross_tenant_history_is_unreachable() {
 /// Purge (hard delete) removes the memory and its whole history for everyone; soft
 /// delete keeps history for owner/admin but hides the current state.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn purge_removes_history_soft_delete_keeps_it() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -261,7 +261,7 @@ async fn purge_removes_history_soft_delete_keeps_it() {
 
 /// Runtime and migration role privileges as deployed by deploy/sql/roles.sql.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn database_role_privileges_are_least_privilege() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -287,7 +287,7 @@ async fn database_role_privileges_are_least_privilege() {
     );
 
     let Some(owner_url) = migration_url() else {
-        eprintln!("COGNIVEX_TEST_MIGRATION_DATABASE_URL not set: skipping split-role checks");
+        eprintln!("PERSISTORA_TEST_MIGRATION_DATABASE_URL not set: skipping split-role checks");
         return;
     };
     let owner = sqlx::postgres::PgPoolOptions::new()
@@ -330,7 +330,7 @@ async fn database_role_privileges_are_least_privilege() {
         "ALTER TABLE agents ADD COLUMN pwned int",
         "DROP TABLE memories",
         "TRUNCATE memories",
-        "CREATE ROLE cognivex_probe_role",
+        "CREATE ROLE persistora_probe_role",
         "ALTER ROLE current_user BYPASSRLS",
         "DELETE FROM _sqlx_migrations WHERE false",
         "UPDATE _sqlx_migrations SET success = false WHERE false",
@@ -369,7 +369,7 @@ async fn database_role_privileges_are_least_privilege() {
 /// Tenant scope and statement timeout are transaction-local: a pooled connection that
 /// served tenant A (successfully or with an error) carries nothing into its next use.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn tenant_context_never_leaks_through_pooled_connections() {
     // One connection, so every request and the probe share the same backend.
     let app_name = unique("cvx-leak");
@@ -446,7 +446,7 @@ async fn tenant_context_never_leaks_through_pooled_connections() {
 /// After every pooled backend is killed (e.g. database failover or restart), the pool
 /// replaces dead connections and the API recovers without a process restart.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn pool_recovers_after_backends_are_terminated() {
     let app_name = unique("cvx-kill");
     let store = tagged_store(&app_name, 4).await;

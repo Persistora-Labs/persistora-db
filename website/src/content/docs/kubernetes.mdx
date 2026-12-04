@@ -1,21 +1,21 @@
 ---
 title: Kubernetes installation
-description: Deploy the stateless Cognivex API tier with the Helm chart — database modes, secrets, migrations, security defaults, probes and what CI verifies.
+description: Deploy the stateless Persistora API tier with the Helm chart — database modes, secrets, migrations, security defaults, probes and what CI verifies.
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-The Helm chart in [`charts/cognivex`](https://github.com/vsakati6691/COGNIVEX/tree/main/charts/cognivex)
-deploys the **stateless Cognivex API tier** (REST API, `/metrics` on a separate port, a
+The Helm chart in [`charts/persistora-db`](https://github.com/persistora-labs/persistora-db/tree/main/charts/persistora-db)
+deploys the **stateless Persistora API tier** (REST API, `/metrics` on a separate port, a
 migration Job) on Kubernetes ≥ 1.27. PostgreSQL ≥ 15 with pgvector is provided
 separately. The chart never creates database credentials, never installs CRDs and never
 exposes anything outside the cluster unless you enable an Ingress.
 
 <Aside type="caution" title="Chart and images: available after the first release is published">
-The OCI chart `oci://ghcr.io/vsakati6691/charts/cognivex` and the images it references
+The OCI chart `oci://ghcr.io/persistora-labs/charts/persistora-db` and the images it references
 are published only when a maintainer tags a release; nothing is published yet. Until
 then, build the images yourself, push them to a registry your cluster can pull from, and
-install the chart **from the repository** (`charts/cognivex`), as below.
+install the chart **from the repository** (`charts/persistora-db`), as below.
 </Aside>
 
 ## Architecture
@@ -23,12 +23,12 @@ install the chart **from the repository** (`charts/cognivex`), as below.
 ```text
             Ingress (optional, /v1 /health /openapi.json only)
                  │
-          Service cognivex (ClusterIP :8080)          Service cognivex-metrics (ClusterIP :9090)
+          Service persistora (ClusterIP :8080)          Service persistora-metrics (ClusterIP :9090)
                  │                                            │  ServiceMonitor (optional)
      ┌───────────┴───────────┐                                │
-  Pod cognivex (stateless)  Pod cognivex ... ◄────────────────┘
+  Pod persistora (stateless)  Pod persistora ... ◄────────────────┘
    init: wait-for-schema (runtime role, read-only)
-   main: cognivex-server serve (runtime role: DML only, RLS)
+   main: persistora-server serve (runtime role: DML only, RLS)
                  │  TLS (verify-full recommended)
            PostgreSQL ≥ 15 + pgvector  ◄── Job migrate (owner role, Helm hook or GitOps Job)
 ```
@@ -39,16 +39,16 @@ install the chart **from the repository** (`charts/cognivex`), as below.
 
 1. **Database and roles.** Provide PostgreSQL ≥ 15 with pgvector and create the two roles
    once, as a superuser (on RDS: the master user):
-   [`deploy/sql/roles.sql`](https://github.com/vsakati6691/COGNIVEX/blob/main/deploy/sql/roles.sql).
+   [`deploy/sql/roles.sql`](https://github.com/persistora-labs/persistora-db/blob/main/deploy/sql/roles.sql).
    The server refuses to start as a superuser or a `BYPASSRLS` role.
 
 2. **Secrets.** Values never go into Helm values; the chart only references Secrets.
 
    ```bash
-   kubectl -n cognivex create secret generic cognivex-db-runtime --from-literal=database-url='postgres://cognivex:...@db:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt'
-   kubectl -n cognivex create secret generic cognivex-db-owner   --from-literal=database-url='postgres://cognivex_owner:...@db:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/cognivex/db-ca/ca.crt'
-   kubectl -n cognivex create secret generic cognivex-db-ca      --from-file=ca.crt=./db-ca.pem
-   kubectl -n cognivex create secret generic cognivex-admin      --from-literal=admin-token="$(openssl rand -hex 32)"
+   kubectl -n persistora create secret generic persistora-db-runtime --from-literal=database-url='postgres://cognivex:...@db:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/persistora/db-ca/ca.crt'
+   kubectl -n persistora create secret generic persistora-db-owner   --from-literal=database-url='postgres://cognivex_owner:...@db:5432/cognivex?sslmode=verify-full&sslrootcert=/etc/persistora/db-ca/ca.crt'
+   kubectl -n persistora create secret generic persistora-db-ca      --from-file=ca.crt=./db-ca.pem
+   kubectl -n persistora create secret generic persistora-admin      --from-literal=admin-token="$(openssl rand -hex 32)"
    ```
 
    In production, use External Secrets Operator, Sealed Secrets or the CSI secrets store.
@@ -57,15 +57,15 @@ install the chart **from the repository** (`charts/cognivex`), as below.
    at the image you built and pushed:
 
    ```bash
-   helm install cognivex charts/cognivex -n cognivex --create-namespace \
-     -f charts/cognivex/examples/values-external-postgres.yaml \
-     --set image.registry=<your-registry> --set image.repository=<your-repo>/cognivex \
+   helm install persistora-db charts/persistora-db -n persistora --create-namespace \
+     -f charts/persistora-db/examples/values-external-postgres.yaml \
+     --set image.registry=<your-registry> --set image.repository=<your-repo>/persistora \
      --set image.tag=<your-tag>
    ```
 
 4. **Check and create a tenant.** The migration Job runs as a hook; pods start after
    `wait-for-schema` succeeds and become ready when `/ready` passes. Run
-   `helm test cognivex`, then create a tenant with `POST /v1/admin/tenants` and the admin
+   `helm test persistora-db`, then create a tenant with `POST /v1/admin/tenants` and the admin
    token. Store the returned API key: it is shown once.
 
 </Steps>
@@ -74,8 +74,8 @@ After the first release, the same install will work from the OCI registry
 (**available after the first release is published**):
 
 ```bash
-helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1 \
-  -n cognivex --create-namespace -f charts/cognivex/examples/values-external-postgres.yaml
+helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1 \
+  -n persistora --create-namespace -f charts/persistora-db/examples/values-external-postgres.yaml
 ```
 
 ## Example values
@@ -98,9 +98,9 @@ helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-
 ## Migrations
 
 - `migration.mode: hook` (default): a `pre-install,pre-upgrade` hook Job runs
-  `cognivex-server migrate` with the owner role before any server pod changes.
+  `persistora-server migrate` with the owner role before any server pod changes.
 - `migration.mode: job`: a plain Job for Argo CD or Flux.
-- **Server pods never migrate** (`COGNIVEX_AUTO_MIGRATE=false`). An init container blocks
+- **Server pods never migrate** (`PERSISTORA_AUTO_MIGRATE=false`). An init container blocks
   start-up until every migration the image expects is applied, and `/ready` keeps checking
   the schema, so an old schema never serves a new version. Migrations are additive
   (expand/contract).
@@ -144,10 +144,10 @@ mesh, and EKS on real AWS.
 The API tier is stateless; PostgreSQL is the limit. Per-agent and pre-auth rate limits
 are **per replica**, and `replicas × database.maxConnections` must fit the server's
 `max_connections`. Read the
-[scaling runbook](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/operations/SCALING.md)
+[scaling runbook](https://github.com/persistora-labs/persistora-db/blob/main/docs/operations/SCALING.md)
 before enabling the HPA.
 </Aside>
 
-Sources: [chart README](https://github.com/vsakati6691/COGNIVEX/blob/main/charts/cognivex/README.md) ·
-[deployment/KUBERNETES.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/KUBERNETES.md) ·
-[deployment/EKS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/EKS.md).
+Sources: [chart README](https://github.com/persistora-labs/persistora-db/blob/main/charts/persistora-db/README.md) ·
+[deployment/KUBERNETES.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/KUBERNETES.md) ·
+[deployment/EKS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/EKS.md).

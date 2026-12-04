@@ -16,10 +16,10 @@ shows, and checks:
   4. revocation: once a memory is made private, its events (even earlier ones)
      disappear from the reviewer's feed.
 
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \\
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \\
         python3 examples/use-cases/event_feed_two_agents.py
 
-Fully offline (COGNIVEX_EMBEDDING_PROVIDER=hash or none). Every claim printed below is
+Fully offline (PERSISTORA_EMBEDDING_PROVIDER=hash or none). Every claim printed below is
 checked; the script exits non-zero at the first mismatch. All data is SYNTHETIC:
 "Lumen Freight" and its shipments are invented.
 """
@@ -35,9 +35,9 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "python"))
-from cognivex import Cognivex  # noqa: E402
+from persistora import Persistora  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
 
 
 def step(n, title):
@@ -64,16 +64,16 @@ def wait_for(q: "queue.Queue[dict]", pred, timeout=20.0):
 
 
 def main() -> None:
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("set COGNIVEX_ADMIN_TOKEN")
+        sys.exit("set PERSISTORA_ADMIN_TOKEN")
     run = uuid.uuid4().hex[:8]
 
     step(1, "A tenant with an intake agent (writer) and a reviewer agent (writer)")
-    t = Cognivex(URL, admin_token=token).create_tenant(f"lumen-freight-{run}")
-    admin = Cognivex(URL, api_key=t["api_key"])
-    intake = Cognivex(URL, api_key=admin.agents.create(f"intake-{run}", "writer")["api_key"])
-    reviewer = Cognivex(URL, api_key=admin.agents.create(f"reviewer-{run}", "writer")["api_key"])
+    t = Persistora(URL, admin_token=token).create_tenant(f"lumen-freight-{run}")
+    admin = Persistora(URL, api_key=t["api_key"])
+    intake = Persistora(URL, api_key=admin.agents.create(f"intake-{run}", "writer")["api_key"])
+    reviewer = Persistora(URL, api_key=admin.agents.create(f"reviewer-{run}", "writer")["api_key"])
     reviewer_id = reviewer.agents.me()["id"]
 
     step(2, "The reviewer subscribes to live events (SSE), starting now")

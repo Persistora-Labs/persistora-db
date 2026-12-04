@@ -7,7 +7,7 @@
 
 ---
 
-## Cognivex `v0.3.0-alpha.1`: open-source, governed memory infrastructure for autonomous AI agents
+## Persistora `v0.3.0-alpha.1`: open-source, governed memory infrastructure for autonomous AI agents
 
 *An alpha release. Not production-ready.*
 
@@ -18,14 +18,14 @@ Agents that run for weeks don't only need to remember. They need to remember
 - when something goes wrong, someone has to answer "what did the agent believe on
   Tuesday, and who told it?".
 
-Today we are releasing the first public alpha of **Cognivex**. It is an Apache-2.0 memory
+Today we are releasing the first public alpha of **Persistora**. It is an Apache-2.0 memory
 service for AI agents, built on PostgreSQL and pgvector.
 
 ### What it does
 
 - **Every agent has its own identity.** Agents authenticate with their own API keys and roles (admin, writer, reader). Every read path returns only what that agent may read. This is enforced by the server *and* by PostgreSQL row-level security. Unreadable records return 404, so their existence does not leak.
 - **Facts with time.** A memory can carry a structured fact (entity, attribute, value) with a validity period. History is bitemporal: you can ask what was true at a point in time, and what was known at a point in time.
-- **Conflicts are decided by rules, not by a model.** When two statements about the same entity and attribute disagree, Cognivex reports a conflict with the rule that fired and a recommended resolution. Resolving it (supersession) needs modify rights. It is one transaction: a version row, a `supersedes` relationship and an audit event, with nothing deleted.
+- **Conflicts are decided by rules, not by a model.** When two statements about the same entity and attribute disagree, Persistora reports a conflict with the rule that fired and a recommended resolution. Resolving it (supersession) needs modify rights. It is one transaction: a version row, a `supersedes` relationship and an audit event, with nothing deleted.
 - **Context within a budget.** `POST /v1/context/compile` packs whole, currently valid, readable memories into an approximate token budget. It lists what it left out and any unresolved contradictions, and escapes memory content in every output format.
 - **Retrieval you can inspect.** Hybrid keyword + vector search with a per-result score breakdown. Vector search runs exact for small readable sets and HNSW above that, and every response says which path ran.
 - **Proposals, not silent merges.** Read-only consolidation proposals list duplicate statements; applying one is an explicit, authorized, audited call.
@@ -37,15 +37,15 @@ service for AI agents, built on PostgreSQL and pgvector.
 ### Try it
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
-bash scripts/quickstart.sh     # PostgreSQL + Cognivex + Studio, seeded with a demo conflict
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+bash scripts/quickstart.sh     # PostgreSQL + Persistora + Studio, seeded with a demo conflict
 ```
 
 Open http://127.0.0.1:3000 and follow the demo:
 [docs/DEMO.md](../DEMO.md). The same 11 steps run as an automated test in CI.
 
 Kubernetes:
-`helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1`
+`helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1`
 ([guide](../deployment/KUBERNETES.md)).
 **[Checklist: keep this line only if the chart and image were published by `release.yml`.]**
 
@@ -55,7 +55,7 @@ We would rather you hear the limits from us:
 
 - **No benchmarks yet.** Only CI smoke runs exist, on shared runners, and they are labelled as such ([BENCHMARKS.md](../BENCHMARKS.md)). We have **no** LoCoMo or LongMemEval QA scores. A retrieval-only LoCoMo run (recall@10 0.588 with an offline lexical embedder, no LLM) is recorded with its setup; it is not comparable with the QA scores other memory projects publish.
 - **Evaluations are synthetic.** Our labelled evaluations (conflicts, temporal answers, access control, context) use small hand-written fixtures. They also record what does not work yet: context packing found 2 of 3 required facts at 400 tokens and used more tokens than plain concatenation ([DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md)).
-- **No extraction.** Cognivex does not turn conversations into facts. Your agent, your app or a reviewed model proposal supplies them. The conflict rules only see structured facts, so contradictions in free text are invisible to them.
+- **No extraction.** Persistora does not turn conversations into facts. Your agent, your app or a reviewed model proposal supplies them. The conflict rules only see structured facts, so contradictions in free text are invisible to them.
 - **Scale is PostgreSQL's.** Vector search is pgvector. Purpose-built vector databases are stronger at large-scale filtered search.
 - **Not audited, not certified.** No external security audit. The audit log is not tamper-evident against a database superuser. Rate limits are per replica. There is no SSO for operators yet.
 - **Durability is PostgreSQL's.** We make no claims beyond [TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md).
@@ -66,7 +66,7 @@ The full verification record, including what has *not* been run, is in
 ### How it relates to other memory projects
 
 Projects like Mem0, Zep/Graphiti, Letta, LangMem and Cognee lead on extracting memories
-from conversations, and several publish benchmark results. Cognivex makes a different
+from conversations, and several publish benchmark results. Persistora makes a different
 trade-off. It is a deterministic, auditable store for facts that are already structured,
 with access control enforced in the database, in the edition you run yourself. Our
 sourced comparison, including where others are stronger, is in
@@ -83,11 +83,11 @@ See the [roadmap](../ROADMAP.md).
 
 ### Help us
 
-- Try the quickstart and [open an issue](https://github.com/vsakati6691/COGNIVEX/issues) when something breaks.
+- Try the quickstart and [open an issue](https://github.com/persistora-labs/persistora-db/issues) when something breaks.
 - If you run multi-agent systems and care about governance, we are looking for design partners ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)). **[Checklist: only if the maintainer has opened the program.]**
-- Security reports go through [GitHub Security Advisories](https://github.com/vsakati6691/COGNIVEX/security/advisories/new), never public issues.
+- Security reports go through [GitHub Security Advisories](https://github.com/persistora-labs/persistora-db/security/advisories/new), never public issues.
 
-*Cognivex is licensed under Apache-2.0.*
+*Persistora is licensed under Apache-2.0.*
 
 ---
 
@@ -96,8 +96,8 @@ See the [roadmap](../ROADMAP.md).
 For the GitHub release notes, a newsletter or a short post. Same rules as above: draft,
 maintainer approval, re-check on the day.
 
-> **Cognivex `v0.3.0-alpha.1`: open-source, governed memory infrastructure for AI agents (alpha).**
-> Cognivex is an Apache-2.0 memory service on PostgreSQL + pgvector. Each agent has its
+> **Persistora `v0.3.0-alpha.1`: open-source, governed memory infrastructure for AI agents (alpha).**
+> Persistora is an Apache-2.0 memory service on PostgreSQL + pgvector. Each agent has its
 > own key and role; access is enforced by the server and by row-level security.
 > Memories can carry structured facts with validity time and full version history.
 > When facts disagree, deterministic rules flag the conflict; resolving it needs modify
@@ -105,7 +105,7 @@ maintainer approval, re-check on the day.
 > TypeScript SDKs, a CLI, an MCP server, the Studio console and a Helm chart.
 > It is an alpha: not production-ready, no QA benchmark scores, no external security
 > audit. Try the five-minute quickstart and tell us what breaks:
-> https://github.com/vsakati6691/COGNIVEX
+> https://github.com/persistora-labs/persistora-db
 
 Social-length variants for LinkedIn, Hacker News and Reddit are in
 [docs/launch/DISTRIBUTION.md](../launch/DISTRIBUTION.md).

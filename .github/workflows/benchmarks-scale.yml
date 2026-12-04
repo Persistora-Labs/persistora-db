@@ -1,6 +1,6 @@
 name: Scale benchmarks
 
-# Cognivex (HTTP) vs plain PostgreSQL + pgvector (SQL) vs Qdrant (REST) on the same
+# Persistora (HTTP) vs plain PostgreSQL + pgvector (SQL) vs Qdrant (REST) on the same
 # seeded data and the same GitHub-hosted runner. Results are labelled "shared GitHub
 # runner (ubuntu-latest), not authoritative" (docs/BENCHMARKS.md rules 4-5,
 # AGENTS.md invariant 23). Not a required check; separate from ci.yml on purpose.
@@ -18,13 +18,13 @@ on:
         description: Also run the uniform stress dataset (one repeat)
         default: "true"
       baseline:
-        description: Also build baseline_ref and run its Cognivex server on the clustered dataset (same runner)
+        description: Also build baseline_ref and run its Persistora server on the clustered dataset (same runner)
         default: "true"
       baseline_ref:
         description: Git ref of the baseline server
         default: main
       candidate_env:
-        description: Extra server settings for the candidate passes only, e.g. COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true (space-separated COGNIVEX_*=value)
+        description: Extra server settings for the candidate passes only, e.g. PERSISTORA_READ_AUDIT_ASYNC_COMMIT=true (space-separated PERSISTORA_*=value)
         default: ""
   pull_request:
     paths:
@@ -44,11 +44,11 @@ env:
 
 jobs:
   scale:
-    name: scale benchmark (Cognivex vs pgvector vs Qdrant, same runner)
+    name: scale benchmark (Persistora vs pgvector vs Qdrant, same runner)
     runs-on: ubuntu-latest
     timeout-minutes: 180
     services:
-      # Cognivex's database.
+      # Persistora's database.
       postgres:
         image: pgvector/pgvector:0.8.7-pg18-bookworm
         env:
@@ -81,12 +81,12 @@ jobs:
       BASELINE: ${{ inputs.baseline || 'true' }}
       BASELINE_REF: ${{ inputs.baseline_ref || github.event.pull_request.base.sha || 'main' }}
       CANDIDATE_ENV: ${{ inputs.candidate_env || '' }}
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
-      COGNIVEX_AUDIT_READS: "true"
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_AUDIT_READS: "true"
       # Benchmark maintenance only (TRUNCATE between repeats, ANALYZE, sizes); the server
       # itself runs as the least-privilege runtime role.
-      COGNIVEX_MAINT_DATABASE_URL: postgres://postgres:ci-superuser-password@localhost:5432/cognivex
+      PERSISTORA_MAINT_DATABASE_URL: postgres://postgres:ci-superuser-password@localhost:5432/cognivex
       PGVECTOR_URL: postgres://postgres:ci-superuser-password@localhost:5433/bench
       QDRANT_URL: http://127.0.0.1:6333
     steps:
@@ -116,20 +116,24 @@ jobs:
           # package ids, older baseline sources in the dep-info), so the candidate binary
           # WAS the baseline binary and every comparison measured one binary twice.
           cp -a target "$RUNNER_TEMP/baseline-target" 2>/dev/null || mkdir -p "$RUNNER_TEMP/baseline-target"
-          (cd "$RUNNER_TEMP/baseline" && CARGO_TARGET_DIR="$RUNNER_TEMP/baseline-target" cargo build --release -p cognivex-server)
-          cp "$RUNNER_TEMP/baseline-target/release/cognivex-server" "$RUNNER_TEMP/cognivex-server-baseline"
+          # A baseline from before the rebrand (docs/REBRANDING.md) names its server package
+          # cognivex-server; build whichever the baseline has.
+          pkg=persistora-server
+          [ -d "$RUNNER_TEMP/baseline/crates/persistora-server" ] || pkg=cognivex-server
+          (cd "$RUNNER_TEMP/baseline" && CARGO_TARGET_DIR="$RUNNER_TEMP/baseline-target" cargo build --release -p "$pkg")
+          cp "$RUNNER_TEMP/baseline-target/release/$pkg" "$RUNNER_TEMP/persistora-server-baseline"
           rm -rf "$RUNNER_TEMP/baseline-target"
           mkdir -p results/baseline
           git -C "$RUNNER_TEMP/baseline" rev-parse HEAD | tee results/baseline/commit.txt
       - name: Build the candidate server
         run: |
-          cargo build --release -p cognivex-server
+          cargo build --release -p persistora-server
           git rev-parse HEAD | tee results/candidate-commit.txt
           if [ "$BASELINE" = "true" ]; then
-            sha256sum target/release/cognivex-server "$RUNNER_TEMP/cognivex-server-baseline" | tee results/binaries-sha256.txt
+            sha256sum target/release/persistora-server "$RUNNER_TEMP/persistora-server-baseline" | tee results/binaries-sha256.txt
             # Different source trees must give different binaries; identical ones mean the
             # comparison would measure one build twice.
-            if ! git diff --quiet "$(cat results/baseline/commit.txt)" HEAD -- crates Cargo.lock                && cmp -s target/release/cognivex-server "$RUNNER_TEMP/cognivex-server-baseline"; then
+            if ! git diff --quiet "$(cat results/baseline/commit.txt)" HEAD -- crates Cargo.lock                && cmp -s target/release/persistora-server "$RUNNER_TEMP/persistora-server-baseline"; then
               echo "::error::candidate and baseline binaries are identical although their sources differ"
               exit 1
             fi
@@ -164,11 +168,11 @@ jobs:
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
       - name: Migrate as the owner role
-        run: ./target/release/cognivex-server migrate
+        run: ./target/release/persistora-server migrate
         env:
-          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+          PERSISTORA_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       - name: pg_stat_statements (statement-level timing; loaded in both databases)
-        run: psql "$COGNIVEX_MAINT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+        run: psql "$PERSISTORA_MAINT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
       - name: Run the scale benchmark (one system at a time)
         env:
           PG_CVX_ID: ${{ job.services.postgres.id }}
@@ -178,7 +182,11 @@ jobs:
           set -euo pipefail
           PY=.venv/bin/python
           start_server() {  # $1 binary, $2 log label
-            "$1" serve > "results/server-$2.log" 2>&1 &
+            # A baseline built before the rebrand reads only the legacy COGNIVEX_* names;
+            # pass both (the current binary prefers PERSISTORA_* when both are set).
+            legacy=()
+            for v in $(compgen -e | grep '^PERSISTORA_' || true); do legacy+=("COGNIVEX_${v#PERSISTORA_}=${!v}"); done
+            env "${legacy[@]}" "$1" serve > "results/server-$2.log" 2>&1 &
             echo $! > server.pid
             for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && return 0; sleep 0.5; done
             echo "server $2 did not become ready"; return 1
@@ -189,9 +197,9 @@ jobs:
             echo "--distribution $1 --repeats $2 --records $3 --dim 384 --k 10 --seed 42" \
                  "--queries 200 --agents 50 --cache-dir $RUNNER_TEMP/bench-cache"
           }
-          cognivex() {  # dist reps n out
-            $PY benchmarks/scale/scale_cognivex.py $(args "$1" "$2" "$3") \
-              --pid "cognivex-server=$(cat server.pid)" --container "postgres=$PG_CVX_ID" \
+          persistora() {  # dist reps n out
+            $PY benchmarks/scale/scale_persistora.py $(args "$1" "$2" "$3") \
+              --pid "persistora-server=$(cat server.pid)" --container "postgres=$PG_CVX_ID" \
               --out "$4" > /dev/null
           }
           others() {  # dist reps n dir
@@ -201,33 +209,33 @@ jobs:
               --container "qdrant=$QDRANT_ID" --out "$4/scale-qdrant-$1.json" > /dev/null
           }
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6333/readyz && break; sleep 0.5; done
-          start_server ./target/release/cognivex-server smoke
+          start_server ./target/release/persistora-server smoke
           # Fail fast on harness errors with a tiny run (not part of the results).
-          cognivex clustered 1 2000 results/smoke/scale-cognivex-clustered.json
+          persistora clustered 1 2000 results/smoke/scale-persistora-clustered.json
           others clustered 1 2000 results/smoke
           stop_server
           if [ "$BASELINE" = "true" ]; then
-            # Previous Cognivex version first, on the same runner and data (clustered only).
-            start_server "$RUNNER_TEMP/cognivex-server-baseline" baseline
+            # Previous Persistora version first, on the same runner and data (clustered only).
+            start_server "$RUNNER_TEMP/persistora-server-baseline" baseline
             stats --reset
-            cognivex clustered "$REPEATS" "$RECORDS" results/baseline/scale-cognivex-clustered.json
+            persistora clustered "$REPEATS" "$RECORDS" results/baseline/scale-persistora-clustered.json
             stats > results/baseline/pg_stat_statements.md
             stop_server
           fi
           # auto_explain logs the plan (no ANALYZE, so no per-node timing) of every
           # candidate statement slower than 30 ms: the plans the server's own sessions
           # ran, next to diagnose_plans.py's reconstruction. Off for every other pass.
-          maint() { psql "$COGNIVEX_MAINT_DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"; }
+          maint() { psql "$PERSISTORA_MAINT_DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"; }
           maint -c "ALTER SYSTEM SET auto_explain.log_min_duration = '30ms'" -c "SELECT pg_reload_conf()"
           if [ -n "$CANDIDATE_ENV" ]; then
             # Server settings only (the harness records them in server_env).
-            [[ "$CANDIDATE_ENV" =~ ^(COGNIVEX_[A-Z_]+=[A-Za-z0-9_.-]+[[:space:]]*)+$ ]]               || { echo "candidate_env must be space-separated COGNIVEX_*=value"; exit 1; }
+            [[ "$CANDIDATE_ENV" =~ ^(PERSISTORA_[A-Z_]+=[A-Za-z0-9_.-]+[[:space:]]*)+$ ]]               || { echo "candidate_env must be space-separated PERSISTORA_*=value"; exit 1; }
             for kv in $CANDIDATE_ENV; do export "${kv?}"; done
             echo "candidate_env: $CANDIDATE_ENV" | tee -a results/runner.txt
           fi
-          start_server ./target/release/cognivex-server candidate
+          start_server ./target/release/persistora-server candidate
           stats --reset
-          cognivex clustered "$REPEATS" "$RECORDS" results/scale-cognivex-clustered.json
+          persistora clustered "$REPEATS" "$RECORDS" results/scale-persistora-clustered.json
           stats > results/pg_stat_statements.md
           maint -c "ALTER SYSTEM SET auto_explain.log_min_duration = -1" -c "SELECT pg_reload_conf()"
           docker logs "$PG_CVX_ID" > results/postgres.log 2>&1 || true
@@ -242,7 +250,7 @@ jobs:
           sed -n '/client-side time/,$p' results/plans-filtered-auto.txt
           others clustered "$REPEATS" "$RECORDS" results
           if [ "$UNIFORM" = "true" ]; then
-            cognivex uniform 1 "$RECORDS" results/scale-cognivex-uniform.json
+            persistora uniform 1 "$RECORDS" results/scale-persistora-uniform.json
             others uniform 1 "$RECORDS" results
           fi
           stop_server
@@ -251,9 +259,9 @@ jobs:
         run: |
           # The gate's exit status must survive the tee.
           set -o pipefail
-          base=results/baseline/scale-cognivex-clustered.json
-          [ -f "$base" ] || base=results/scale-cognivex-clustered.json
-          .venv/bin/python benchmarks/scale/compare_runs.py "$base" results/scale-cognivex-clustered.json \
+          base=results/baseline/scale-persistora-clustered.json
+          [ -f "$base" ] || base=results/scale-persistora-clustered.json
+          .venv/bin/python benchmarks/scale/compare_runs.py "$base" results/scale-persistora-clustered.json \
             --label-a "baseline ($(cat results/baseline/commit.txt 2>/dev/null || echo none))" \
             --label-b "candidate $(cat results/candidate-commit.txt)${CANDIDATE_ENV:+ ($CANDIDATE_ENV)}" --check-auto | tee results/baseline-vs-candidate.md
       - name: Summary

@@ -13,19 +13,19 @@
 
 use axum::Json;
 use axum::routing::get;
-use cognivex_auth::oidc::{IssuerConfig, OidcConfig};
-use cognivex_client::Client;
-use cognivex_core::Role;
-use cognivex_core::api::*;
-use cognivex_tests::*;
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use persistora_auth::oidc::{IssuerConfig, OidcConfig};
+use persistora_client::Client;
+use persistora_core::Role;
+use persistora_core::api::*;
+use persistora_tests::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
-const AUD: &str = "https://cognivex.example.test";
+const AUD: &str = "https://persistora.example.test";
 
 /// PKCS#8 DER for an Ed25519 key from a fixed seed (built at run time: no private key
 /// is committed).
@@ -89,7 +89,7 @@ impl Idp {
                 issuer: self.issuer.clone(),
                 jwks_uri: format!("{}/certs", self.issuer),
                 audiences: vec![AUD.into()],
-                required_scopes: vec!["cognivex".into()],
+                required_scopes: vec!["persistora".into()],
                 algorithms: vec!["EdDSA".into()],
                 leeway_seconds: 0,
             }],
@@ -104,7 +104,7 @@ impl Idp {
 
     fn claims(&self, sub: &str) -> Value {
         json!({"iss": self.issuer, "aud": AUD, "sub": sub, "exp": now() + 300,
-               "iat": now(), "scope": "openid cognivex"})
+               "iat": now(), "scope": "openid persistora"})
     }
 }
 
@@ -127,9 +127,9 @@ async fn raw_me(ts: &TestServer, token: &str) -> reqwest::Response {
         .unwrap()
 }
 
-fn status(e: cognivex_client::ClientError) -> (u16, String) {
+fn status(e: persistora_client::ClientError) -> (u16, String) {
     match e {
-        cognivex_client::ClientError::Api { status, code, .. } => (status, code),
+        persistora_client::ClientError::Api { status, code, .. } => (status, code),
         other => panic!("unexpected error {other}"),
     }
 }
@@ -183,7 +183,7 @@ async fn last_audit_id(ts: &TestServer) -> i64 {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn bound_tokens_authenticate_and_everything_else_is_refused() {
     let key = ed25519(11);
     let idp = Idp::start(vec![jwk(&key, "k1")]).await;
@@ -207,7 +207,7 @@ async fn bound_tokens_authenticate_and_everything_else_is_refused() {
     assert!(challenge.contains("error=\"invalid_token\""), "{challenge}");
     assert!(
         challenge.contains(
-            "resource_metadata=\"https://cognivex.example.test/.well-known/oauth-protected-resource\""
+            "resource_metadata=\"https://persistora.example.test/.well-known/oauth-protected-resource\""
         ),
         "{challenge}"
     );
@@ -239,7 +239,7 @@ async fn bound_tokens_authenticate_and_everything_else_is_refused() {
     // It can do what a writer can, and no more.
     let jwt = bearer(&ts, &sign(&key, "k1", &idp.claims(&sub)));
     jwt.create_memory(&CreateMemoryRequest {
-        memory_type: cognivex_core::MemoryType::Semantic,
+        memory_type: persistora_core::MemoryType::Semantic,
         content: "written with an OIDC token".into(),
         ..Default::default()
     })
@@ -296,20 +296,20 @@ async fn bound_tokens_authenticate_and_everything_else_is_refused() {
     let challenge = r.headers()["www-authenticate"].to_str().unwrap();
     assert!(
         challenge.contains("error=\"insufficient_scope\"")
-            && challenge.contains("scope=\"cognivex\""),
+            && challenge.contains("scope=\"persistora\""),
         "{challenge}"
     );
     let denied = oidc_denials(&ts, Some(me.tenant_id), since).await;
     assert!(
         denied.iter().any(|d| d["reason"] == "insufficient_scope"
-            && d["missing_scopes"] == json!(["cognivex"])
+            && d["missing_scopes"] == json!(["persistora"])
             && d["identity_id"] == json!(identity.id)),
         "{denied:?}"
     );
     // An `scp` array works as well as a `scope` string.
     let mut c = idp.claims(&sub);
     c.as_object_mut().unwrap().remove("scope");
-    c["scp"] = json!(["cognivex"]);
+    c["scp"] = json!(["persistora"]);
     assert_eq!(raw_me(&ts, &sign(&key, "k1", &c)).await.status(), 200);
 
     // Disabled agent: refused at once; re-enabled: accepted again.
@@ -352,7 +352,7 @@ async fn bound_tokens_authenticate_and_everything_else_is_refused() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn signing_keys_rotate_through_the_jwks() {
     let (old, new) = (ed25519(21), ed25519(22));
     let idp = Idp::start(vec![jwk(&old, "old")]).await;
@@ -405,7 +405,7 @@ async fn signing_keys_rotate_through_the_jwks() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn identity_bindings_are_admin_only_tenant_closed_and_unique() {
     let key = ed25519(31);
     let idp = Idp::start(vec![jwk(&key, "k")]).await;
@@ -555,11 +555,11 @@ async fn identity_bindings_are_admin_only_tenant_closed_and_unique() {
         .unwrap();
     assert_eq!(meta["resource"], AUD);
     assert_eq!(meta["authorization_servers"], json!([idp.issuer]));
-    assert_eq!(meta["scopes_supported"], json!(["cognivex"]));
+    assert_eq!(meta["scopes_supported"], json!(["persistora"]));
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn without_oidc_jwts_and_bindings_are_refused() {
     let ts = start().await;
     let (admin, _) = new_tenant_with_key(&ts).await;

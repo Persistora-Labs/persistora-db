@@ -1,4 +1,4 @@
-import type { CompileContextRequest, ContextExcerpt, ContextFormat, ContextSelection, Granularity, KeywordRanking, MemoryType, TokenEstimator } from "@cognivex/sdk";
+import type { CompileContextRequest, ContextExcerpt, ContextFormat, ContextSelection, Granularity, KeywordRanking, MemoryType, TokenEstimator } from "@persistora-labs/sdk";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";

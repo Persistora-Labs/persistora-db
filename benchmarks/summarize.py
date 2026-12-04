@@ -14,7 +14,7 @@ def main(paths):
     for p in paths:
         with open(p, encoding="utf-8") as f:
             r = json.load(f)
-        system = r.get("system", "cognivex")
+        system = r.get("system", "persistora")
         dist = r["params"].get("distribution")
         for w, strategies in r["search_vector"].items():
             for s, v in strategies.items():

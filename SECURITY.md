@@ -4,7 +4,7 @@
 
 Please **do not** open public issues, pull requests or discussions for security
 problems. Report privately through GitHub private vulnerability reporting:
-<https://github.com/vsakati6691/COGNIVEX/security/advisories/new> (or the
+<https://github.com/persistora-labs/persistora-db/security/advisories/new> (or the
 **Report a vulnerability** button on the repository's Security tab). Only you and the
 maintainers can see the report.
 
@@ -17,7 +17,7 @@ include real API keys, tokens or personal data; synthetic reproductions are enou
 
 ## What to expect
 
-Cognivex is maintained on a **best-effort** basis. There is no service-level agreement
+Persistora is maintained on a **best-effort** basis. There is no service-level agreement
 and no guaranteed response or fix time. We aim to acknowledge a report within 5
 business days, keep you informed while we investigate, and agree on a disclosure
 timeline with you. Fixed vulnerabilities are disclosed through GitHub security advisories.
@@ -26,7 +26,7 @@ private early access to fixes.
 
 ## Supported versions
 
-Cognivex is **alpha** software and not production-ready.
+Persistora is **alpha** software and not production-ready.
 
 | Version | Supported |
 |---|---|

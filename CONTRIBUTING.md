@@ -1,6 +1,6 @@
-# Contributing to Cognivex DB
+# Contributing to Persistora DB
 
-Thank you for helping. Cognivex is Apache-2.0 licensed; by contributing you agree your
+Thank you for helping. Persistora is Apache-2.0 licensed; by contributing you agree your
 contribution is licensed under the same terms (inbound = outbound).
 
 ## Workflow

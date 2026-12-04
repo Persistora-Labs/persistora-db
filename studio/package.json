@@ -1,8 +1,8 @@
 {
-  "name": "@cognivex/studio",
+  "name": "@persistora-labs/studio",
   "version": "0.3.0-alpha.1",
   "private": true,
-  "description": "Cognivex Studio: a browser console for Cognivex DB on the real /v1 API",
+  "description": "Persistora Studio: a browser console for Persistora DB on the real /v1 API",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

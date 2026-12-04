@@ -3,32 +3,32 @@
 
 Loads exactly the seeded corpus and queries of benchmarks/run_bench.py (same arguments
 => same vectors as run_bench.py and compare_qdrant.py) into one plain table, with no
-Cognivex code in the path:
+Persistora code in the path:
 
     CREATE TABLE bench_items (id bigint PRIMARY KEY, agent int NOT NULL,
                               content text NOT NULL, embedding vector(DIM) NOT NULL);
     CREATE INDEX ... USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
     CREATE INDEX ... (agent);
 
-The HNSW parameters are Cognivex's (pgvector defaults, migrations/20261202000001_init.sql)
-and the session runs with Cognivex's search settings: hnsw.ef_search = --ef (default
-100, COGNIVEX_HNSW_EF_SEARCH), hnsw.iterative_scan = relaxed_order and
+The HNSW parameters are Persistora's (pgvector defaults, migrations/20261202000001_init.sql)
+and the session runs with Persistora's search settings: hnsw.ef_search = --ef (default
+100, PERSISTORA_HNSW_EF_SEARCH), hnsw.iterative_scan = relaxed_order and
 plan_cache_mode = force_custom_plan. It measures, through benchmarks/scale/harness.py
-(the same driver as the Cognivex and Qdrant scale runs):
+(the same driver as the Persistora and Qdrant scale runs):
 
   * insert throughput: one INSERT per record (autocommit), --load-workers connections,
-    index present during the load (as in Cognivex);
+    index present during the load (as in Persistora);
   * vector top-k latency p50/p95/p99 and recall@k against exact ground truth, for
       approximate  ORDER BY embedding <=> $q LIMIT k   (HNSW)
       exact        ORDER BY (embedding <=> $q) + 0 LIMIT k   (no index: scan + top-N sort)
     on `all` and, with --agents > 1, `filtered` (WHERE agent = 0);
   * concurrent query throughput (--concurrency connections);
-  * table + index size (pg_total_relation_size) and, as a contrast to Cognivex's
+  * table + index size (pg_total_relation_size) and, as a contrast to Persistora's
     history, plain UPDATE growth (no history is kept; dead tuples are reclaimed by VACUUM).
 
-What differs from Cognivex and must be stated with any result: no HTTP, JSON, API keys,
+What differs from Persistora and must be stated with any result: no HTTP, JSON, API keys,
 row-level security, audit rows, version history, ranking, full-text column or extra
-indexes. The difference to Cognivex is the cost of those features plus the client.
+indexes. The difference to Persistora is the cost of those features plus the client.
 
 Requires numpy and psycopg 3 (pip install numpy "psycopg[binary]"); CI installs them in a
 virtualenv. run_bench.py stays standard-library only.

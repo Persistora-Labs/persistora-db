@@ -1,4 +1,4 @@
-import type { ConsolidationGroup, ConsolidationProposal, ConsolidationRequest } from "@cognivex/sdk";
+import type { ConsolidationGroup, ConsolidationProposal, ConsolidationRequest } from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
