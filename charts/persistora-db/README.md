@@ -5,7 +5,7 @@ migration Job) on Kubernetes ≥ 1.27. PostgreSQL ≥ 15 with pgvector is provid
 separately. The chart never creates database credentials, never installs CRDs and
 never exposes anything outside the cluster unless you enable an Ingress.
 
-> Status: **0.3.0-alpha.1, pre-release, not production-ready.** See
+> Status: **0.4.0-alpha.1, pre-release, not production-ready.** See
 > [docs/DEVELOPMENT_STATUS.md](../../docs/DEVELOPMENT_STATUS.md) for what has been
 > verified and what has not.
 
@@ -19,7 +19,7 @@ kubectl -n persistora create secret generic persistora-db-owner   --from-literal
 kubectl -n persistora create secret generic persistora-db-ca      --from-file=ca.crt=./db-ca.pem
 kubectl -n persistora create secret generic persistora-admin      --from-literal=admin-token="$(openssl rand -hex 32)"
 # 3. Chart
-helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1 \
+helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.4.0-alpha.1 \
   -n persistora -f values-external-postgres.yaml
 ```
 

@@ -1,174 +1,168 @@
-# Final status for the Persistora DB public alpha (prepared 2026-12-04, for 2026-12-05)
+# Final status for the Persistora DB public alpha (updated 2026-12-04 ~19:45 UTC, for 2026-12-05)
 
-Everything below was checked through the GitHub API or run locally on 2026-12-04. Nothing
-was claimed without a run, and nothing was transferred, tagged, published, deployed or
-reconfigured: those are maintainer actions (AGENTS.md §4, §6).
+Everything below was checked through the GitHub API, over HTTP, or run locally on
+2026-12-04 after the repository transfer. Nothing was tagged, published or reconfigured by
+an agent: merging, tagging, publishing, environments and settings are maintainer actions
+(AGENTS.md §4, §6).
 
-## 1. Organization and repository
+## 1. Final report
 
-| | Verified state |
+| Area | Result | Evidence |
+|---|---|---|
+| Repository migration | **PASS** | `bash scripts/verify-transfer.sh` → `transfer verified` (§2) |
+| Branding | **PASS** | Rebrand audited; canonical `Persistora-Labs` URLs; launch kit, website and screenshots updated (§4) |
+| Final CI | **PASS on PR #41 head, pending on the release candidate** | PR #41 `6dbcb77`: CI [47406211721](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211721) **18/18**. `main` `2db1b0b` (merge of #41): push CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) running. The candidate is the merge of the launch-materials PR (§3) |
+| Release dry run | **PASS on PR #41 head and on `915f342`; pending on the candidate** | [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687) 7/7 on `6dbcb77`; [47404126518](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404126518) 7/7 on `915f342` |
+| Public website | **PASS (deployed), content outdated until redeployed** | Deployed by the maintainer from `915f342` (Website run [47405288289](https://github.com/Persistora-Labs/persistora-db/actions/runs/47405288289), `github-pages` deployment 19:13:59Z); `https://persistora-labs.github.io/persistora-db/` → **HTTP 200**, also `quickstart/`, `api/`, `features/`, `sitemap-index.xml`, `robots.txt`, `favicon.svg`. That build still says 0.3.0-alpha.1 → redeploy after the launch-materials PR (§6) |
+| Public Docker images | **BLOCKED** (maintainer: environments, tag) | `ghcr.io/v2/persistora-labs/persistora-db/tags/list` → 401 (no public package) |
+| Helm chart | **BLOCKED** (same) | no chart in `ghcr.io/persistora-labs/charts` |
+| SDK packages | **BLOCKED** (maintainer: `pypi`/`npm` environments, trusted publishers; may be deferred) | PyPI `persistora` → 404; npm `@persistora-labs/sdk` → 404; MCP Registry search → 0 servers |
+| Product demonstration | **PASS (scripted and evidenced in CI; not run live by an agent)** | `docs/business/launch/LIVE_DEMO_3MIN.md`: Studio demo + offline CLI fallback, every command checked against source; CI jobs `quickstart`, `live clients` (Playwright, flagship example, restart), `integration` (`scripts/e2e.sh`) are the evidence |
+| Presentation | **PASS** | `docs/business/launch/DECK.md`, 12 slides, rendered to HTML and PDF with Marp (not committed, as the kit requires); real CI screenshots; benchmark figures traced to BENCHMARKS.md |
+| Handover | **PASS** | AGENTS.md (invariant 31), README, REBRANDING, RELEASE_CHECKLIST, DEVELOPMENT_STATUS, TEST_REPORT §14, HANDOVER, ROADMAP, CHANGELOG, this file |
+
+**Recommendation: GO for `v0.4.0-alpha.1` on 2026-12-05 once the maintainer finishes §7
+steps 1–6.** Every remaining gate is a maintainer action followed by an existing,
+fail-closed workflow. No P0/P1 code issue is open.
+
+## 2. Repository migration (verified)
+
+| Check | Result |
 |---|---|
-| Organization `persistora-labs` | **Does not exist.** `gh api users/persistora-labs` and `orgs/persistora-labs` return 404, so the name looks free, but only creating the org proves it. (The bare name `Persistora` is held by an unknown party: REBRANDING.md §1.) |
-| Canonical repository today | **`https://github.com/vsakati6691/COGNIVEX`** (public, admin: `vsakati6691`) |
-| Target | `https://github.com/Persistora-Labs/persistora-db`: returns 404 until the maintainer transfers the repository |
-| Repository id | **`1480315911`** (node `R_kgDOWDvUBw`), recorded as the baseline; `scripts/verify-transfer.sh` fails if it changes |
+| Repository id | `1480315911`, unchanged |
+| Canonical name | `Persistora-Labs/persistora-db` (GitHub spells the owner with capitals; names match case-insensitively) |
+| Redirects | `repos/vsakati6691/COGNIVEX` (API) and `git ls-remote https://github.com/vsakati6691/COGNIVEX.git` → same repository |
+| Branches / PRs / runs | 46 (baseline 45) / 41 / 369+ (baseline 360); PR #37–#39 readable; `phase10/unmerged-local-commits` present |
+| Ruleset `28577617` | active, no bypass actors, blocks deletion and force push, the five required checks |
+| CODEOWNERS | `@vsakati6691` |
+| Workflow token | read-only, cannot approve PRs; Actions enabled, all actions allowed |
+| GitHub App | `gh` (OAuth) works on the org repository for reads, PR creation and workflow dispatch; the org's Actions policy is not readable without `admin:org` (not requested) |
+| Local clone | `origin` → `https://github.com/Persistora-Labs/persistora-db.git` |
 
-## 2. Repository id check
+Found and fixed after the transfer (PR [#41](https://github.com/Persistora-Labs/persistora-db/pull/41), merged as `2db1b0b`):
 
-`bash scripts/verify-transfer.sh --before` passed on 2026-12-04 (id, 45 branches, 39 PRs,
-360 workflow runs, the five required checks with no bypass actors, CODEOWNERS, read-only
-workflow token). After the transfer, `bash scripts/verify-transfer.sh` must print
-`transfer verified`. It has **not** been run against the new name, because the transfer
-has not happened.
+1. **P0, the transfer cancelled `main` CI.** Run 47402509200 on `915f342`: 13 passed, 5
+   cancelled at 18:57:54Z, 12 s after the transfer event (18:57:42Z); no other run
+   pre-empted it. Re-dispatched as 47404121108.
+2. **P0, required check failing for every PR.** `gitleaks-action` refuses organization
+   repositories without a paid license (`[Persistora-Labs] is an organization. License
+   key is required.`). Now the gitleaks CLI 8.30.1 (MIT, sha256-pinned), same rules, full
+   history. Job name unchanged. Proven by PR #41 CI 18/18.
+3. **P1, release verification could never pass.** cosign identity and attestation signer
+   workflow were lower-case; Fulcio SANs keep `Persistora-Labs`. Now derived from
+   `GITHUB_REPOSITORY`.
+4. **P1, SDK publishing would refuse the canonical repository** (case-sensitive shell
+   compare). Now case-insensitive **and** pinned to repository id `1480315911`.
+5. `scripts/verify-transfer.sh` compared case-sensitively (2 false failures); fixed.
 
-## 3. Latest commits
+## 3. Commits, PRs and the release candidate
 
 | Ref | SHA |
 |---|---|
-| `main` | `20fd39a6d669d4b4fc67ceaa39dee69de1773f87` (merge of PR #39) |
-| This preparation branch | `chore/repository-migration-prep`, PR into `main` (see §6) |
-| Phase 10 work not on `main` | `phase10/unmerged-local-commits` at `4968658` (ADR 0017 `fdc590c`, flagship branch what-if `4968658`), pushed so it is not lost |
+| `main` before this work | `915f3420f5e9139a126a075973d0f636042e8a93` (PR #40) |
+| PR #41 head (version bump + transfer fixes) | `6dbcb771a1d1cce8a181901b9f3c97b7aac619da` |
+| `main` now (merge of #41) | `2db1b0bc79b060880bca8b641db118957526915c` |
+| Launch-materials PR (docs, screenshots, website, deck, demo, handover) | branch `docs/v0.4-alpha-launch-materials`, opened after this file; it changes no code |
+| **Release candidate** | **the merge commit of the launch-materials PR** (record it in RELEASE_CHECKLIST.md §0 when merged). If the maintainer prefers to tag `2db1b0b`, its README, website and screenshots still describe 0.3.0-alpha.1 |
+| Unmerged work, preserved | `phase10/unmerged-local-commits` at `4968658` (ADR 0017 `fdc590c`, flagship branch what-if `4968658`); not merged for the deadline |
 
-Phase 10 on `main`: writable memory branches (PR #37, merged 15:49 UTC) and OIDC
-authentication (PR #38, merged 16:04 UTC) are both ancestors of `20fd39a`.
+Version consistency on `2db1b0b`: `bash scripts/check-versions.sh` → `0.4.0-alpha.1`
+(Cargo workspace and crates, Cargo.lock, chart `version`/`appVersion`, Python
+`0.4.0a1`, TypeScript SDK, Studio, website, OpenAPI `info.version`; MCP `serverInfo`
+from `CARGO_PKG_VERSION`). No migration was added or edited.
 
 ## 4. Branding
 
-Done in PR #39 (audited here, not redone): crates, binaries, images, chart, SDKs, MCP
-server, metrics, Studio name and logo, website, docs and launch kit. Package metadata
-(`Cargo.toml`, `pyproject.toml`, `package.json`, `Chart.yaml`) points at
-`persistora-labs/persistora-db`.
+Audited the rebrand of PR #39; fixed what remained:
+- Repository links use `https://github.com/Persistora-Labs/persistora-db` (53 files);
+  GHCR (`ghcr.io/persistora-labs/…`) and Pages (`persistora-labs.github.io`) stay
+  lower-case, as those services require.
+- README, website and launch kit no longer say the transfer is pending; experimental
+  features are labelled as **included in 0.4.0-alpha.1 and experimental**.
+- Studio screenshots (`docs/images/studio/`, mirrored in `website/public/images/studio/`)
+  are genuine Persistora Studio captures from PR #41's CI Playwright run (artifact
+  `studio-e2e` of run 47406211721, server version `0.4.0-alpha.1`), plus the new
+  `12-branch-compare.png`. Nothing was mocked or edited.
+- Intentional legacy identifiers stay (REBRANDING.md §3), and so does the Compose
+  legacy-volume guard.
 
-Fixed on this branch:
-- README said the repository **had moved**; it now says it is being moved and that the
-  old repository is canonical until the transfer.
-- README and website listed the SQL subset, change feed, lifecycle, snapshots, branches
-  and MCP over HTTP as "planned". They are built: MCP over HTTP is in the v0.3 baseline,
-  the rest are now labelled **Experimental (v0.4)** and separated from the alpha scope.
-- Compose project rename could leave existing data behind (§5).
-- `publish-packages.yml` had no repository-ownership check (now fail-closed).
+Repository **description and topics are still empty** (settings: maintainer). Exact command
+(admin):
 
-Still stale: the committed Studio screenshots (`docs/images/studio/*.png`, used by
-the README, website, DEMO.md and the deck) show **"Cognivex Studio"**. They come from the
-CI Playwright demo of 2026-12-02. The post-rebrand `main` CI run 47388900205 uploaded a
-fresh `studio-e2e` artifact; replacing the images from it is a maintainer-approved step.
+```bash
+gh repo edit Persistora-Labs/persistora-db \
+  --description "Open-source, governed memory infrastructure for autonomous AI agents. Temporal memory, hybrid retrieval, agent governance and MCP integration." \
+  --homepage "https://persistora-labs.github.io/persistora-db/" \
+  --add-topic ai-agents,agent-memory,memory,rust,postgresql,pgvector,mcp,hybrid-search,temporal-database,multi-tenant,kubernetes,artificial-intelligence
+```
 
-GitHub repository description and topics are **empty**. Suggested (set them after the
-transfer, Settings → General):
-- Description: "Open-source, governed memory infrastructure for autonomous AI agents.
-  Temporal memory, hybrid retrieval, agent governance and MCP integration." (Snapshots
-  are experimental, so the description leaves them out until they ship in a release.)
-- Topics: `ai-agents`, `agent-memory`, `memory`, `postgresql`, `pgvector`, `rust`, `mcp`,
-  `model-context-protocol`, `hybrid-search`, `temporal-database`, `multi-tenant`.
+## 5. Release infrastructure (verified state)
 
-## 5. Intentional legacy identifiers
+| Item | State |
+|---|---|
+| Server image `ghcr.io/persistora-labs/persistora-db` | `release.yml` builds amd64 + arm64, signs (cosign keyless), attests provenance, SBOM. Not published |
+| Studio image `ghcr.io/persistora-labs/persistora-studio` | same. Not published |
+| Chart `oci://ghcr.io/persistora-labs/charts/persistora-db` | both digests pinned, signed, attested. Not published |
+| Python `persistora`, TypeScript `@persistora-labs/sdk` | `publish-packages.yml` (dry run by default; OIDC trusted publishing). Not published |
+| MCP Registry `io.github.persistora-labs/persistora-db` | not submitted; needs a published artifact with the MCP ownership annotation (docs/launch/REGISTRIES.md) |
+| Signing identity | `^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v`, issuer `https://token.actions.githubusercontent.com` |
+| Environments (2026-12-04 19:30Z) | `release`: tag rule `v*`, **no required reviewer**. `github-pages`: branch rule `main`, **no required reviewer**. `pypi`, `npm`: **missing**. The pre-flight fails closed until each has a required reviewer |
+| Pages | enabled, build type GitHub Actions, HTTPS enforced |
 
-Full table: REBRANDING.md §3. They stay because they are stored, hashed or part of the
-database contract: applied migrations and their checksums; `cognivex.tenant_id` and
-`cognivex.bypass_rls`; roles `cognivex`, `cognivex_owner`, `cognivex_backup`; the default
-database name `cognivex`; trigger functions `cognivex_*`; embedding model
-`cognivex-hash-v1`; hash domain separators `cognivex-lifecycle-v1` and
-`cognivex-branch-merge-v1`; `provenance.cognivex_branch`; the `cvx_` key prefix;
-`COGNIVEX_*` variables (the `PERSISTORA_*` name wins when both are set: compat unit test
-`new_name_wins_when_both_are_set`, and `crates/persistora-cli/tests/legacy_env.rs`
-`new_variable_wins_over_the_legacy_one`); deprecated `import cognivex` and `Cognivex*`
-TypeScript aliases; pre-rebrand CHANGELOG entries and benchmark results; and the Compose
-volume `cognivex_pgdata` of existing installs. This branch changes no migration
-(`git diff 20fd39a -- migrations` is empty).
+## 6. Website
 
-**Compose data volumes.** The project rename moves new installs to `persistora_pgdata`;
-an existing install's data stays in `cognivex_pgdata`. `scripts/quickstart.sh` now stops
-instead of starting on an empty database, and REBRANDING.md §3.1 gives the safe choices
-(`COMPOSE_PROJECT_NAME=cognivex` keeps the data). A new CI step in the `quickstart` job
-proves the refusal.
+Live at `https://persistora-labs.github.io/persistora-db/` (HTTP 200), deployed from
+`915f342`. The launch-materials PR updates it to 0.4.0-alpha.1 (local build: 21 pages,
+links and anchors checked, canonical URLs, sitemap, robots, favicon, absolute Open Graph
+image, Pagefind index, viewport and `lang` on every page, alt text on all 38 images).
+After that PR is merged: Actions → **Website** → Run workflow → `main`, approve the
+`github-pages` deployment, then:
 
-## 6. CI results and PRs
+```bash
+for p in "" quickstart/ features/ api/ studio/ roadmap/ sitemap-index.xml; do
+  printf '%-18s ' "$p"; curl -s -o /dev/null -w '%{http_code}\n' "https://persistora-labs.github.io/persistora-db/$p"
+done
+curl -s https://persistora-labs.github.io/persistora-db/ | grep -c '0.4.0-alpha.1'     # > 0
+```
 
-| What | Run | Result |
-|---|---|---|
-| PR [#37](https://github.com/vsakati6691/COGNIVEX/pull/37) writable branches | merged | (CI of record on the PR) |
-| PR [#38](https://github.com/vsakati6691/COGNIVEX/pull/38) OIDC | CI 47369962907, dry run 47369962940 on `3a4d408` | success, success |
-| PR [#39](https://github.com/vsakati6691/COGNIVEX/pull/39) rebrand, head `e7b9bfc` | CI [47384201253](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201253) | **18/18 success** |
-| | Release dry run [47384201366](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201366) | **7/7 success** |
-| | Scale benchmarks [47384201237](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201237) | success (an earlier run, 47382867970 on `69f6ab0`, failed; fixed by `e7b9bfc`) |
-| | Semantic evaluations [47384201257](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201257) | **still running** when this was written |
-| `main` `20fd39a` | CI [47388900205](https://github.com/vsakati6691/COGNIVEX/actions/runs/47388900205) | **18/18 success** |
-| | Website [47388900361](https://github.com/vsakati6691/COGNIVEX/actions/runs/47388900361) | success (build and checks only) |
-| | Release dry run on `20fd39a` | **none** (needed only for release path B) |
-| This branch | PR into `main`, CI on its head | see the PR's checks; local results in TEST_REPORT.md §13 |
+## 7. Maintainer actions, in order
 
-The CI links use the old repository URL on purpose: it works now and redirects after the
-transfer.
+1. **Environments:** add yourself as **required reviewer** to `release` and
+   `github-pages`; create `pypi` and `npm` (tag rule `v*`, required reviewer). Check:
+   `gh api repos/Persistora-Labs/persistora-db/environments --jq '.environments[] | {name, rules: [.protection_rules[].type]}'`
+   (each needs `required_reviewers` and `branch_policy`).
+2. Set the description and topics (§4).
+3. Review and merge the launch-materials PR (merge commit). Record its merge commit as
+   `SHA`.
+4. `gh workflow run release-dry-run.yml --ref main`; wait for it and for the push CI on
+   `SHA`; both must succeed on exactly `SHA`. Then
+   `GITHUB_REPOSITORY=Persistora-Labs/persistora-db bash scripts/ci/release-preflight.sh "$SHA" release`
+   → `release pre-flight passed`.
+5. Redeploy the website (§6) and verify it.
+6. Tag and push (RELEASE_CHECKLIST.md §3):
+   `git tag -s v0.4.0-alpha.1 "$SHA" -m "Persistora DB v0.4.0-alpha.1 (public alpha; experimental features labelled)"`,
+   `git tag -v v0.4.0-alpha.1`, `git push origin v0.4.0-alpha.1`; approve the `release`
+   environment (three times).
+7. First release only: make the three GHCR packages public, connect the chart to the
+   repository, re-run the failed `verify` job (RELEASE_CHECKLIST.md §4).
+8. Paste `docs/launch/RELEASE_NOTES_v0.4.0-alpha.1.md` above the generated block of the
+   draft release and publish it.
+9. Verify like a user (RELEASE_CHECKLIST.md §5): anonymous pulls, cosign and attestation
+   verification, `helm install` on Kind with Studio, persistence across a restart.
+10. Optional/deferrable: PyPI pending publisher and npm org, then `publish-packages.yml`
+    (RELEASE_CHECKLIST.md §1.3, §1.4, §6); MCP Registry after that.
+11. Reinstall any GitHub App you use (for example the Claude GitHub App) on the
+    organization for `persistora-db` only, if it is not already there (REBRANDING.md §4.2
+    step 5).
 
-## 7. Release candidate SHA
+## 8. Remaining limitations
 
-**None yet.** `79906f0` is the reviewed v0.3 feature baseline, but it predates the
-rebrand and its release guard names `vsakati6691/COGNIVEX`, so it cannot publish after
-the transfer. `main` (`20fd39a`) carries 25 experimental v0.4 API paths and 5
-migrations that the v0.3 alpha must not ship (`scripts/ci/release-scope.sh 79906f0 20fd39a`
-fails, as intended). The maintainer chooses:
-
-- **Path A:** backport the rebrand to `79906f0` on `release/v0.3` (measured: 252 of 351
-  file patches apply cleanly, 39 conflict, 59 target v0.4-only files and are dropped, 1
-  needs a manual port), then an ancestry-only merge into `main` that the maintainer
-  reviews explicitly. Realistically more than one working day including CI.
-- **Path B:** release `main` as **`0.4.0-alpha.1`**, with the experimental features
-  labelled in the release notes. Needs a version-bump PR, then CI and the release dry
-  run on its merge commit. Fits the 2026-12-05 deadline.
-
-Details and exact commands: REBRANDING.md §5.
-
-## 8. Website
-
-**Not deployed.** Pages is not enabled (`repos/…/pages` → 404). The site builds locally
-and in CI with base `/persistora-db/`: canonical
-`https://persistora-labs.github.io/persistora-db/`, sitemap, `robots.txt`, favicon,
-Open Graph tags, Pagefind search index, 21 pages, internal links and anchors checked, no
-third-party resources (`npm run build`, TEST_REPORT.md §13). Maintainer steps:
-REBRANDING.md §6 (after the transfer: Pages source "GitHub Actions", protect
-`github-pages`, dispatch **Website** on `main`, approve, then
-`curl -fsSI https://persistora-labs.github.io/persistora-db/`).
-
-## 9. Public artifacts
-
-None exist: no GHCR images or chart, no PyPI `persistora`, no npm `@persistora-labs/sdk`,
-no MCP Registry entry, no GitHub release, no tag. All publishing workflows fail closed
-until the transfer and the protected environments exist.
-
-## 10. Maintainer actions, in order
-
-1. Create the free org `persistora-labs` (REBRANDING.md §4.1), require 2FA.
-2. Wait until no workflow runs; transfer `vsakati6691/COGNIVEX` → `persistora-labs`,
-   renamed `persistora-db` (§4.2). Do not create a new `COGNIVEX` repository afterwards.
-3. `git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git`,
-   `git fetch --all`, `bash scripts/verify-transfer.sh` → `transfer verified`.
-4. Reinstall the Claude GitHub App and any ChatGPT/GitHub connector on the org, for
-   `persistora-db` only; approve OAuth apps individually (§4.2 step 5).
-5. Review and merge this branch's PR (merge commit).
-6. Set the repository description and topics (§4 above).
-7. Create environments `release`, `pypi`, `npm`, `github-pages` with you as required
-   reviewer and tag/branch rules; add PyPI and npm trusted publishers.
-8. Choose release path A or B (§7), then RELEASE_CHECKLIST.md.
-9. Enable Pages and deploy the website (§8); verify the URL.
-10. Approve refreshing the Studio screenshots from CI (§4).
-11. Decide whether to enable the disabled "pull request review" ruleset: AGENTS.md §6
-    describes it as active, but it is **disabled** today. Agents do not change it.
-
-## 11. Blockers
-
-- The org does not exist and the repository is not transferred (maintainer).
-- No release candidate: path A or B must be chosen (maintainer).
-- No protected environments or trusted publishers (maintainer, after the transfer).
-- Studio screenshots still show the old name.
-- Semantic evaluation run 47384201257 had not finished at the time of writing.
-
-## 12. Recommendation
-
-**NO-GO for a public alpha on 2026-12-05 as things stand**: there is no organization,
-no transferred repository, no release candidate and no protected release environment,
-and nothing can be published until they exist. The code on `main` is green (CI 18/18).
-
-**GO is reachable on 2026-12-05** if the maintainer does steps 1–7 in the morning and
-picks **path B** (`0.4.0-alpha.1` from `main`, experimental features labelled): every
-remaining gate is then a run of existing, fail-closed workflows. Path A preserves the
-v0.3 scope, but it is unlikely to be ready by the deadline.
+- Not verified by an agent: anything after a tag (publishing, anonymous pulls,
+  signatures on real artifacts, Helm install of the published chart, Studio from the
+  published image). Those steps are scripted in RELEASE_CHECKLIST.md §4–§5.
+- The live demo was scripted and checked against source, not run live by an agent;
+  demo B's `embedding_provider=none` path and the CLI sequence for conflicts, supersede,
+  query, events and lifecycle are not run as one script in CI.
+- Benchmarks are CI smoke runs on shared runners; Persistora is slower than plain
+  pgvector and Qdrant on the published 100K run (BENCHMARKS.md).
+- Development priorities after the alpha (not started): ROADMAP.md "Now".

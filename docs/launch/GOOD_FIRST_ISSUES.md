@@ -1,6 +1,9 @@
 # Good first issues (ready to paste)
 
-Status: drafts, 2026-12-02. **No GitHub issue has been created.** The maintainer
+Status: drafts, 2026-12-02, re-checked 2026-12-04 for the proposed `v0.4.0-alpha.1`
+alpha in <https://github.com/Persistora-Labs/persistora-db>. **No GitHub issue has been
+created.** The former MCP `memory_consolidation` issue was removed: that tool now exists
+(`crates/persistora-mcp/src/extended.rs`). The maintainer
 creates them (suggested labels: `good first issue`, plus the area label shown), after
 checking each against `main` at that time.
 
@@ -118,26 +121,6 @@ The governance API exists (`GET /v1/agents`, `PATCH /v1/agents/{id}`; `Client::l
 
 ---
 
-### MCP: add a read-only `memory_consolidation` tool
-
-**Area:** `mcp`, `intelligence` · **Size:** medium
-
-The roadmap lists "consolidation in Studio and MCP" (`docs/ROADMAP.md`, Phase 5 next).
-The MCP server exposes conflicts, supersede and context, but not consolidation proposals.
-
-**Where:** `crates/persistora-mcp/src/lib.rs`: `tool_definitions`, `parse_tool`,
-`HttpBackend::call`, and the unit tests at the bottom of the file;
-`tests/e2e/mcp_smoke.py`.
-
-**Acceptance criteria**
-- Tool `memory_consolidation` with optional `entity`, `attribute`, `limit`; strict argument parsing (unknown fields rejected), like the other intelligence tools.
-- The result is wrapped as untrusted data, like other tool results (`wrap_untrusted`).
-- The tool never writes; applying a proposal stays an explicit `memory_supersede`-style decision by the agent (invariant 22). No apply tool is added in this issue.
-- Unit tests for parsing; `tests/e2e/mcp_smoke.py` lists the tool and calls it once.
-- `docs/INTEGRATIONS.md` tool list updated.
-
----
-
 ### Studio: add a stored-XSS regression test
 
 **Area:** `studio`, `security` · **Size:** small
@@ -167,7 +150,7 @@ SDK as Planned, and has no row for Studio or the v0.3 memory-intelligence layer
 `docs/DEVELOPMENT_STATUS.md`.
 
 **Acceptance criteria**
-- The legend refers to `0.3.0-alpha.1`; every row's status matches the README feature table.
+- The legend refers to `0.4.0-alpha.1`; every row's status matches the README feature table, and the SQL interface, change feed, lifecycle policies, snapshots, branches and OIDC are marked **Experimental**, as in the README.
 - Studio, the TypeScript SDK and the intelligence features appear as Implemented, with links to `docs/STUDIO.md`, `docs/SDK_TYPESCRIPT.md` and `docs/MEMORY_INTELLIGENCE.md`.
 - Nothing is marked Implemented that the README does not mark Implemented; ADR list includes 0008 and 0009.
 
@@ -202,5 +185,5 @@ locally. This is also the basis for an MCP Registry listing (`docs/launch/REGIST
 
 **Acceptance criteria**
 - A host configuration using `docker run -i --rm --entrypoint persistora-mcp -e PERSISTORA_URL -e PERSISTORA_API_KEY <image>:<tag>`, with the key passed through the environment, never as an argument.
-- Explains that `127.0.0.1` inside the container is not the host: use `host.docker.internal` (Docker Desktop) or `--network host` (Linux), and that the image exists only after a tagged release.
-- Tested by hand against the quickstart stack (`tools/list` returns the eight tools); the PR says how it was tested.
+- Explains that `127.0.0.1` inside the container is not the host: use `host.docker.internal` (Docker Desktop) or `--network host` (Linux), and that the image (`ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1`) exists only after the maintainer tags and publishes the release; until then use the locally built `persistora:local` image from `docker compose`.
+- Tested by hand against the quickstart stack (`tools/list` returns the core and extended tools listed in `docs/INTEGRATIONS.md`); the PR says how it was tested.

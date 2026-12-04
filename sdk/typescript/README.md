@@ -2,7 +2,7 @@
 
 Typed client for [Persistora](https://github.com/Persistora-Labs/persistora-db), open-source memory
 infrastructure for autonomous AI agents (PostgreSQL + pgvector underneath). Version
-`0.3.0-alpha.1`: pre-release, not production-ready.
+`0.4.0-alpha.1`: pre-release, not production-ready.
 
 - Zero runtime dependencies; uses the platform `fetch` (Node.js 20+, browsers, Deno, Bun).
 - Types are **generated from the server's OpenAPI document** (`src/generated/openapi.ts`);
@@ -21,7 +21,7 @@ Until then, build from source:
 
 ```bash
 cd sdk/typescript && npm ci && npm run build
-npm pack            # -> persistora-sdk-0.3.0-alpha.1.tgz, install it in your project
+npm pack            # -> persistora-sdk-0.4.0-alpha.1.tgz, install it in your project
 ```
 
 ## Quick start

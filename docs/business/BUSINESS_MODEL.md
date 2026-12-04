@@ -1,8 +1,9 @@
 # Business model: hypotheses
 
-Status: **hypotheses only**, 2026-12-02.
+Status: **hypotheses only**, 2026-12-02 (facts re-checked 2026-12-04 for the proposed
+`v0.4.0-alpha.1` alpha; not tagged, nothing published).
 
-Today, Persistora has:
+Today, Persistora Labs and Persistora DB have:
 - no revenue and no customers;
 - no paid offering and no pricing;
 - no design partners, investors or company commitments.
@@ -21,7 +22,8 @@ Related: [PRICING_HYPOTHESES.md](PRICING_HYPOTHESES.md) ·
 | The code is Apache-2.0, including governance features (per-agent access, RLS, audit, Helm chart). | [LICENSE](../../LICENSE), [README](../../README.md) |
 | A hosted cloud service is an explicit non-goal "for now". | [ROADMAP.md](../ROADMAP.md) |
 | The product has no telemetry, so usage cannot be metered without a new, opt-in mechanism. | No telemetry or analytics code in `crates/`, `sdk/` or `studio/src/` (searched 2026-12-02) |
-| It is an alpha with no external security audit. | [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md) |
+| It is an alpha with no external security audit. `v0.4.0-alpha.1` is proposed and awaits the maintainer's approval; nothing is published. | [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md), [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) |
+| OIDC agent authentication (experimental in `v0.4.0-alpha.1`) is part of the Apache-2.0 core, not an add-on. | [AUTHENTICATION.md](../AUTHENTICATION.md) |
 
 ## 2. Recommended principle (for the maintainer to decide)
 
@@ -54,9 +56,9 @@ Each hypothesis has:
 
 | | |
 |---|---|
-| Candidates | Each is a roadmap gap today: OIDC/SSO for operators, external or tamper-evident audit sinks, compliance evidence packs (control mappings with test links), a Kubernetes operator. |
+| Candidates | Each is a roadmap gap today: single sign-on for Studio operators (Studio signs in with an agent API key; OIDC for agents is already in the open-source core, experimental), external or tamper-evident audit sinks, compliance evidence packs (control mappings with test links), a Kubernetes operator. |
 | Why we think so | Regulated buyers often need these before adoption. They add assurance and do not remove anything from the core. |
-| Risks | Open-core tension: the community may expect these in the core. Building them takes effort away from correctness work. Some (OIDC) are arguably core. |
+| Risks | Open-core tension: the community may expect these in the core. Building them takes effort away from correctness work. Identity features are arguably core (agent OIDC already is). |
 | Test | Rank the candidates in design-partner interviews ("which would block your adoption?"). Build nothing commercial until at least two partners independently name the same blocker. |
 | Kill criterion | No add-on is named as a blocker by more than one partner. |
 

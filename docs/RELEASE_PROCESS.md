@@ -64,13 +64,13 @@ by the CI jobs `python sdk package` and `typescript sdk` on every change and by
    run** is green on that exact commit (enforced by the pre-flight).
 2. Versions agree (`scripts/check-versions.sh`): workspace `Cargo.toml`,
    `charts/persistora-db/Chart.yaml` `version` and `appVersion`, Studio and TypeScript
-   `package.json`, Python SDK (`0.3.0a1` ↔ `0.3.0-alpha.1`); OpenAPI regenerated.
+   `package.json`, Python SDK (`0.4.0a1` ↔ `0.4.0-alpha.1`); OpenAPI regenerated.
 3. `CHANGELOG.md` has the release section; `docs/DEVELOPMENT_STATUS.md` lists the evidence
    (CI run links) and known limitations.
 4. A maintainer tags the merge commit and pushes the tag:
    ```bash
-   git tag -s v0.3.0-alpha.1 <sha> -m "Persistora v0.3.0-alpha.1"
-   git push origin v0.3.0-alpha.1
+   git tag -s v0.4.0-alpha.1 <sha> -m "Persistora v0.4.0-alpha.1"
+   git push origin v0.4.0-alpha.1
    ```
 5. `.github/workflows/release.yml` runs in the `release` environment, which must exist
    with required reviewers and a `v*` tag policy (the pre-flight fails otherwise):

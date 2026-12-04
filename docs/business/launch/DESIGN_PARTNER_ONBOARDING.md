@@ -1,6 +1,6 @@
 # Design-partner onboarding guide
 
-Status: **draft**, 2026-12-02. This is the partner-facing companion to the internal
+Status: **draft**, 2026-12-02 (re-checked 2026-12-04). This is the partner-facing companion to the internal
 proposal [DESIGN_PARTNER_PROGRAM.md](../DESIGN_PARTNER_PROGRAM.md).
 
 > - **The program is not open yet.** There are no design partners today. Opening the
@@ -10,9 +10,14 @@ proposal [DESIGN_PARTNER_PROGRAM.md](../DESIGN_PARTNER_PROGRAM.md).
 
 ## 1. What this is
 
-Persistora `v0.3.0-alpha.1` is an **alpha**: open-source (Apache-2.0), governed memory
-infrastructure for AI agents, running on PostgreSQL + pgvector. It is **not
-production-ready**. We are looking for a small number of teams that run, or plan to
+Persistora DB, from Persistora Labs, is open-source (Apache-2.0), governed memory
+infrastructure for autonomous AI agents, running on PostgreSQL ≥15 + pgvector. The
+proposed first public alpha is **`v0.4.0-alpha.1`**; it awaits the maintainer's approval
+and is **not tagged or published yet**. It is **not production-ready** and has had no
+external security audit. Six features in it are **experimental** (their APIs and storage
+may change without deprecation): the SQL query interface, transactional event streams,
+lifecycle policies, memory snapshots, writable memory branches and OIDC authentication.
+Evaluate them, but do not build production workflows on them. We are looking for a small number of teams that run, or plan to
 run, several AI agents sharing facts that change over time, and that will tell us
 honestly what works and what blocks them.
 
@@ -70,8 +75,11 @@ honestly what works and what blocks them.
    TypeScript, OpenAI-compatible embeddings, LangGraph recipe). Note that the LangGraph
    and Ollama recipes are **not** CI-tested yet.
 5. For Kubernetes, use the Helm chart ([deployment/KUBERNETES.md](../../deployment/KUBERNETES.md)).
-   Until the release is tagged, build the image yourself and install the chart from the
-   repository.
+   Until `v0.4.0-alpha.1` is tagged and published, build the image yourself and install
+   the chart from the repository. After publication the chart is
+   `oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.4.0-alpha.1` and the
+   SDKs are `pip install persistora==0.4.0a1` and `npm install @persistora-labs/sdk@next`
+   (`0.4.0-alpha.1`); none of these exist yet.
 
 ## 7. Security and data handling
 

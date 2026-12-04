@@ -1,28 +1,31 @@
-# Handover (repository migration and alpha preparation, 2026-12-04)
+# Handover (post-transfer verification and v0.4.0-alpha.1 readiness, 2026-12-04)
 
 ## Now
 
-- **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first**, then
-  [REBRANDING.md](REBRANDING.md). The rebrand to **Persistora DB** (Persistora Labs) is on
-  `main` (`20fd39a`, PR #39; CI 18/18).
-- **Not done, maintainer only:** the `persistora-labs` org does not exist (404); the
-  repository is still `vsakati6691/COGNIVEX` (id `1480315911`); nothing is tagged,
-  published or deployed. Exact steps: REBRANDING.md §4 (org, transfer, apps), §6 (Pages).
-  Agents never create orgs, transfer, tag, publish or change settings.
-- **Check the transfer** with `bash scripts/verify-transfer.sh` (read-only). Before the
-  transfer, `--before` checks the recorded baseline.
-- **First release:** no rebranded `v0.3` candidate exists. The maintainer picks path A
-  (backport the rebrand to `79906f0`, measured as 252 clean / 39 conflicting / 59
-  v0.4-only file patches) or path B (release `main` honestly as `0.4.0-alpha.1`):
-  REBRANDING.md §5. `scripts/ci/release-scope.sh 79906f0 <candidate>` must pass for path A.
-- **Unmerged work kept:** `phase10/unmerged-local-commits` holds ADR 0017 and the
-  flagship planner's branch what-if (pre-rebrand names). Port it in its own PR.
+- **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first** (final report
+  and the maintainer's remaining steps, in order).
+- The repository is **`Persistora-Labs/persistora-db`** (transferred 2026-12-04, same id
+  `1480315911`; `bash scripts/verify-transfer.sh` → `transfer verified`). Clones:
+  `git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git`.
+- **Release path B chosen in practice:** the version bump to `0.4.0-alpha.1` and the
+  post-transfer fixes are on `main` (PR #41, `2db1b0b`). The release candidate is the
+  merge commit of the launch-materials PR. Nothing is tagged or published; the maintainer
+  tags (RELEASE_CHECKLIST.md §0–§3) after required reviewers exist on the environments.
+- **Experimental in 0.4.0-alpha.1:** SQL query interface, event streams, lifecycle,
+  snapshots, writable branches, OIDC. Never describe them as stable.
+- **Owner spelling matters to tools.** GitHub spells the owner `Persistora-Labs`; shell
+  compares, Sigstore identities and npm provenance are case-sensitive. GHCR and Pages are
+  lower-case. AGENTS.md invariant 31.
+- **CI secret scanning** is the gitleaks CLI (pinned, sha256-checked), not
+  gitleaks-action, which needs a paid license for organization repositories.
+- **Website** is live at `https://persistora-labs.github.io/persistora-db/` (deployed by the
+  maintainer from `915f342`); redeploy from `main` after the launch-materials PR.
+- **Unmerged work kept:** `phase10/unmerged-local-commits` (`4968658`: ADR 0017 and the
+  flagship planner's branch what-if). Port it in its own PR after the release.
 - **Never rename** database roles, RLS settings, migrations, stored keys, `cvx_`, hash
-  domain separators or `cognivex-hash-v1` (REBRANDING.md §3). `COGNIVEX_*` variables
-  keep working; the `PERSISTORA_*` name wins when both are set (tests in
-  `persistora-core` compat and `crates/*/tests/legacy_env.rs`).
-- **Compose users** upgrading from a Cognivex install: REBRANDING.md §3.1
-  (`COMPOSE_PROJECT_NAME=cognivex` keeps the existing data volume).
+  domain separators or `cognivex-hash-v1` (REBRANDING.md §3). Keep the Compose legacy
+  volume guard (REBRANDING.md §3.1).
+- **Next development priorities** (not started): ROADMAP.md "Now".
 
 ## Earlier state (Phase 9, 2026-12-03)
 

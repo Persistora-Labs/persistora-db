@@ -1,6 +1,12 @@
 # Demo script: "AI agents that remember correctly" (3 minutes)
 
-**Persistora: open-source, governed memory infrastructure for autonomous AI agents.**
+**Persistora DB: open-source, governed memory infrastructure for autonomous AI agents.**
+
+For Persistora DB `v0.4.0-alpha.1` (proposed first public alpha; not tagged, nothing
+published). Both tracks below cover the core alpha scope only. The launch script
+[launch/LIVE_DEMO_3MIN.md](launch/LIVE_DEMO_3MIN.md) extends them with the
+**experimental** features (SQL, events, snapshots, branches, lifecycle), persistence
+after a restart, and an offline CLI fallback with `embedding_provider=none`.
 
 There are two tracks. Pick one per audience:
 
@@ -14,7 +20,7 @@ Rules for both tracks:
 - **All data is synthetic.** Never demo with real customer data.
 - **Never show an API key on screen.** Keys are printed once by the seed. Load them into shell variables (track B) or a password manager (track A) before you share your screen.
 - **If something fails live, say so.** Show the error: Studio shows the server's error code and request id, and the CLI prints `API error <status> <code>`. Never pretend an operation succeeded.
-- **Close on the status.** It is an alpha. Point at [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md) for exactly what is tested, and make no performance or benchmark claims ([BENCHMARKS.md](../BENCHMARKS.md) has only CI smoke runs).
+- **Close on the status.** It is an alpha. Point at [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md) for exactly what is tested, and make no performance claims ([BENCHMARKS.md](../BENCHMARKS.md) has only shared-runner CI runs, several unfavorable to Persistora).
 
 ---
 

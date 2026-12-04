@@ -1,6 +1,7 @@
 # Pricing hypotheses
 
-Status: **hypotheses only**, 2026-12-02.
+Status: **hypotheses only**, 2026-12-02 (re-checked 2026-12-04 for the proposed
+`v0.4.0-alpha.1` alpha of Persistora DB; nothing is published or sold).
 
 - **No prices exist**, and none are proposed here.
 - We have **no willingness-to-pay data**, and nothing below is presented as such.
@@ -43,7 +44,7 @@ This is a starting point for tests, not a decision.
 |---|---|---|
 | Community | Everything in the repository; issue-tracker support on a best-effort basis | Is the core |
 | Support (H1) | Response-time commitments, upgrade assistance, advisory notifications (any early notice would need a change to [SECURITY.md](../../SECURITY.md), which today promises none) | Adds service, removes nothing |
-| Regulated add-ons (H2) | Only items at least two partners name as blockers (e.g. OIDC/SSO, external audit sinks, compliance evidence packs) | Outside the core; must not move existing features out |
+| Regulated add-ons (H2) | Only items at least two partners name as blockers (e.g. Studio single sign-on, external audit sinks, compliance evidence packs) | Outside the core; must not move existing features out (agent OIDC authentication stays in the core) |
 
 ## 4. How each hypothesis is tested
 

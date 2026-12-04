@@ -3,6 +3,45 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [0.4.0-alpha.1] — Unreleased (proposed first public alpha; not tagged)
+
+The first public alpha of Persistora DB, released from `main` (release path B,
+docs/REBRANDING.md §5) once a maintainer approves and tags it. **Alpha: not
+production-ready, no external security audit.** It contains everything in the
+`Unreleased` sections below this one and in `0.3.0-alpha.1` (never tagged).
+
+### Experimental
+These ship in this release but may change in any later release without a deprecation
+period: the **SQL query interface** (`POST /v1/query`, read-only subset over virtual
+tables), **transactional event streams** (`GET /v1/events`, SSE `/v1/events/stream`),
+**lifecycle policies** (preview, dry-run-by-default apply), **memory snapshots**
+(`/v1/snapshots`), **writable memory branches** (`/v1/branches`, token-checked explicit
+merge) and **OIDC authentication** (admin-bound bearer tokens, OAuth resource mode for
+remote MCP).
+
+### Changed
+- Version `0.4.0-alpha.1` everywhere: crates, chart `version`/`appVersion`, Python SDK
+  `0.4.0a1`, TypeScript SDK, Studio, website, OpenAPI `info.version`, MCP `serverInfo`
+  (`scripts/check-versions.sh`). No migration added or changed.
+- The repository moved to `Persistora-Labs/persistora-db` (same repository id
+  `1480315911`; old URLs redirect). Links use GitHub's canonical owner spelling
+  `Persistora-Labs`; GHCR and Pages names stay lower-case.
+- Studio screenshots in `docs/images/studio/` are fresh Persistora Studio captures from
+  CI Playwright.
+
+### Fixed
+- CI secret scanning: `gitleaks-action` refuses organization repositories without a
+  paid license, which failed the required check `licenses / advisories / secrets` after
+  the transfer. CI now runs the gitleaks CLI (MIT, pinned 8.30.1, sha256-verified) with
+  the same rules over the full history.
+- Release verification compared cosign identities and attestation signer workflows
+  against a lower-cased repository name that Sigstore certificates (which keep
+  `Persistora-Labs`) never match; it is now derived from `GITHUB_REPOSITORY`.
+
+### Security
+- `publish-packages.yml` compares the repository name case-insensitively and also
+  requires the repository id `1480315911` before publishing (fail-closed).
+
 ## [Unreleased] — Repository migration preparation
 
 ### Fixed

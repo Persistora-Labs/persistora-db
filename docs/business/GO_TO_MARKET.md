@@ -1,6 +1,9 @@
 # Go-to-market plan (draft)
 
-Status: draft for the `v0.3.0-alpha.1` public alpha, 2026-12-02.
+Status: draft for the proposed first public alpha **`v0.4.0-alpha.1`** of Persistora DB
+(Persistora Labs), updated 2026-12-04. The release is **not tagged and nothing is
+published**; it awaits the maintainer's approval (release path B,
+[RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md)).
 
 - **Pre-launch.** There are no users, customers or design partners yet.
 - **The maintainer decides** releases, announcements and every external post.
@@ -12,7 +15,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 
 ## 1. Motion
 
-1. **Developer-led open source first.** People try Persistora from the README and the five-minute quickstart, with no sales contact.
+1. **Developer-led open source first.** People try Persistora DB from <https://github.com/Persistora-Labs/persistora-db>, the README and the five-minute quickstart, with no sales contact.
 2. **Design partners.** A small number of teams run it on their own (synthetic or anonymized) workloads and tell us what blocks adoption ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)).
 3. **Commercial offers, if validated.** Only after the business-model hypotheses pass their tests ([BUSINESS_MODEL.md](BUSINESS_MODEL.md)).
 
@@ -21,7 +24,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 | Segment | Qualifying signals | Why Persistora may fit | Why it may not |
 |---|---|---|---|
 | **S1. Multi-agent product teams** | Several agents share facts about the same entities (customers, tickets, accounts); facts change over time | R1 (conflicts decided and resolved explicitly), R2 (history) | They may prefer LLM extraction (Mem0, Graphiti) to writing structured facts |
-| **S2. Platform / security teams in regulated or data-sensitive organizations** | Agent data cannot leave their infrastructure; they need per-agent access and an audit trail | R3 (self-hosted governance), works offline | Alpha status; no external audit; no OIDC/SSO yet |
+| **S2. Platform / security teams in regulated or data-sensitive organizations** | Agent data cannot leave their infrastructure; they need per-agent access and an audit trail | R3 (self-hosted governance), works offline | Alpha status; no external audit; OIDC agent authentication is **experimental**; Studio signs in with API keys only |
 | **S3. PostgreSQL-centric teams** | Already run PostgreSQL in production and avoid new data stores | Runs on their PostgreSQL; durability and backups stay theirs | They may build it themselves (see the objection in [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) §8) |
 
 **Disqualifiers for now:**
@@ -32,12 +35,14 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 
 ## 3. Launch prerequisites (from [LAUNCH_SPRINT.md](../LAUNCH_SPRINT.md))
 
-| Prerequisite | Owner | Status on 2026-12-02 |
+| Prerequisite | Owner | Status on 2026-12-04 |
 |---|---|---|
-| Review fixes merged; CI green on `main` | maintainer | see LAUNCH_SPRINT P0 |
-| Tag `v0.3.0-alpha.1`; `release.yml` publishes the image and chart | **maintainer only** | blocked (maintainer) |
-| Fresh install from the published chart verified | maintainer / CI | open |
-| Studio image in the release workflow | maintainer | not done |
+| Repository at `Persistora-Labs/persistora-db` | maintainer | **done**: transfer complete (repository id 1480315911 unchanged; old `vsakati6691/COGNIVEX` URLs redirect) |
+| Approve release path B (`v0.4.0-alpha.1` from `main`) | **maintainer only** | awaiting approval ([RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md)) |
+| Tag `v0.4.0-alpha.1`; `release.yml` publishes `ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1`, `ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1` and `oci://ghcr.io/persistora-labs/charts/persistora-db` `0.4.0-alpha.1` | **maintainer only** | not tagged |
+| SDKs: PyPI `persistora==0.4.0a1`, npm `@persistora-labs/sdk@0.4.0-alpha.1` (dist-tag `next`) | **maintainer only** | not published |
+| Fresh install from the published chart verified (the `verify` job of `release.yml`) | maintainer / CI | open (needs the tag) |
+| Website <https://persistora-labs.github.io/persistora-db/> | maintainer | built in CI, **not deployed** |
 | Every link and claim in [LAUNCH_ANNOUNCEMENT.md](LAUNCH_ANNOUNCEMENT.md) re-checked on launch day | whoever publishes | — |
 
 ## 4. Channels
@@ -58,8 +63,8 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 |---|---|---|
 | Pre-launch | Before the tag | Finish prerequisites (§3); rehearse the demo; prepare the announcement; line up design-partner conversations (no commitments claimed) |
 | Launch | Tag day, maintainer-approved | Publish the announcement; pin the quickstart; respond to issues |
-| First 30 days | After the tag | Triage issues within a stated response window (set by the maintainer); run design-partner interviews; publish the first evaluation results once PRs #9/#10 have CI evidence, including unfavorable results |
-| Next | After evidence | Decide on H1/H2 tests ([BUSINESS_MODEL.md](BUSINESS_MODEL.md)); 100K benchmark with baselines |
+| First 30 days | After the tag | Triage issues within a stated response window (set by the maintainer); run design-partner interviews; collect feedback on the six **experimental** features before deciding which to stabilize |
+| Next | After evidence | Decide on H1/H2 tests ([BUSINESS_MODEL.md](BUSINESS_MODEL.md)); benchmarks on documented dedicated hardware (today only shared-runner CI runs exist) |
 
 ## 6. What we measure
 
@@ -81,5 +86,5 @@ We do not quote stars, downloads or user counts in any material.
 |---|---|
 | Launching before artifacts are published (broken install path) | Gate the announcement on the §3 prerequisites |
 | Over-claiming against competitors | Use only [COMPETITIVE_ANALYSIS.md](../COMPETITIVE_ANALYSIS.md) §9 facts and the §9.7 wording rules |
-| Benchmark questions with no answer | Say "none yet" and point at PR #10; do not improvise numbers |
+| Benchmark questions with no answer | Quote only [BENCHMARKS.md](../BENCHMARKS.md) with its conditions (shared CI runner, retrieval only, unfavorable results included); otherwise say "none yet"; never improvise numbers |
 | Design-partner data exposure | Partners self-host; we never receive their data ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md) §5) |

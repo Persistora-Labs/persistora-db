@@ -1,6 +1,6 @@
 ---
 title: Studio
-description: Persistora Studio is the browser console for operators — dashboard, memory explorer, temporal timelines, conflict resolution, context playground, graph, agents and audit.
+description: Persistora Studio is the browser console for operators — dashboard, memory explorer, temporal timelines, conflict resolution, context playground, graph, agents and audit, plus experimental snapshots, branches, SQL and events screens.
 ---
 
 import { Aside } from "@astrojs/starlight/components";
@@ -34,7 +34,7 @@ production-ready enterprise console.
 Sign in with an **agent API key** (`cvx_…`). An admin agent sees the whole tenant and can
 manage agents; writers and readers see what their role and visibility rules allow. The
 operator token is never used by Studio. The published image
-`ghcr.io/persistora-labs/persistora-studio` is **available after the first release is published**.
+`ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1` is **available after the first release is published**.
 
 ## Screens
 
@@ -42,11 +42,17 @@ operator token is never used by Studio. The published image
 |---|---|---|
 | Dashboard | Live counts by type, visibility, facts, supersession, expiring soon; versions; relationships; agents (admin); audit outcomes in the last 24 h; health and readiness | `GET /v1/stats`, `/health`, `/ready` |
 | Memory Explorer | Paginated list with filters, hybrid search with per-result score explanation, detail with full version history, create / edit (optimistic concurrency) / soft delete | `/v1/memories…` |
+| Batch Import (writer, admin) | JSONL of up to 500 create requests, checked in the browser before anything is sent; atomic or partial mode behind a confirmation; per-record results | `POST /v1/memories/batch` |
 | Temporal Intelligence | Valid-time timeline of one fact, "what was true at T?", transaction-time history and read-as-of any recorded version | search with `valid_at`, `GET /v1/memories/{id}?as_of=` |
 | Conflict Resolution | Current facts grouped by (entity, attribute), the deterministic assessment of every pair, a read-only check of a proposed fact, resolution by supersession or a `contradicts` relation, both behind a confirmation | `/v1/memories/conflicts`, `/supersede`, `/relationships` |
+| Consolidation | Read-only proposals (same fact, overlapping validity); an approvable proposal is applied behind a confirmation by recording a `duplicate_of` link; nothing is merged or deleted | `POST /v1/memories/consolidation`, `/relationships` |
+| Lifecycle <Status kind="experimental" /> | Policies, a read-only preview with reasons, **Dry run** (changes nothing) and **Apply…** behind a confirmation; the server re-checks every item | `/v1/lifecycle/*` |
+| Snapshots & Branches <Status kind="experimental" /> | Snapshots and their differences; a branch's view of the captured memories with its changes (add, override, hide), the three-way comparison, and an explicit, token-checked merge behind a confirmation | `/v1/snapshots…`, `/v1/branches…` |
 | Context Playground | Compile context for a query under a token budget: included items with reasons, omitted items, unresolved conflicts, approximate token usage | `POST /v1/context/compile` |
 | Memory Graph | Typed relationships up to three hops, filtered by type; add a relationship (never `supersedes`) | `/v1/memories/{id}/relationships` |
+| SQL Playground <Status kind="experimental" /> | Read-only SQL subset over the authorized virtual tables; query history kept in page memory only | `POST /v1/query` |
 | Agent Management (admin) | Agents, roles, limits, enable/disable, API keys: create (shown once), rotate, revoke — each behind a confirmation | `/v1/agents…` |
+| Event Monitor <Status kind="experimental" /> | Live, content-free change feed over Server-Sent Events, only events this agent may read | `GET /v1/events/stream` |
 | Security & Audit | Audit events filtered by action, outcome, agent, resource; session security summary | `GET /v1/audit` |
 
 Studio never invents data: a failed operation shows the server's error (status, code,

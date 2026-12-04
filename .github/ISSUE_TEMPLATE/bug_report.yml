@@ -64,7 +64,7 @@ body:
     attributes:
       label: Persistora version or commit
       description: Output of `persistora-server --version`, the image tag, or the git commit.
-      placeholder: 0.3.0-alpha.1 or a commit SHA
+      placeholder: 0.4.0-alpha.1 or a commit SHA
     validations:
       required: true
   - type: textarea
@@ -74,7 +74,7 @@ body:
       description: PostgreSQL and pgvector versions, deployment (Compose, Helm, binary), OS and architecture, embedding provider (none, hash, OpenAI-compatible).
       placeholder: |
         PostgreSQL 18, pgvector 0.8.7
-        Helm chart 0.3.0-alpha.1 on Kind, linux/arm64
+        Helm chart 0.4.0-alpha.1 on Kind, linux/arm64
         embedding provider: hash
   - type: textarea
     id: logs

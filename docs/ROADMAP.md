@@ -4,6 +4,40 @@ Milestones are intentions, not commitments. Each milestone ships only with tests
 demonstrate its claims; performance claims require published benchmarks
 ([BENCHMARKS.md](BENCHMARKS.md)). Competitive rationale: [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md).
 
+## Now: v0.4.0-alpha.1, first public alpha (2026-12-05 target)
+
+The repository is `Persistora-Labs/persistora-db`. The first public alpha is proposed as
+`v0.4.0-alpha.1` from `main` (release path B, [REBRANDING.md §5](REBRANDING.md#5-release-path-v040-alpha1-path-b)),
+awaiting the maintainer's tag: the version bump and post-transfer fixes are on `main` (PR #41, `2db1b0b`). It ships
+the SQL query interface, event streams, lifecycle policies, snapshots, writable branches
+and OIDC authentication as **experimental**. The launch sprint adds no features.
+
+### Development priorities after the alpha (not started; not part of the launch sprint)
+
+In order. Each lands as its own reviewed PR with tests and evidence; none is implemented
+in the launch sprint.
+
+1. **AI-assisted knowledge extraction.** Model-proposed facts and relations from raw
+   memories, as untrusted proposals an agent accepts explicitly (invariants 18, 22).
+2. **Retrieval accuracy.** Labelled evaluations first (`benchmarks/evaluations/`), then
+   ranking changes that move them; no change ships without a measured gain.
+3. **Read throughput.** The `perf/*` branches; measured with the existing benchmark
+   harness on documented hardware.
+4. **Historical storage deduplication.** Content and vector deduplication across
+   `memory_versions` (ADR 0017, "deferred", exists only on `phase10/unmerged-local-commits`).
+5. **Shared rate limiting** across replicas through PostgreSQL (invariant 16 today:
+   per replica).
+6. **Enterprise operations.** Audit retention automation, CNPG failover drills, HPA
+   validated under load, operator and Terraform.
+7. **Native storage engine research** (v0.5 below): feasibility and gates only
+   ([NATIVE_ENGINE_FEASIBILITY.md](NATIVE_ENGINE_FEASIBILITY.md)); PostgreSQL stays the
+   storage layer for the foreseeable future.
+
+Preserved, unmerged work: `phase10/unmerged-local-commits` (`4968658`) holds ADR 0017
+(history vector deduplication deferred, `fdc590c`) and the flagship planner's
+snapshot-branch what-if (`4968658`, pre-rebrand names). Port each in its own PR after
+the release; do not merge it to meet a deadline.
+
 ## v0.1 — Agent memory on PostgreSQL (done, unreleased; merged in PR #1)
 
 Implemented: memory CRUD, bitemporal versions and `as_of`, deterministic hybrid search,

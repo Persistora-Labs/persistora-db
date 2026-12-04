@@ -7,7 +7,7 @@ import { Aside } from "@astrojs/starlight/components";
 import Status from "../../components/Status.astro";
 
 <Status kind="partial" label="Implemented, not on PyPI" /> The `persistora` package
-(`sdk/python`, version `0.3.0a1`) has no dependencies outside the Python standard library.
+(`sdk/python`, version `0.4.0a1`, part of the proposed 0.4.0-alpha.1, not yet released) has no dependencies outside the Python standard library.
 
 ## Install
 
@@ -16,8 +16,17 @@ The package is **not published**. Publishing to PyPI is a maintainer decision. U
 then, install it from a checkout.
 </Aside>
 
+Once the alpha is published, a pre-release needs an explicit version (or `--pre`):
+
 ```bash
-git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
+# available after the first release is published
+pip install persistora==0.4.0a1
+```
+
+From a checkout (works today):
+
+```bash
+git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
 pip install ./sdk/python        # or: pip install -e sdk/python, or add sdk/python to PYTHONPATH
 ```
 

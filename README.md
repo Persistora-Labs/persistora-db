@@ -3,13 +3,11 @@
 **The database for autonomous intelligence.** Open-source, governed memory
 infrastructure for autonomous AI agents, by Persistora Labs.
 
-> Persistora DB was called **Cognivex DB** until December 2026. The repository is
-> **being moved** to [`persistora-labs/persistora-db`](https://github.com/Persistora-Labs/persistora-db).
-> Until the maintainer completes that transfer, the repository is still
-> [`vsakati6691/COGNIVEX`](https://github.com/vsakati6691/COGNIVEX) and links to the new
-> address (including the CI links below) do not resolve yet; after it, the old links
-> redirect. Old `COGNIVEX_*` settings and the `cognivex` Python import still work.
-> See [docs/REBRANDING.md](docs/REBRANDING.md).
+> Persistora DB was called **Cognivex DB** until December 2026. On 2026-12-04 the
+> repository moved to [`Persistora-Labs/persistora-db`](https://github.com/Persistora-Labs/persistora-db)
+> (same repository, history, issues and pull requests; links to the old
+> `vsakati6691/COGNIVEX` address redirect). Old `COGNIVEX_*` settings and the `cognivex`
+> Python import still work. See [docs/REBRANDING.md](docs/REBRANDING.md).
 
 Persistora DB is open-source (Apache-2.0) memory infrastructure for autonomous AI agents.
 It is a **persistent agent-memory service** written in Rust and built on top of
@@ -18,8 +16,10 @@ stores its memories with full bitemporal version history, and retrieves them wit
 deterministic, explainable hybrid search — over a REST API, TypeScript and Python SDKs,
 a CLI, an MCP server and **Studio**, a browser console for operators.
 
-> **Status: pre-release 0.3.0-alpha.1 (unreleased until a maintainer tags it).** Not
-> production-ready: a working Kubernetes install is not a production-readiness claim.
+> **Status: 0.4.0-alpha.1, the proposed first public alpha (not tagged or published
+> until a maintainer approves it).** Not production-ready: a working Kubernetes install is
+> not a production-readiness claim. Some features are
+> [**experimental**](#experimental-in-040-alpha1).
 > See [Verification status](#verification-status) for exactly what has and has not been tested.
 
 ## What Persistora is — and is not
@@ -69,14 +69,15 @@ a CLI, an MCP server and **Studio**, a browser console for operators.
 | Kubernetes operator, Terraform | Planned |
 | Confidence decay, time-series | Planned (see [ROADMAP](docs/ROADMAP.md)) |
 
-Every row above is in the reviewed v0.3 feature baseline (`79906f0`), the intended scope
-of the first public alpha ([REBRANDING.md §5](docs/REBRANDING.md#5-release-readiness-v030-alpha1)).
-Nothing is released yet.
+Every row above was in the reviewed v0.3 feature baseline (`79906f0`) and is the core
+scope of the `0.4.0-alpha.1` alpha. Nothing is released yet
+([docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)).
 
-### Experimental on `main` (v0.4 development, not in `v0.3.0-alpha.1`)
+### Experimental in 0.4.0-alpha.1
 
-These are built, documented and DB-tested in CI, but their APIs may still change and
-they are **not** part of the first public alpha.
+These ship in `0.4.0-alpha.1` and are built, documented and DB-tested in CI, but they are
+**experimental**: their APIs, wire formats and storage may change in any later release
+without a deprecation period. Evaluate them; do not build production workflows on them.
 
 | Capability | Docs |
 |---|---|
@@ -110,7 +111,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Kubernetes
 
 ```bash
-helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1 \
+helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.4.0-alpha.1 \
   -n persistora --create-namespace -f charts/persistora-db/examples/values-external-postgres.yaml
 ```
 
@@ -219,6 +220,7 @@ the correction?" (`seed` → restart → `recall`). `scripts/e2e.sh` runs it in 
 | End-to-end restart demo, CLI and MCP smoke tests | Passed in CI |
 | Container build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
 | Helm lint / unittest / kubeconform, Kind end-to-end (install → outage → NetworkPolicy → rollback → reinstall), TLS feature tests, arm64 image | Passed in CI ([run 46934938827](https://github.com/Persistora-Labs/persistora-db/actions/runs/46934938827)); details in [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) |
+| `0.4.0-alpha.1` readiness (after the move to `Persistora-Labs`) | CI 18/18 and release dry run 7/7 on PR #41 ([47406211721](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211721), [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687)); not tagged or published ([FINAL_STATUS](docs/FINAL_STATUS_2026-12-05.md)) |
 | Benchmarks | CI smoke runs only, **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); 10K representative-workload recall@10 = 1.0 in CI; no performance claims are made |
 
 Persistora makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL

@@ -1,16 +1,17 @@
 ---
 title: Roadmap and status
-description: Where Persistora is — an unreleased 0.3.0-alpha.1 — what has been verified in CI, what has not, and the milestones ahead. Milestones are intentions, not commitments.
+description: Where Persistora is — 0.4.0-alpha.1, a proposed alpha not yet released — what has been verified in CI, what has not, and the milestones ahead. Milestones are intentions, not commitments.
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import Status from "../../components/Status.astro";
 
 <Aside type="caution" title="Release status">
-Version **0.3.0-alpha.1** is **unreleased and untagged; no release or package has been
-published.** It is **not production-ready**. A working Kubernetes install is not a
-production-readiness claim. The next tag proposed to the maintainer is `v0.3.0-alpha.1`;
-only the maintainer pushes release tags.
+Version **0.4.0-alpha.1** is the proposed first public alpha. It is **not yet released:
+untagged, and no image, chart or package has been published.** It is **not
+production-ready**. A working Kubernetes install is not a production-readiness claim. The
+tag proposed to the maintainer is `v0.4.0-alpha.1`; only the maintainer approves the
+release and pushes release tags.
 </Aside>
 
 The repository's
@@ -46,6 +47,15 @@ every claim. This page summarizes it.
   and backup/restore not exercised; HPA not validated under load.
 - Ollama / OpenAI-compatible providers and LangGraph: recipes only, not run in CI.
 
+## What the first alpha contains
+
+The proposed `0.4.0-alpha.1` contains every milestone below from v0.1 to Phase 7 (the v0.3 feature baseline) as its core scope
+(still alpha, not production-ready) and, labelled <Status kind="experimental" />, the v0.4
+query surface: the read-only SQL query interface, transactional event streams (change
+feed), lifecycle policies, memory snapshots, writable memory branches and OIDC
+authentication for agents. Experimental APIs may change in later releases. Full list:
+[features](../features/).
+
 ## Milestones
 
 | Milestone | Scope | Status |
@@ -55,8 +65,8 @@ every claim. This page summarizes it.
 | v0.3 — memory intelligence | Structured facts and deterministic conflicts, supersession, typed relationship graph, context compilation, consolidation proposals (read-only), labelled evaluations | <Status kind="implemented" label="Done (unreleased)" /> |
 | Phase 4 — Studio and developer experience | TypeScript SDK, Studio with Playwright tests, optional Helm component, five-minute quickstart | <Status kind="implemented" label="Done (unreleased)" /> |
 | Phase 5 — performance and evaluations | Adaptive retrieval with diagnostics, context formats with escaping, evaluations and a Qdrant comparison smoke | <Status kind="implemented" label="Done (unreleased)" /> |
-| Phase 7 | Batch ingestion, transcript segmentation, MCP over Streamable HTTP, evaluations (the proposed `v0.3.0-alpha.1` baseline) | <Status kind="implemented" label="Done (unreleased)" /> |
-| v0.4 — query surface (on `main`) | Read-only SQL subset, change feed, lifecycle policies with dry run, snapshots, writable branches with explicit merge, OIDC for agents, more MCP tools, JSONL import/export | <Status kind="experimental" /> |
+| Phase 7 | Batch ingestion, transcript segmentation, MCP over Streamable HTTP, evaluations (the v0.3 feature baseline: core scope of `0.4.0-alpha.1`) | <Status kind="implemented" label="Done (unreleased)" /> |
+| v0.4 — query surface (in the proposed `0.4.0-alpha.1`) | Read-only SQL subset, change feed, lifecycle policies with dry run, snapshots, writable branches with explicit merge, OIDC for agents, more MCP tools, JSONL import/export | <Status kind="experimental" /> |
 | Next | Freshness and decay *signals* (labelled heuristics), benchmarks on documented hardware, shared rate limiting, indexed `as_of` search, per-tenant text-search language | <Status kind="planned" /> |
 | v0.5 — storage engine evaluation | A Rust-native engine behind the `Store` interface, adopted only with a measured advantage; tiering of cold history | <Status kind="planned" /> |
 | v0.6 — operations | Kubernetes operator, Terraform examples, backup/restore automation, external audit sinks, OIDC for operators | <Status kind="planned" /> |

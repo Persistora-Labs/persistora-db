@@ -30,11 +30,13 @@ same database. The Helm chart runs it on Kubernetes.
 | Layer | What | Status |
 |---|---|---|
 | Access | REST `/v1` (Axum), OpenAPI 3.1, CLI, Rust client, Python and TypeScript SDKs, MCP stdio server, Studio | <Status kind="implemented" /> |
-| Access | gRPC, SQL interface, PostgreSQL wire protocol | <Status kind="planned" /> |
+| Access | Read-only SQL subset over virtual tables (`POST /v1/query`), change feed (`/v1/events`, SSE), OIDC bearer tokens for agents | <Status kind="experimental" /> |
+| Access | gRPC | <Status kind="planned" /> |
 | Request pipeline | Request id, deadline, metrics, access log; pre-auth failure limiter; API key → principal; per-agent rate limit; validation in `persistora-core` | <Status kind="implemented" /> |
 | Intelligence | Deterministic hybrid ranking with score breakdown; embedding providers `none` / `hash` / OpenAI-compatible; structured facts, conflicts, supersession, relationships, context compilation, consolidation proposals | <Status kind="implemented" /> |
 | Data engine | Agent memory (rows + JSONB metadata + vectors), bitemporal versions and `as_of`, typed relationship graph | <Status kind="implemented" /> |
-| Data engine | Relational/SQL queries, key-value, time-series, streaming, branching | <Status kind="planned" /> |
+| Data engine | Memory snapshots, writable copy-on-write branches with token-checked merge, lifecycle policies | <Status kind="experimental" /> |
+| Data engine | General relational queries, key-value, time-series | <Status kind="planned" /> |
 | Transactions | PostgreSQL transactions (READ COMMITTED writes, REPEATABLE READ snapshot reads with bounded retry), row and advisory locks, optimistic concurrency, idempotency keys | <Status kind="implemented" /> |
 | Storage | PostgreSQL heap + GIN (full-text, JSONB) + pgvector HNSW | <Status kind="implemented" /> |
 | Storage | Native engine, tiering to object storage | <Status kind="planned" /> |
