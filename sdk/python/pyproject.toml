@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "persistora"
-version = "0.3.0a1"
+version = "0.4.0a1"
 description = "Python client for Persistora, open-source memory infrastructure for autonomous AI agents"
 readme = "README.md"
 license = "Apache-2.0"
@@ -19,9 +19,9 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/persistora-labs/persistora-db"
-Documentation = "https://github.com/persistora-labs/persistora-db/tree/main/sdk/python"
-Changelog = "https://github.com/persistora-labs/persistora-db/blob/main/CHANGELOG.md"
+Repository = "https://github.com/Persistora-Labs/persistora-db"
+Documentation = "https://github.com/Persistora-Labs/persistora-db/tree/main/sdk/python"
+Changelog = "https://github.com/Persistora-Labs/persistora-db/blob/main/CHANGELOG.md"
 
 [tool.setuptools.package-data]
 persistora = ["py.typed"]

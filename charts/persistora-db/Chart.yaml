@@ -5,16 +5,16 @@ description: >-
   pgvector. Deploys the stateless API tier; PostgreSQL is provided separately
   (external/managed, an operator such as CloudNativePG, or a demo instance).
 type: application
-version: 0.3.0-alpha.1
-appVersion: "0.3.0-alpha.1"
+version: 0.4.0-alpha.1
+appVersion: "0.4.0-alpha.1"
 kubeVersion: ">=1.27.0-0"
-home: https://github.com/persistora-labs/persistora-db
+home: https://github.com/Persistora-Labs/persistora-db
 sources:
-  - https://github.com/persistora-labs/persistora-db
+  - https://github.com/Persistora-Labs/persistora-db
 keywords: [ai, agents, memory, postgresql, pgvector, vector-search, mcp]
 maintainers:
   - name: Persistora DB contributors
-    url: https://github.com/persistora-labs/persistora-db
+    url: https://github.com/Persistora-Labs/persistora-db
 annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/prerelease: "true"

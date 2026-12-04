@@ -1,6 +1,6 @@
 {
   "name": "@persistora-labs/studio",
-  "version": "0.3.0-alpha.1",
+  "version": "0.4.0-alpha.1",
   "private": true,
   "description": "Persistora Studio: a browser console for Persistora DB on the real /v1 API",
   "license": "Apache-2.0",

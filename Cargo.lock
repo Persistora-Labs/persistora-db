@@ -1610,7 +1610,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "persistora-auth"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "getrandom 0.4.3",
  "hex",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-cli"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1641,7 +1641,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-client"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "chrono",
  "persistora-core",
@@ -1654,7 +1654,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-core"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "chrono",
  "clap",
@@ -1669,7 +1669,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-mcp"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1686,7 +1686,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-server"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1714,7 +1714,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-storage"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "chrono",
  "hex",
@@ -1731,7 +1731,7 @@ dependencies = [
 
 [[package]]
 name = "persistora-tests"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.1"
 dependencies = [
  "anyhow",
  "axum",
