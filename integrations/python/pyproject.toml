@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "persistora-integrations"
+version = "0.1.0.dev0"
+description = "LangGraph, LangChain and OpenAI Agents SDK adapters for Persistora DB agent memory (pre-release, not published)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["persistora>=0.4.0a1"]
+
+[project.optional-dependencies]
+langgraph = ["langgraph>=1.0"]
+langchain = ["langchain-core>=0.3"]
+openai-agents = ["openai-agents>=0.2"]
+
+[tool.setuptools]
+packages = ["persistora_integrations"]

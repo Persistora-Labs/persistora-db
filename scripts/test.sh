@@ -28,6 +28,8 @@ quick() {
   cargo test --workspace
   say "Python SDK unit tests"
   "$PY" -m unittest discover -s sdk/python/tests
+  say "integration adapters: core unit tests (framework tests skip unless installed)"
+  "$PY" -m unittest discover -s integrations/python/tests
   say "flagship example: offline decision tests"
   "$PY" -m unittest discover -s examples/persistora-agent-platform
 }
