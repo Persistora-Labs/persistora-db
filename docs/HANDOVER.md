@@ -12,10 +12,10 @@ and releases are in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 - **Release:** `v0.3.0-alpha.1` is not tagged yet. The recommended commit is `79906f0`
   (Phase 7). It needs a `release/v0.3` branch and a dry run on that exact SHA, and
   only the maintainer does that. Exact commands: RELEASE_CHECKLIST.md §0.
-- **Phase 9** is one draft PR, [#36](https://github.com/vsakati6691/COGNIVEX/pull/36),
-  from `phase9/combined`. The step branches are draft PRs #34 (snapshots, against `main`)
-  and #35 (MCP, stacked on #34), plus `feat/agent-platform`. Merge #36 only, then close
-  #34 and #35 unmerged. Agents never merge.
+- **Phase 9** is one PR, [#36](https://github.com/vsakati6691/COGNIVEX/pull/36), from
+  `phase9/combined`. The step PRs #34 and #35 were closed unmerged. Their branches, and
+  `feat/agent-platform`, `feat/data-import-export` and `feat/cli-snapshots`, are kept
+  for reference. Agents never merge.
 
 ## What Phase 9 added (all v0.4 experimental)
 
@@ -24,6 +24,7 @@ and releases are in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 | Memory snapshots | ADR 0015, docs/SNAPSHOTS.md, `crates/cognivex-storage/src/snapshots.rs`, migration `20261209000001` | `tests/integration/snapshots.rs` (6 DB tests, CI) and core validation unit tests |
 | MCP tools for batch, segments, SQL subset, events, consolidation, lifecycle, snapshots | `crates/cognivex-mcp/src/extended.rs`, docs/INTEGRATIONS.md#mcp-tools | 12 unit tests; `tests/e2e/mcp_smoke.py` against a real server (CI `integration`) |
 | Flagship five-agent app | `examples/cognivex-agent-platform/` | 14 offline unit tests and a full run against a real server (CI `live clients`) |
+| JSONL import/export, CLI snapshot commands | docs/IMPORT_EXPORT.md, `crates/cognivex-core/src/portable.rs`, `crates/cognivex-cli` | 2 unit tests; export → import → re-import → re-export round trip in `scripts/e2e.sh` (CI `integration`) |
 | Test entrypoint, dev container | `scripts/test.sh`, `.devcontainer/` | `quick` tier run locally; `db` tier untested locally (no Docker on the dev machine) |
 
 ## Build and test
@@ -53,16 +54,16 @@ After changing routes or wire types, run `make openapi`, then
 1. OAuth protected-resource metadata and JWT validation for remote MCP. The MCP
    endpoint still takes API keys only (INTEGRATIONS.md).
 2. Writable branches: overlays, merge proposals and explicit approval (ADR 0015 §5).
-3. Data import/export (`feat/data-import-export`).
-4. Read-throughput v2 and history-storage efficiency (`perf/*`).
-5. Studio views for snapshots and the new MCP surface, with Playwright.
-6. Knowledge extraction (P2), retrieval-quality experiments, enterprise operations.
+3. Read-throughput v2 and history-storage efficiency (`perf/*`).
+4. Studio views for snapshots and the new MCP surface, with Playwright.
+5. Knowledge extraction (P2), retrieval-quality experiments, enterprise operations.
+6. Version history and relations in exports; SDK import/export helpers.
 
 ## Next five priorities
 
 1. Get #36 green and reviewed, then merge it (maintainer).
 2. Make the `v0.3.0-alpha.1` decision and run the dry run on `79906f0`
    (RELEASE_CHECKLIST §0–§3), then bump `main` to `0.4.0-alpha.1`.
-3. Data import/export: JSONL in and out, round-trip tested, purge-aware.
+3. Studio snapshot browser and diff view, with Playwright coverage.
 4. OAuth/JWT for remote MCP, behind a flag that is off by default, keeping API keys.
-5. Studio snapshot browser and diff view, with Playwright coverage.
+5. Read-throughput v2 (`perf/*`), measured with the existing benchmark harness.
