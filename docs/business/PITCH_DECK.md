@@ -1,6 +1,7 @@
 # Pitch deck outline (12 slides)
 
-Status: outline, 2026-12-02, for the `v0.3.0-alpha.1` public alpha. It is meant for
+Status: outline, 2026-12-02, updated 2026-12-04 for Persistora DB **`v0.4.0-alpha.1`**,
+the proposed first public alpha (not tagged, nothing published). It is meant for
 technical audiences, prospective design partners and contributors.
 
 Rules for this deck:
@@ -8,119 +9,88 @@ Rules for this deck:
 - **No invented figures:**
   - no market size;
   - no traction, users, stars or downloads;
-  - no customers, logos or testimonials;
-  - no revenue;
-  - no benchmark results.
+  - no customers, design partners, logos or testimonials;
+  - no revenue or funding;
+  - benchmark numbers only verbatim from [BENCHMARKS.md](../BENCHMARKS.md), [TEST_REPORT.md](../TEST_REPORT.md) or [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md), with their conditions and the unfavorable comparisons.
+- **Label the experimental features** (SQL query interface, event streams, lifecycle policies, snapshots, writable branches, OIDC) wherever they appear.
 
 The deck deliberately has **no traction slide**. Add one only when there is something
 real to show, with its source.
 
-The presentable slides (Marp, with speaker notes) are [launch/DECK.md](launch/DECK.md).
-They follow the rules above; where this outline says "in review" for PRs #9, #10 and
-#12, those PRs have since reached `main` (PR #13), and the deck uses their recorded
-results.
+The presentable slides (Marp, with speaker notes) are [launch/DECK.md](launch/DECK.md),
+footer `Persistora DB · v0.4.0-alpha.1 · alpha, not production-ready · Apache-2.0`.
 
-Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIPT.md](DEMO_SCRIPT.md) ·
+Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [launch/LIVE_DEMO_3MIN.md](launch/LIVE_DEMO_3MIN.md) ·
 [BUSINESS_MODEL.md](BUSINESS_MODEL.md) · [GO_TO_MARKET.md](GO_TO_MARKET.md).
 
 ---
 
-### Slide 1: Title
+### Slide 1: Persistora Labs
 
-- **Persistora**: open-source, governed memory infrastructure for autonomous AI agents.
-- Apache-2.0 · runs on PostgreSQL + pgvector · `v0.3.0-alpha.1` (alpha).
+- Persistora Labs; product **Persistora DB**, *The database for autonomous intelligence.*
+- Open-source, governed memory infrastructure for autonomous AI agents. Apache-2.0 · PostgreSQL ≥15 + pgvector · `v0.4.0-alpha.1` proposed, not tagged.
+- <https://github.com/Persistora-Labs/persistora-db>.
 - *Speaker note:* say "alpha" in the first minute.
 
-### Slide 2: The problem
+### Slide 2: The AI agent memory problem
 
-- Agents that run for weeks accumulate facts that **change**, **conflict** and **expire**.
-- Several agents share those facts, but not every agent should see everything.
-- When two agents disagree, most memory stacks either keep both silently or let a model pick.
-- Nobody can answer "what did the agent believe on date X, and who told it?"
-- *Evidence:* the scenario in [DEMO.md](../DEMO.md). Present it as an illustration, not as market research.
+- Agents that run for weeks accumulate facts that **change**, **conflict** and **expire**; several agents share them, but not every agent should see everything.
+- When two agents disagree, most memory stacks keep both silently or let a model pick; nobody can answer "what did the agent believe on date X, and who told it?"
+- *Evidence:* the scenario in [DEMO.md](../DEMO.md). An illustration, not market research.
 
-### Slide 3: Why now
+### Slide 3: Persistora DB solution
 
-- Agent memory has become its own product category: Mem0, Zep, Graphiti, Letta, LangMem, Cognee ([COMPETITIVE_ANALYSIS.md](../COMPETITIVE_ANALYSIS.md) §9.2).
-- MCP made it easy to give agents tools, including memory tools. MCP support is now table stakes (§3).
-- Agent identity is arriving in IAM (Entra Agent ID, AgentCore Identity; §2.23), so data-layer authorization has to work with real agent identities.
-- *No market-size numbers.* We have none that we have verified.
+- Core alpha scope: identity and roles, shared vs private memory, facts with valid and transaction time, deterministic conflicts and transactional supersession, hybrid retrieval, context compilation, typed graph, consolidation proposals, audit; REST, SDKs, CLI, MCP (stdio + Streamable HTTP), Persistora Studio, Helm chart.
+- Experimental line listing the six experimental features.
+- *Evidence:* README "What Persistora is" and "Experimental in 0.4.0-alpha.1"; [launch/PRODUCT_OVERVIEW.md](launch/PRODUCT_OVERVIEW.md).
 
-### Slide 4: What Persistora is
+### Slide 4: Architecture
 
-- A memory **service** (REST `/v1`, Python/TypeScript/Rust clients, CLI, MCP server, Studio console) on PostgreSQL.
-- Four memory types, hybrid retrieval with per-result score breakdown, bitemporal history.
-- Structured facts, deterministic conflict detection, transactional supersession, typed relationships, token-budgeted context.
-- *Evidence:* the [README](../../README.md) feature table (each row has a status).
+- Clients → stateless API replicas → PostgreSQL ≥15 + pgvector with FORCEd RLS; one transaction per call; OIDC bearer tokens (experimental).
+- Helm chart, Kind e2e and release drills in CI; release artifacts named but not published.
+- *Evidence:* [README](../../README.md#architecture), [TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md), [launch/TECHNICAL_OVERVIEW.md](launch/TECHNICAL_OVERVIEW.md).
 
-### Slide 5: Demo (3 minutes)
+### Slide 5: Live demonstration
 
-- Two agents disagree → Persistora flags the conflict → an authorized operator supersedes → history, context, graph and audit all reflect it; a reader cannot see a private note.
-- *Run:* [DEMO_SCRIPT.md](DEMO_SCRIPT.md), track A (CI-tested) or track B (terminal).
-- *Backup:* the screenshots in [DEMO.md](../DEMO.md), taken from a CI run.
+- Demo A, Persistora Studio (CI-tested 11 steps plus the experimental screens); demo B, offline CLI fallback with `embedding_provider=none`.
+- *Run:* [launch/LIVE_DEMO_3MIN.md](launch/LIVE_DEMO_3MIN.md). *Backup:* the CI screenshots in [DEMO.md](../DEMO.md).
 
-### Slide 6: How it works
+### Slide 6: Temporal intelligence
 
-- Diagram from the [README](../../README.md#architecture): clients → stateless API replicas → PostgreSQL ≥15 + pgvector with FORCEd RLS.
-- Each API call is one PostgreSQL transaction. Memory change, version row and audit event commit together ([TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md)).
-- No external AI service required (`embedding_provider=none`).
+- Valid time and transaction time; as-of read of version 1; the conflict rule table; experimental snapshots and branches.
+- Screenshots `07-fact-timeline.png`, `08-read-as-of.png`, `12-branch-compare.png`.
+- *Evidence:* [MEMORY_INTELLIGENCE.md](../MEMORY_INTELLIGENCE.md) §2, [BRANCHES.md](../BRANCHES.md).
 
-### Slide 7: Three reasons to choose Persistora
+### Slide 7: Agent governance
 
-| Reason | One-line caveat on the slide |
-|---|---|
-| R1. Contradictions decided without a model, resolved in one audited transaction | Only for structured facts the writer supplies |
-| R2. Bitemporal facts without a graph database or a mandatory LLM | Valid times are supplied, not extracted from text |
-| R3. Self-hosted, database-enforced per-agent access and audit, Helm-packaged, in open source | Cognee OSS also has dataset ACLs; no external security audit yet |
+- Identity from credentials only; roles; tenant filter plus FORCEd RLS; 404 not 403; per-hop graph authorization; content-free audit; experimental OIDC bindings.
+- Screenshot `11b-reader-isolation.png`. Caveats: no external audit; audit log not tamper-evident against the owner role.
+- *Evidence:* [SECURITY_MODEL.md](../SECURITY_MODEL.md), [AUTHENTICATION.md](../AUTHENTICATION.md), `tests/security/`.
 
-- *Evidence:* [COMPETITIVE_ANALYSIS.md §9.5](../COMPETITIVE_ANALYSIS.md#95-three-defensible-reasons-to-choose-persistora).
+### Slide 8: Verified benchmark results
 
-### Slide 8: Landscape
+- Test totals (run 47032073242), synthetic evaluations, context (unfavorable), LoCoMo retrieval-only, 100K comparison with plain pgvector and Qdrant on one shared runner (unfavorable), batch ingestion smoke.
+- *Evidence:* [TEST_REPORT.md](../TEST_REPORT.md) §3–4, [BENCHMARKS.md](../BENCHMARKS.md) §5. Lead with the unfavorable rows.
 
-- A condensed version of the §9.2 table: rows Mem0 OSS, Mem0 Platform, Zep Cloud, Graphiti, Letta, LangMem, Cognee, Qdrant, pgvector, Persistora; columns: LLM required, time model, contradictions, access control, Kubernetes packaging.
-- Footer: "Sources and check dates: COMPETITIVE_ANALYSIS.md §9.8. Competitor benchmark figures are vendor claims."
-- *Speaker note:* do not put competitor benchmark numbers on this slide. If asked, say they exist (§9.3), are vendor claims, and Persistora has none.
+### Slide 9: Competitive differentiation
 
-### Slide 9: Where competitors are stronger
+- Where others are stronger (extraction, managed service, QA scores, vector scale, runtime), then R1–R3 with caveats.
+- *Evidence:* [COMPETITIVE_ANALYSIS.md §9.5–9.6](../COMPETITIVE_ANALYSIS.md#95-three-defensible-reasons-to-choose-persistora).
 
-- Published QA benchmarks (Mem0, Zep, Letta, Memori; vendor claims). Persistora has none.
-- LLM extraction from conversations (Mem0, Graphiti, LangMem, Letta, Cognee). Persistora has none.
-- Vector scale and filtered ANN (Qdrant).
-- Managed services (Mem0 Platform, Zep Cloud).
-- *Evidence:* [§9.6](../COMPETITIVE_ANALYSIS.md#96-where-competitors-are-stronger-be-candid).
-- *Speaker note:* this slide builds trust; never skip it.
+### Slide 10: Target customers
 
-### Slide 10: Evidence and status
+- Segments S1–S3 with personas, plus operators; disqualifiers. Hypotheses only; no named customers.
+- *Evidence:* [GO_TO_MARKET.md](GO_TO_MARKET.md) §2, [PRODUCT_POSITIONING.md](PRODUCT_POSITIONING.md).
 
-- What is verified in CI:
-  - DB-backed correctness, security and concurrency tests;
-  - release drills (upgrade, mixed versions, replicas, HTTPS, backup/restore, PostgreSQL TLS);
-  - Kind e2e;
-  - the Studio demo in Playwright.
-- What is not:
-  - 100K/1M benchmarks;
-  - QA evaluations;
-  - external security audit;
-  - production use.
-- In review: adaptive exact/HNSW retrieval (PR #9), labelled evaluations and retrieval-only LoCoMo/LongMemEval runs (PR #10).
-- *Evidence:* [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md), [BENCHMARKS.md](../BENCHMARKS.md).
+### Slide 11: Open-source business model
 
-### Slide 11: Model and go-to-market (hypotheses)
+- Core stays Apache-2.0 (recommendation); H1–H4, each labelled **hypothesis**; no revenue, prices, customers or funding.
+- *Evidence:* [BUSINESS_MODEL.md](BUSINESS_MODEL.md), [PRICING_HYPOTHESES.md](PRICING_HYPOTHESES.md).
 
-- Open-source core stays Apache-2.0, governance included (a recommendation awaiting the maintainer's decision).
-- Hypotheses to test with design partners: support and assurance (H1), add-ons for regulated buyers (H2), paid pilots (H4). A managed service is not planned (H3).
-- Motion: developer-led open source → design partners → validated offers.
-- *Label every bullet "hypothesis".* Sources: [BUSINESS_MODEL.md](BUSINESS_MODEL.md), [GO_TO_MARKET.md](GO_TO_MARKET.md), [PRICING_HYPOTHESES.md](PRICING_HYPOTHESES.md).
+### Slide 12: Roadmap and design-partner invitation
 
-### Slide 12: Roadmap and the ask
-
-- Next:
-  - evaluations with published results;
-  - 100K benchmarks with a plain-pgvector baseline;
-  - consolidation proposals;
-  - OIDC for operators;
-  - CI-tested framework integrations ([ROADMAP.md](../ROADMAP.md)).
-- **The ask:** design partners with multi-agent workloads ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)), contributors, and critical review of the security model.
+- Intentions, in order: AI-assisted knowledge extraction (proposals only), retrieval accuracy, read throughput, historical storage deduplication, shared rate limiting, enterprise operations, native storage engine research ([ROADMAP.md](../ROADMAP.md)).
+- **The ask:** design partners with multi-agent workloads ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md); only once the maintainer opens it), contributors, critical review of the security model.
 - Close: the repository link and "it is an alpha; here is exactly what is tested."
 
 ---
@@ -129,7 +99,9 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIP
 
 | Question | Where the answer is |
 |---|---|
-| "What are your LoCoMo / LongMemEval numbers?" | None yet. See [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) §8 |
+| "What are your LoCoMo / LongMemEval numbers?" | No QA scores. Retrieval-only runs only (BENCHMARKS.md §5); see [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) §8 |
+| "Is it faster than X?" | No. On one shared runner at 100K records, plain pgvector and Qdrant were faster (BENCHMARKS.md §5) |
 | "How big is the market?" | We have no verified figure and will not quote one |
-| "Who uses it?" | No external users yet. It is an untagged alpha |
+| "Who uses it?" | No external users yet. `v0.4.0-alpha.1` is not even tagged |
+| "Which features are stable?" | The core alpha scope; six features are experimental (README) |
 | "Why not build on Postgres ourselves?" | [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) §8 |

@@ -1,26 +1,30 @@
 # Rebranding: Cognivex DB → Persistora DB
 
-Status on 2026-12-04 (checked through the GitHub API at 18:00 UTC): the rename is on
-`main` (PR #39, merge commit `20fd39a`). The GitHub organization `persistora-labs` does
-**not** exist yet (`gh api users/persistora-labs` → 404), the repository is still
-`vsakati6691/COGNIVEX` (id `1480315911`), nothing is tagged or published, and the
-website is not deployed. Only the maintainer does those steps (§4–§7). Agents never
+Status on 2026-12-04 (checked through the GitHub API after 19:00 UTC): the rename is on
+`main` (PR #39, merge commit `20fd39a`), and the repository **has been transferred** to
+the `Persistora-Labs` organization and renamed `persistora-db` (18:57 UTC). It is the same
+repository (id `1480315911`), with every branch, pull request and workflow run;
+`bash scripts/verify-transfer.sh` prints `transfer verified` (§4.4). The old
+`vsakati6691/COGNIVEX` URLs redirect (API and git). Nothing is tagged or published. The
+website was deployed by the maintainer on 2026-12-04 (§6). Only the maintainer does those steps. Agents never
 create organizations, transfer, publish, tag or change settings (AGENTS.md §4, §6).
 
-**Merge order changed.** §4.3 asked for the transfer *before* merging the rebrand; PR #39
-was merged first. Nothing breaks, but until the transfer: links to
-`github.com/Persistora-Labs/persistora-db` (README, docs, package metadata, CI-run links)
-return 404, and `release.yml` and `publish-packages.yml` refuse to publish (they require
-`github.repository == 'persistora-labs/persistora-db'`, fail-closed by design). The
-README says so explicitly until the transfer is verified.
+**Canonical spelling.** GitHub spells the owner **`Persistora-Labs`** (`full_name`
+`Persistora-Labs/persistora-db`). GitHub matches owner and repository names
+case-insensitively, but strings compared by tools are not: shell `[ = ]` tests, Sigstore
+certificate identities (the Fulcio SAN keeps GitHub's spelling) and npm provenance's
+`repository.url` check. Repository links therefore use
+`https://github.com/Persistora-Labs/persistora-db`; GHCR names
+(`ghcr.io/persistora-labs/…`) and the Pages host (`persistora-labs.github.io`) are always
+lower-case.
 
 | Item | Value |
 |---|---|
 | Parent organization | Persistora Labs, an umbrella for future products |
 | Product | Persistora DB |
 | Product identifier | `persistora` |
-| GitHub organization | `persistora-labs` |
-| Repository | `persistora-labs/persistora-db` |
+| GitHub organization | `Persistora-Labs` (created 2026-12-04; GHCR and Pages use `persistora-labs`) |
+| Repository | `Persistora-Labs/persistora-db` (id `1480315911`) |
 | Tagline | The database for autonomous intelligence. |
 | Positioning | Open-source, governed memory infrastructure for autonomous AI agents. |
 
@@ -36,7 +40,7 @@ WIPO, common-law use).
 
 | Check | Result | How |
 |---|---|---|
-| GitHub org `persistora-labs` | **Free** (404) | `gh api users/persistora-labs` |
+| GitHub org `persistora-labs` | Was free (404) on 2026-12-04; **now created** as `Persistora-Labs` and owns the repository | `gh api orgs/persistora-labs` |
 | GitHub `persistora` | **Taken**: an org named `Persistora`, created 2026-07-30, no public repos, no profile | `gh api orgs/persistora` |
 | GHCR `ghcr.io/persistora-labs/*` | Free (it follows the GitHub org) | |
 | PyPI `persistora`, `persistora-db`, `persistora-sdk` | **Free** (404) | `https://pypi.org/pypi/<name>/json` |
@@ -67,7 +71,7 @@ WIPO, common-law use).
 | What | Old | New |
 |---|---|---|
 | Repository | `https://github.com/vsakati6691/COGNIVEX` | `https://github.com/Persistora-Labs/persistora-db` |
-| Website | `https://vsakati6691.github.io/COGNIVEX/` (never deployed) | `https://persistora-labs.github.io/persistora-db/` (not deployed, §6) |
+| Website | `https://vsakati6691.github.io/COGNIVEX/` (never deployed) | `https://persistora-labs.github.io/persistora-db/` (deployed 2026-12-04, §6) |
 | Server image | `ghcr.io/vsakati6691/cognivex` | `ghcr.io/persistora-labs/persistora-db` |
 | Studio image | `ghcr.io/vsakati6691/cognivex-studio` | `ghcr.io/persistora-labs/persistora-studio` |
 | MCP image (proposed, REGISTRIES.md) | `ghcr.io/vsakati6691/cognivex-mcp` | `ghcr.io/persistora-labs/persistora-mcp` |
@@ -187,7 +191,7 @@ name and the existing `.env` (`COGNIVEX_*` names) work unchanged in either case.
 Kubernetes is covered in §3 ("Breaking for operators"): the database and Secrets are
 untouched; the Helm release is installed next to the old one.
 
-## 4. Organization migration (maintainer only; do not let an agent do this)
+## 4. Organization migration (completed 2026-12-04; kept as the record of how it was done)
 
 Goal: `https://github.com/Persistora-Labs/persistora-db`, with history, every branch,
 PR, issue, ruleset and CI run preserved. **Transfer the existing repository. Never
@@ -301,7 +305,51 @@ pointing at the new URL. Both modes are read-only.
 - **MCP Registry**: publish as `io.github.persistora-labs/persistora-db`, with
   `mcp-publisher login github` as a member of `persistora-labs` (REGISTRIES.md §2).
 
-## 5. Release readiness: `v0.3.0-alpha.1`
+### 4.4 Result (verified 2026-12-04, after the transfer)
+
+`bash scripts/verify-transfer.sh` → **`transfer verified`**:
+
+| Check | Result |
+|---|---|
+| Repository id | `1480315911`, unchanged; `full_name` `Persistora-Labs/persistora-db`, public, default branch `main` |
+| Redirects | `repos/vsakati6691/COGNIVEX` (API) and `git ls-remote https://github.com/vsakati6691/COGNIVEX.git` resolve to the same repository |
+| Branches, PRs, runs | 46 branches (baseline 45, incl. `phase10/unmerged-local-commits`), 40 PRs (baseline 39; #37–#39 readable), 369 workflow runs (baseline 360) |
+| Ruleset `28577617` | active; blocks deletion and force push; the five required checks; no bypass actors |
+| CODEOWNERS | `@vsakati6691` |
+| Workflow token | read-only, cannot approve pull requests |
+| Environments | none yet (`release`, `pypi`, `npm`, `github-pages`: maintainer, RELEASE_CHECKLIST.md §1) |
+
+Found and fixed after the transfer (PR #41):
+
+- **The in-flight `main` CI run was cancelled by the transfer.** Run 47402509200 on
+  `915f342`: 13 jobs passed, the 5 still running were cancelled at 18:57:54 UTC, 12 s
+  after the transfer event. No other run pre-empted it. Re-dispatched as run 47404121108.
+- **gitleaks-action needs a paid license for organizations.** The required check
+  `licenses / advisories / secrets` failed on `main` (`[Persistora-Labs] is an
+  organization. License key is required.`), which blocks every merge. CI now runs the
+  MIT gitleaks CLI (pinned 8.30.1, sha256-verified) with the same `.gitleaks.toml` over
+  the full history; the job name, and so the ruleset, is unchanged.
+- **Case-sensitive ownership guards.** `publish-packages.yml` compared
+  `GITHUB_REPOSITORY` with a lower-case literal and would have refused to publish; it now
+  compares the lower-cased name **and** requires `GITHUB_REPOSITORY_ID` `1480315911`
+  (stricter, never removed). `release.yml` verified cosign signatures and attestations
+  against a lower-cased identity that the Fulcio SAN (`Persistora-Labs/…`) never
+  matches; the identity is now derived from `GITHUB_REPOSITORY`. The `if:` guard on
+  `release.yml` already worked (expression `==` ignores case). `verify-transfer.sh`
+  compares case-insensitively.
+
+Still to do by the maintainer (§7): GitHub Apps on the org, environment reviewers,
+trusted publishers, redeploying Pages after the launch-materials PR.
+
+## 5. Release path: v0.4.0-alpha.1 (path B)
+
+> **Decision needed (maintainer), 2026-12-04.** Recommended: **path B**, release the
+> rebranded `main` as **`v0.4.0-alpha.1`** with the six v0.4 features labelled
+> experimental. The version bump is on `main` (PR #41, merge commit `2db1b0b`). Path A below needs a hand backport (39
+> conflicting file patches) and does not fit the 2026-12-05 deadline. Nothing is tagged
+> until the maintainer approves.
+
+### Background: why not `v0.3.0-alpha.1`
 
 The reviewed baseline `79906f08a4717d48dc562e9c119846f0203e3a0e` (Phase 7, PR #29)
 predates both the rebrand and the v0.4 experimental work now on `main`. What `main` adds
@@ -313,45 +361,16 @@ paths (`/v1/query`, `/v1/events*`, `/v1/lifecycle/*`, `/v1/snapshots*`, `/v1/bra
 No rebranded `v0.3` candidate exists yet. **The maintainer chooses one of two paths;
 both keep every release gate as it is.**
 
-### Path A (recommended if the v0.3 scope matters): backport the rebrand to `79906f0`
+### Path A (not taken): a rebranded `v0.3.0-alpha.1` from `79906f0`
 
-Feasibility, measured on 2026-12-04 by applying PR #39's diff (`cd9658e..e7b9bfc`,
-22,589 lines) to `79906f0` with `git apply -3` in a throwaway worktree: 252 file patches
-apply cleanly, 39 conflict (mostly files that also carry v0.4 code: `ci.yml`,
-`Cargo.lock`, `persistora-core` `api.rs`/`lib.rs`, server `config.rs`/`main.rs`/
-`middleware.rs`/`openapi.rs`, MCP `lib.rs`/`http.rs`), 59 target v0.4-only files and
-must be dropped, and 1 (`persistora-mcp/src/main.rs`) needs a manual port. This is
-hand-resolution work, not a cherry-pick: blindly applying PR #39 would drag v0.4 code
-(OIDC config, branch routes) into the release.
+Historical record only; do not follow it. Measured on 2026-12-04 by applying PR #39's
+diff (`cd9658e..e7b9bfc`) to `79906f0` in a throwaway worktree: 252 file patches applied
+cleanly, 39 conflicted, 59 targeted v0.4-only files, 1 needed a manual port. It would
+have needed a `release/v0.3` branch, a hand backport and an ancestry-only `-s ours` merge
+into `main` to satisfy the pre-flight, more than one working day. Path B was chosen
+instead (PR #41).
 
-1. Maintainer: `git push origin 79906f08a4717d48dc562e9c119846f0203e3a0e:refs/heads/release/v0.3`.
-2. Agent or contributor: branch `chore/persistora-rebrand-v0.3` from `release/v0.3`;
-   apply the rebrand to the older tree file by file (names, compat module and its tests,
-   legacy identifiers in §3, Compose volume guard §3.1, release-infra changes), and
-   **no** v0.4 feature. Open a PR into `release/v0.3`; CI and the release dry run run on
-   it (`pull_request`). Attach `bash scripts/ci/release-scope.sh 79906f0 <PR head>`,
-   which must pass (no added API paths, no added or edited migrations).
-3. Maintainer: review and merge into `release/v0.3` (merge commit `R`).
-4. The pre-flight accepts only commits that are identical to or behind `main`. `R` is
-   not. The only way to satisfy that without relaxing the gate is to record `R` in
-   `main`'s history with an `-s ours` merge (no file of `main` changes):
-   ```bash
-   git fetch origin && git switch -c chore/merge-release-v0.3 origin/main
-   git merge -s ours --no-ff origin/release/v0.3 -m "chore: record release/v0.3 (rebranded v0.3.0-alpha.1) in main's history"
-   git push -u origin chore/merge-release-v0.3     # PR into main; "Create a merge commit"
-   ```
-   **This is an ancestry-only merge made to satisfy a release gate.** Agents do not
-   open it on their own. The maintainer decides whether it is acceptable, and the PR
-   must say plainly that it changes no file on `main`, show `git diff origin/main HEAD`
-   (empty), and include the `release-scope.sh` output for `R`. The reviewed content of
-   `R` is the PR in step 2, not this merge.
-5. Maintainer: `gh workflow run ci.yml --ref release/v0.3` and
-   `gh workflow run release-dry-run.yml --ref release/v0.3`; both must succeed on exactly
-   `R`. Then RELEASE_CHECKLIST.md §2–§6 with `R` in place of `79906f0`.
-6. After the release: bump `main` to `0.4.0-alpha.1`
-   (`scripts/check-versions.sh` lists every file); v0.4 work stays on `main` only.
-
-### Path B (fastest): release the rebranded `main` as `v0.4.0-alpha.1`
+### Path B (chosen): release the rebranded `main` as `v0.4.0-alpha.1`
 
 `main` already carries the rebrand and has CI and dry-run evidence. Releasing it under the
 `0.3.0-alpha.1` version would be misleading, because it includes the experimental
@@ -370,33 +389,39 @@ still says Cognivex and publishes nowhere after the transfer: its release guard 
 
 ## 6. Website (GitHub Pages)
 
-The site is built and link-checked on every PR (`website.yml`). It has never been
-deployed, and nothing here claims it is live.
+The site is built and link-checked on every PR (`website.yml`) and deploys only from a
+manual dispatch on `main` through the `github-pages` environment.
 
-1. After the transfer: `persistora-labs/persistora-db` → Settings → **Pages** → Build and
-   deployment → Source **GitHub Actions**.
-2. Settings → Environments → `github-pages`: add yourself as a required reviewer, and
-   limit deployment branches to `main`.
-3. Leave the repository variables `WEBSITE_SITE` and `WEBSITE_BASE` unset. The
-   defaults are `https://persistora-labs.github.io` and `/persistora-db`. For a custom
-   domain later, set `WEBSITE_SITE=https://<domain>` and `WEBSITE_BASE=/`, and add the
-   domain under Settings → Pages.
-4. Actions → **Website** → Run workflow → branch `main`, then approve the `github-pages`
-   deployment.
-5. Verify before announcing it:
-   `curl -fsSI https://persistora-labs.github.io/persistora-db/ | head -1` must print
-   `HTTP/2 200`. Also open `/persistora-db/api/` and check the canonical URL in the page
-   source.
+State on 2026-12-04: Pages is **enabled** (source: GitHub Actions, HTTPS enforced); the
+maintainer dispatched **Website** on `main` at `915f342` (run 47405288289) and the
+deployment succeeded; `https://persistora-labs.github.io/persistora-db/` returns HTTP 200.
+That build predates the 0.4.0-alpha.1 docs. Do not recreate the Pages configuration.
 
-## 7. Maintainer checklist
+To redeploy after PR #42 is merged:
+
+1. Settings → Environments → `github-pages`: add yourself as a **required reviewer**
+   (it has the `main` branch rule but no reviewer today).
+2. Leave the repository variables `WEBSITE_SITE` and `WEBSITE_BASE` unset (defaults
+   `https://persistora-labs.github.io` and `/persistora-db`).
+3. `gh workflow run website.yml --ref main -R Persistora-Labs/persistora-db`, then approve
+   the `github-pages` deployment on the run page.
+4. Verify before announcing:
+   `curl -fsSI https://persistora-labs.github.io/persistora-db/ | head -1` → `HTTP/2 200`,
+   and `curl -s https://persistora-labs.github.io/persistora-db/ | grep -c 0.4.0-alpha.1` > 0;
+   open `/persistora-db/api/` and `/persistora-db/quickstart/`.
+
+## 7. Maintainer checklist (updated 2026-12-04, after the transfer)
 
 - [x] Rebrand merged on `main` (PR #39, `20fd39a`; CI 18/18 and release dry run on the PR head).
 - [ ] Decide on the conflicts in §1; optionally register a domain (no purchase is required).
-- [ ] Create the `persistora-labs` org (§4.1) and transfer and rename the repository (§4.2).
-- [ ] Run `bash scripts/verify-transfer.sh` until it prints `transfer verified`; update every clone's `origin`.
+- [x] Create the `persistora-labs` org (§4.1) and transfer and rename the repository (§4.2): done 2026-12-04, `Persistora-Labs/persistora-db`.
+- [x] Run `bash scripts/verify-transfer.sh` until it prints `transfer verified` (§4.4); update every clone's `origin` (`git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git`).
 - [ ] Reinstall GitHub Apps on the org for `persistora-db` only; approve OAuth apps individually (§4.2 step 5).
-- [ ] Create environments `release`, `pypi`, `npm`, `github-pages` with required reviewers.
+- [ ] Environments: `release` (tag `v*`) and `github-pages` (branch `main`) exist **without** required reviewers; add them. Create `pypi` and `npm` (tag `v*`, required reviewer).
 - [ ] Add trusted publishers: PyPI pending publisher `persistora`; npm org `persistora-labs`.
-- [ ] Enable Pages and deploy the site (§6); verify the public URL before announcing it.
-- [ ] Choose release path A or B (§5) and follow it; nothing is tagged until then.
+- [x] Enable Pages and deploy the site (§6): done 2026-12-04 from `915f342`.
+- [ ] Redeploy the site from `main` after PR #42 and verify it (§6).
+- [x] Path B (`v0.4.0-alpha.1`, §5): version bump merged (PR #41, `2db1b0b`).
+- [ ] Merge PR #42, then RELEASE_CHECKLIST.md §0–§7 on its merge commit; nothing is tagged until then.
+- [x] Set the repository description, homepage and topics (done 2026-12-04, FINAL_STATUS_2026-12-05.md §4).
 - [ ] After the first release: make the three GHCR packages public (RELEASE_CHECKLIST.md §4).

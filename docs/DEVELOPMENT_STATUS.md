@@ -1,12 +1,34 @@
 # Development Status
 
-Last updated: 2026-12-04 (rebrand to Persistora DB) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
-or package has been published). Launch backlog and progress:
+Last updated: 2026-12-04 (after the repository transfer) · Version: **0.4.0-alpha.1**, the
+proposed first public alpha (untagged; no release or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
+
+## Post-transfer verification and v0.4.0-alpha.1 readiness (2026-12-04, PR #41 and the launch-materials PR)
+
+Summary and maintainer steps: [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md).
+
+| Item | Verified state |
+|---|---|
+| Repository | `Persistora-Labs/persistora-db`, id `1480315911` unchanged; `scripts/verify-transfer.sh` → `transfer verified` |
+| Cancelled `main` CI 47402509200 (`915f342`) | caused by the transfer (5 in-flight jobs cancelled 12 s after it); re-dispatched |
+| `main` `915f342` re-run | CI [47404121108](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404121108) 17/18: `licenses / advisories / secrets` **failed** (gitleaks-action needs a paid license for organizations); release dry run [47404126518](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404126518) **7/7** |
+| PR [#41](https://github.com/Persistora-Labs/persistora-db/pull/41) head `6dbcb77` (gitleaks CLI, case-correct signing/publishing guards, version 0.4.0-alpha.1) | CI [47406211721](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211721) **18/18**; release dry run [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687) **7/7**; website build [47406211736](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211736) success |
+| `main` after #41 | `2db1b0b` (merged by the maintainer 19:35Z); push CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) **18/18 success**; release dry run dispatched on it: [47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801) |
+| Website | Pages enabled by the maintainer; deployed from `915f342` (run 47405288289); `https://persistora-labs.github.io/persistora-db/` → HTTP 200; stale (0.3.0-alpha.1) until redeployed after the launch-materials PR |
+| Environments | `release` (tag `v*`) and `github-pages` (branch `main`) exist **without required reviewers**; `pypi`, `npm` missing; the release pre-flight fails closed until fixed |
+| Tags, releases, packages | none |
+
+Local evidence on the PR #41 tree (Windows, `stable-x86_64-pc-windows-gnu`, no Docker or
+PostgreSQL): `bash scripts/test.sh quick` **passed** (fmt, clippy `-D warnings`, 180 Rust
+tests passed / 0 failed / 130 DB tests ignored in 37 suites, Python SDK 36 OK with 3 live
+tests skipped, flagship example 14 OK); `scripts/check-versions.sh` → `0.4.0-alpha.1`;
+`cargo run -p persistora-server -- openapi` matches `docs/api/openapi.json`. Website
+`npm ci && npm run build`: pass, 21 pages, `check-site.mjs` clean.
 
 ## Repository migration and alpha preparation (2026-12-04; branch `chore/repository-migration-prep`)
 

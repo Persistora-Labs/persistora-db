@@ -1,8 +1,9 @@
 # Launch sprint: 2026-12-02 to 2026-12-10
 
-The target is a **public alpha** (`v0.3.0-alpha.1`) on 2026-12-10. It is not a stable or
-production release. (The sprint started with `v0.2.0-alpha.1` as the target; that version
-was never tagged and v0.3 was merged first, so the first tag will be `v0.3.0-alpha.1`.)
+The target is a **public alpha**, now **`v0.4.0-alpha.1` on 2026-12-05** (release path B,
+REBRANDING.md §5; status in FINAL_STATUS_2026-12-05.md). It is not a stable or production
+release. (The sprint started with `v0.2.0-alpha.1`, then `v0.3.0-alpha.1`, as the target;
+neither was tagged. The rebranded `main` ships the v0.4 features as experimental.)
 
 Every item below is backed by a merged change and a CI run, or it is marked open. Do not
 mark an item done without the evidence named in its row. Evidence goes in

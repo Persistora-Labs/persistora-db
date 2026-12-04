@@ -1,6 +1,6 @@
 # TypeScript SDK
 
-Source: [`sdk/typescript/`](../sdk/typescript/) · Status: `0.3.0-alpha.1`, unpublished
+Source: [`sdk/typescript/`](../sdk/typescript/) · Status: `0.4.0-alpha.1`, unpublished
 (proposed npm name `@persistora-labs/sdk`; see the package README for name availability and
 how to install from source).
 

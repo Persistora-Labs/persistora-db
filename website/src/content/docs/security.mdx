@@ -10,7 +10,7 @@ Please **do not** open public issues for security problems. Report through
 [GitHub Security Advisories](https://github.com/Persistora-Labs/persistora-db/security/advisories/new)
 with the affected version or commit, a description, reproduction steps and impact. The
 project aims to acknowledge reports within 5 business days. Persistora is pre-release
-(0.3.0-alpha.1, unreleased): only the latest `main` receives fixes.
+(0.4.0-alpha.1, a proposed alpha not yet released): only the latest `main` receives fixes.
 [Security policy](https://github.com/Persistora-Labs/persistora-db/blob/main/SECURITY.md).
 </Aside>
 
@@ -28,6 +28,13 @@ implemented and the tests that check it; the residual risks are listed at the en
 | Metrics scraper | `PERSISTORA_METRICS_TOKEN` (optional) | `GET /metrics` |
 
 Disabled agents and revoked keys are rejected on the next request on every replica (no caching).
+
+**OIDC access tokens (Experimental, off by default).** An agent can also present a JWT
+from an identity provider the operator configured (`PERSISTORA_OIDC_CONFIG`). The token
+reaches an agent only through an identity binding of (issuer, subject) that a tenant
+admin created; claims never select a tenant, agent or role, and Persistora never issues,
+exchanges or introspects tokens. Details:
+[AUTHENTICATION.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/AUTHENTICATION.md).
 
 ## API keys
 
@@ -115,7 +122,7 @@ Evidence: [development status](https://github.com/Persistora-Labs/persistora-db/
 - **Per-replica limits**, as above.
 </Aside>
 
-**Not provided:** SSO/OIDC, mTLS, encryption at rest managed by Persistora (use disk- or
+**Not provided:** SSO/OIDC for Studio operators (OIDC bearer tokens for *agents* are experimental), mTLS, encryption at rest managed by Persistora (use disk- or
 PostgreSQL-level encryption), field-level encryption, fine-grained ACLs beyond
 private/tenant, external audit sinks, globally shared rate limiting.
 

@@ -1,5 +1,8 @@
 # Demo: AI agents that remember correctly
 
+Persistora DB `v0.4.0-alpha.1` (proposed first public alpha; not tagged, nothing
+published; alpha, not production-ready).
+
 Two agents learn contradictory facts about a customer. Persistora does not guess: it flags
 the conflict, an operator resolves it in Studio, history is kept, and every later
 answer, timeline, context and graph reflects the resolution. Private memories stay
@@ -8,7 +11,8 @@ private throughout.
 Everything below is real: the steps are the automated Playwright test
 `studio/e2e/demo.spec.ts`, run in CI against the real Studio container and a real server
 (`live clients` job), which saves a screenshot of every step (artifact `studio-e2e`).
-The screenshots in `docs/images/studio/` come from that CI run. All data is synthetic.
+The screenshots in `docs/images/studio/` are genuine Persistora Studio captures from that
+CI run; none is mocked or edited. All data is synthetic.
 
 ## Run it yourself
 
@@ -45,6 +49,19 @@ the whole automated run, see "Tests" in `docs/STUDIO.md`.
 | ![7 Fact timeline](images/studio/07-fact-timeline.png) | ![8 Read as of version 1](images/studio/08-read-as-of.png) |
 | ![9 Context, current only](images/studio/09-context-current-only.png) | ![10 Memory graph](images/studio/10-memory-graph.png) |
 | ![11a Audit](images/studio/11a-audit.png) | ![11b Reader isolation](images/studio/11b-reader-isolation.png) |
+
+**Experimental in `v0.4.0-alpha.1`: writable memory branches.** Not one of the 11 steps:
+`12-branch-compare.png` comes from the Playwright test `studio/e2e/branches.spec.ts` in
+the same CI job. A branch of a snapshot holds an override and an added memory; "Compare
+with memory" shows the three-way comparison, and only the approved, still-valid changes
+are merged, in one explicit, token-checked transaction
+([BRANCHES.md](BRANCHES.md)).
+
+![12 Branch comparison (experimental)](images/studio/12-branch-compare.png)
+
+A three-minute script with exact clicks, plus an offline CLI fallback that needs no
+browser and no AI service, is in
+[business/launch/LIVE_DEMO_3MIN.md](business/launch/LIVE_DEMO_3MIN.md).
 
 ## What this demonstrates, and what it does not
 

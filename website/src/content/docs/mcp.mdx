@@ -9,7 +9,7 @@ import Status from "../../components/Status.astro";
 <Status kind="implemented" /> `persistora-mcp` is a Model Context Protocol server over
 stdio (JSON-RPC 2.0). It calls the Persistora REST API with **one agent key**, so the
 assistant's memories are attributable, audited and limited to that agent's role and
-visibility. No SQL, purge or admin operations are exposed to models.
+visibility. No raw SQL, purge or admin operations are exposed to models.
 
 ## Tools
 
@@ -32,12 +32,14 @@ visibility. No SQL, purge or admin operations are exposed to models.
 1. **Build or install the binary** (no published release yet):
 
    ```bash
-   git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
+   git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
    cargo install --path crates/persistora-mcp      # or: cargo build --release -p persistora-mcp
    ```
 
    It is also included in the container image you build from the repository
-   (`docker run --rm -i --entrypoint persistora-mcp …`).
+   (`docker run --rm -i --entrypoint persistora-mcp …`). The MCP Registry name reserved
+   for it is `io.github.persistora-labs/persistora-db`; nothing is listed there until the
+   first release (0.4.0-alpha.1, not yet released) is published.
 
 2. **Create a dedicated agent** for the assistant with the least role it needs — a
    `writer` for an assistant that stores memories, a `reader` for recall-only use — not

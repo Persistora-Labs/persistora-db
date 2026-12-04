@@ -1,9 +1,28 @@
 # Registry listings: Artifact Hub (Helm chart) and the MCP Registry (`persistora-mcp`)
 
-Status: instructions for the maintainer, 2026-12-02. **Nothing has been registered,
-submitted or published**, and no account was created. Every step below is a manual
-maintainer action, to be taken only after `v0.3.0-alpha.1` is tagged, `release.yml`
-has succeeded and the GHCR packages are public.
+Status: instructions for the maintainer, 2026-12-02, updated 2026-12-04 for the proposed
+first public alpha **`v0.4.0-alpha.1`** of Persistora DB (release path B, awaiting the
+maintainer's approval). **Nothing has been tagged, registered, submitted or published**,
+and no account was created. The repository transfer to
+<https://github.com/Persistora-Labs/persistora-db> is complete (repository id 1480315911
+unchanged). Every step below is a manual maintainer action, to be taken only after
+`v0.4.0-alpha.1` is tagged, `release.yml` has succeeded and the GHCR packages are public.
+
+Artifacts of `v0.4.0-alpha.1` (from [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md)), none
+published yet:
+
+| Artifact | Name |
+|---|---|
+| Server image (also contains `persistora` CLI and `persistora-mcp`) | `ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1` |
+| Studio image | `ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1` |
+| Helm chart | `oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.4.0-alpha.1` |
+| Python SDK | `persistora==0.4.0a1` (PyPI) |
+| TypeScript SDK | `@persistora-labs/sdk@0.4.0-alpha.1` (npm, dist-tag `next`) |
+| MCP Registry name | `io.github.persistora-labs/persistora-db` |
+
+Images and chart are signed keylessly with cosign; verify with
+`--certificate-identity-regexp '^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'`
+and `--certificate-oidc-issuer https://token.actions.githubusercontent.com`.
 
 Requirements were checked against the official documentation on **2026-12-02**; the
 URLs are listed in each section. Both services change: re-read the pages before acting.
@@ -49,20 +68,20 @@ annotations:
       url: https://github.com/Persistora-Labs/persistora-db/security/policy
   artifacthub.io/images: |
     - name: persistora
-      image: ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1
+      image: ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1
       platforms:
         - linux/amd64
         - linux/arm64
     - name: persistora-studio
-      image: ghcr.io/persistora-labs/persistora-studio:0.3.0-alpha.1
+      image: ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1
       platforms:
         - linux/amd64
         - linux/arm64
   artifacthub.io/screenshots: |
     - title: Conflict resolution in Studio
-      url: https://raw.githubusercontent.com/Persistora-Labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/05-conflict-assessment.png
+      url: https://raw.githubusercontent.com/Persistora-Labs/persistora-db/v0.4.0-alpha.1/docs/images/studio/05-conflict-assessment.png
     - title: Fact timeline
-      url: https://raw.githubusercontent.com/Persistora-Labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/07-fact-timeline.png
+      url: https://raw.githubusercontent.com/Persistora-Labs/persistora-db/v0.4.0-alpha.1/docs/images/studio/07-fact-timeline.png
   artifacthub.io/changes: |
     - kind: added
       description: Memory intelligence (structured facts, deterministic conflicts, supersession, relationships, context compilation)
@@ -70,6 +89,8 @@ annotations:
       description: Optional Studio component (disabled by default)
     - kind: added
       description: Migration Job NetworkPolicy and strict NetworkPolicy mode
+    - kind: added
+      description: "Experimental: SQL query interface, change feed, lifecycle policies, memory snapshots, writable memory branches, OIDC authentication"
 ```
 
 Notes for whoever applies it:
@@ -87,7 +108,7 @@ Notes for whoever applies it:
 
 ### 1.3 Steps (maintainer only)
 
-1. Prerequisites: the tag exists; `helm pull oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1` works **without** credentials (anonymous pull, as the `verify` job of `release.yml` checks).
+1. Prerequisites: the tag exists; `helm pull oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.4.0-alpha.1` works **without** credentials (anonymous pull, as the `verify` job of `release.yml` checks).
 2. Sign in to <https://artifacthub.io> with the account that will own the listing
    (the maintainer creates it; agents never do).
 3. Control panel → Repositories → Add: kind **Helm charts**, name `persistora`, URL
@@ -161,18 +182,29 @@ API `https://registry.modelcontextprotocol.io/v0.1/servers`.
 
 `npm` and `pypi` do not fit a Rust binary unless a wrapper package is added; not proposed.
 
-### 2.3 Proposed `server.json` (option A; not committed)
+**What `v0.4.0-alpha.1` actually publishes.** `release.yml` builds only two images:
+`ghcr.io/persistora-labs/persistora-db` and `ghcr.io/persistora-labs/persistora-studio`.
+There is **no** `persistora-mcp` image, and neither image carries the
+`io.modelcontextprotocol.server.name` label (checked in `Dockerfile` and `release.yml` on
+2026-12-04). So for `v0.4.0-alpha.1` the only OCI package that exists is the server image,
+whose `persistora-mcp` binary is at `/usr/local/bin/persistora-mcp`. The example below
+names that image. The registry's OCI ownership check will still fail until a release adds
+the label (option A' on the server image, or option A with a dedicated image in a later
+release, which then replaces `identifier` and drops the `--entrypoint` argument).
+
+### 2.3 Proposed `server.json` for `v0.4.0-alpha.1` (not committed)
 
 Suggested location: `crates/persistora-mcp/server.json` (outside this change, because
-`crates/` is owned by other work). Validate it with `mcp-publisher` before publishing.
+`crates/` is owned by other work). Validate it with `mcp-publisher` before publishing, and
+check the `runtimeArguments` shape against the current schema.
 
 ```json
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.persistora-labs/persistora-db",
-  "title": "Persistora",
+  "title": "Persistora DB",
   "description": "Governed memory for AI agents: facts with history, conflict checks, context. Alpha.",
-  "version": "0.3.0-alpha.1",
+  "version": "0.4.0-alpha.1",
   "websiteUrl": "https://github.com/Persistora-Labs/persistora-db",
   "repository": {
     "url": "https://github.com/Persistora-Labs/persistora-db",
@@ -182,8 +214,11 @@ Suggested location: `crates/persistora-mcp/server.json` (outside this change, be
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/persistora-labs/persistora-mcp:0.3.0-alpha.1",
+      "identifier": "ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1",
       "transport": { "type": "stdio" },
+      "runtimeArguments": [
+        { "type": "named", "name": "--entrypoint", "value": "/usr/local/bin/persistora-mcp" }
+      ],
       "environmentVariables": [
         {
           "name": "PERSISTORA_URL",
@@ -215,23 +250,30 @@ that install OCI packages add that themselves, but test it with at least one cli
 
 ### 2.4 Steps (maintainer only)
 
-1. Add the `persistora-mcp` image (option A) to the Dockerfile and `release.yml`, with the
-   label above; keep the non-root user, read-only filesystem and the `--version` smoke
-   test. This is a code and release change for its own PR.
-2. Tag and release; make `ghcr.io/persistora-labs/persistora-mcp` public; check
-   `docker buildx imagetools inspect ghcr.io/persistora-labs/persistora-mcp:0.3.0-alpha.1`
+1. Add the `io.modelcontextprotocol.server.name="io.github.persistora-labs/persistora-db"`
+   label (option A' on the server image, or option A with a dedicated `persistora-mcp`
+   image) to the Dockerfile and `release.yml`; keep the non-root user, read-only
+   filesystem and the `--version` smoke test. This is a code and release change for its
+   own PR, so it cannot be part of `v0.4.0-alpha.1` as proposed.
+2. Tag and release; make the image public; check
+   `docker buildx imagetools inspect ghcr.io/persistora-labs/persistora-db:<version>`
    shows the label, and that anonymous `docker pull` works.
-3. Test locally with an MCP host (for example `docker run -i --rm -e PERSISTORA_URL -e PERSISTORA_API_KEY ghcr.io/persistora-labs/persistora-mcp:0.3.0-alpha.1`, `tools/list` returns the eight tools).
+3. Test locally with an MCP host (for example `docker run -i --rm --entrypoint /usr/local/bin/persistora-mcp -e PERSISTORA_URL -e PERSISTORA_API_KEY ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1`; `tools/list` returns the core tools plus the extended ones described in [INTEGRATIONS.md](../INTEGRATIONS.md#mcp-tools)).
 4. Install `mcp-publisher` from a pinned release of `modelcontextprotocol/registry`,
    verifying its sigstore bundle.
-5. `mcp-publisher login github` as `vsakati6691` (device flow; the maintainer enters the
-   code). The `io.github.persistora-labs/*` namespace requires membership of the
-   `persistora-labs` organization (an owner may need to make the membership public), or
-   GitHub Actions OIDC from `persistora-labs/persistora-db` (docs/REBRANDING.md §4.3).
+5. Authenticate for the `io.github.persistora-labs/*` namespace. Organization namespaces
+   need the **Owner** role of the `Persistora-Labs` organization, and
+   `mcp-publisher login github` cannot currently publish to an organization namespace, so
+   use GitHub Actions OIDC from `Persistora-Labs/persistora-db` (`login github-oidc`) or a
+   PAT with `read:org` (docs/REBRANDING.md §4.3). The maintainer does this; agents never
+   do.
 6. `mcp-publisher publish` from the directory that holds `server.json`.
 7. Verify: `curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.persistora-labs/persistora-db"`.
 8. For later releases, publish a new `version` each time (versions are immutable),
    ideally from `release.yml` with `mcp-publisher login github-oidc`.
 
-What to say in listings: "alpha, not production-ready"; one agent key per server
-process; no SQL, purge or admin tools; `memory_delete` only when explicitly enabled.
+What to say in listings: "alpha, not production-ready"; one agent key per stdio server
+process; no raw SQL, purge or admin tools; `memory_delete` only when explicitly enabled;
+`lifecycle_apply` stays a dry run and `branch_merge` is refused unless the operator opts in;
+tools over experimental features (SQL subset, change feed, lifecycle, snapshots, branches)
+are experimental.

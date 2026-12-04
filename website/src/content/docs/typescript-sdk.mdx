@@ -7,7 +7,8 @@ import { Aside } from "@astrojs/starlight/components";
 import Status from "../../components/Status.astro";
 
 <Status kind="partial" label="Implemented, not on npm" /> Source: `sdk/typescript`,
-version `0.3.0-alpha.1`; the proposed npm name is `@persistora-labs/sdk`.
+version `0.4.0-alpha.1` (part of the proposed 0.4.0-alpha.1, not yet released); the npm
+name is `@persistora-labs/sdk`.
 
 - Zero runtime dependencies; uses the platform `fetch` (Node.js 20+, browsers, Deno, Bun). ESM only.
 - Types are **generated from the server's OpenAPI document**; CI fails if they drift.
@@ -25,9 +26,16 @@ published by accident; the npm scope must be created by the maintainer). Build i
 </Aside>
 
 ```bash
-git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA/sdk/typescript
+git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db/sdk/typescript
 npm ci && npm run build
-npm pack            # -> persistora-sdk-0.3.0-alpha.1.tgz; install the tarball in your project
+npm pack            # -> persistora-labs-sdk-0.4.0-alpha.1.tgz; install the tarball in your project
+```
+
+Pre-releases are published under the npm dist-tag `next`, never `latest`:
+
+```bash
+# available after the first release is published
+npm install @persistora-labs/sdk@0.4.0-alpha.1   # or: @persistora-labs/sdk@next
 ```
 
 ## Quick start

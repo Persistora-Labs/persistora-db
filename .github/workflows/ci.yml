@@ -688,7 +688,7 @@ jobs:
   quickstart:
     name: quickstart (Compose + generated secrets + seed + Studio)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Compose still accepts a pre-rebrand .env (COGNIVEX_* names)
@@ -735,6 +735,21 @@ jobs:
           curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/agents/me)" = "401"
           docker compose ps
+      - name: Install Rust (for the demo's CLI)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: quickstart-cli
+      - name: Live demo B (docs/business/launch/LIVE_DEMO_3MIN.md) with embedding_provider=none, including a restart
+        run: |
+          set -eu
+          cargo build -q --locked -p persistora-cli
+          # Recreate only the API server without an embedding provider, as demo B does.
+          PERSISTORA_EMBEDDING_PROVIDER=none docker compose up -d --wait persistora
+          PATH="$PWD/target/debug:$PATH" \
+            PERSISTORA_URL=http://127.0.0.1:8080 \
+            PERSISTORA_ADMIN_TOKEN="$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env)" \
+            bash scripts/demo-cli.sh
       - if: always()
         run: docker compose logs --tail 200 || true
       - if: always()

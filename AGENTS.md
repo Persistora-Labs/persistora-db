@@ -150,6 +150,14 @@ Read it before changing code. If you change an invariant, change this file in th
     `COGNIVEX_*` name when unset (`persistora_core::compat`); new code reads variables only
     through clap `env` (with `compat::with_legacy_env`) or `compat::env_var`, never
     `std::env::var` directly.
+31. **Publishing is guarded by repository identity, compared correctly.** The canonical
+    repository is `Persistora-Labs/persistora-db` (id `1480315911`). Every workflow that
+    publishes keeps its ownership check; shell checks compare the lower-cased name and,
+    where they gate publishing, also the repository id (`GITHUB_REPOSITORY_ID`). Sigstore
+    identities and attestation signer workflows are derived from `GITHUB_REPOSITORY` or
+    spelled `Persistora-Labs` (certificates keep GitHub's spelling). GHCR names and the
+    Pages host are always lower-case. CI tools must not need a paid license for an
+    organization repository (secret scanning runs the gitleaks CLI, not gitleaks-action).
 
 ## 3. Task template (every change)
 
@@ -238,7 +246,7 @@ required yet; a maintainer may add them); (2) PR-only with 1 approval and resolv
 repository admins may bypass when merging a PR. Ruleset 2 exists but was **disabled**
 when checked on 2026-12-04; only the maintainer decides whether to enable it. Renaming or removing a CI job blocks
 every merge until ruleset 1 is updated in the same change
-(`gh api repos/persistora-labs/persistora-db/rulesets`; `vsakati6691/COGNIVEX` until the transfer). AI agents never merge, never use the
+(`gh api repos/Persistora-Labs/persistora-db/rulesets`; ruleset 1 is `28577617`). AI agents never merge, never use the
 admin review bypass (`gh pr merge --admin`) and never edit or disable the rulesets; the
 bypass is for the human maintainer only.
 

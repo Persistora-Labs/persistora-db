@@ -47,10 +47,11 @@ API, Python and TypeScript SDKs, a CLI, an MCP server and **Studio**, a browser 
 for operators.
 
 <Aside type="caution" title="Release status">
-Version **0.3.0-alpha.1** is an **unreleased alpha** (no tag, no published image, chart or
-package). It is **not production-ready**. Everything below marked
-<Status kind="implemented" /> exists on `main` and is tested in CI;
-<Status kind="planned" /> means designed or intended, not built.
+Version **0.4.0-alpha.1** is the proposed first public alpha, **not yet released** (no
+tag, no published image, chart or package). It is **not production-ready**. Everything
+below marked <Status kind="implemented" /> exists on `main` and is tested in CI;
+<Status kind="experimental" /> is built, tested in CI and included in the alpha, but its
+API may change; <Status kind="planned" /> means designed or intended, not built.
 See [what has been verified](roadmap/).
 </Aside>
 
@@ -121,7 +122,7 @@ all reflect the resolution.
 Requirements: Docker with Compose v2, `python3`, `curl`. This builds everything from source.
 
 ```bash
-git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
 bash scripts/quickstart.sh   # PostgreSQL + Persistora + Studio, seeds a demo tenant
 ```
 

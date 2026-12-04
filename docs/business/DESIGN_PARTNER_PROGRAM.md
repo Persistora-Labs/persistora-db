@@ -1,6 +1,7 @@
 # Design partner program (proposal)
 
-Status: **proposal**, 2026-12-02.
+Status: **proposal**, 2026-12-02 (re-checked 2026-12-04). Persistora Labs, for the
+proposed `v0.4.0-alpha.1` alpha of Persistora DB (not tagged, nothing published).
 
 - There are **no design partners today.**
 - The program is not open. Opening it, and any agreement with a partner, needs the maintainer's approval.

@@ -1,7 +1,8 @@
-# How Persistora compares (customer-facing)
+# How Persistora DB compares (customer-facing)
 
-Status: draft for `v0.3.0-alpha.1`, 2026-12-02. Persistora is an **alpha** and is not
-production-ready.
+Status: draft for `v0.4.0-alpha.1` (the proposed first public alpha; not tagged, nothing
+published), updated 2026-12-04; competitor facts checked 2026-12-02. Persistora DB is an
+**alpha** and is not production-ready.
 
 How to read this page:
 
@@ -11,8 +12,10 @@ How to read this page:
   Products change quickly: re-check them before you rely on this page.
 - "Not found" means we did not find it in the product's documentation, not that it
   cannot be done.
-- We publish no performance comparison. Vendor benchmark figures are the vendors' own
-  claims, made with different setups, and are not repeated here.
+- The only performance comparison we cite is our own: Persistora, plain pgvector and
+  Qdrant on the same shared CI runner, which is **unfavorable** to Persistora
+  ([BENCHMARKS.md §5](../../BENCHMARKS.md#5-recorded-runs)). Vendor benchmark figures are
+  the vendors' own claims, made with different setups, and are not repeated here.
 
 ## Summary
 
@@ -35,7 +38,7 @@ two are complementary.
 | Access control and audit in the self-hosted edition | Per-agent keys and roles, PostgreSQL RLS, 404 for unreadable, content-free audit | Id scoping, no RBAC (OSS); roles and audit on the Platform | Graphiti servers: no auth (per its README); Zep Cloud: RBAC, ABAC, audit | Single token for the self-hosted server | Not found | **Dataset ACLs with users, tenants and roles** | API keys, JWT RBAC per collection, opt-in audit |
 | Kubernetes packaging | Helm chart (Kind e2e in CI) | Docker Compose | Managed / not found | Docker Compose, Railway, Fly | Library | Not found | Official Helm chart |
 | Published QA benchmark | **None** | Yes (vendor claims) | Yes (vendor claims) | Yes (vendor claims) | Not found | Yes, with caveats | — |
-| Maturity | **Untagged alpha** | Released | Released | Released | Released | Released | Released |
+| Maturity | **Alpha, not yet tagged** (`v0.4.0-alpha.1` proposed; six features experimental) | Released | Released | Released | Released | Released | Released |
 
 ## Where others are stronger
 
@@ -51,9 +54,13 @@ Be the first to say this:
 3. **Published end-to-end QA results.** Mem0, Zep, Letta and Memori publish LoCoMo or
    LongMemEval scores. Persistora has none; its LoCoMo run measures retrieval only and is
    not comparable.
-4. **Vector scale and filtered ANN.** Qdrant is purpose-built for it. In one CI smoke run
-   on a shared runner (not a benchmark), Qdrant was faster than Persistora at p50 on every
-   workload measured.
+4. **Vector scale, speed and filtered ANN.** Qdrant is purpose-built for it. In our
+   100K-record run on one shared GitHub runner (not authoritative, run 47038585451),
+   Persistora was slower and larger than both plain pgvector and Qdrant on every
+   throughput, latency and disk metric except approximate filtered search on uniform
+   data: approximate top-10 p50 4.27 ms vs 1.37 ms (pgvector) vs 1.15 ms (Qdrant);
+   518 vs 1990 vs 1992 QPS with 8 clients. Persistora was measured through its HTTP API
+   (with authorization, version history and audit); plain pgvector through SQL.
 5. **Managed service.** Mem0 Platform and Zep Cloud are managed. Persistora is self-hosted only.
 6. **Knowledge graphs built from text.** Graphiti, Zep and Cognee build entity graphs.
    Persistora has typed relationships between memories, asserted by callers.
@@ -71,7 +78,7 @@ Each point comes with its limit.
 |---|---|
 | Conflicts between structured facts decided **without a model**, reproducibly, and resolved in **one audited transaction** | Only facts the writer supplies; no precision/recall on real-world data yet (synthetic fixtures only) |
 | **Bitemporal history** on PostgreSQL alone, working offline | Graphiti also has bitemporal edges (with a graph database and an LLM); valid times are supplied, not extracted; `as_of` search is not indexed yet |
-| **Per-agent access control and audit enforced in the database**, in the open-source edition you host yourself, with a Helm chart | Not the only one: Cognee OSS has dataset ACLs. No external audit; no SSO for operators; per-replica rate limits |
+| **Per-agent access control and audit enforced in the database**, in the open-source edition you host yourself, with a Helm chart | Not the only one: Cognee OSS has dataset ACLs. No external audit; OIDC is experimental and Studio signs in with API keys only; per-replica rate limits |
 | A memory store that **stays in your PostgreSQL** | You can build it yourself on PostgreSQL + pgvector; Persistora packages and tests those pieces |
 
 ## Questions to ask any memory vendor, including us

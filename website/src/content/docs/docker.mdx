@@ -12,7 +12,7 @@ PostgreSQL.
 ## Build from source (works today)
 
 ```bash
-git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
 docker buildx build --build-arg PERSISTORA_GIT_COMMIT=$(git rev-parse HEAD) -t persistora:dev .
 ```
 
@@ -67,6 +67,15 @@ No image has been published yet. `ghcr.io/persistora-labs/persistora-db` is push
 tag-triggered release workflow when a maintainer tags a release, and the GHCR package must
 then be made public. Until then, build the image yourself as above.
 </Aside>
+
+The first release proposed to the maintainer is `0.4.0-alpha.1` (not yet released). Once
+it is published, the server and Studio images will be:
+
+```bash
+# available after the first release is published
+docker pull ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1
+docker pull ghcr.io/persistora-labs/persistora-studio:0.4.0-alpha.1
+```
 
 Once a release exists, the tags will be:
 

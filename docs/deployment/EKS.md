@@ -73,7 +73,7 @@ Secrets Manager, let ESO refresh, then `kubectl rollout restart deploy/persistor
 
 ```bash
 helm upgrade --install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db \
-  --version 0.3.0-alpha.1 -n persistora -f charts/persistora-db/examples/values-eks.yaml \
+  --version 0.4.0-alpha.1 -n persistora -f charts/persistora-db/examples/values-eks.yaml \
   --set image.digest=sha256:<released digest> --wait --timeout 15m
 helm test persistora-db -n persistora
 ```

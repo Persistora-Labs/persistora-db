@@ -27,6 +27,6 @@ Every response carries `x-request-id`; server logs include it.
 ```bash
 kubectl -n persistora port-forward svc/persistora-db-metrics 9090:9090 &
 curl -s localhost:9090/metrics | grep -E 'persistora_(schema_ready|db_pool|reaper_last)'
-kubectl -n persistora run schema --rm -i --restart=Never --image=ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1 \
-  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"schema","image":"ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1","args":["schema-status"],"env":[{"name":"PERSISTORA_DATABASE_URL","valueFrom":{"secretKeyRef":{"name":"persistora-db-runtime","key":"database-url"}}}],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
+kubectl -n persistora run schema --rm -i --restart=Never --image=ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1 \
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"schema","image":"ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1","args":["schema-status"],"env":[{"name":"PERSISTORA_DATABASE_URL","valueFrom":{"secretKeyRef":{"name":"persistora-db-runtime","key":"database-url"}}}],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
 ```

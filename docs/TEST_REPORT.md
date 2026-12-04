@@ -336,3 +336,29 @@ Earlier evidence that this branch does not change: `main` CI 47388900205 18/18; 
 PR CI 47384201253 18/18; release dry run 47384201366 7/7; scale benchmarks 47384201237
 success. Not run anywhere yet: the release dry run on `main`'s merge commit, CI on any
 rebranded `v0.3` candidate (none exists), and the deployed website (not deployed).
+
+## 14. Post-transfer and v0.4.0-alpha.1 readiness addendum (2026-12-04)
+
+PR #41 (`6dbcb77`, merged as `2db1b0b`) and the launch-materials PR. Local runs on Windows
+(`stable-x86_64-pc-windows-gnu`, no Docker or PostgreSQL); database, Docker, Kind and
+browser tests ran in CI only.
+
+| Check | Where | Result |
+|---|---|---|
+| `bash scripts/verify-transfer.sh` | GitHub API | `transfer verified` (after fixing two case-sensitive comparisons): id `1480315911`, redirects, 46 branches, 40+ PRs, 369+ runs, five required checks, no bypass actors, CODEOWNERS, read-only token |
+| `bash scripts/test.sh quick` | local | pass: fmt, clippy `-D warnings`, Rust 180 passed / 0 failed / 130 ignored (DB) in 37 suites, Python SDK 36 OK (3 live skipped), flagship example 14 OK |
+| `bash scripts/check-versions.sh` | local | `0.4.0-alpha.1` |
+| OpenAPI regenerated | local | only `info.version` changed |
+| Website `npm ci && npm run build` (+ `check-site.mjs`) | local | pass: 21 pages, base `/persistora-db/`, canonical URLs, sitemap (20 URLs), robots, favicon, absolute OG image, Pagefind, viewport and `lang` on 21/21 pages, alt text on 38/38 images |
+| Deck render (Marp, HTML + PDF via Edge) | local | 12 slides each; not committed |
+| CI on `915f342` (re-dispatched) | CI [47404121108](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404121108) | 17/18: gitleaks-action license failure under the organization (fixed in #41) |
+| Release dry run on `915f342` | [47404126518](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404126518) | 7/7 |
+| CI on PR #41 head `6dbcb77` | [47406211721](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211721) | **18/18**, including the gitleaks CLI step, Playwright (Studio), Kind e2e, release drills, quickstart, evaluations |
+| Release dry run on `6dbcb77` | [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687) | **7/7** |
+| Studio screenshots | CI artifact `studio-e2e` of 47406211721 | 12 demo steps + branch comparison, server `0.4.0-alpha.1`; copied unchanged |
+| Live website | HTTP | `https://persistora-labs.github.io/persistora-db/` and 6 representative paths → 200 (build of `915f342`) |
+
+Not run anywhere yet: CI and the release dry run on the release candidate (the merge
+commit of the launch-materials PR), anything after a tag, and the demo script end to end
+(it is checked against source; its paths run in CI jobs `quickstart`, `live clients`,
+`integration`).

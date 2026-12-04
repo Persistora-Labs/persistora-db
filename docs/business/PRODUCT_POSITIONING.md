@@ -1,6 +1,12 @@
 # Product positioning
 
-**Persistora: open-source, governed memory infrastructure for autonomous AI agents.**
+**Persistora DB** by Persistora Labs: *The database for autonomous intelligence.*
+**Open-source, governed memory infrastructure for autonomous AI agents.**
+
+Status: `v0.4.0-alpha.1` is the proposed first public alpha (release path B), awaiting
+the maintainer's approval. It is **not tagged and nothing is published**. Alpha, not
+production-ready, no external security audit. Apache-2.0, PostgreSQL ≥15 + pgvector.
+Repository: <https://github.com/Persistora-Labs/persistora-db>.
 
 Launch documents: [competitive positioning](COMPETITIVE_POSITIONING.md) ·
 [business model](BUSINESS_MODEL.md) · [go-to-market](GO_TO_MARKET.md) ·
@@ -11,12 +17,19 @@ Launch documents: [competitive positioning](COMPETITIVE_POSITIONING.md) ·
 ## One paragraph
 
 Agents that run for weeks accumulate facts that change, conflict and expire, and they
-share them with other agents that should not see everything. Persistora is the memory
+share them with other agents that should not see everything. Persistora DB is the memory
 layer for that: an Apache-2.0 service on PostgreSQL + pgvector that gives every agent an
 authenticated identity, keeps every memory with full bitemporal history, detects
 conflicting facts with explicit rules, resolves them only with authorization, compiles
 token-bounded context, and audits every change — with a REST API, TypeScript and Python
-SDKs, a CLI, an MCP server and Studio, a browser console for operators.
+SDKs, a CLI, an MCP server (stdio and Streamable HTTP) and Persistora Studio, a browser
+console for operators.
+
+## Core alpha scope and experimental features
+
+| Core alpha scope (`v0.4.0-alpha.1`) | **Experimental** in `v0.4.0-alpha.1` (APIs and storage may change without deprecation) |
+|---|---|
+| Memories with private / shared (tenant) visibility; temporal history and as-of reads; structured facts with deterministic conflict detection and supersession; hybrid retrieval; context compilation; typed memory graph; consolidation proposals; agent roles and permissions; audit; MCP (stdio + Streamable HTTP); Studio; Python and TypeScript SDKs; CLI; Helm chart | SQL query interface (read-only subset); transactional event streams (change feed); lifecycle policies; memory snapshots; writable memory branches; OIDC authentication |
 
 ## For whom
 
@@ -24,7 +37,7 @@ SDKs, a CLI, an MCP server and Studio, a browser console for operators.
 |---|---|---|
 | Teams building multi-agent systems | Agents overwrite or contradict each other; nobody knows which statement is current | Facts with validity time, deterministic conflict detection, transactional supersession, history |
 | Platform / security engineers | Agent memory is an unaudited blob in a vector store | Per-agent keys, roles, tenant isolation enforced by PostgreSQL RLS, audit events without content |
-| Operators | No way to inspect or correct what agents "know" | Studio: explorer, timelines, conflict resolution, context playground, graph, audit |
+| Operators | No way to inspect or correct what agents "know" | Persistora Studio: explorer, timelines, conflict resolution, context playground, graph, audit (plus experimental SQL, events, lifecycle, snapshot and branch screens) |
 | Teams that cannot send data to a model provider | Memory products that require an external AI API | Works fully offline (`hash` or no embeddings; local embedding servers optional) |
 
 ## Differentiators (each is verifiable in this repository)
@@ -44,8 +57,8 @@ SDKs, a CLI, an MCP server and Studio, a browser console for operators.
 ## What we do not claim
 
 - Not a new storage engine, not a distributed database, not a general-purpose database.
-- Not production-ready or enterprise-certified: pre-release 0.x, no external security
-  audit, no SLA. Release readiness is tracked with evidence in `docs/DEVELOPMENT_STATUS.md`.
+- Not production-ready or enterprise-certified: pre-release `v0.4.0-alpha.1` (proposed,
+  not tagged), no external security audit, no SLA. Release readiness is tracked with evidence in `docs/DEVELOPMENT_STATUS.md`.
 - Not a semantic model: embeddings come from a provider you choose (or none).
 - No performance claims beyond `docs/BENCHMARKS.md`, which states its hardware and limits.
 

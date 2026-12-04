@@ -3,9 +3,9 @@ marp: true
 theme: default
 paginate: true
 size: 16:9
-title: Persistora v0.3.0-alpha.1
-description: Open-source, governed memory infrastructure for autonomous AI agents (public alpha)
-footer: "Persistora · v0.3.0-alpha.1 · alpha, not production-ready · Apache-2.0"
+title: Persistora DB v0.4.0-alpha.1
+description: Open-source, governed memory infrastructure for autonomous AI agents (proposed first public alpha)
+footer: "Persistora DB · v0.4.0-alpha.1 · alpha, not production-ready · Apache-2.0"
 style: |
   section {
     font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
@@ -26,40 +26,52 @@ style: |
   section.lead { background: #0b3d91; color: #ffffff; }
   section.lead h1, section.lead h2, section.lead strong { color: #ffffff; }
   section.lead footer, section.lead::after { color: #c9d6ee; }
+  section.lead code { background: #24518f; color: #ffffff; }
   .caveat { font-size: 18px; color: #8a4b08; }
+  section.lead .caveat { color: #ffd9a8; }
   .small { font-size: 18px; }
   section.dense { font-size: 21px; padding: 44px 64px; }
   section.dense h1 { font-size: 36px; }
   section.dense .caveat { font-size: 16px; }
+  section.dense table { font-size: 17px; }
 ---
 
 <!--
 Source rules for this deck (keep them when editing):
-- Persistora facts: README.md, docs/DEVELOPMENT_STATUS.md, docs/TEST_REPORT.md, docs/BENCHMARKS.md.
+- Persistora DB facts: README.md, docs/DEVELOPMENT_STATUS.md, docs/TEST_REPORT.md, docs/BENCHMARKS.md.
+- Benchmark numbers verbatim from docs/BENCHMARKS.md §5 and docs/TEST_REPORT.md, with their
+  conditions (shared GitHub runner, smoke, retrieval only) and the unfavorable comparisons.
 - Competitor facts: docs/COMPETITIVE_ANALYSIS.md §9 only (sources checked 2026-12-02).
 - Business statements: docs/business/BUSINESS_MODEL.md, GO_TO_MARKET.md (hypotheses, not decisions).
-- No revenue, customers, users, funding, adoption, SLA, market size or "faster than" claims.
+- No revenue, customers, users, design partners, funding, adoption, SLA, market size or "faster than" claims.
+- Screenshots: genuine Persistora Studio captures from the CI Playwright run (docs/images/studio/). Never mock them.
 The outline and evidence links for each slide are in ../PITCH_DECK.md.
-Render (optional): npx @marp-team/marp-cli docs/business/launch/DECK.md --html --allow-local-files
+Render: see README.md in this folder (outputs go outside the repository; never commit them).
 -->
 
 <!-- _class: lead -->
 <!-- _paginate: false -->
 
-# Persistora
+# Persistora Labs
 
-## Open-source, governed memory infrastructure for autonomous AI agents
+## Persistora DB: *The database for autonomous intelligence.*
 
-**v0.3.0-alpha.1 · public alpha · Apache-2.0 · PostgreSQL + pgvector**
+**Open-source, governed memory infrastructure for autonomous AI agents.**
 
-Not production-ready. Every claim on these slides is backed by evidence in the repository (sources in the speaker notes).
+`v0.4.0-alpha.1` · proposed first public alpha · Apache-2.0 · PostgreSQL ≥15 + pgvector
+
+github.com/Persistora-Labs/persistora-db
+
+<p class="caveat">Alpha, not production-ready. Not tagged or published yet: awaiting maintainer approval. No external security audit. Every claim on these slides has evidence in the repository (sources in the speaker notes).</p>
 
 <!--
 Speaker notes (about 30 s):
-- Say "alpha" in the first minute. This is an untagged alpha until the maintainer tags it.
-- One sentence: Persistora is a memory service for AI agents. Each agent has its own identity,
-  facts carry validity time, conflicts are decided by rules, and every change is audited.
+- Say "alpha" in the first minute. v0.4.0-alpha.1 is proposed (release path B); nothing is
+  tagged or published until the maintainer approves it (docs/RELEASE_CHECKLIST.md).
+- One sentence: Persistora DB is a memory service for AI agents. Each agent has its own
+  identity, facts carry validity time, conflicts are decided by rules, every change is audited.
 - It runs on PostgreSQL + pgvector. It is not a new storage engine.
+- The repository moved to the Persistora-Labs organization; old URLs redirect.
 -->
 
 ---
@@ -79,111 +91,47 @@ Speaker notes (about 40 s):
   agent sees a signed renewal: "annual". Which one does the next agent get?
 - Then the governance question: the support agent also keeps a private note about the
   customer's CFO. Should the auditor agent be able to read it? Should it even learn it exists?
-- Do not quote market numbers. We have none we have verified (PITCH_DECK.md, slide 3).
+- Do not quote market numbers. We have none we have verified.
 -->
 
 ---
 
-# Product solution
+<!-- _class: dense -->
 
-| Need | What Persistora does |
+# Persistora DB: the solution
+
+| Need | What Persistora DB does (core alpha scope) |
 |---|---|
-| Identity | Every agent authenticates with its own API key and role (admin / writer / reader) |
-| Facts with time | Structured facts (entity, attribute, value) with valid time and transaction time |
-| Conflicts | Deterministic rules on structured facts; **no LLM call** decides |
-| Resolution | Authorized supersession in **one transaction**: version row, `supersedes` edge, audit event |
-| Context | Whole, current, readable memories packed into an approximate token budget |
-| Access | Server checks **and** PostgreSQL row-level security; unreadable = 404 |
+| Identity and permissions | Every agent has its own API key and role (admin / writer / reader) |
+| Shared vs private memory | Private by default, or shared with the tenant; server checks **and** PostgreSQL RLS; unreadable = 404 |
+| Facts with time | Structured facts (entity, attribute, value) with valid time and transaction time; as-of reads |
+| Conflicts and supersession | Deterministic rules, **no LLM call**; resolution needs modify rights and is **one transaction** (version, `supersedes` edge, audit event) |
+| Retrieval and context | Hybrid keyword + vector search with score breakdown; whole, current, readable memories packed into an approximate token budget |
+| Graph and proposals | Typed, append-only memory graph; read-only consolidation proposals |
 
-REST `/v1` + OpenAPI · Python, TypeScript, Rust clients · CLI · MCP server · **Studio** console
+REST `/v1` · Python and TypeScript SDKs · CLI · MCP (stdio + Streamable HTTP) · **Persistora Studio** · Helm chart
 
-<!--
-Speaker notes (about 30 s):
-- Works fully offline: embedding_provider=none or the offline hash embedder (AGENTS.md invariant 10).
-- SDKs are in the repository; none is published to a package registry yet (COMPETITIVE_ANALYSIS §9.6 row 7).
-- Evidence: README feature table, each row has a status.
--->
+**Experimental in v0.4.0-alpha.1:** SQL query interface · event streams · lifecycle policies · snapshots · writable branches · OIDC
 
----
-
-<!-- _class: dense -->
-
-# Live Studio demonstration
-
-![bg right:55% fit](../../images/studio/05-conflict-assessment.png)
-
-1. Two agents store contradictory billing facts
-2. Context **flags the conflict** instead of guessing
-3. The assessment names the rule that fired
-4. An authorized operator supersedes; nothing is deleted
-5. Timeline, as-of read, context, graph and audit all agree
-6. A reader agent gets **404** for a private note
-
-<p class="small">The same 11 steps run as a Playwright test in CI; the screenshots come from that run.</p>
-
-<!--
-Speaker notes (3 minutes if run live; otherwise 30 s on this slide):
-- Live script with timings and fallbacks: LIVE_DEMO_3MIN.md in this folder.
-- If the live demo fails, say so, then use the screenshots on the next slides (taken by CI,
-  docs/DEMO.md). Never pretend an operation succeeded.
-- All demo data is synthetic. Never show an API key on screen.
--->
-
----
-
-<!-- _class: dense -->
-
-# Temporal memory and conflict resolution
-
-![w:470](../../images/studio/07-fact-timeline.png) ![w:470](../../images/studio/08-read-as-of.png)
-
-- **Valid time:** monthly was true until the renewal; annual is true now
-- **Transaction time:** read the old memory **as of** version 1, after the change
-- Rules: same value = duplicate; no overlap = temporal change; overlap = contradiction, with `supersede_existing` only if the newer statement is at least as confident
-
-<p class="caveat">Rules see only facts the writer supplies. Free-text contradictions, paraphrases and entity aliases are missed; LLM-based systems can catch them. Scores order results; they are not probabilities.</p>
-
-<!--
-Speaker notes (about 45 s):
-- docs/MEMORY_INTELLIGENCE.md §2 has the full rule table.
-- Supersession requires modify rights on the superseded memory; a writer who can read but not
-  modify another agent's memory gets 403 (shown in the CLI track of the demo).
-- 8-way concurrent supersession yields exactly one winner (DB test in CI).
-- as_of search over history is not indexed yet (ROADMAP).
--->
-
----
-
-<!-- _class: dense -->
-
-# Agent governance and security
-
-![bg right:40% fit](../../images/studio/11b-reader-isolation.png)
-
-- Identity comes **only** from the API key; request bodies cannot select tenant or agent
-- Tenant filter in every statement **plus** FORCEd PostgreSQL RLS; the app never runs as a superuser
-- Private / tenant visibility; historical versions never leak retroactively
-- Graph traversal authorized **per hop**; context, stats and listings never count unreadable records
-- Governance API: disable agents, rotate / revoke keys, last-admin guard; all audited
-- Audit events contain ids and outcomes, **never memory content**
-
-<p class="caveat">No external security audit yet. Audit log is not tamper-evident against the owner role or a superuser. Rate limits are per replica. No OIDC/SSO for operators yet.</p>
+<p class="caveat">Experimental = shipped and DB-tested in CI, but APIs and storage may change without deprecation.</p>
 
 <!--
 Speaker notes (about 40 s):
-- Evidence: docs/SECURITY_MODEL.md; negative DB tests in tests/security/; access evaluation
-  (77 checks across 5 callers and 2 tenants, 0 leaks) on synthetic fixtures.
-- Studio holds the key in memory only: never in browser storage, cookies, URLs or logs.
-- Do not say "enterprise-grade", "compliant" or "SOC 2".
+- Works fully offline: embedding_provider=none or the offline hash embedder (AGENTS.md invariant 10).
+- SDKs are in the repository; PyPI persistora==0.4.0a1 and npm @persistora-labs/sdk@0.4.0-alpha.1
+  (dist-tag next) are prepared but not published.
+- Evidence: README "What Persistora is" and "Experimental in 0.4.0-alpha.1"; docs/business/launch/PRODUCT_OVERVIEW.md.
 -->
 
 ---
 
-# Architecture and Kubernetes deployment
+<!-- _class: dense -->
+
+# Architecture
 
 ```text
-agents · apps · MCP hosts · Studio
-        │  HTTPS /v1, Bearer cvx_… (one key per agent)
+agents · apps · MCP hosts (stdio / Streamable HTTP) · Persistora Studio
+        │  HTTPS /v1, Bearer cvx_… (one key per agent) or OIDC JWT bound to an agent (experimental)
         ▼
 persistora-server replicas (stateless, Rust / Axum)
   observe → authenticate (key → principal, rate limit) → validate → embed (optional) → store
@@ -192,105 +140,205 @@ persistora-server replicas (stateless, Rust / Axum)
 PostgreSQL ≥15 + pgvector (FORCEd RLS) — durability, backups, replication are PostgreSQL's
 ```
 
-- **Helm chart:** migration Job (owner role; pods never migrate), restricted Pod Security, NetworkPolicy with a strict mode, optional Ingress / HPA / PDB / ServiceMonitor; Secrets referenced, never templated
-- **Kind e2e in CI:** install, restart, DB outage, NetworkPolicy probes, rollback, uninstall/reinstall
-- **Release drills in CI:** upgrade from v0.2, mixed versions, two replicas, HTTPS, backup/restore, PostgreSQL TLS
+- **Helm chart:** migration Job (owner role; pods never migrate), restricted Pod Security, NetworkPolicy, optional Ingress / HPA / PDB / ServiceMonitor; Secrets referenced, never templated
+- **CI:** Kind e2e (install, restart, DB outage, NetworkPolicy, rollback); release drills (upgrade from v0.2, mixed versions, replicas, HTTPS, backup/restore, PostgreSQL TLS)
+- **Release artifacts (not published yet):** `ghcr.io/persistora-labs/persistora-db` and `persistora-studio` `0.4.0-alpha.1`, chart `oci://ghcr.io/persistora-labs/charts/persistora-db`, cosign-signed
 
-<p class="caveat">Single PostgreSQL primary. EKS guide not executed on AWS. Image and chart are published only when the maintainer tags the release.</p>
+<p class="caveat">Single PostgreSQL primary. Rate limits are per replica. EKS guide not executed on AWS. Nothing is published until the maintainer tags the release.</p>
 
 <!--
 Speaker notes (about 40 s):
-- Image: amd64 + arm64, distroless, non-root, signed with cosign in release.yml (not run yet).
-- Drill data is small (150 memories, 136 KiB dump): they prove procedures, not durations at scale.
-- Technical detail: TECHNICAL_OVERVIEW.md in this folder; docs/ARCHITECTURE.md.
+- Image: amd64 + arm64, distroless, non-root; cosign keyless, identity
+  ^https://github.com/Persistora-Labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v
+  (release.yml has not run for this version yet).
+- Drill data is small (150 memories): drills prove procedures, not durations at scale.
+- Details: TECHNICAL_OVERVIEW.md in this folder; docs/ARCHITECTURE.md.
 -->
 
 ---
 
-# Verified evaluation results
+<!-- _class: dense -->
 
-| What (CI run) | Result | Caveat |
+# Live demonstration
+
+![bg right:52% fit](../../images/studio/05-conflict-assessment.png)
+
+**A. Persistora Studio** (`scripts/quickstart.sh` + seed)
+1. Two agents store contradictory billing facts
+2. Context **flags the conflict** instead of guessing
+3. The assessment names the rule that fired
+4. An authorized operator supersedes; nothing is deleted
+5. Timeline, as-of read, graph, audit agree; a reader gets **404** for a private note
+6. Experimental: SQL, events, snapshot + branch, lifecycle dry run; restart
+
+**B. Offline CLI fallback:** `persistora` CLI, no browser, `embedding_provider=none`
+
+<p class="small">The 11 core steps run as a Playwright test in CI; the screenshots come from that run.</p>
+
+<!--
+Speaker notes (3 minutes if run live; otherwise 30 s on this slide):
+- Script with exact clicks, commands and fallbacks: LIVE_DEMO_3MIN.md in this folder.
+- CI evidence: jobs `quickstart` (Compose + seed + Studio) and `live clients` (Playwright
+  demo/sql/events/lifecycle/branches specs; flagship five-agent example; restart). The CLI
+  sequence of demo B is not run in CI as a whole; scripts/e2e.sh covers most commands.
+- If the live demo fails, say so, then use the screenshots on the next slides. Never
+  pretend an operation succeeded. All demo data is synthetic. Never show an API key.
+-->
+
+---
+
+<!-- _class: dense -->
+
+# Temporal intelligence
+
+![h:190](../../images/studio/07-fact-timeline.png) ![h:190](../../images/studio/08-read-as-of.png) ![h:190](../../images/studio/12-branch-compare.png)
+
+- **Valid time:** monthly was true until the renewal; annual is true now
+- **Transaction time:** read the old memory **as of** version 1, after the change
+- **Rules:** same value = duplicate; no overlap = temporal change; overlap = contradiction; `supersede_existing` only if the newer statement is at least as confident
+- **Experimental:** snapshots pin versions; branches try a what-if and merge only by explicit, token-checked approval (right)
+
+<p class="caveat">Rules see only facts the writer supplies. Free-text contradictions, paraphrases and entity aliases are missed; LLM-based systems can catch them. Scores order results; they are not probabilities.</p>
+
+<!--
+Speaker notes (about 45 s):
+- docs/MEMORY_INTELLIGENCE.md §2 has the full rule table.
+- Supersession requires modify rights on the superseded memory; a writer who can read but not
+  modify another agent's memory gets 403.
+- 8-way concurrent supersession yields exactly one winner (DB test in CI).
+- Branch screenshot: studio/e2e/branches.spec.ts (live clients job). Authoritative reads
+  never see branch rows (AGENTS.md invariant 28).
+- as_of search over history is not indexed yet.
+-->
+
+---
+
+<!-- _class: dense -->
+
+# Agent governance
+
+![bg right:40% fit](../../images/studio/11b-reader-isolation.png)
+
+- Identity comes **only** from the credential; request bodies cannot select tenant or agent
+- Roles admin / writer / reader; writers modify only their own memories
+- Tenant filter in every statement **plus** FORCEd PostgreSQL RLS; never a superuser
+- Historical versions never leak retroactively; graph traversal authorized **per hop**
+- Governance API: disable agents, rotate / revoke keys, last-admin guard; all audited
+- Audit events contain ids and outcomes, **never memory content**
+- **Experimental OIDC:** tokens act as an agent only through an admin-created binding
+
+<p class="caveat">No external security audit. Audit log not tamper-evident against the owner role or a superuser. Rate limits per replica. Studio signs in with an agent API key.</p>
+
+<!--
+Speaker notes (about 40 s):
+- Evidence: docs/SECURITY_MODEL.md; negative DB tests in tests/security/; access evaluation
+  (77 checks across 5 callers and 2 tenants, 0 leaks) on synthetic fixtures.
+- Studio holds the key in memory only: never in browser storage, cookies, URLs or logs.
+- OIDC: docs/AUTHENTICATION.md; Persistora is a resource server only (invariant 29).
+- Do not say "enterprise-grade", "compliant" or "SOC 2".
+-->
+
+---
+
+<!-- _class: dense -->
+
+# Verified benchmark results
+
+| What (CI run) | Result | Conditions |
 |---|---|---|
-| Test suites, final run 47032073242 | **258 passed, 0 failed** (73 PostgreSQL-backed) | CI on shared GitHub runners |
-| Conflict rules, 16 well-formed cases | accuracy **1.0**; all 20 incl. 4 known limitations: **0.8** | Synthetic, hand-labelled fixtures |
-| Temporal point-in-time answers | **16/16** | Synthetic fixtures |
-| Access control, 77 checks, 5 callers, 2 tenants | **0 leaks** | Synthetic fixtures |
+| Test suites, run 47032073242 | **258 passed, 0 failed** (73 PostgreSQL-backed) | Stabilization run; shared GitHub runners |
+| Conflict rules / temporal / access | accuracy **1.0** on 16 cases (**0.8** on all 20) · **16/16** · **0 leaks** in 77 checks | Synthetic, hand-labelled fixtures |
 | Context at 400 tokens | **2 of 3** required facts; **no token savings** (371 vs 237) | Unfavorable; open issue F4 |
-| LoCoMo, 1,982 questions | recall@10 **0.588**, hit@10 **0.644** | Retrieval only, lexical embedder, no LLM; **not comparable with QA scores** |
-| Vector smoke, 10K rows, 384-d | recall@10 **1.0** clustered, **0.388** uniform | Shared-runner smoke; Qdrant faster at p50 on every workload |
+| LoCoMo, 1,982 questions | recall@10 **0.588** (no provider) · **0.655** (local `nomic-embed-text`) | Retrieval only, no LLM; **not comparable with QA scores** |
+| 100K records, 384-d, 8 clients, run 47038585451 | QPS **518** vs pgvector **1990** vs Qdrant **1992** · approx. p50 **4.27** / 1.37 / 1.15 ms · recall@10 0.9905 / 0.9907 / 0.9998 | One shared 4-vCPU runner; **Persistora slower and larger on every throughput, latency and disk metric** but one |
+| Batch ingest, 20K records, run 47123111245 | batch 100: **3,837** records/s vs **1,168.7** single-record (3.28×) | Smoke, shared runner; same per-record audit guarantees |
+
+<p class="caveat">No benchmark on dedicated hardware, no 1M run, no QA score. Absolute numbers moved up to ~45% between runners.</p>
 
 <!--
 Speaker notes (about 60 s):
-- Every number is from docs/DEVELOPMENT_STATUS.md, docs/TEST_REPORT.md or docs/BENCHMARKS.md §5.
-- Lead with the unfavorable rows: context packing found 2 of 3 facts and used more tokens than
-  plain concatenation; in the same-runner smoke, Qdrant was 3.2-6.0x faster at p50 for approximate
-  search. Uniform random 384-d data is a worst case for HNSW.
-- Benchmark numbers are smoke runs, not benchmarks. No 100K/1M runs, no dedicated hardware.
+- Every number is verbatim from docs/TEST_REPORT.md §3–4 and docs/BENCHMARKS.md §5 (runs
+  47038585451, 47133016318, 47123111245).
+- Lead with the unfavorable rows: at 100K records on the same runner, plain pgvector and
+  Qdrant reached about 3.8x the QPS (1990 and 1992 vs 518) with lower latency; Persistora used 726 MiB vs 394 MiB
+  for pgvector. The one exception is approximate filtered search on uniform data.
+  Persistora is measured through its HTTP API with authorization, history and audit.
+- Context packing found 2 of 3 facts and used more tokens than plain concatenation.
 - We have no LoCoMo or LongMemEval QA score. Vendor QA scores are not comparable with retrieval metrics.
 -->
 
 ---
 
-# Competitive positioning and limitations
+<!-- _class: dense -->
+
+# Competitive differentiation
 
 | Choose another tool when you need… | Example (vendor sources, checked 2026-12-02) |
 |---|---|
 | LLM extraction of memories from conversations | Mem0, Graphiti, LangMem, Letta, Cognee |
 | A managed service | Mem0 Platform, Zep Cloud |
 | Published end-to-end QA benchmark results | Mem0, Zep, Letta, Memori (vendor claims) |
-| Vector scale and filter-aware ANN | Qdrant |
+| Vector scale, speed and filter-aware ANN | Qdrant |
 | A full agent runtime | Letta |
 
-**Persistora fits when:** facts are structured, decisions must be reproducible and audited, and per-agent access must be enforced in the self-hosted edition.
+**Persistora DB fits when:** (R1) contradictions in structured facts must be decided without a model and resolved in one audited transaction; (R2) you need bitemporal facts on PostgreSQL alone, offline; (R3) per-agent access and audit must be enforced in the database, in the edition you host.
 
-<p class="caveat">Not "the only": Cognee's open source has dataset ACLs; Graphiti has bitemporal edges. Persistora is an untagged alpha with no external users or audit to cite.</p>
+<p class="caveat">Not "the only": Cognee's open source has dataset ACLs; Graphiti has bitemporal edges. Persistora DB is an alpha with no external users or audit to cite.</p>
 
 <!--
 Speaker notes (about 45 s):
-- Never skip this slide; it builds trust.
-- Source of every row: docs/COMPETITIVE_ANALYSIS.md §9.2 and §9.6; wording rules in §9.7.
+- Never skip the left column; it builds trust.
+- Sources: docs/COMPETITIVE_ANALYSIS.md §9.2, §9.5 (R1–R3) and §9.6; wording rules in §9.7.
 - If asked for competitor benchmark numbers: they exist (§9.3), they are vendor claims with
-  different setups, and Persistora has no QA score to put next to them.
+  different setups, and Persistora DB has no QA score to put next to them.
 - Customer-facing version: COMPARISON.md in this folder.
 -->
 
 ---
 
-# Target customer segments (hypotheses)
+<!-- _class: dense -->
 
-| Segment | Signal | Why Persistora may fit | Why it may not |
-|---|---|---|---|
-| **S1. Multi-agent product teams** | Several agents share changing facts about the same entities | Conflicts decided and resolved explicitly; history | May prefer LLM extraction to writing structured facts |
-| **S2. Platform / security teams** | Agent data cannot leave their infrastructure | Self-hosted per-agent access and audit; works offline | Alpha; no external audit; no SSO yet |
-| **S3. PostgreSQL-centric teams** | Already run PostgreSQL, avoid new data stores | Runs on their PostgreSQL; backups stay theirs | May build it themselves |
+# Target customers (hypotheses)
+
+| Segment | Persona | Signal | Why Persistora DB may fit | Why it may not |
+|---|---|---|---|---|
+| **S1. Multi-agent product teams** | Agent / platform developer | Several agents share changing facts about the same entities | Conflicts decided and resolved explicitly; history | May prefer LLM extraction to writing structured facts |
+| **S2. Platform / security teams** | Platform or security engineer | Agent data cannot leave their infrastructure | Self-hosted per-agent access and audit; works offline | Alpha; no external audit; OIDC experimental |
+| **S3. PostgreSQL-centric teams** | Database / SRE owner | Already run PostgreSQL, avoid new data stores | Runs on their PostgreSQL; backups stay theirs | May build it themselves |
+
+**Operators** inspect and correct what agents "know" in Persistora Studio.
 
 **Not a fit today:** managed service required · production SLA today · large-scale ANN first · extraction from raw conversations with no structuring step
 
 <!--
 Speaker notes (about 30 s):
-- Source: docs/business/GO_TO_MARKET.md §2. These are hypotheses to test with design partners.
-- No customers or users validate them yet. Say so if asked "who uses it?".
+- Source: docs/business/GO_TO_MARKET.md §2 and PRODUCT_POSITIONING.md "For whom".
+- These are hypotheses to test with design partners. No customers or users validate them.
+  Say so if asked "who uses it?".
 -->
 
 ---
 
-# Open-source business model (plans, not offerings)
+<!-- _class: dense -->
 
-- **Core stays Apache-2.0, governance included** — recommended principle, maintainer decision pending
-- Possible future offers, **none available today**, each tested with design partners first:
+# Open-source business model (hypotheses, not offerings)
 
-| Plan | What it would be | Status |
+- **Core stays Apache-2.0, governance included** (recommended principle; maintainer decision pending)
+- Possible future offers, **none available today**, each to be tested with design partners first:
+
+| Hypothesis | What it would be | Status |
 |---|---|---|
-| Enterprise support for private deployments | Response-time commitments, upgrade help, advisories | Hypothesis H1 |
-| Add-ons for regulated buyers | e.g. OIDC/SSO, external audit sinks, evidence packs | Hypothesis H2; only if 2+ partners name the blocker |
-| Paid pilots and integration work | Fixed-scope help after a free phase | Hypothesis H4 |
-| Managed infrastructure | Hosted Persistora | Hypothesis H3; roadmap lists a hosted cloud as a **non-goal for now** |
+| H1. Enterprise support for private deployments | Response-time commitments, upgrade help, advisories | Hypothesis, untested |
+| H2. Add-ons for regulated buyers | e.g. Studio single sign-on, external audit sinks, evidence packs | Hypothesis; only if 2+ partners name the blocker |
+| H4. Paid pilots and integration work | Fixed-scope help after a free phase | Hypothesis, untested |
+| H3. Managed infrastructure | Hosted Persistora DB | Hypothesis; roadmap lists a hosted cloud as a **non-goal for now** |
 
-<p class="caveat">No revenue, no prices, no paying customers, no funding. Details: BUSINESS_MODEL.md, PRICING_HYPOTHESES.md.</p>
+<p class="caveat">No revenue, no prices, no paying customers, no funding, no design partners yet. Details: BUSINESS_MODEL.md, PRICING_HYPOTHESES.md.</p>
 
 <!--
 Speaker notes (about 40 s):
 - Every row is a hypothesis with a test and a kill criterion in docs/business/BUSINESS_MODEL.md.
+- Agent OIDC is already in the Apache-2.0 core (experimental), so it is not an add-on.
 - Managed infrastructure: say plainly that it contradicts the current roadmap non-goal and would
   need security operations we do not have. Present it only as "under consideration".
 - No telemetry exists, so nothing can be metered without a new, opt-in design.
@@ -302,16 +350,20 @@ Speaker notes (about 40 s):
 
 # Roadmap and design-partner invitation
 
-**Next:** published evaluation results with setup · 100K benchmarks on documented hardware with a plain-pgvector baseline · freshness and decay *signals* (labelled heuristics) · lifecycle dry-run · consolidation in Studio and MCP · shared rate limiting · OIDC for operators · CI-tested framework integrations
+**After the alpha (intentions, in order, not commitments):** AI-assisted knowledge extraction (proposals only) · retrieval accuracy · read throughput · historical storage deduplication · shared rate limiting · enterprise operations · native storage engine research
 
 **We are looking for design partners** running multi-agent systems on their own infrastructure:
 8 weeks · self-hosted · synthetic or anonymized data · no payments either way
 
 **github.com/Persistora-Labs/persistora-db** · security reports via GitHub private advisories
 
+<p class="caveat">Each item ships only with tests and evidence. PostgreSQL stays the storage layer for the foreseeable future.</p>
+
 <!--
 Speaker notes (about 40 s):
-- Roadmap milestones are intentions, not commitments (docs/ROADMAP.md).
+- Roadmap: docs/ROADMAP.md "Development priorities after the alpha". Extraction will produce
+  untrusted proposals that agents accept explicitly (invariants 18, 22). Native engine work is
+  feasibility research with gates (docs/NATIVE_ENGINE_FEASIBILITY.md).
 - Design-partner program: docs/business/DESIGN_PARTNER_PROGRAM.md and
   DESIGN_PARTNER_ONBOARDING.md in this folder. Show this invitation only after the maintainer
   has opened the program; until then, say "we are preparing a design-partner program".
