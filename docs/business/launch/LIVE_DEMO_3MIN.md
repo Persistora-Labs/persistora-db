@@ -34,7 +34,8 @@ current context without the superseded statement, change feed without the privat
 branch change `ready` and invisible to authoritative search, lifecycle apply a dry run,
 audit with `denied` and `success`, history intact after a restart). CI's `quickstart`
 job runs it against the Compose stack with `PERSISTORA_EMBEDDING_PROVIDER=none` (step
-"Live demo B"). Demo A's Studio beats were checked against the source (table at the end)
+"Live demo B"; first green run: [47413272572](https://github.com/Persistora-Labs/persistora-db/actions/runs/47413272572) on `c5913c8`, ending
+`demo-cli: all beats passed`). Demo A's Studio beats were checked against the source (table at the end)
 and the Playwright specs below:
 
 | Demo step | CI job (`.github/workflows/ci.yml`) | What it proves | Gap |

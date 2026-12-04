@@ -357,8 +357,9 @@ browser tests ran in CI only.
 | Release dry run on `6dbcb77` | [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687) | **7/7** |
 | Studio screenshots | CI artifact `studio-e2e` of 47406211721 | 12 demo steps + branch comparison, server `0.4.0-alpha.1`; copied unchanged |
 | Live website | HTTP | `https://persistora-labs.github.io/persistora-db/` and 6 representative paths → 200 (build of `915f342`) |
+| CI on `main` `2db1b0b` (merge of #41) | CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) | **18/18** |
+| Release dry run on `main` `2db1b0b` | [47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801) | **7/7** |
+| CLI demo B end to end (`scripts/demo-cli.sh`, `embedding_provider=none`, restart) | CI [47413272572](https://github.com/Persistora-Labs/persistora-db/actions/runs/47413272572), job `quickstart`, on `c5913c8` | Every beat asserted; `demo-cli: all beats passed` |
 
 Not run anywhere yet: CI and the release dry run on the release candidate (the merge
-commit of the launch-materials PR), anything after a tag, and the demo script end to end
-(it is checked against source; its paths run in CI jobs `quickstart`, `live clients`,
-`integration`).
+commit of the launch-materials PR), and anything after a tag.
