@@ -48,15 +48,24 @@ from `phase9/combined`. The step PRs exist for CI and review only.
 |---|---|---|
 | Read-only memory snapshots (ADR 0015) | `feat/branchable-memory` (#34) | CI [47261714397](https://github.com/vsakati6691/COGNIVEX/actions/runs/47261714397) all jobs pass, including 6 snapshot DB tests. Release dry run [47261714364](https://github.com/vsakati6691/COGNIVEX/actions/runs/47261714364) passes. The first run, [47260638636](https://github.com/vsakati6691/COGNIVEX/actions/runs/47260638636), failed 2 snapshot tests that wrongly assumed keyword-only search; the assertions were fixed in `1865adf` (hybrid search ranks other captured items) |
 | MCP tools (14) over existing capabilities | `feat/mcp-enterprise-integration` (#35) | CI [47261735343](https://github.com/vsakati6691/COGNIVEX/actions/runs/47261735343) 18/18. MCP smoke over stdio and HTTP drives batch, query, events, snapshot create/search/diff and the refused non-dry-run apply |
-| Flagship five-agent platform | `feat/agent-platform` | Combined CI [47263385414](https://github.com/vsakati6691/COGNIVEX/actions/runs/47263385414): every outcome matched except `transcript_segmented` (the default budget packed 7 short turns into 1 segment). Fixed with `max_tokens: 32` in `b56c1ff`; see the combined run below |
+| Flagship five-agent platform | `feat/agent-platform` | First combined run [47263385414](https://github.com/vsakati6691/COGNIVEX/actions/runs/47263385414): every outcome matched except `transcript_segmented` (the default budget packed 7 short turns into 1 segment). Fixed with `max_tokens: 32` in `b56c1ff`, and passes in the combined run below |
 | JSONL export, CLI `memory export` | `feat/data-import-export` | Same combined run, `integration` job: 121 DB tests pass, 0 fail. e2e "export/import round trip: ok (5 memories)": a second import creates 0, and the re-export equals the original |
-| CLI snapshot commands, roadmap | `feat/cli-snapshots` | e2e "cli snapshots" step: see the combined run below |
+| CLI snapshot commands, roadmap | `feat/cli-snapshots` | e2e "cli snapshots: ok" in the combined run below |
 
 Local (Windows, no PostgreSQL): `bash scripts/test.sh quick` passes (fmt, clippy
 `-D warnings`, 142+ Rust unit and property tests, Python SDK 31 passed and 3 skipped,
 flagship decision tests 14). TypeScript SDK: 36 tests pass.
 
-Combined PR, final run: see #36 checks (filled in below when it completes).
+**Combined PR at `880a16b`:** CI
+[47264853793](https://github.com/vsakati6691/COGNIVEX/actions/runs/47264853793) 18/18,
+and release dry run
+[47264853697](https://github.com/vsakati6691/COGNIVEX/actions/runs/47264853697) 7/7.
+
+- `integration`: 121 DB tests, 0 failed. e2e lines: "export/import round trip: ok
+  (5 memories)", "cli snapshots: ok", and MCP smoke over stdio and Streamable HTTP.
+- `live clients`: the flagship prints "transcript in 5 turn segments" and "every
+  outcome matches EXPECTED".
+- Later commits on the branch are docs-only.
 
 ### Guarantees and limits
 
