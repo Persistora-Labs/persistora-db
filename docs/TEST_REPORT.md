@@ -357,8 +357,13 @@ browser tests ran in CI only.
 | Release dry run on `6dbcb77` | [47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687) | **7/7** |
 | Studio screenshots | CI artifact `studio-e2e` of 47406211721 | 12 demo steps + branch comparison, server `0.4.0-alpha.1`; copied unchanged |
 | Live website | HTTP | `https://persistora-labs.github.io/persistora-db/` and 6 representative paths → 200 (build of `915f342`) |
+| CI on `main` `2db1b0b` (merge of #41) | CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) | **18/18** |
+| Release dry run on `main` `2db1b0b` | [47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801) | **7/7** |
+| CLI demo B end to end (`scripts/demo-cli.sh`, `embedding_provider=none`, restart) | CI [47413272572](https://github.com/Persistora-Labs/persistora-db/actions/runs/47413272572), job `quickstart`, on `c5913c8` | Every beat asserted; `demo-cli: all beats passed` |
+| CI on the release candidate `168b6ce` (merge of #42) | CI [47415355545](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415355545) | **18/18** |
+| Release dry run on `168b6ce` | [47415892210](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415892210) | **7/7** |
+| Release pre-flight on `168b6ce` (local; a minimal stand-in for the two `jq -e` filters) | `scripts/ci/release-preflight.sh` | On `main`, CI and dry run OK; **4 environment failures** (`release`, `github-pages` without reviewers; `pypi`, `npm` missing) |
+| Website from `168b6ce` | Website [47415863576](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415863576) | 9 paths → 200; shows `0.4.0-alpha.1` |
 
-Not run anywhere yet: CI and the release dry run on the release candidate (the merge
-commit of the launch-materials PR), anything after a tag, and the demo script end to end
-(it is checked against source; its paths run in CI jobs `quickstart`, `live clients`,
-`integration`).
+Not run anywhere yet: anything after a tag (publishing, anonymous pulls, signature
+verification of real artifacts, installs of published packages).

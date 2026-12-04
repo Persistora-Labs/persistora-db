@@ -15,8 +15,9 @@
   `1480315911`; `bash scripts/verify-transfer.sh` → `transfer verified`). Clones:
   `git remote set-url origin https://github.com/Persistora-Labs/persistora-db.git`.
 - **Release path B chosen in practice:** the version bump to `0.4.0-alpha.1` and the
-  post-transfer fixes are on `main` (PR #41, `2db1b0b`). The release candidate is the
-  merge commit of the launch-materials PR. Nothing is tagged or published; the maintainer
+  post-transfer fixes are on `main` (PR #41, `2db1b0b`). The release candidate is
+  **`168b6ce`** (merge of #42), with CI 18/18 and dry run 7/7 on exactly that commit. Tag
+  that SHA explicitly, not `origin/main`. Nothing is tagged or published; the maintainer
   tags (RELEASE_CHECKLIST.md §0–§3) after required reviewers exist on the environments.
 - **Experimental in 0.4.0-alpha.1:** SQL query interface, event streams, lifecycle,
   snapshots, writable branches, OIDC. Never describe them as stable.
@@ -25,8 +26,8 @@
   lower-case. AGENTS.md invariant 31.
 - **CI secret scanning** is the gitleaks CLI (pinned, sha256-checked), not
   gitleaks-action, which needs a paid license for organization repositories.
-- **Website** is live at `https://persistora-labs.github.io/persistora-db/` (deployed by the
-  maintainer from `915f342`); redeploy from `main` after the launch-materials PR.
+- **Website** is live at `https://persistora-labs.github.io/persistora-db/`, deployed from
+  `168b6ce` (0.4.0-alpha.1).
 - **Unmerged work kept:** `phase10/unmerged-local-commits` (`4968658`: ADR 0017 and the
   flagship planner's branch what-if). Port it in its own PR after the release.
 - **Never rename** database roles, RLS settings, migrations, stored keys, `cvx_`, hash
