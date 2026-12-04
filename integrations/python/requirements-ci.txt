@@ -1,0 +1,6 @@
+# Framework versions the adapters are tested against in CI (job `integrations` and the
+# `live clients` examples step). All three are MIT-licensed. They are optional extras of
+# persistora-integrations, never dependencies of Persistora itself.
+langchain-core==1.9.0
+langgraph==1.2.25
+openai-agents==0.26.2

@@ -14,7 +14,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples", "use-cases")
-DEMOS = ("customer_support", "devops_sre", "enterprise_multi_agent")
+DEMOS = ("customer_support", "devops_sre", "enterprise_multi_agent", "cybersecurity_ir",
+         "coding_assistant", "enterprise_knowledge")
 
 
 def load(name):
@@ -33,7 +34,8 @@ class UseCaseDemoTests(unittest.TestCase):
                 self.assertIn("SYNTHETIC", m.__doc__)
 
     def test_single_phase_demos_take_no_arguments(self):
-        for name in ("customer_support", "devops_sre"):
+        for name in ("customer_support", "devops_sre", "cybersecurity_ir", "coding_assistant",
+                     "enterprise_knowledge"):
             with self.subTest(demo=name):
                 m = load(name)
                 m.parse_args([])

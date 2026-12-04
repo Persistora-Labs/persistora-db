@@ -13,7 +13,10 @@ AI service.
 | MCP (Claude Desktop and other MCP clients) | `persistora-mcp` stdio or Streamable HTTP (`--http`) server: the core memory tools plus batch, segments, SQL subset, change feed, consolidation, lifecycle (dry run by default) and snapshot tools (list below) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
 | OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | The wire protocol is unit-tested against a local stub (request shape, bearer key only when set, dimension and value validation, no key or URL in errors). No real Ollama or hosted model runs in CI; the server tests use the offline `hash` provider. Configuration is validated at startup |
 | OpenAI-compatible chat models | `compile_context(format="messages")` returns chat messages ready for any `/v1/chat/completions` endpoint (recipe below) | The `messages` format is tested (DB test, escaping unit tests); the recipe's model call is not run in CI |
-| LangGraph | Use Persistora from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
+| LangGraph | `PersistoraStore` (`BaseStore` for `graph.compile(store=...)`) in [`integrations/python`](../integrations/python/README.md), plus the recipe below | Adapter unit tests (job `integrations`, pinned `langgraph`) and `examples/langgraph_support_agent.py` against a real server (`live clients`) |
+| LangChain | `PersistoraRetriever`, `PersistoraChatMessageHistory`, `persistora_tools()` in [`integrations/python`](../integrations/python/README.md) | Same jobs; `examples/langchain_runbook_assistant.py` |
+| OpenAI Agents SDK | `persistora_function_tools()` (`forget` behind human approval) and an offline `ScriptedModel`; Ollama through `OpenAIChatCompletionsModel` | Same jobs; `examples/openai_agents_account_manager.py` with the scripted model (no Ollama in CI) |
+| CrewAI, LlamaIndex | Planned | Not implemented |
 
 ## Offline agent (runs anywhere)
 

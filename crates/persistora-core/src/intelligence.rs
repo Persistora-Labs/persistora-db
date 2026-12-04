@@ -1023,7 +1023,14 @@ mod tests {
         let cands: Vec<PackCandidate> = ex.into_iter().map(|(c, _)| c).collect();
         let packed = pack(&cands, t(2), PackOptions::new(4000, true, false));
         assert_eq!(packed.items.len(), 3);
-        assert_eq!(packed.context.matches("567").count(), 1);
+        // Count in the packed contents, not in `context`: the context text also carries
+        // the random (UUIDv7) memory ids, and a hex id can itself contain "567" (~2% of
+        // runs failed on main 31fe48a for that reason alone).
+        let text: String = packed.items.iter().map(|i| i.content.as_str()).collect();
+        assert_eq!(text.matches("567").count(), 1);
+        for i in &packed.items {
+            assert!(packed.context.contains(i.content.as_str()));
+        }
         // Two excerpts of the same memory with a fact count once in conflicts.
         assert!(packed.conflicts.is_empty());
     }

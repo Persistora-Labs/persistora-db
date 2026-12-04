@@ -1,0 +1,33 @@
+== Use case: AI cybersecurity incident memory (synthetic data, offline)
+[1] triage-agent records a finding with evidence provenance
+    ok: provenance carries the evidence hash
+    ok: the read-only contractor can follow the finding to its evidence
+[2] remediation-agent reports the fix; ownership decides who may close the finding
+    ok: the open finding belongs to triage-agent
+    ok: remediation-agent may not close triage-agent's finding itself: HTTP 403 forbidden (expected 403)
+    ok: until a human decides, context flags open-vs-remediated instead of picking one
+    ok: the IR lead (admin) approved the closure
+    ok: history: created by triage, closed by the IR lead, nothing overwritten
+    ok: current status (valid now, server time) is remediated
+    ok: valid-time query: it was open the day after it was found
+[3] policy change: critical patch SLA tightened from 14 to 7 days
+    ok: SLA in force when opened: 14 days
+    ok: SLA in force today: 7 days
+[4] controlled access to incident information
+    ok: triage-agent cannot read the private IR note: HTTP 404 not_found (expected 404)
+    ok: remediation-agent cannot read the private IR note: HTTP 404 not_found (expected 404)
+    ok: contractor-agent cannot read the private IR note: HTTP 404 not_found (expected 404)
+    ok: the note never appears in others' search
+    ok: the read-only contractor cannot write: HTTP 403 forbidden (expected 403)
+    ok: the contractor can read shared findings
+[5] audit trail (content-free)
+    ok: the IR lead's supersession is audited under the lead's identity
+    ok: refused operations are audited as denied
+    ok: audit events carry no memory content, evidence text or hashes
+[6] context for the question: is web-gw-03 still exposed?
+    ok: within the token budget
+    ok: current status in context, closed finding not
+    ok: current SLA in context, old one not
+    ok: the private IR note is not in context
+    ok: no unresolved conflicts remain
+cybersecurity demo: all checks passed.

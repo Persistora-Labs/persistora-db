@@ -2,6 +2,10 @@
 
 ## Now
 
+- **Phase 13 (post-release work, all draft PRs):** read
+  [POST_RELEASE_HANDOVER_2026-12.md](POST_RELEASE_HANDOVER_2026-12.md) for the PRs
+  (#44–#49), the release-SHA recommendation (`168b6ce`), the 30/60/90-day plan and the
+  [performance and intelligence plan](research/PERFORMANCE_AND_INTELLIGENCE_PLAN_2026-12.md).
 - **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first**: the 15-row
   acceptance matrix and the maintainer's remaining steps, in order. The only FAIL there is
   the environments: required reviewers are missing, and `pypi`/`npm` do not exist.

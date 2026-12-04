@@ -1,6 +1,6 @@
 # Use-case demos
 
-Three short, copyable programs that show what Persistora does for real agent workloads.
+Short, copyable programs that show what Persistora does for real agent workloads.
 Each one:
 
 - uses only the stdlib Python SDK in `sdk/python` (no `pip install`);
@@ -17,8 +17,11 @@ Each one:
 | [`customer_support.py`](customer_support.py) | Two support agents serve a customer whose contact preference changes. | Structured facts, conflict detection, supersession, valid time and `as_of`, version history, tenant vs private visibility, context compilation |
 | [`devops_sre.py`](devops_sre.py) | An on-call agent and a platform agent share incidents and runbooks. | Episodic/procedural memories, metadata filters, supersession, relationships (`related_to`, `derived_from`), cycle prevention, per-hop graph authorization, token-budgeted context with `omitted` |
 | [`enterprise_multi_agent.py`](enterprise_multi_agent.py) | A tenant admin runs several assistants with different roles. | Agents API (roles, disable, key rotation and revocation), shared vs private memory, `/v1/audit`, valid-time queries, persistence across a server restart |
+| [`cybersecurity_ir.py`](cybersecurity_ir.py) | Triage, remediation, an IR lead and a read-only contractor handle a security finding. | Facts with evidence provenance, `derived_from`, owner-only supersession and admin approval, valid-time policy queries, private notes, reader role, content-free audit |
+| [`coding_assistant.py`](coding_assistant.py) | An architecture agent and two IDE assistants share project knowledge. | ADR supersession, valid-time answers for old commits, private preferences, snapshot + writable branch + token-checked merge |
+| [`enterprise_knowledge.py`](enterprise_knowledge.py) | Company and per-department knowledge agents. | Tenant-per-department isolation, reader keys for shared policy, private case notes, quarter-close snapshot and diff, version history |
 
-All three run in CI on every change (job `live clients`, step "Use-case demos") against
+All of them run in CI on every change (job `live clients`, step "Use-case demos") against
 a real server on PostgreSQL + pgvector with `PERSISTORA_EMBEDDING_PROVIDER=hash`. The
 multi-agent demo is split into `--phase write` and `--phase verify`, and CI restarts the
 server between the two.
@@ -123,3 +126,5 @@ for the fictional "Halvorsen Maritime Logistics".
   [docs/CONTEXT_ENGINE.md](../../docs/CONTEXT_ENGINE.md).
 - The demos run on a single server and PostgreSQL instance; they do not demonstrate
   scale, high availability or multi-replica behaviour.
+
+Architecture, exact commands and expected outputs for the five customer scenarios: [docs/CUSTOMER_DEMOS.md](../../docs/CUSTOMER_DEMOS.md).
