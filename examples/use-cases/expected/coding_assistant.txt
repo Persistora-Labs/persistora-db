@@ -1,0 +1,29 @@
+== Use case: AI coding assistants with project memory (synthetic data, offline)
+[1] arch-agent records decisions, conventions and change history
+    ok: ide-bob sees the current architecture decisions
+[2] personal preferences stay with their developer
+    ok: ide-bob cannot read Alice's private preference: HTTP 404 not_found (expected 404)
+    ok: and never finds it in search
+    ok: ide-alice reads her own preference
+[3] ADR-0007 replaces ADR-0003: internal services move to gRPC
+    ok: the check finds ADR-0003
+    ok: the current decision is gRPC
+    ok: when commit c0ffee1 was written, the decision was REST (explains the REST client)
+    ok: ADR-0003's history is kept (create, then superseded)
+[4] what-if: a branch proposes anyhow-everywhere before anyone adopts it
+    ok: the branch view shows the proposed convention
+    ok: authoritative memory is unchanged: everyone else still sees thiserror
+    ok: the read-only review bot cannot create branches: HTTP 403 forbidden (expected 403)
+    ok: the change is ready to merge with a token
+    ok: a wrong merge token is refused: HTTP 409 merge_token_mismatch (expected 409)
+    ok: merge applied the change
+    ok: after the merge everyone sees anyhow
+    ok: the merge wrote a normal, attributed version (history kept)
+    ok: the snapshot still answers what the convention was before
+[5] ide-bob asks: how should I add a call from orders to inventory?
+    ok: within the token budget
+    ok: current RPC decision, DB access decision and error convention are in context
+    ok: the superseded ADR-0003 is not in context
+    ok: Alice's private preference is not in Bob's context
+    ok: no unresolved conflicts
+coding assistant demo: all checks passed.
