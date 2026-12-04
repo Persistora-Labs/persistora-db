@@ -11,6 +11,8 @@
 //!   passes user text to PostgreSQL). Soft delete is exposed only when
 //!   `COGNIVEX_MCP_ALLOW_DELETE=true`. `lifecycle_apply` is a dry run unless
 //!   `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true` AND the call passes `dry_run: false`.
+//!   `branch_merge` is refused unless `COGNIVEX_MCP_ALLOW_BRANCH_MERGE=true`; branch
+//!   delete is never exposed.
 //! - Tool results mark stored content as untrusted data so hosts and models do not treat
 //!   retrieved memories as instructions (prompt-injection mitigation, not a guarantee).
 
@@ -30,9 +32,10 @@ pub mod extended;
 pub mod http;
 
 pub use extended::{
-    BatchArgs, ConsolidationArgs, EventsArgs, LifecycleApplyArgs, LifecyclePreviewArgs,
-    MAX_MCP_BATCH, Permissions, QueryArgs, SnapshotContextArgs, SnapshotCreateArgs,
-    SnapshotDiffArgs, SnapshotIdArgs, SnapshotSearchArgs,
+    BatchArgs, BranchAddArgs, BranchCreateArgs, BranchMemoryArgs, BranchMergeArgs,
+    BranchOverrideArgs, BranchRevertArgs, ConsolidationArgs, EventsArgs, LifecycleApplyArgs,
+    LifecyclePreviewArgs, MAX_MCP_BATCH, Permissions, QueryArgs, SnapshotContextArgs,
+    SnapshotCreateArgs, SnapshotDiffArgs, SnapshotIdArgs, SnapshotSearchArgs,
 };
 
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
@@ -224,6 +227,17 @@ pub enum Tool {
     SnapshotSearch(SnapshotSearchArgs),
     SnapshotContext(SnapshotContextArgs),
     SnapshotDiff(SnapshotDiffArgs),
+    BranchCreate(BranchCreateArgs),
+    BranchList,
+    BranchChanges(SnapshotIdArgs),
+    BranchAdd(BranchAddArgs),
+    BranchOverride(BranchOverrideArgs),
+    BranchHide(BranchMemoryArgs),
+    BranchRevert(BranchRevertArgs),
+    BranchSearch(SnapshotSearchArgs),
+    BranchContext(SnapshotContextArgs),
+    BranchCompare(SnapshotIdArgs),
+    BranchMerge(BranchMergeArgs),
 }
 
 fn tool_definitions(perms: Permissions) -> Vec<Value> {

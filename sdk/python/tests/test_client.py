@@ -341,6 +341,30 @@ class MockTests(unittest.TestCase):
         self.assertEqual(_Handler.calls[-1][1], "/v1/snapshots/a%2Fb/search")
         self.assertEqual(_Handler.calls[-1][3], {"query": "billing", "limit": 3})
 
+    def test_branch_requests(self):
+        self.db.branches.create("s1", "what-if", description="trial")
+        self.assertEqual(_Handler.calls[-1][:2], ("POST", "/v1/branches"))
+        self.assertEqual(_Handler.calls[-1][3], {"snapshot_id": "s1", "name": "what-if", "description": "trial"})
+        self.db.branches.add("b/1", "semantic", "new plan", importance=0.5)
+        self.assertEqual(_Handler.calls[-1][1], "/v1/branches/b%2F1/changes")
+        self.assertEqual(_Handler.calls[-1][3], {"kind": "add", "memory": {
+            "memory_type": "semantic", "content": "new plan", "importance": 0.5}})
+        self.db.branches.override("b1", "m1", content="annual", confidence=None)
+        self.assertEqual(_Handler.calls[-1][3], {"kind": "override", "memory_id": "m1",
+                                                 "changes": {"content": "annual"}})
+        self.db.branches.hide("b1", "m2")
+        self.assertEqual(_Handler.calls[-1][3], {"kind": "hide", "memory_id": "m2"})
+        self.db.branches.compare("b1")
+        self.assertEqual(_Handler.calls[-1][:2], ("GET", "/v1/branches/b1/compare"))
+        items = [{"change_id": "c1", "token": "0" * 32}]
+        self.db.branches.merge("b1", items)
+        self.assertEqual(_Handler.calls[-1][1], "/v1/branches/b1/merge")
+        self.assertEqual(_Handler.calls[-1][3], {"items": items})
+        self.db.branches.revert("b1", "c/1")
+        self.assertEqual(_Handler.calls[-1][:2], ("DELETE", "/v1/branches/b1/changes/c%2F1"))
+        self.db.branches.delete("b1")
+        self.assertEqual(_Handler.calls[-1][:2], ("DELETE", "/v1/branches/b1"))
+
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).
         with self.assertRaises(CognivexError) as cm:

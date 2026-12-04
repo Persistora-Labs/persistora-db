@@ -54,6 +54,8 @@ pub struct HttpConfig<F: BackendFactory> {
     pub allow_delete: bool,
     /// Let `lifecycle_apply` run with `dry_run: false`.
     pub allow_lifecycle_apply: bool,
+    /// Let `branch_merge` write approved branch changes.
+    pub allow_branch_merge: bool,
     /// Exact `Origin` values (scheme://host[:port]) allowed to call the endpoint.
     pub allowed_origins: Vec<String>,
 }
@@ -178,6 +180,7 @@ async fn handle<F: BackendFactory>(
         crate::Permissions {
             allow_delete: cfg.allow_delete,
             allow_lifecycle_apply: cfg.allow_lifecycle_apply,
+            allow_branch_merge: cfg.allow_branch_merge,
         },
     );
     match server.handle(msg).await {
@@ -213,6 +216,7 @@ mod tests {
             backends: KeyEchoes,
             allow_delete: false,
             allow_lifecycle_apply: false,
+            allow_branch_merge: false,
             allowed_origins: vec!["http://localhost:6274".into()],
         });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

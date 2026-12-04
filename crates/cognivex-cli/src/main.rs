@@ -115,6 +115,113 @@ enum Cmd {
         #[command(subcommand)]
         cmd: SnapshotCmd,
     },
+    /// Writable memory branches (experimental): a private copy-on-write overlay on a
+    /// snapshot, three-way comparison and explicit, token-checked merge. See
+    /// docs/BRANCHES.md.
+    Branch {
+        #[command(subcommand)]
+        cmd: BranchCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum BranchCmd {
+    /// Branch a snapshot you can open (writer or admin).
+    Create {
+        #[arg(long)]
+        snapshot: Uuid,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Your branches (every branch for admins), newest first.
+    List,
+    /// Inspect one branch.
+    Get { id: Uuid },
+    /// Discard the branch and its unmerged changes. Memories are never touched.
+    Delete { id: Uuid },
+    /// The branch's changes.
+    Changes { id: Uuid },
+    /// Add a branch-local memory.
+    Add {
+        id: Uuid,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_type: MemoryType,
+        #[arg(long)]
+        content: String,
+        #[arg(long)]
+        importance: Option<f32>,
+        #[arg(long)]
+        confidence: Option<f32>,
+        /// Let other agents of the tenant read the memory once merged.
+        #[arg(long)]
+        shared: bool,
+        #[command(flatten)]
+        fact: FactArgs,
+    },
+    /// Override fields of a captured memory (replaces an earlier override).
+    Override {
+        id: Uuid,
+        memory_id: Uuid,
+        #[arg(long)]
+        content: Option<String>,
+        #[arg(long)]
+        importance: Option<f32>,
+        #[arg(long)]
+        confidence: Option<f32>,
+        #[command(flatten)]
+        fact: FactArgs,
+    },
+    /// Hide a captured memory in the branch (merging it deletes the memory).
+    Hide { id: Uuid, memory_id: Uuid },
+    /// Drop one unmerged change.
+    Revert { id: Uuid, change_id: Uuid },
+    /// The branch view you may read now (one page; pass `--cursor` for the next).
+    Memories {
+        id: Uuid,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<Uuid>,
+    },
+    /// Hybrid search over the branch view.
+    Search {
+        id: Uuid,
+        query: String,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Compile context from the branch view.
+    Context {
+        id: Uuid,
+        query: Option<String>,
+        #[arg(long)]
+        max_tokens: u32,
+        /// Print only the compiled context text.
+        #[arg(long)]
+        text: bool,
+    },
+    /// Three-way comparison (snapshot, branch, current memory) with a merge token for
+    /// every approvable change.
+    Compare { id: Uuid },
+    /// Merge the approved changes in one transaction (all or nothing). Each `--item` is
+    /// `CHANGE_ID:TOKEN` from `compare`; nothing is merged without one.
+    Merge {
+        id: Uuid,
+        #[arg(long = "item", required = true, value_parser = parse_merge_item)]
+        items: Vec<MergeItem>,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+}
+
+fn parse_merge_item(s: &str) -> Result<MergeItem, String> {
+    let (c, t) = s.split_once(':').ok_or("--item must be CHANGE_ID:TOKEN")?;
+    Ok(MergeItem {
+        change_id: c.parse().map_err(|e| format!("change id: {e}"))?,
+        token: t.to_owned(),
+    })
 }
 
 #[derive(Subcommand)]
@@ -998,6 +1105,144 @@ async fn run() -> Result<()> {
                 eprintln!("deleted snapshot {id}");
                 Ok(())
             }
+        },
+        Cmd::Branch { cmd } => match cmd {
+            BranchCmd::Create {
+                snapshot,
+                name,
+                description,
+            } => print(
+                &client
+                    .create_branch(&CreateBranchRequest {
+                        snapshot_id: snapshot,
+                        name,
+                        description,
+                    })
+                    .await?,
+            ),
+            BranchCmd::List => print(&client.list_branches().await?),
+            BranchCmd::Get { id } => print(&client.get_branch(id).await?),
+            BranchCmd::Delete { id } => {
+                client.delete_branch(id).await?;
+                eprintln!("deleted branch {id}");
+                Ok(())
+            }
+            BranchCmd::Changes { id } => print(&client.branch_changes(id).await?),
+            BranchCmd::Add {
+                id,
+                memory_type,
+                content,
+                importance,
+                confidence,
+                shared,
+                fact,
+            } => {
+                let memory = CreateMemoryRequest {
+                    memory_type,
+                    content,
+                    importance,
+                    confidence,
+                    visibility: shared.then_some(Visibility::Tenant),
+                    fact: fact.into_fact(),
+                    ..Default::default()
+                };
+                let req = BranchChangeRequest {
+                    kind: BranchChangeKind::Add,
+                    memory_id: None,
+                    memory: Some(memory),
+                    changes: None,
+                };
+                print(&client.write_branch_change(id, &req).await?)
+            }
+            BranchCmd::Override {
+                id,
+                memory_id,
+                content,
+                importance,
+                confidence,
+                fact,
+            } => {
+                let changes = BranchOverride {
+                    content,
+                    importance,
+                    confidence,
+                    fact: fact.into_fact(),
+                    ..Default::default()
+                };
+                let req = BranchChangeRequest {
+                    kind: BranchChangeKind::Override,
+                    memory_id: Some(memory_id),
+                    memory: None,
+                    changes: Some(changes),
+                };
+                print(&client.write_branch_change(id, &req).await?)
+            }
+            BranchCmd::Hide { id, memory_id } => {
+                let req = BranchChangeRequest {
+                    kind: BranchChangeKind::Hide,
+                    memory_id: Some(memory_id),
+                    memory: None,
+                    changes: None,
+                };
+                print(&client.write_branch_change(id, &req).await?)
+            }
+            BranchCmd::Revert { id, change_id } => {
+                client.revert_branch_change(id, change_id).await?;
+                eprintln!("reverted change {change_id}");
+                Ok(())
+            }
+            BranchCmd::Memories { id, limit, cursor } => print(
+                &client
+                    .branch_memories(id, &ListSnapshotMemoriesParams { limit, cursor })
+                    .await?,
+            ),
+            BranchCmd::Search { id, query, limit } => print(
+                &client
+                    .search_branch(
+                        id,
+                        &SearchRequest {
+                            query: Some(query),
+                            limit,
+                            ..Default::default()
+                        },
+                    )
+                    .await?,
+            ),
+            BranchCmd::Context {
+                id,
+                query,
+                max_tokens,
+                text,
+            } => {
+                let r = client
+                    .branch_context(
+                        id,
+                        &CompileContextRequest {
+                            query,
+                            max_tokens,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                if text {
+                    println!("{}", r.context);
+                    Ok(())
+                } else {
+                    print(&r)
+                }
+            }
+            BranchCmd::Compare { id } => print(&client.compare_branch(id).await?),
+            BranchCmd::Merge { id, items, reason } => print(
+                &client
+                    .merge_branch(
+                        id,
+                        &MergeBranchRequest {
+                            items,
+                            change_reason: reason,
+                        },
+                    )
+                    .await?,
+            ),
         },
         Cmd::Lifecycle { cmd } => match cmd {
             LifecycleCmd::Policies => print(&client.lifecycle_policies().await?),

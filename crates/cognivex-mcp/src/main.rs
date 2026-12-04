@@ -30,6 +30,7 @@ Environment:
   COGNIVEX_API_KEY                 agent API key (stdio only, required there)
   COGNIVEX_MCP_ALLOW_DELETE        expose memory_delete when \"true\"
   COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY  lifecycle_apply may run with dry_run=false when \"true\"
+  COGNIVEX_MCP_ALLOW_BRANCH_MERGE  branch_merge may write approved changes when \"true\"
   COGNIVEX_MCP_ALLOWED_ORIGINS     HTTP: comma-separated Origin values browsers may call from
   COGNIVEX_MCP_ALLOW_NON_LOOPBACK  HTTP: \"true\" to bind a non-loopback address
 
@@ -77,6 +78,7 @@ async fn serve_stdio() -> anyhow::Result<()> {
         cognivex_mcp::Permissions {
             allow_delete: env_true("COGNIVEX_MCP_ALLOW_DELETE"),
             allow_lifecycle_apply: env_true("COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY"),
+            allow_branch_merge: env_true("COGNIVEX_MCP_ALLOW_BRANCH_MERGE"),
         },
     );
 
@@ -129,6 +131,7 @@ async fn serve_http(addr: &str) -> anyhow::Result<()> {
         },
         allow_delete: env_true("COGNIVEX_MCP_ALLOW_DELETE"),
         allow_lifecycle_apply: env_true("COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY"),
+        allow_branch_merge: env_true("COGNIVEX_MCP_ALLOW_BRANCH_MERGE"),
         allowed_origins,
     });
     let listener = tokio::net::TcpListener::bind(addr).await?;
