@@ -19,7 +19,14 @@ Background and failure handling: [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 Nothing needs a repository secret: images and chart use `GITHUB_TOKEN` and keyless
 Sigstore signing; PyPI and npm use OIDC trusted publishing.
 
-## 0. Which commit to release (maintainer decision, updated 2026-12-03, Phase 9)
+## 0. Which commit to release (maintainer decision, updated 2026-12-04, Phase 10)
+
+Re-checked on 2026-12-04 (Phase 10): the recommendation is unchanged. `79906f0` is still an
+ancestor of `main`. No `release/v0.3` branch and no `v*` tag exist on the remote yet
+(`git ls-remote origin`). `main` has since moved to `7c50c36` (Phase 9, PR #36) and
+`c131654` (writable branches, PR #37). Both are v0.4 experimental work and not part of
+`v0.3.0-alpha.1`. Phase 10's OIDC authentication is on draft PR #38 and is not part of
+it either.
 
 Verified on 2026-12-03 (Phase 9 baseline):
 

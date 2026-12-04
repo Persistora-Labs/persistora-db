@@ -13,7 +13,9 @@ escalation (all data SYNTHETIC; see data/):
                       each against stored memory, and stores what is new, citing the
                       transcript (derived_from); it never overwrites another agent
   planner     writer  freezes what it planned from in a snapshot, plans, and later
-                      replays the snapshot and diffs it against live memory
+                      replays the snapshot and diffs it against live memory; tries a
+                      what-if in a branch of the snapshot and merges it only after an
+                      explicit, token-checked comparison
   steward     admin   reviews conflicts and duplicates and decides explicitly:
                       supersedes, links duplicates, previews lifecycle (dry run only)
   auditor     reader  follows the content-free change feed, reports with the read-only
@@ -61,6 +63,10 @@ EXPECTED = {
             "assign a named technical account manager (plan_tier=enterprise)",
             "send the renewal brief to Dana Whitfield",
         ],
+        "branch_change_private": True,
+        "branch_compare": [["add", "create", "ready"]],
+        "branch_merged": 1,
+        "branch_merge_live": True,
     },
     "steward": {
         "duplicate_groups": 1,
@@ -244,6 +250,27 @@ def main() -> None:
                                                 for e in diff["entries"]),
         "live_plan": live,
     }
+
+    # What-if in a branch of the snapshot: private until an explicit, token-checked merge.
+    note_text = f"Escalation drill for {ent}: page the EU on-call rota before the account team"
+    br = planner.branches.create(snap["id"], "what-if-escalation", description="trial escalation path")
+    planner.branches.add(br["id"], "procedural", note_text)
+    def has_note(res: dict) -> bool:
+        return any(h["memory"]["content"] == note_text for h in res["results"])
+    private = (has_note(planner.branches.search(br["id"], "escalation drill on-call rota"))
+               and not has_note(planner.memories.search("escalation drill on-call rota")))
+    cmp = planner.branches.compare(br["id"])
+    approved = [{"change_id": e["change_id"], "token": e["token"]}
+                for e in cmp["entries"] if e["state"] == "ready" and e["token"]]
+    merged = planner.branches.merge(br["id"], approved, change_reason="escalation drill approved")
+    planner.branches.delete(br["id"])
+    log("planner", f"branch: {len(cmp['entries'])} change(s) compared, {len(merged['applied'])} merged")
+    report["planner"].update({
+        "branch_change_private": private,
+        "branch_compare": [[e["kind"], e["action"], e["state"]] for e in cmp["entries"]],
+        "branch_merged": len(merged["applied"]),
+        "branch_merge_live": has_note(planner.memories.search("escalation drill on-call rota")),
+    })
 
     # --- 6. auditor -----------------------------------------------------------------------
     rows = auditor.query_objects(
