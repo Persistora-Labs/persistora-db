@@ -95,3 +95,36 @@ These are planning estimates, not measurements.
   4. keeping the storage layer behind `cognivex-storage`, so an engine change would
      stay contained if a trigger is ever met.
 - Re-assess at the first trigger, with the scale harness on dedicated hardware.
+
+## 8. Go / no-go criteria (Phase 10)
+
+These criteria decide whether a native engine moves from "feasibility" to a funded
+prototype. They are **gates to measure, not results**. No run so far has measured them on
+dedicated hardware. All of them must hold, measured with the repository's harnesses on
+the same dedicated host for both engines, and published whether favourable or not
+(invariant 23):
+
+1. **Exhausted alternatives.** The v0.5 storage work is merged and measured first:
+   version-row vector deduplication (ADR 0017), the `halfvec` evaluation and tenant
+   partitioning for the largest tenants.
+2. **A real workload misses its target.** A design partner's workload (or the 1M-record
+   scale harness shaped like it) misses an agreed p95 search or write target after tuning,
+   at the partner's scale, with recall@10 held at the evaluation gate.
+3. **A prototype wins by a margin.** It beats PostgreSQL + pgvector by at least 2× on
+   that target, or by at least 40 % on storage per record, at equal recall@10 (within
+   1 point) on the LoCoMo and synthetic evaluations.
+4. **Guarantees are kept.** The prototype keeps every AGENTS.md invariant that PostgreSQL
+   gives today:
+   - tenant isolation with a negative test;
+   - transactional version and audit rows;
+   - one-snapshot reads;
+   - backup and point-in-time restore;
+   - replication or a documented HA story.
+   Otherwise the design names the replacement for each one.
+5. **People and process.** Two maintainers can own it. The crash-recovery and fuzz
+   testing plan (Jepsen-style fault injection, file-format fuzzing) is in the design
+   before code.
+
+Until all five hold, the recommendation in §7 stands. The storage layer stays behind
+`cognivex-storage`, so meeting the gates later does not require an API change.
+

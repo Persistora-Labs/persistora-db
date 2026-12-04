@@ -66,7 +66,8 @@ roughly 5.3 KB measured. **Vectors dominate**. Text, metadata and audit do not.
 ## 4. Recommendation
 
 - Pursue option 1 first. It is the largest saving with no quality risk, and is exact
-  by construction.
+  by construction. Its design, migration name and acceptance gates are in
+  [ADR 0017](adr/0017-history-vector-deduplication-deferred.md) (deferred to v0.5).
 - Evaluate option 2 with the LoCoMo/LongMemEval harness and the 100K scale harness on
   the same runner. Publish the recall delta whether it is favourable or not
   (AGENTS.md invariant 23).

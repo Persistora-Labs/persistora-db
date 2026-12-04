@@ -160,20 +160,39 @@ OAuth protected-resource metadata + JWT validation for remote MCP (off by defaul
 keys kept); Studio snapshot browser and diff; export of history and relations;
 read-throughput and history-storage measurements; knowledge extraction.
 
+## Phase 10 (2026-12-04)
+
+Built: writable memory branches with three-way, token-checked merge (ADR 0015 §5,
+docs/BRANCHES.md; merged in PR #37) and their CLI, Python, TypeScript and MCP clients;
+Studio "Snapshots & Branches" with Playwright; OIDC/OAuth 2.0 bearer tokens through
+admin-bound agent identities, RFC 9728 metadata and an opt-in MCP OAuth resource mode
+(ADR 0016, docs/AUTHENTICATION.md). Decided: history vector deduplication is designed
+and deferred to v0.5 (ADR 0017); native-engine go/no-go gates
+(NATIVE_ENGINE_FEASIBILITY.md §8).
+
+Not done in Phase 10 (carried over): knowledge extraction with an offline provider,
+retrieval experiments, read engine v3, enterprise operations v2, portability extensions
+(history and relations in exports), the flagship example's branch scenario, and OIDC
+sign-in for Studio.
+
 ## v0.4 — Query surface (remaining)
 
-- Writable branches of agent memory (ADR 0015 §5); read-only snapshots are built.
+- Read-throughput v3 and retrieval experiments, measured with the existing harnesses.
+- Knowledge extraction (proposals only, deterministic offline provider by default).
 
 ## v0.5 — Storage engine evaluation
 
-- Evaluate a Rust-native engine behind the `Store` interface (criteria in
+- Version-row vector deduplication (ADR 0017), then the `halfvec` evaluation.
+- Evaluate a Rust-native engine behind the `Store` interface (gates in
+  [NATIVE_ENGINE_FEASIBILITY.md](NATIVE_ENGINE_FEASIBILITY.md) §8 and
   [STORAGE_ENGINE.md](STORAGE_ENGINE.md)); adopt only with a measured advantage.
 - Tiering of cold history to object storage.
 
 ## v0.6 — Operations
 
 - Kubernetes operator, Terraform examples (Helm chart shipped in v0.2).
-- Backup/restore automation and drills, external audit sinks, OIDC for operators.
+- Backup/restore automation and drills, external audit sinks, OIDC sign-in for Studio and operators
+  (agent OIDC tokens shipped in Phase 10).
 
 ## v0.7+ — Distributed
 
