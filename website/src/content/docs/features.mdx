@@ -12,6 +12,7 @@ link the CI runs that prove each claim.
 
 - <Status kind="implemented" /> code is on `main` and exercised by tests in CI.
 - <Status kind="partial" /> implemented, but an aspect is not published or not tested end to end (the row says which).
+- <Status kind="experimental" /> built and tested in CI on `main`, but **not** part of the first public alpha (`v0.3.0-alpha.1`); its API may still change.
 - <Status kind="planned" /> intended, not built. Milestones are intentions, not commitments.
 
 ## Memory model
@@ -47,7 +48,8 @@ link the CI runs that prove each claim.
 | Typed relationships (`supersedes`, `derived_from`, `duplicate_of`, `contradicts`, `supports`, `related_to`) with bounded, per-hop authorized traversal | <Status kind="implemented" /> |
 | Context compilation into an approximate token budget, whole memories only, with omissions and conflicts reported; formats `text`, `json`, `messages` with content escaping (`POST /v1/context/compile`) | <Status kind="implemented" /> |
 | Read-only consolidation proposals (`POST /v1/memories/consolidation`), applied by an explicit `duplicate_of` link | <Status kind="implemented" /> |
-| Freshness and confidence-decay *signals* (labelled heuristics), lifecycle policies with dry run | <Status kind="planned" /> |
+| Lifecycle policies with a read-only preview and dry-run-by-default apply (`/v1/lifecycle/*`) | <Status kind="experimental" /> |
+| Freshness and confidence-decay *signals* (labelled heuristics) | <Status kind="planned" /> |
 | Optional server-side model-assisted extraction (proposals only), learned re-ranking, natural-language filters | <Status kind="planned" /> |
 
 ## Security and governance
@@ -60,7 +62,8 @@ link the CI runs that prove each claim.
 | Per-agent rate limits and query time budgets; pre-authentication failure limiter per client IP (all per replica) | <Status kind="implemented" /> |
 | Append-only audit log without memory content | <Status kind="implemented" /> |
 | Native TLS serving (`--features tls`, enabled in the image) and PostgreSQL `verify-full` | <Status kind="implemented" /> |
-| Shared (cross-replica) rate limiting, OIDC/SSO for operators, external audit sinks | <Status kind="planned" /> |
+| OIDC / OAuth 2.0 bearer tokens for agents, bound to an agent by an admin; OAuth protected-resource mode for remote MCP | <Status kind="experimental" /> |
+| Shared (cross-replica) rate limiting, OIDC/SSO for Studio operators, external audit sinks | <Status kind="planned" /> |
 
 ## Interfaces
 
@@ -68,12 +71,16 @@ link the CI runs that prove each claim.
 |---|---|
 | REST API `/v1` + OpenAPI 3.1 ([API reference](../api/)) | <Status kind="implemented" /> |
 | CLI (`persistora`) and Rust client | <Status kind="implemented" /> |
-| MCP stdio server (`persistora-mcp`) | <Status kind="implemented" /> |
+| MCP server (`persistora-mcp`): stdio, and Streamable HTTP with per-request agent keys | <Status kind="implemented" /> |
 | Python SDK (standard library only) | <Status kind="partial" label="Implemented, not on PyPI" /> |
 | TypeScript SDK (generated types, safe retries) | <Status kind="partial" label="Implemented, not on npm" /> |
 | Studio browser console | <Status kind="partial" label="Implemented, image not published" /> |
 | LangGraph and Ollama chat integrations | <Status kind="partial" label="Recipes, not CI-tested" /> |
-| MCP over Streamable HTTP, gRPC, SQL read interface, change feed / event streams, branching and snapshots of agent memory | <Status kind="planned" /> |
+| Read-only SQL subset over virtual tables (`POST /v1/query`; never runs user SQL) | <Status kind="experimental" /> |
+| Transactional change feed (`GET /v1/events`, SSE `/v1/events/stream`) | <Status kind="experimental" /> |
+| Memory snapshots (`/v1/snapshots`) and writable copy-on-write branches with explicit, token-checked merge (`/v1/branches`) | <Status kind="experimental" /> |
+| MCP tools for batch, SQL subset, events, consolidation, lifecycle, snapshots and branches; JSONL import/export | <Status kind="experimental" /> |
+| gRPC | <Status kind="planned" /> |
 
 ## Operations
 

@@ -80,7 +80,9 @@ JSON-RPC messages; diagnostics go to stderr.
 The MCP server is driven end to end by `scripts/e2e.sh` in the CI `integration` job
 (store a fact, detect the conflict, supersede, compile context), and its protocol handling,
 tool parsing and delete gating have unit tests. It is **not** tested inside the Claude
-Desktop app itself. MCP over Streamable HTTP is <Status kind="planned" />.
+Desktop app itself. MCP over Streamable HTTP is <Status kind="implemented" /> and smoke-tested
+over HTTP in the same job; the extra tools for the SQL subset, events, lifecycle, snapshots and
+branches are <Status kind="experimental" />.
 
 More integrations (offline agent loop, Ollama embeddings and chat, LangGraph recipes):
 [INTEGRATIONS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/INTEGRATIONS.md).

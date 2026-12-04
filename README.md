@@ -3,10 +3,13 @@
 **The database for autonomous intelligence.** Open-source, governed memory
 infrastructure for autonomous AI agents, by Persistora Labs.
 
-> Persistora DB was called **Cognivex DB** until December 2026. The repository moved to
-> [`persistora-labs/persistora-db`](https://github.com/persistora-labs/persistora-db);
-> old links redirect, and old `COGNIVEX_*` settings and the `cognivex` Python import
-> still work. See [docs/REBRANDING.md](docs/REBRANDING.md).
+> Persistora DB was called **Cognivex DB** until December 2026. The repository is
+> **being moved** to [`persistora-labs/persistora-db`](https://github.com/persistora-labs/persistora-db).
+> Until the maintainer completes that transfer, the repository is still
+> [`vsakati6691/COGNIVEX`](https://github.com/vsakati6691/COGNIVEX) and links to the new
+> address (including the CI links below) do not resolve yet; after it, the old links
+> redirect. Old `COGNIVEX_*` settings and the `cognivex` Python import still work.
+> See [docs/REBRANDING.md](docs/REBRANDING.md).
 
 Persistora DB is open-source (Apache-2.0) memory infrastructure for autonomous AI agents.
 It is a **persistent agent-memory service** written in Rust and built on top of
@@ -49,21 +52,41 @@ a CLI, an MCP server and **Studio**, a browser console for operators.
 | REST API `/v1` + OpenAPI 3.1 (`/openapi.json`, [docs/api/openapi.json](docs/api/openapi.json)) | Implemented |
 | `/health`, `/ready` (DB + schema + drain), Prometheus `/metrics` (optionally on a separate listener), graceful drain | Implemented |
 | CLI (`persistora`), Rust client, Python SDK (stdlib only) | Implemented |
-| MCP stdio server (`persistora-mcp`) | Implemented |
-| **v0.3 (unreleased):** structured facts + deterministic conflict detection (`POST /v1/memories/conflicts`) | Implemented on branch; DB-tested in CI |
-| **v0.3:** transactional, authorized supersession with history (`POST /v1/memories/{id}/supersede`) | Implemented on branch; DB-tested in CI (incl. concurrency) |
-| **v0.3:** typed memory relationships with bounded, per-hop authorized traversal | Implemented on branch; DB-tested in CI |
-| **v0.3:** context compilation into an approximate token budget (`POST /v1/context/compile`) | Implemented on branch; DB-tested in CI |
+| MCP server (`persistora-mcp`): stdio, and Streamable HTTP with per-request agent keys | Implemented |
+| Structured facts + deterministic conflict detection (`POST /v1/memories/conflicts`) | Implemented; DB-tested in CI |
+| Transactional, authorized supersession with history (`POST /v1/memories/{id}/supersede`) | Implemented; DB-tested in CI (incl. concurrency) |
+| Typed memory relationships with bounded, per-hop authorized traversal | Implemented; DB-tested in CI |
+| Context compilation into an approximate token budget (`POST /v1/context/compile`) | Implemented; DB-tested in CI |
 | Optional server-side embeddings: `hash` (offline, lexical) or any OpenAI-compatible endpoint (e.g. Ollama) | Implemented |
 | Native TLS (`--features tls`, enabled in the image) | Implemented; built/linted/unit-tested in CI, HTTPS serving not covered end to end |
 | Container image `ghcr.io/persistora-labs/persistora-db` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
 | Helm chart `oci://ghcr.io/persistora-labs/charts/persistora-db` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
 | Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented (docs; EKS guide not executed on AWS) |
-| Read-only listing, statistics and audit (`GET /v1/memories`, `/v1/stats`, `/v1/audit`): keyset-paginated, one snapshot, never count what the caller cannot read | Implemented on branch; DB-tested in CI |
-| TypeScript SDK (`sdk/typescript`, generated types, safe retries, credentials never logged) | Implemented on branch; unit + live tests in CI; not published |
-| **Studio** browser console: dashboard, memory explorer, temporal timelines, conflict resolution, context playground, memory graph, agent management, audit ([docs/STUDIO.md](docs/STUDIO.md)) | Implemented on branch; Playwright (security, accessibility, 11-step demo) against the real container in CI; image not published |
+| Read-only listing, statistics and audit (`GET /v1/memories`, `/v1/stats`, `/v1/audit`): keyset-paginated, one snapshot, never count what the caller cannot read | Implemented; DB-tested in CI |
+| Batch ingestion (`POST /v1/memories/batch`), transcript segmentation (`/v1/memories/{id}/segments`), consolidation proposals that never merge on their own (`POST /v1/memories/consolidation`) | Implemented; DB-tested in CI |
+| TypeScript SDK (`sdk/typescript`, generated types, safe retries, credentials never logged) | Implemented; unit + live tests in CI; not published |
+| **Studio** browser console: dashboard, memory explorer, temporal timelines, conflict resolution, context playground, memory graph, agent management, audit ([docs/STUDIO.md](docs/STUDIO.md)) | Implemented; Playwright (security, accessibility, 11-step demo) against the real container in CI; image not published |
 | Kubernetes operator, Terraform | Planned |
-| Consolidation proposals, confidence decay, branching, time-series, SQL interface | Planned (see [ROADMAP](docs/ROADMAP.md)) |
+| Confidence decay, time-series | Planned (see [ROADMAP](docs/ROADMAP.md)) |
+
+Every row above is in the reviewed v0.3 feature baseline (`79906f0`), the intended scope
+of the first public alpha ([REBRANDING.md §5](docs/REBRANDING.md#5-release-readiness-v030-alpha1)).
+Nothing is released yet.
+
+### Experimental on `main` (v0.4 development, not in `v0.3.0-alpha.1`)
+
+These are built, documented and DB-tested in CI, but their APIs may still change and
+they are **not** part of the first public alpha.
+
+| Capability | Docs |
+|---|---|
+| Read-only SQL subset over virtual tables (`POST /v1/query`); never runs user SQL | [SQL.md](docs/SQL.md) |
+| Transactional change feed (`GET /v1/events`, SSE `/v1/events/stream`) | [EVENTS.md](docs/EVENTS.md) |
+| Lifecycle policies with read-only preview and dry-run-by-default apply | [LIFECYCLE.md](docs/LIFECYCLE.md) |
+| Memory snapshots (`/v1/snapshots`) | [SNAPSHOTS.md](docs/SNAPSHOTS.md) |
+| Writable copy-on-write memory branches with token-checked, explicit merge (`/v1/branches`) | [BRANCHES.md](docs/BRANCHES.md) |
+| OIDC / OAuth 2.0 bearer tokens bound to agents by an admin; OAuth resource mode for remote MCP | [AUTHENTICATION.md](docs/AUTHENTICATION.md) |
+| MCP tools over the features above, Studio snapshot and branch screens, JSONL import/export, flagship five-agent example | [INTEGRATIONS.md](docs/INTEGRATIONS.md#mcp-tools), [IMPORT_EXPORT.md](docs/IMPORT_EXPORT.md) |
 
 ## Architecture
 
@@ -159,9 +182,9 @@ hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results
 ```
 
 Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`,
-`memory_context`, `memory_conflicts`, `memory_supersede`, plus batch, segments, the
-read-only SQL subset, change feed, consolidation, lifecycle (dry run unless the operator
-allows apply) and snapshot tools; `memory_delete` only with
+`memory_context`, `memory_conflicts`, `memory_supersede`, plus (experimental, on `main`
+only) batch, segments, the read-only SQL subset, change feed, consolidation, lifecycle
+(dry run unless the operator allows apply), snapshot and branch tools; `memory_delete` only with
 `PERSISTORA_MCP_ALLOW_DELETE=true`. Full list: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#mcp-tools).
 No raw SQL, purge or admin operations are exposed to models.
 

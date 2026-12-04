@@ -8,6 +8,31 @@ This file is the single source of truth for what is done and what has been verif
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
 
+## Repository migration and alpha preparation (2026-12-04; branch `chore/repository-migration-prep`)
+
+Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first. State verified
+through the GitHub API on 2026-12-04:
+
+| Item | Verified state |
+|---|---|
+| Repository | still `vsakati6691/COGNIVEX`, id `1480315911`; **not transferred** |
+| Organization `persistora-labs` | **does not exist** (`gh api users/persistora-labs` → 404) |
+| `main` | `20fd39a` (PR #39 merged after #37 and #38); CI [47388900205](https://github.com/vsakati6691/COGNIVEX/actions/runs/47388900205) **18/18 success** |
+| Rebrand PR head `e7b9bfc` | CI [47384201253](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201253) 18/18, release dry run [47384201366](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201366) 7/7, scale benchmarks [47384201237](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201237) success, website [47384201337](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201337) success; semantic evaluations [47384201257](https://github.com/vsakati6691/COGNIVEX/actions/runs/47384201257) still running at the time of writing |
+| Website build on `main` | [47388900361](https://github.com/vsakati6691/COGNIVEX/actions/runs/47388900361) success (build only; Pages is not enabled, nothing deployed) |
+| Tags, releases, packages, environments | none |
+| Phase 10 on `main` | writable branches (#37) and OIDC (#38) are on `main`. Two later local commits, ADR 0017 (`fdc590c`) and the flagship planner's branch what-if (`4968658`), never reached `main`; they are preserved on `phase10/unmerged-local-commits` (pre-rebrand names; port them in their own PR) |
+
+Changes on this branch: README transfer note and released/experimental split;
+REBRANDING.md (actual merge order, recorded baseline, Compose volume migration §3.1,
+GitHub App access, evidence-based release paths §5); website "Experimental (v0.4)"
+status for features that were wrongly listed as planned; `scripts/verify-transfer.sh`
+(read-only transfer check); `scripts/ci/release-scope.sh` (fails if a candidate adds API
+paths or migrations over the baseline); `scripts/quickstart.sh` refuses to start next to a
+pre-rebrand `cognivex_pgdata` volume (CI job `quickstart` proves it);
+`publish-packages.yml` refuses to publish outside `persistora-labs/persistora-db`.
+Local evidence: [TEST_REPORT.md §13](TEST_REPORT.md#13-repository-migration-addendum-2026-12-04).
+
 ## Rebrand to Persistora DB (2026-12-04; branch `chore/persistora-rebranding`, one PR)
 
 Cut from `main` at `cd9658e` (includes Phase 10, PR #38). Details: [REBRANDING.md](REBRANDING.md).

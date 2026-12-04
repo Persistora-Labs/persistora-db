@@ -24,6 +24,8 @@
   --cvx-status-planned-fg: #e4e4e7;
   --cvx-status-partial-bg: #422006;
   --cvx-status-partial-fg: #fde68a;
+  --cvx-status-experimental-bg: #2e1065;
+  --cvx-status-experimental-fg: #ddd6fe;
   --cvx-card-bg: #18181b;
 }
 
@@ -48,6 +50,8 @@
   --cvx-status-planned-fg: #27272a;
   --cvx-status-partial-bg: #fef3c7;
   --cvx-status-partial-fg: #78350f;
+  --cvx-status-experimental-bg: #ede9fe;
+  --cvx-status-experimental-fg: #4c1d95;
   --cvx-card-bg: #ffffff;
 }
 
@@ -95,6 +99,10 @@ figure.cvx-figure figcaption {
   background: var(--cvx-status-planned-bg);
   color: var(--cvx-status-planned-fg);
   border: 1px dashed var(--sl-color-gray-4);
+}
+.cvx-status--experimental {
+  background: var(--cvx-status-experimental-bg);
+  color: var(--cvx-status-experimental-fg);
 }
 .cvx-status--partial {
   background: var(--cvx-status-partial-bg);

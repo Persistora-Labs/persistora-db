@@ -55,8 +55,9 @@ every claim. This page summarizes it.
 | v0.3 — memory intelligence | Structured facts and deterministic conflicts, supersession, typed relationship graph, context compilation, consolidation proposals (read-only), labelled evaluations | <Status kind="implemented" label="Done (unreleased)" /> |
 | Phase 4 — Studio and developer experience | TypeScript SDK, Studio with Playwright tests, optional Helm component, five-minute quickstart | <Status kind="implemented" label="Done (unreleased)" /> |
 | Phase 5 — performance and evaluations | Adaptive retrieval with diagnostics, context formats with escaping, evaluations and a Qdrant comparison smoke | <Status kind="implemented" label="Done (unreleased)" /> |
-| Next | Freshness and decay *signals* (labelled heuristics), lifecycle policies with dry run and audit, consolidation in Studio and MCP, benchmarks on documented hardware, shared rate limiting, indexed `as_of` search, per-tenant text-search language, MCP over Streamable HTTP | <Status kind="planned" /> |
-| v0.4 — query surface | SQL read interface over memories, change feed / event streams, branching and snapshots of agent memory | <Status kind="planned" /> |
+| Phase 7 | Batch ingestion, transcript segmentation, MCP over Streamable HTTP, evaluations (the proposed `v0.3.0-alpha.1` baseline) | <Status kind="implemented" label="Done (unreleased)" /> |
+| v0.4 — query surface (on `main`) | Read-only SQL subset, change feed, lifecycle policies with dry run, snapshots, writable branches with explicit merge, OIDC for agents, more MCP tools, JSONL import/export | <Status kind="experimental" /> |
+| Next | Freshness and decay *signals* (labelled heuristics), benchmarks on documented hardware, shared rate limiting, indexed `as_of` search, per-tenant text-search language | <Status kind="planned" /> |
 | v0.5 — storage engine evaluation | A Rust-native engine behind the `Store` interface, adopted only with a measured advantage; tiering of cold history | <Status kind="planned" /> |
 | v0.6 — operations | Kubernetes operator, Terraform examples, backup/restore automation, external audit sinks, OIDC for operators | <Status kind="planned" /> |
 | v0.7+ — distributed | Sharded, consensus-replicated deployment, validated by deterministic simulation and fault injection before release | <Status kind="planned" /> |

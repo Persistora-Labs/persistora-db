@@ -311,3 +311,28 @@ Baseline: `main` at `79906f0`, CI
 The combined PR's own CI result is recorded in DEVELOPMENT_STATUS.md "Phase 8" after
 it has run.
 
+
+## 13. Repository migration addendum (2026-12-04)
+
+Branch `chore/repository-migration-prep` from `main` at `20fd39a`. Local runs on Windows
+(`stable-x86_64-pc-windows-gnu`, no Docker or PostgreSQL); everything that needs a
+database, Docker, Kind or a browser ran in CI only. CI on this branch is in its PR's checks.
+
+| Check | Where | Result |
+|---|---|---|
+| `cargo fmt --all -- --check` | local | pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | local | pass |
+| `cargo test --workspace` (unit, property, legacy env with the real binaries; DB tests ignored) | local | 180 passed, 0 failed, 130 ignored (DB tests) in 37 suites |
+| Python SDK `unittest` (includes the `cognivex` alias tests) | local | 36 run, pass, 3 skipped (live) |
+| Flagship example offline tests | local | 14 pass |
+| Website `npm ci && npm run build` (Astro build + `check-site.mjs`) | local | pass: 21 pages under `/persistora-db/`, canonical `https://persistora-labs.github.io/persistora-db/`, sitemap, `robots.txt`, favicon, Open Graph, Pagefind index |
+| `bash -n` on the changed and new scripts; workflow YAML parses | local | pass (shellcheck is not installed locally; CI does not run it either) |
+| `scripts/verify-transfer.sh --before` against `vsakati6691/COGNIVEX` | GitHub API | pass: id `1480315911`, 45 branches, 39 PRs, 360 runs, the five required checks, no bypass actors |
+| `scripts/ci/release-scope.sh 79906f0 79906f0` / `79906f0 20fd39a` | local git | pass / **fails as intended** (25 API paths, 5 migrations added on `main`) |
+| Rebrand trial on `79906f0` (`git apply -3` of `cd9658e..e7b9bfc`, throwaway worktree, discarded) | local git | 252 clean, 39 conflicts, 59 v0.4-only files, 1 manual port |
+| Quickstart refuses a pre-rebrand `cognivex_pgdata` volume | CI `quickstart` (new step) | in this branch's PR checks |
+
+Earlier evidence that this branch does not change: `main` CI 47388900205 18/18; rebrand
+PR CI 47384201253 18/18; release dry run 47384201366 7/7; scale benchmarks 47384201237
+success. Not run anywhere yet: the release dry run on `main`'s merge commit, CI on any
+rebranded `v0.3` candidate (none exists), and the deployed website (not deployed).

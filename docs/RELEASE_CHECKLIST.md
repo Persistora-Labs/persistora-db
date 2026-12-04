@@ -21,6 +21,16 @@ Sigstore signing; PyPI and npm use OIDC trusted publishing.
 
 ## 0. Which commit to release (maintainer decision, updated 2026-12-04, rebrand)
 
+> **Status 2026-12-04 (verified).** No release candidate exists yet. The repository is
+> not transferred and has no environments, so every publishing workflow fails closed
+> today: `release.yml` skips outside `persistora-labs/persistora-db`,
+> `publish-packages.yml` refuses `publish: true` there, and the pre-flight fails on the
+> missing environments. Choose path A (rebranded `release/v0.3` from `79906f0`) or path B
+> (`main` as `0.4.0-alpha.1`) in [REBRANDING.md §5](REBRANDING.md#5-release-readiness-v030-alpha1).
+> For path A, attach `bash scripts/ci/release-scope.sh 79906f08a4717d48dc562e9c119846f0203e3a0e <candidate>`
+> (must pass) to the release PR; for both paths, CI **and** the release dry run must
+> succeed on the exact SHA you tag.
+
 > **Rebrand (2026-12-04).** The project is now Persistora DB, at
 > `persistora-labs/persistora-db` once the maintainer transfers it. `79906f0` predates the
 > rebrand. The rebranded `v0.3.0-alpha.1` candidate is cut from it on `release/v0.3`
