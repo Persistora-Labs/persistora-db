@@ -47,6 +47,45 @@ COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" agent whoami | grep -q '"role": "writer"
 COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" context "PostgreSQL version production" --max-tokens 2000 --text | grep -q "version 17 in production"
 echo "cli smoke: ok"
 
+# Export -> import round trip into a fresh tenant; a second import creates nothing.
+EXPORT="$STATE_DIR/export.jsonl"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" memory export --out "$EXPORT"
+N="$(grep -c . "$EXPORT")"
+[ "$N" -gt 0 ] && ! grep -q '"embedding"' "$EXPORT"
+NEWKEY="$("$BIN/cognivex" admin create-tenant --name "export-roundtrip-$$" | python3 -c 'import json,sys;print(json.load(sys.stdin)["api_key"])')"
+COGNIVEX_API_KEY="$NEWKEY" "$BIN/cognivex" memory import "$EXPORT" > "$STATE_DIR/import1.jsonl"
+COGNIVEX_API_KEY="$NEWKEY" "$BIN/cognivex" memory import "$EXPORT" > "$STATE_DIR/import2.jsonl"
+python3 - "$N" "$STATE_DIR/import1.jsonl" "$STATE_DIR/import2.jsonl" "$EXPORT" <<'PY'
+import json, sys
+n = int(sys.argv[1])
+first = [json.loads(l) for l in open(sys.argv[2])]
+second = [json.loads(l) for l in open(sys.argv[3])]
+assert sum(b["created"] for b in first) == n and all(b["failed"] == 0 for b in first), first
+assert sum(b["idempotent_replays"] for b in second) == n and sum(b["created"] for b in second) == 0, second
+contents = sorted(json.loads(l)["content"] for l in open(sys.argv[4]))
+assert len(contents) == n
+PY
+COGNIVEX_API_KEY="$NEWKEY" "$BIN/cognivex" memory export --out "$STATE_DIR/export2.jsonl"
+python3 - "$EXPORT" "$STATE_DIR/export2.jsonl" <<'PY'
+import json, sys
+def norm(path):
+    rows = []
+    for line in open(path):
+        r = json.loads(line)
+        r.pop("idempotency_key")  # names the source memory id, which differs by design
+        rows.append(json.dumps(r, sort_keys=True))
+    return sorted(rows)
+assert norm(sys.argv[1]) == norm(sys.argv[2]), "re-export differs from the original export"
+PY
+echo "export/import round trip: ok ($N memories)"
+
+# CLI snapshots: capture, read from the snapshot, empty diff right after capture, delete.
+SNAP="$(COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot create --name "e2e-$$" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot context "$SNAP" "PostgreSQL version production" --max-tokens 2000 --text | grep -q "version 17 in production"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot diff "$SNAP" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["entries"] == [], d'
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot delete "$SNAP"
+echo "cli snapshots: ok"
+
 # Python SDK live tests (creates its own tenant)
 COGNIVEX_TEST_URL="$COGNIVEX_URL" COGNIVEX_TEST_ADMIN_TOKEN="$COGNIVEX_ADMIN_TOKEN"   python3 -m unittest discover -s sdk/python/tests -v
 

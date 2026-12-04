@@ -1,0 +1,12 @@
+{
+  "_note": "SYNTHETIC data. Tessellate Robotics and Lumenfield Cloud are invented.",
+  "entity": "customer:tessellate-robotics",
+  "records": [
+    {"attribute": "plan_tier", "value": "enterprise", "source": "crm",
+     "content": "Tessellate Robotics is on the enterprise plan (CRM account record)."},
+    {"attribute": "plan_tier", "value": "enterprise", "source": "billing",
+     "content": "Billing: Tessellate Robotics subscription tier is enterprise."},
+    {"attribute": "data_region", "value": "us-east-1", "source": "crm",
+     "content": "Tessellate Robotics data is hosted in us-east-1 (CRM account record)."}
+  ]
+}

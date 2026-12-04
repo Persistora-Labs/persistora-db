@@ -10,7 +10,7 @@ AI service.
 | Offline agent loop (Python) | `examples/integrations/offline_agent.py`: conflict check before write, supersede own memories, leave cross-agent conflicts for review, answer from compiled context | Runs in CI against a real server (`live clients` job), asserts every outcome |
 | TypeScript agents | `@cognivex/sdk` (`sdk/typescript`), example `sdk/typescript/examples/agents-that-remember.mjs` | Unit + live tests and the example in CI |
 | Python agents | `cognivex` package (`sdk/python`, standard library only) | Unit tests; live tests in CI |
-| MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio or Streamable HTTP (`--http`) server: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`, `memory_context`, `memory_conflicts`, `memory_supersede` (+ `memory_delete` when allowed) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
+| MCP (Claude Desktop and other MCP clients) | `cognivex-mcp` stdio or Streamable HTTP (`--http`) server: the core memory tools plus batch, segments, SQL subset, change feed, consolidation, lifecycle (dry run by default) and snapshot tools (list below) | Driven end to end by `scripts/e2e.sh` in the CI `integration` job. Not tested inside the Claude Desktop app itself |
 | OpenAI-compatible embeddings (incl. Ollama, vLLM, LM Studio) | Server-side embedding provider `openai` | The wire protocol is unit-tested against a local stub (request shape, bearer key only when set, dimension and value validation, no key or URL in errors). No real Ollama or hosted model runs in CI; the server tests use the offline `hash` provider. Configuration is validated at startup |
 | OpenAI-compatible chat models | `compile_context(format="messages")` returns chat messages ready for any `/v1/chat/completions` endpoint (recipe below) | The `messages` format is tested (DB test, escaping unit tests); the recipe's model call is not run in CI |
 | LangGraph | Use Cognivex from graph nodes (recipe below) | Recipe only; LangGraph is not installed or tested in CI |
@@ -46,6 +46,27 @@ attributable and its reach is limited. `memory_delete` is hidden unless
 `COGNIVEX_MCP_ALLOW_DELETE=true`. The key stays in the client's local configuration;
 treat that file as a secret.
 
+## MCP tools
+
+| Tool | Calls | Notes |
+|---|---|---|
+| `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history` | `/v1/memories…` | `memory_store` accepts `fact` and `segmentation` |
+| `memory_context`, `memory_conflicts`, `memory_supersede` | context compile, conflict check, supersede | |
+| `memory_store_batch` | `POST /v1/memories/batch` | At most 100 items per call (`atomic` optional) |
+| `memory_segments` | `GET /v1/memories/{id}/segments` | |
+| `memory_query` | `POST /v1/query` | Only the allowlisted read-only SQL subset ([SQL.md](SQL.md)); values via `params` |
+| `memory_events` | `GET /v1/events` | Content-free change feed; resume with `after` |
+| `memory_consolidation` | `POST /v1/memories/consolidation` | Proposals only; nothing is merged |
+| `lifecycle_policies`, `lifecycle_preview` | lifecycle policies and preview | Read-only |
+| `lifecycle_apply` | `POST /v1/lifecycle/apply` | **Dry run by default.** `dry_run: false` is refused unless the operator sets `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true`; the server still re-checks every item and the agent's rights |
+| `snapshot_create`, `snapshot_list`, `snapshot_get`, `snapshot_search`, `snapshot_context`, `snapshot_diff` | `/v1/snapshots…` ([SNAPSHOTS.md](SNAPSHOTS.md)) | No snapshot delete over MCP |
+| `memory_delete` | soft delete | Only when `COGNIVEX_MCP_ALLOW_DELETE=true` |
+
+Tools that return memory content wrap it as untrusted data (`notice` + `data`). Every
+argument object is strict: unknown fields such as `tenant_id` or `agent_id` are
+rejected, and identity always comes from the key. Purge, admin operations and raw SQL
+are not exposed.
+
 ## MCP over Streamable HTTP
 
 For MCP clients that connect to a URL instead of starting a process:
@@ -69,7 +90,8 @@ can serve several agents, and each request runs as the agent of its key (ADR 001
   `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`. Keys travel in plain HTTP, so expose it beyond the
   host only behind a TLS-terminating proxy.
 - **Authorization.** This is bearer API-key authentication, not the MCP OAuth
-  authorization flow. Clients that require OAuth discovery cannot use it yet.
+  authorization flow. Clients that require OAuth discovery cannot use it yet; OAuth
+  protected-resource metadata and JWT validation are planned (ROADMAP, Phase 9 P2).
 
 `tests/e2e/mcp_smoke.py` drives both transports against a real server in CI.
 

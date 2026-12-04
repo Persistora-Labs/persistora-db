@@ -115,6 +115,18 @@ export type LifecycleApplyRequest = S["LifecycleApplyRequest"];
 export type LifecycleApplyResult = S["LifecycleApplyResult"];
 export type LifecycleApplyResponse = S["LifecycleApplyResponse"];
 
+// Snapshots (experimental, ADR 0015).
+export type SnapshotFilters = S["SnapshotFilters"];
+export type CreateSnapshotRequest = S["CreateSnapshotRequest"];
+export type Snapshot = S["Snapshot"];
+export type ListSnapshotsResponse = S["ListSnapshotsResponse"];
+export type SnapshotItemStatus = S["SnapshotItemStatus"];
+export type SnapshotMemory = S["SnapshotMemory"];
+export type ListSnapshotMemoriesResponse = S["ListSnapshotMemoriesResponse"];
+export type SnapshotDiffKind = S["SnapshotDiffKind"];
+export type SnapshotDiffEntry = S["SnapshotDiffEntry"];
+export type SnapshotDiffResponse = S["SnapshotDiffResponse"];
+
 export type ErrorBody = S["ErrorBody"];
 export type HealthResponse = S["HealthResponse"];
 

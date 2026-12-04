@@ -148,9 +148,21 @@ Next:
 - Measured performance work (concurrent reads, per-request overhead) on one runner.
 - The flagship multi-agent example.
 
+## Phase 9 (2026-12-03, one combined PR)
+
+Built: read-only memory snapshots (ADR 0015, docs/SNAPSHOTS.md); MCP tools for batch,
+segments, SQL subset, events, consolidation, lifecycle (dry run by default) and
+snapshots; the flagship five-agent example; portable JSONL export (docs/IMPORT_EXPORT.md);
+CLI snapshot commands; `scripts/test.sh`, dev container, docs/HANDOVER.md.
+
+Next (in order): writable branches on snapshots with merge proposals (ADR 0015 §5);
+OAuth protected-resource metadata + JWT validation for remote MCP (off by default, API
+keys kept); Studio snapshot browser and diff; export of history and relations;
+read-throughput and history-storage measurements; knowledge extraction.
+
 ## v0.4 — Query surface (remaining)
 
-- Branching/snapshots of agent memory for experiments (see Phase 8 "Next").
+- Writable branches of agent memory (ADR 0015 §5); read-only snapshots are built.
 
 ## v0.5 — Storage engine evaluation
 

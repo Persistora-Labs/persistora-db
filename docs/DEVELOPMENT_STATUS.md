@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-03 (Phase 8) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
+Last updated: 2026-12-03 (Phase 9) · Version: **0.3.0-alpha.1** (unreleased, untagged; no release
 or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -33,6 +33,55 @@ sections below (`feat/v0.3-memory-intelligence`, `ci/release-dry-run`, `fix/alph
 "in progress") are historical: those PRs are merged. Nothing is
 tagged; `0.2.0-alpha.1` was never released and the next tag proposed to the maintainer is
 `v0.3.0-alpha.1`.
+
+## Phase 9 — snapshots, MCP tools, flagship example, export (2026-12-03; one combined PR)
+
+Baseline: `main` at `f938229` (PR #33, Phase 8). CI is green there:
+[47257193118](https://github.com/vsakati6691/COGNIVEX/actions/runs/47257193118), all
+jobs including Kind e2e. PRs #30–#32 are ancestors of `main`. Nothing is tagged. The
+`v0.3.0-alpha.1` decision (recommended `79906f0`) is in RELEASE_CHECKLIST §0.
+
+All Phase 9 work lands as one PR, [#36](https://github.com/vsakati6691/COGNIVEX/pull/36),
+from `phase9/combined`. The step PRs exist for CI and review only.
+
+| Piece | Branch (PR) | Evidence |
+|---|---|---|
+| Read-only memory snapshots (ADR 0015) | `feat/branchable-memory` (#34) | CI [47261714397](https://github.com/vsakati6691/COGNIVEX/actions/runs/47261714397) all jobs pass, including 6 snapshot DB tests. Release dry run [47261714364](https://github.com/vsakati6691/COGNIVEX/actions/runs/47261714364) passes. The first run, [47260638636](https://github.com/vsakati6691/COGNIVEX/actions/runs/47260638636), failed 2 snapshot tests that wrongly assumed keyword-only search; the assertions were fixed in `1865adf` (hybrid search ranks other captured items) |
+| MCP tools (14) over existing capabilities | `feat/mcp-enterprise-integration` (#35) | CI [47261735343](https://github.com/vsakati6691/COGNIVEX/actions/runs/47261735343) 18/18. MCP smoke over stdio and HTTP drives batch, query, events, snapshot create/search/diff and the refused non-dry-run apply |
+| Flagship five-agent platform | `feat/agent-platform` | First combined run [47263385414](https://github.com/vsakati6691/COGNIVEX/actions/runs/47263385414): every outcome matched except `transcript_segmented` (the default budget packed 7 short turns into 1 segment). Fixed with `max_tokens: 32` in `b56c1ff`, and passes in the combined run below |
+| JSONL export, CLI `memory export` | `feat/data-import-export` | Same combined run, `integration` job: 121 DB tests pass, 0 fail. e2e "export/import round trip: ok (5 memories)": a second import creates 0, and the re-export equals the original |
+| CLI snapshot commands, roadmap | `feat/cli-snapshots` | e2e "cli snapshots: ok" in the combined run below |
+
+Local (Windows, no PostgreSQL): `bash scripts/test.sh quick` passes (fmt, clippy
+`-D warnings`, 142+ Rust unit and property tests, Python SDK 31 passed and 3 skipped,
+flagship decision tests 14). TypeScript SDK: 36 tests pass.
+
+**Combined PR at `880a16b`:** CI
+[47264853793](https://github.com/vsakati6691/COGNIVEX/actions/runs/47264853793) 18/18,
+and release dry run
+[47264853697](https://github.com/vsakati6691/COGNIVEX/actions/runs/47264853697) 7/7.
+
+- `integration`: 121 DB tests, 0 failed. e2e lines: "export/import round trip: ok
+  (5 memories)", "cli snapshots: ok", and MCP smoke over stdio and Streamable HTTP.
+- `live clients`: the flagship prints "transcript in 5 turn segments" and "every
+  outcome matches EXPECTED".
+- Later commits on the branch are docs-only.
+
+### Guarantees and limits
+
+- **Snapshots** store references to immutable versions, captured in one MVCC
+  statement. Items are authorized per read (`can_read_version`), so a snapshot never
+  restores access. Purge removes memories from every snapshot. Quotas are serialized
+  per tenant. The runtime role cannot rewrite snapshots. Writable branches are designed
+  but **not implemented**.
+- **MCP:** no raw SQL, purge, admin or snapshot-delete tools. `lifecycle_apply` is a dry
+  run unless the operator sets `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true` **and** the
+  call passes `dry_run: false`. OAuth/JWT for remote MCP is **not implemented**.
+- **Export** writes current versions only (no history, relations, segments or
+  embeddings).
+- Not done this phase: Studio snapshot views, knowledge extraction, retrieval
+  experiments, read-throughput and history-storage work, enterprise operations. No new
+  benchmarks or evaluations were run beyond the CI smoke jobs.
 
 ## Phase 8 — SQL interface, change feed, lifecycle, Studio (2026-12-03; one combined PR)
 

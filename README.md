@@ -153,9 +153,11 @@ hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results
 ```
 
 Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`,
-`memory_context`, `memory_conflicts`, `memory_supersede` (and `memory_delete` only with
-`COGNIVEX_MCP_ALLOW_DELETE=true`). More integrations: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md). No SQL, purge or admin
-operations are exposed to models.
+`memory_context`, `memory_conflicts`, `memory_supersede`, plus batch, segments, the
+read-only SQL subset, change feed, consolidation, lifecycle (dry run unless the operator
+allows apply) and snapshot tools; `memory_delete` only with
+`COGNIVEX_MCP_ALLOW_DELETE=true`. Full list: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#mcp-tools).
+No raw SQL, purge or admin operations are exposed to models.
 
 ### Studio
 

@@ -76,6 +76,7 @@ export class CognivexClient {
   readonly query: QueryApi;
   readonly events: EventsApi;
   readonly lifecycle: LifecycleApi;
+  readonly snapshots: SnapshotsApi;
 
   constructor(options: ClientOptions) {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
@@ -102,6 +103,7 @@ export class CognivexClient {
     this.query = new QueryApi(this);
     this.events = new EventsApi(this);
     this.lifecycle = new LifecycleApi(this);
+    this.snapshots = new SnapshotsApi(this);
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
@@ -697,6 +699,66 @@ export class LifecycleApi {
       path: "/v1/lifecycle/apply",
       body: { items, dry_run: options.dryRun ?? true },
     });
+  }
+}
+
+/**
+ * Memory snapshots (experimental, docs/SNAPSHOTS.md): durable, named sets of immutable
+ * memory versions. Every read is authorized per item at read time, so a snapshot never
+ * restores access that was revoked; purge always wins. Snapshots never change memory.
+ */
+export class SnapshotsApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /** Capture the caller's readable live memories (writer or admin). */
+  create(body: T.CreateSnapshotRequest, opts?: RequestOptions): Promise<T.Snapshot> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/snapshots", body });
+  }
+
+  /** Snapshots the caller may open, newest first. */
+  list(opts?: RequestOptions): Promise<T.ListSnapshotsResponse> {
+    return this.c.request({ ...opts, method: "GET", path: "/v1/snapshots", retry: true });
+  }
+
+  /** Inspect one snapshot (with the number of items readable now). */
+  get(snapshotId: string, opts?: RequestOptions): Promise<T.Snapshot> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/snapshots/${id(snapshotId)}`, retry: true });
+  }
+
+  /** Delete a snapshot (creator or admin). Memories are untouched. */
+  async delete(snapshotId: string, opts?: RequestOptions): Promise<void> {
+    await this.c.request<undefined>({ ...opts, method: "DELETE", path: `/v1/snapshots/${id(snapshotId)}` });
+  }
+
+  /** One page of captured memories readable now (keyset by memory id). */
+  memories(snapshotId: string, params: { limit?: number; cursor?: string } = {}, opts?: RequestOptions): Promise<T.ListSnapshotMemoriesResponse> {
+    return this.c.request({
+      ...opts,
+      method: "GET",
+      path: `/v1/snapshots/${id(snapshotId)}/memories`,
+      query: { limit: params.limit, cursor: params.cursor },
+      retry: true,
+    });
+  }
+
+  /** One memory as captured. */
+  memory(snapshotId: string, memoryId: string, opts?: RequestOptions): Promise<T.SnapshotMemory> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/snapshots/${id(snapshotId)}/memories/${id(memoryId)}`, retry: true });
+  }
+
+  /** Hybrid search inside the snapshot (`as_of` and segment granularity are rejected). */
+  search(snapshotId: string, body: T.SearchRequest, opts?: RequestOptions): Promise<T.SearchResponse> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/snapshots/${id(snapshotId)}/search`, body, retry: true });
+  }
+
+  /** Compile context from the snapshot (`valid_at` defaults to the capture time). */
+  context(snapshotId: string, body: T.CompileContextRequest, opts?: RequestOptions): Promise<T.CompileContextResponse> {
+    return this.c.request({ ...opts, method: "POST", path: `/v1/snapshots/${id(snapshotId)}/context`, body, retry: true });
+  }
+
+  /** How authoritative memory differs from the snapshot (content-free). */
+  diff(snapshotId: string, params: { limit?: number } = {}, opts?: RequestOptions): Promise<T.SnapshotDiffResponse> {
+    return this.c.request({ ...opts, method: "GET", path: `/v1/snapshots/${id(snapshotId)}/diff`, query: { limit: params.limit }, retry: true });
   }
 }
 

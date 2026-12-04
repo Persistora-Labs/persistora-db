@@ -276,6 +276,73 @@ class Lifecycle:
                 for r in preview["recommendations"] if r["can_apply"]]
 
 
+def _seg(v: str) -> str:
+    """One URL path segment (``/`` escaped too)."""
+    return urllib.parse.quote(str(v), safe="")
+
+
+class Snapshots:
+    """Memory snapshots (experimental, docs/SNAPSHOTS.md): durable, named sets of
+    immutable memory versions. Every read is authorized per item at read time, so a
+    snapshot never restores revoked access; purge always wins; memory is never changed."""
+
+    def __init__(self, http: _Http):
+        self._http = http
+
+    def create(self, name: str, *, description: Optional[str] = None,
+               visibility: Optional[str] = None, filters: Optional[Dict[str, Any]] = None) -> dict:
+        """Capture the caller's readable live memories (writer or admin). ``filters``:
+        ``memory_types``, ``agent_ids``, ``user_id``, ``metadata``, ``entity``."""
+        body: Dict[str, Any] = {"name": name}
+        for k, v in (("description", description), ("visibility", visibility), ("filters", filters)):
+            if v is not None:
+                body[k] = v
+        return self._http.request("POST", "/v1/snapshots", body)
+
+    def list(self) -> List[dict]:
+        return self._http.request("GET", "/v1/snapshots")["snapshots"]
+
+    def get(self, snapshot_id: str) -> dict:
+        return self._http.request("GET", f"/v1/snapshots/{_seg(snapshot_id)}")
+
+    def delete(self, snapshot_id: str) -> None:
+        self._http.request("DELETE", f"/v1/snapshots/{_seg(snapshot_id)}")
+
+    def memories(self, snapshot_id: str, *, limit: Optional[int] = None,
+                 cursor: Optional[str] = None) -> dict:
+        return self._http.request("GET", f"/v1/snapshots/{_seg(snapshot_id)}/memories",
+                                  query={"limit": limit, "cursor": cursor})
+
+    def iter_memories(self, snapshot_id: str, page_size: int = 100) -> Iterable[dict]:
+        """Every captured memory readable now, following ``next_cursor``."""
+        cursor = None
+        while True:
+            page = self.memories(snapshot_id, limit=page_size, cursor=cursor)
+            yield from page["items"]
+            cursor = page.get("next_cursor")
+            if not cursor:
+                return
+
+    def memory(self, snapshot_id: str, memory_id: str) -> dict:
+        return self._http.request("GET", f"/v1/snapshots/{_seg(snapshot_id)}/memories/{_seg(memory_id)}")
+
+    def search(self, snapshot_id: str, query: Optional[str] = None, **kwargs: Any) -> dict:
+        """Hybrid search inside the snapshot (same body as ``memories.search``)."""
+        body = _clean({"query": query, **kwargs})
+        return self._http.request("POST", f"/v1/snapshots/{_seg(snapshot_id)}/search", body)
+
+    def context(self, snapshot_id: str, max_tokens: int, query: Optional[str] = None,
+                **kwargs: Any) -> dict:
+        """Compile context from the snapshot (``valid_at`` defaults to the capture time)."""
+        body = _clean({"max_tokens": max_tokens, "query": query, **kwargs})
+        return self._http.request("POST", f"/v1/snapshots/{_seg(snapshot_id)}/context", body)
+
+    def diff(self, snapshot_id: str, limit: Optional[int] = None) -> dict:
+        """How authoritative memory differs from the snapshot (content-free)."""
+        return self._http.request("GET", f"/v1/snapshots/{_seg(snapshot_id)}/diff",
+                                  query={"limit": limit})
+
+
 class Memories:
     def __init__(self, http: _Http):
         self._h = http
@@ -551,6 +618,7 @@ class Cognivex:
         self.agents = Agents(self._http)
         self.events = Events(self._http)
         self.lifecycle = Lifecycle(self._http)
+        self.snapshots = Snapshots(self._http)
 
     def compile_context(self, max_tokens: int, query: Optional[str] = None, *,
                         embedding: Optional[List[float]] = None, embedding_model: Optional[str] = None,

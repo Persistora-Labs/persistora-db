@@ -7,6 +7,7 @@ pub mod intelligence;
 pub mod lifecycle;
 pub mod memories;
 pub mod query;
+pub mod snapshots;
 
 use crate::AppState;
 use crate::middleware::{authenticate, observe};
@@ -80,6 +81,31 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/lifecycle/preview", post(lifecycle::preview))
         .route("/v1/lifecycle/apply", post(lifecycle::apply))
+        .route(
+            "/v1/snapshots",
+            get(snapshots::list_snapshots).post(snapshots::create_snapshot),
+        )
+        .route(
+            "/v1/snapshots/{id}",
+            get(snapshots::get_snapshot).delete(snapshots::delete_snapshot),
+        )
+        .route(
+            "/v1/snapshots/{id}/memories",
+            get(snapshots::list_snapshot_memories),
+        )
+        .route(
+            "/v1/snapshots/{id}/memories/{memory_id}",
+            get(snapshots::get_snapshot_memory),
+        )
+        .route(
+            "/v1/snapshots/{id}/search",
+            post(snapshots::search_snapshot),
+        )
+        .route(
+            "/v1/snapshots/{id}/context",
+            post(snapshots::snapshot_context),
+        )
+        .route("/v1/snapshots/{id}/diff", get(snapshots::snapshot_diff))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,

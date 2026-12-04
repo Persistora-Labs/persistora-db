@@ -27,6 +27,7 @@ mod query;
 mod rows;
 mod search;
 mod segments;
+mod snapshots;
 
 pub use audit::AuditEvent;
 pub use batch::{BatchOutcome, BatchWrite};
@@ -40,6 +41,7 @@ pub use memories::{MemoryPatch, NewMemory};
 pub use query::QueryOutcome;
 pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};
 pub use segments::SegmentEmbeddings;
+pub use snapshots::{DEFAULT_MAX_SNAPSHOT_ITEMS, DEFAULT_MAX_SNAPSHOTS_PER_TENANT, SnapshotQuotas};
 
 use cognivex_core::Principal;
 use sqlx::postgres::{PgPool, PgPoolOptions};

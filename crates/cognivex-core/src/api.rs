@@ -1726,6 +1726,163 @@ pub struct LifecycleApplyResponse {
     pub skipped: u32,
 }
 
+// ---------------------------------------------------------------------------------------
+// Memory snapshots (experimental, v0.4): a durable, named set of references to immutable
+// memory versions, captured in one statement. Every read is authorized per item at read
+// time (`Principal::can_read_version`), so a snapshot never restores revoked access.
+// See docs/SNAPSHOTS.md and ADR 0015.
+// ---------------------------------------------------------------------------------------
+
+/// Which readable live memories a snapshot captures (all given criteria must hold).
+/// Structured fields only.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotFilters {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_types: Option<Vec<MemoryType>>,
+    /// Only memories owned by these agents (still subject to visibility rules).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_ids: Option<Vec<Uuid>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// JSON containment filter (`metadata @> filter`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub metadata: Option<serde_json::Value>,
+    /// Only memories whose fact has this entity (case-insensitive).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateSnapshotRequest {
+    /// Unique per creating agent: 1..=128 of `[A-Za-z0-9_.-]`.
+    pub name: String,
+    /// Free text, 1..=1024 bytes.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Who may open the snapshot: `private` (default; creator and admins) or `tenant`.
+    /// Opening a snapshot never grants access to an item: each item is still filtered
+    /// by the reader's current rights.
+    #[serde(default)]
+    pub visibility: Option<Visibility>,
+    #[serde(default)]
+    pub filters: Option<SnapshotFilters>,
+}
+
+/// A snapshot as seen by the caller.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Snapshot {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub visibility: Visibility,
+    pub created_by: Uuid,
+    /// Capture time (start of the capture statement). Membership is the capture
+    /// statement's MVCC snapshot: a write committed after capture is never included,
+    /// whatever its timestamp. Also the reference time of snapshot search ranking.
+    pub created_at: DateTime<Utc>,
+    pub filters: SnapshotFilters,
+    /// Items captured. Creator and admins only (`null` for others).
+    pub captured_count: Option<u32>,
+    /// Captured items erased by purge since capture. Creator and admins only.
+    pub purged_count: Option<u32>,
+    /// Items the caller may read now (per-item authorization at read time). Filled by
+    /// inspect (`GET /v1/snapshots/{id}`); `null` in lists.
+    pub readable_count: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListSnapshotsResponse {
+    /// Snapshots the caller may open, newest first.
+    pub snapshots: Vec<Snapshot>,
+}
+
+/// State of a captured memory relative to authoritative memory now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotItemStatus {
+    /// The captured version is still the current version.
+    Unchanged,
+    /// A newer version exists.
+    Changed,
+    /// Deleted since capture.
+    Deleted,
+    /// Expired since capture.
+    Expired,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SnapshotMemory {
+    /// The memory as captured (embedding omitted).
+    pub memory: Memory,
+    pub status: SnapshotItemStatus,
+    /// The memory's current version number.
+    pub current_version: i32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct ListSnapshotMemoriesParams {
+    /// 1..=200, default 50.
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// `next_cursor` of the previous page (a memory id; keyset by memory id).
+    #[serde(default)]
+    pub cursor: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListSnapshotMemoriesResponse {
+    pub snapshot_id: Uuid,
+    pub items: Vec<SnapshotMemory>,
+    pub next_cursor: Option<Uuid>,
+}
+
+/// How authoritative memory differs from a snapshot (content-free).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotDiffKind {
+    /// Readable live memory matching the capture filters that is not in the snapshot.
+    Added,
+    /// Captured memory with a newer current version.
+    Changed,
+    /// Captured memory deleted or expired since capture.
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct SnapshotDiffEntry {
+    pub memory_id: Uuid,
+    pub kind: SnapshotDiffKind,
+    /// The captured version (`null` for `added`).
+    pub snapshot_version: Option<i32>,
+    /// The current version.
+    pub current_version: i32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotDiffParams {
+    /// Maximum entries, 1..=1000 (default 200).
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SnapshotDiffResponse {
+    pub snapshot_id: Uuid,
+    pub captured_at: DateTime<Utc>,
+    /// The single time "now" was evaluated at.
+    pub reference_time: DateTime<Utc>,
+    /// Order: kind (`removed`, `changed`, `added`), then memory id.
+    pub entries: Vec<SnapshotDiffEntry>,
+    pub truncated: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

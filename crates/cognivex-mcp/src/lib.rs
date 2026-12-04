@@ -6,8 +6,11 @@
 //!   (`COGNIVEX_API_KEY`); over HTTP every request carries the caller's own key. Every
 //!   tool call carries that agent's permissions, rate limit and audit identity. The
 //!   model cannot choose a tenant or agent id.
-//! - No raw SQL, no purge, no admin operations are exposed. Soft delete is exposed only
-//!   when `COGNIVEX_MCP_ALLOW_DELETE=true`.
+//! - No raw SQL, no purge, no admin operations are exposed. `memory_query` accepts only
+//!   the parsed, allowlisted read-only SQL subset of `POST /v1/query` (the server never
+//!   passes user text to PostgreSQL). Soft delete is exposed only when
+//!   `COGNIVEX_MCP_ALLOW_DELETE=true`. `lifecycle_apply` is a dry run unless
+//!   `COGNIVEX_MCP_ALLOW_LIFECYCLE_APPLY=true` AND the call passes `dry_run: false`.
 //! - Tool results mark stored content as untrusted data so hosts and models do not treat
 //!   retrieved memories as instructions (prompt-injection mitigation, not a guarantee).
 
@@ -17,12 +20,20 @@ use cognivex_core::api::{
     CompileContextRequest, CreateMemoryRequest, DetectConflictsRequest, ProposedMemory,
     SearchFilters, SearchRequest, SupersedeRequest, UpdateMemoryRequest,
 };
+use cognivex_core::segmentation::SegmentationConfig;
 use cognivex_core::{Fact, MemoryType, Visibility};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+pub mod extended;
 pub mod http;
+
+pub use extended::{
+    BatchArgs, ConsolidationArgs, EventsArgs, LifecycleApplyArgs, LifecyclePreviewArgs,
+    MAX_MCP_BATCH, Permissions, QueryArgs, SnapshotContextArgs, SnapshotCreateArgs,
+    SnapshotDiffArgs, SnapshotIdArgs, SnapshotSearchArgs,
+};
 
 pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
     &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -64,6 +75,30 @@ pub struct StoreArgs {
     pub idempotency_key: Option<String>,
     #[serde(default)]
     pub fact: Option<Fact>,
+    /// Also index the memory as retrievable segments (sentence, paragraph or turn).
+    #[serde(default)]
+    pub segmentation: Option<SegmentationConfig>,
+}
+
+impl StoreArgs {
+    pub(crate) fn into_request(self) -> CreateMemoryRequest {
+        CreateMemoryRequest {
+            memory_type: self.memory_type,
+            content: self.content,
+            metadata: self.metadata,
+            importance: self.importance,
+            confidence: self.confidence,
+            source: self.source.or_else(|| Some("mcp".into())),
+            user_id: self.user_id,
+            ttl_seconds: self.ttl_seconds,
+            visibility: self.shared.and_then(|s| s.then_some(Visibility::Tenant)),
+            occurred_at: self.occurred_at,
+            idempotency_key: self.idempotency_key,
+            fact: self.fact,
+            segmentation: self.segmentation,
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -175,9 +210,23 @@ pub enum Tool {
     Context(ContextArgs),
     Conflicts(ConflictArgs),
     Supersede(SupersedeArgs),
+    StoreBatch(BatchArgs),
+    Segments(IdArgs),
+    Query(QueryArgs),
+    Events(EventsArgs),
+    Consolidation(ConsolidationArgs),
+    LifecyclePolicies,
+    LifecyclePreview(LifecyclePreviewArgs),
+    LifecycleApply(LifecycleApplyArgs),
+    SnapshotCreate(SnapshotCreateArgs),
+    SnapshotList,
+    SnapshotGet(SnapshotIdArgs),
+    SnapshotSearch(SnapshotSearchArgs),
+    SnapshotContext(SnapshotContextArgs),
+    SnapshotDiff(SnapshotDiffArgs),
 }
 
-fn tool_definitions(allow_delete: bool) -> Vec<Value> {
+fn tool_definitions(perms: Permissions) -> Vec<Value> {
     let types =
         json!({"type": "string", "enum": ["episodic", "semantic", "procedural", "working"]});
     let fact = json!({
@@ -190,6 +239,38 @@ fn tool_definitions(allow_delete: bool) -> Vec<Value> {
             "value": {"type": "string"}
         },
         "required": ["entity", "attribute", "value"],
+        "additionalProperties": false
+    });
+    let segmentation = json!({
+        "type": "object",
+        "description": "Also index the memory as retrievable segments, e.g. {\"strategy\": \"turn\"} \
+            for transcripts. strategy: sentence | paragraph | turn; optional max_tokens and overlap_tokens.",
+        "properties": {
+            "strategy": {"type": "string", "enum": ["sentence", "paragraph", "turn"]},
+            "max_tokens": {"type": "integer", "minimum": 1},
+            "overlap_tokens": {"type": "integer", "minimum": 0}
+        },
+        "required": ["strategy"],
+        "additionalProperties": false
+    });
+    let store_item = json!({
+        "type": "object",
+        "properties": {
+            "memory_type": types,
+            "content": {"type": "string"},
+            "metadata": {"type": "object"},
+            "importance": {"type": "number", "minimum": 0, "maximum": 1},
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "source": {"type": "string"},
+            "user_id": {"type": "string"},
+            "ttl_seconds": {"type": "integer", "minimum": 1},
+            "shared": {"type": "boolean"},
+            "occurred_at": {"type": "string", "format": "date-time"},
+            "idempotency_key": {"type": "string"},
+            "fact": fact,
+            "segmentation": segmentation
+        },
+        "required": ["memory_type", "content"],
         "additionalProperties": false
     });
     let mut tools = vec![
@@ -213,7 +294,8 @@ fn tool_definitions(allow_delete: bool) -> Vec<Value> {
                     "shared": {"type": "boolean", "description": "Visible to other agents in the tenant."},
                     "occurred_at": {"type": "string", "format": "date-time"},
                     "idempotency_key": {"type": "string"},
-                    "fact": fact
+                    "fact": fact,
+                    "segmentation": segmentation
                 },
                 "required": ["memory_type", "content"],
                 "additionalProperties": false
@@ -347,7 +429,8 @@ fn tool_definitions(allow_delete: bool) -> Vec<Value> {
             }
         }),
     ];
-    if allow_delete {
+    tools.extend(extended::definitions(&types, &store_item, perms));
+    if perms.allow_delete {
         tools.push(json!({
             "name": "memory_delete",
             "title": "Delete memory",
@@ -364,8 +447,11 @@ fn tool_definitions(allow_delete: bool) -> Vec<Value> {
     tools
 }
 
-pub fn parse_tool(name: &str, args: Value, allow_delete: bool) -> Result<Tool, String> {
+pub fn parse_tool(name: &str, args: Value, perms: Permissions) -> Result<Tool, String> {
     let args = if args.is_null() { json!({}) } else { args };
+    if let Some(t) = extended::parse(name, args.clone(), perms) {
+        return t;
+    }
     fn p<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, String> {
         serde_json::from_value(v).map_err(|e| format!("invalid arguments: {e}"))
     }
@@ -375,7 +461,7 @@ pub fn parse_tool(name: &str, args: Value, allow_delete: bool) -> Result<Tool, S
         "memory_get" => Tool::Get(p(args)?),
         "memory_update" => Tool::Update(p(args)?),
         "memory_history" => Tool::History(p(args)?),
-        "memory_delete" if allow_delete => Tool::Delete(p(args)?),
+        "memory_delete" if perms.allow_delete => Tool::Delete(p(args)?),
         "memory_context" => Tool::Context(p(args)?),
         "memory_conflicts" => Tool::Conflicts(p(args)?),
         "memory_supersede" => Tool::Supersede(p(args)?),
@@ -393,15 +479,22 @@ fn rpc_result(id: Value, result: Value) -> Value {
 
 pub struct McpServer<B: ToolBackend> {
     backend: B,
-    allow_delete: bool,
+    perms: Permissions,
 }
 
 impl<B: ToolBackend> McpServer<B> {
     pub fn new(backend: B, allow_delete: bool) -> Self {
-        Self {
+        Self::with_permissions(
             backend,
-            allow_delete,
-        }
+            Permissions {
+                allow_delete,
+                ..Default::default()
+            },
+        )
+    }
+
+    pub fn with_permissions(backend: B, perms: Permissions) -> Self {
+        Self { backend, perms }
     }
 
     /// Handle one raw line. Returns the response line, or `None` for notifications.
@@ -445,13 +538,13 @@ impl<B: ToolBackend> McpServer<B> {
                 )
             }
             "ping" => rpc_result(id, json!({})),
-            "tools/list" => rpc_result(id, json!({"tools": tool_definitions(self.allow_delete)})),
+            "tools/list" => rpc_result(id, json!({"tools": tool_definitions(self.perms)})),
             "tools/call" => {
                 let Some(name) = params.get("name").and_then(Value::as_str) else {
                     return Some(rpc_error(id, INVALID_PARAMS, "missing tool name"));
                 };
                 let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-                let tool = match parse_tool(name, args, self.allow_delete) {
+                let tool = match parse_tool(name, args, self.perms) {
                     Ok(t) => t,
                     Err(e) if e.starts_with("unknown tool") => {
                         return Some(rpc_error(id, INVALID_PARAMS, e));
@@ -483,7 +576,7 @@ pub struct HttpBackend {
     pub client: Client,
 }
 
-fn client_err(e: ClientError) -> String {
+pub(crate) fn client_err(e: ClientError) -> String {
     match e {
         ClientError::Api {
             status,
@@ -495,7 +588,7 @@ fn client_err(e: ClientError) -> String {
     }
 }
 
-fn wrap_untrusted(v: Value) -> Value {
+pub(crate) fn wrap_untrusted(v: Value) -> Value {
     json!({"notice": UNTRUSTED_NOTICE, "data": v})
 }
 
@@ -505,21 +598,7 @@ impl ToolBackend for HttpBackend {
         let v = match tool {
             Tool::Store(a) => {
                 let r = c
-                    .create_memory(&CreateMemoryRequest {
-                        memory_type: a.memory_type,
-                        content: a.content,
-                        metadata: a.metadata,
-                        importance: a.importance,
-                        confidence: a.confidence,
-                        source: a.source.or_else(|| Some("mcp".into())),
-                        user_id: a.user_id,
-                        ttl_seconds: a.ttl_seconds,
-                        visibility: a.shared.and_then(|s| s.then_some(Visibility::Tenant)),
-                        occurred_at: a.occurred_at,
-                        idempotency_key: a.idempotency_key,
-                        fact: a.fact,
-                        ..Default::default()
-                    })
+                    .create_memory(&a.into_request())
                     .await
                     .map_err(client_err)?;
                 json!({"status": r.status, "id": r.memory.id, "version": r.memory.version})
@@ -673,6 +752,7 @@ impl ToolBackend for HttpBackend {
                     "superseded_by": r.superseded_by,
                 })
             }
+            other => extended::call(c, other).await?,
         };
         Ok(v)
     }
@@ -774,27 +854,45 @@ mod tests {
     fn intelligence_tools_parse_strictly() {
         let fact = json!({"entity": "e", "attribute": "a", "value": "v"});
         assert!(matches!(
-            parse_tool("memory_conflicts", json!({"fact": fact}), false),
+            parse_tool(
+                "memory_conflicts",
+                json!({"fact": fact}),
+                Permissions::default()
+            ),
             Ok(Tool::Conflicts(_))
         ));
         // Facts are closed objects; identity cannot be smuggled in either.
         let mut bad = fact.clone();
         bad["tenant_id"] = json!("t");
-        assert!(parse_tool("memory_conflicts", json!({"fact": bad}), false).is_err());
+        assert!(
+            parse_tool(
+                "memory_conflicts",
+                json!({"fact": bad}),
+                Permissions::default()
+            )
+            .is_err()
+        );
         assert!(matches!(
             parse_tool(
                 "memory_context",
                 json!({"max_tokens": 100, "entity": "e"}),
-                false
+                Permissions::default()
             ),
             Ok(Tool::Context(_))
         ));
-        assert!(parse_tool("memory_context", json!({"query": "x"}), false).is_err());
+        assert!(
+            parse_tool(
+                "memory_context",
+                json!({"query": "x"}),
+                Permissions::default()
+            )
+            .is_err()
+        );
         assert!(matches!(
             parse_tool(
                 "memory_supersede",
                 json!({"id": Uuid::nil(), "superseded_by": Uuid::max()}),
-                false
+                Permissions::default()
             ),
             Ok(Tool::Supersede(_))
         ));
@@ -802,7 +900,7 @@ mod tests {
             parse_tool(
                 "memory_supersede",
                 json!({"id": Uuid::nil(), "superseded_by": Uuid::max(), "agent_id": "x"}),
-                false
+                Permissions::default()
             )
             .is_err()
         );

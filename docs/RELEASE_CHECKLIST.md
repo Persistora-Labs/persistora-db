@@ -19,30 +19,50 @@ Background and failure handling: [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
 Nothing needs a repository secret: images and chart use `GITHUB_TOKEN` and keyless
 Sigstore signing; PyPI and npm use OIDC trusted publishing.
 
-## 0. Which commit to release (maintainer decision, Phase 7)
+## 0. Which commit to release (maintainer decision, updated 2026-12-03, Phase 9)
 
-The frozen release-candidate baseline is `main` at
-`6c22a22618d2dc42125c0fdfef18345f51bae526` (PR #22). CI
-[47117851672](https://github.com/vsakati6691/COGNIVEX/actions/runs/47117851672) passed.
-Release dry run [47114628982](https://github.com/vsakati6691/COGNIVEX/actions/runs/47114628982)
-passed on `8682697`, whose tree is identical to `6c22a22`.
+Verified on 2026-12-03 (Phase 9 baseline):
 
-All Phase 7 work arrives as **one** PR from `phase7/combined`. It has a merge commit per
-piece, and no agent merges it. It adds the additive migration `20261206000001` and the
-filtered `auto` latency fix (G4, a P2 in a default search path).
+| Commit | What it is | CI | Release dry run on this exact SHA |
+|---|---|---|---|
+| `79906f08a4717d48dc562e9c119846f0203e3a0e` | Phase 7 release candidate (merged as PR #29), on `main` (`compare main...79906f0` → `behind`) | [47199393798](https://github.com/vsakati6691/COGNIVEX/actions/runs/47199393798) success | **none yet.** [47189699557](https://github.com/vsakati6691/COGNIVEX/actions/runs/47189699557) passed on `999ae1a`, whose tree is identical, but the pre-flight requires the exact SHA |
+| `f9382292de2b804fef2fdf20966860a1d5d1e895` | `main` after Phase 8 (PR #33, which contains #30–#32): adds the experimental SQL subset, change feed and lifecycle | [47257193118](https://github.com/vsakati6691/COGNIVEX/actions/runs/47257193118) success | none yet (the Phase 8 PR dry run [47214791168](https://github.com/vsakati6691/COGNIVEX/actions/runs/47214791168) ran on the PR head) |
 
-- [ ] Decide which commit to tag:
-  - `v0.3.0-alpha.1` on `6c22a22`, which ships with G4 open as a documented limitation;
-    or
-  - merge the Phase 7 PR first and tag the resulting `main` commit, which includes
-    batch ingestion, segmentation and MCP over HTTP.
+Both commits carry version `0.3.0-alpha.1` everywhere (`scripts/check-versions.sh`).
+Phase 9 (snapshots, new MCP tools, flagship example) is **v0.4 experimental work** on
+draft PRs. It is not part of `v0.3.0-alpha.1`.
 
-  Either way, every gate in §2 applies to the commit you tag, including the release dry
-  run on that exact commit.
-- [ ] If you merge the Phase 7 PR, close the superseded draft PRs #23–#28 without merging
-  them. Then check that nothing is stranded: `git log --oneline origin/main..origin/<branch>`
-  prints nothing for each of their branches.
-- [ ] Read DEVELOPMENT_STATUS.md, Phase 7, for what is measured and what is still pending.
+**Recommendation: tag `v0.3.0-alpha.1` on `79906f0`.** This is the reviewed Phase 7
+candidate. It does not ship Phase 8's experimental endpoints in the first public alpha.
+The release pre-flight accepts it because it is on `main` (`behind`). It still needs a
+release dry run on exactly that SHA, and `workflow_dispatch` runs on a branch tip, so a
+branch has to point at it. Maintainer commands:
+
+```bash
+git fetch origin
+SHA=79906f08a4717d48dc562e9c119846f0203e3a0e
+git push origin "$SHA:refs/heads/release/v0.3"          # maintenance branch (maintainer)
+gh workflow run release-dry-run.yml --ref release/v0.3
+gh run list --workflow release-dry-run.yml --commit "$SHA" --limit 1 --json databaseId,status
+GITHUB_REPOSITORY=vsakati6691/COGNIVEX bash scripts/ci/release-preflight.sh "$SHA" release pypi npm
+```
+
+Then continue at §2 with `SHA` set as above (not `origin/main`), and tag in §3. Later
+`0.3.x` fixes go to `release/v0.3` by PR, are cherry-picked from `main`, and need
+their own CI and dry run.
+
+**Alternative: tag current `main` (`f938229`).** Dispatch the dry run with
+`--ref main`. This ships the Phase 8 endpoints, which are documented as experimental,
+in the alpha. Choose this only if you want them in it.
+
+- [ ] Decide `79906f0` (recommended) or `f938229`. Agents do not create the branch or
+  the tag.
+- [ ] After tagging, bump `main` to `0.4.0-alpha.1` in one PR (Cargo workspace, chart
+  `version`/`appVersion`, Studio and TypeScript `package.json`, Python `0.4.0a1`;
+  `scripts/check-versions.sh` must agree) so v0.4 work is never confused with the
+  release. This is not done yet, because bumping before the decision would break the
+  alternative.
+- [ ] Read DEVELOPMENT_STATUS.md for what is measured and what is still pending.
 
 ## 1. One-time configuration (maintainer)
 

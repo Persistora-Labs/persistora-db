@@ -109,6 +109,70 @@ enum Cmd {
         #[command(subcommand)]
         cmd: LifecycleCmd,
     },
+    /// Memory snapshots (experimental): durable, read-only sets of memory versions.
+    /// Every read is authorized now; see docs/SNAPSHOTS.md.
+    Snapshot {
+        #[command(subcommand)]
+        cmd: SnapshotCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum SnapshotCmd {
+    /// Capture the live memories you can read now (writer or admin).
+    Create {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        description: Option<String>,
+        /// Let every agent of the tenant open it (items are still checked per agent).
+        #[arg(long)]
+        shared: bool,
+        /// Only memories whose fact is about this entity.
+        #[arg(long)]
+        entity: Option<String>,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_types: Vec<MemoryType>,
+    },
+    /// Snapshots you can open, newest first.
+    List,
+    /// Inspect one snapshot.
+    Get { id: Uuid },
+    /// Captured memories you may read now (one page; pass `--cursor` for the next).
+    Memories {
+        id: Uuid,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<Uuid>,
+    },
+    /// Hybrid search over the captured versions.
+    Search {
+        id: Uuid,
+        query: String,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Compile context from the snapshot (`valid_at` defaults to the capture time).
+    Context {
+        id: Uuid,
+        query: Option<String>,
+        #[arg(long)]
+        max_tokens: u32,
+        #[arg(long)]
+        entity: Option<String>,
+        /// Print only the compiled context text.
+        #[arg(long)]
+        text: bool,
+    },
+    /// Content-free differences between the snapshot and live memory.
+    Diff {
+        id: Uuid,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Delete the snapshot (creator or admin). Memories are never touched.
+    Delete { id: Uuid },
 }
 
 #[derive(Subcommand)]
@@ -263,6 +327,19 @@ enum MemoryCmd {
         /// per batch; earlier batches stay committed either way).
         #[arg(long)]
         partial: bool,
+    },
+    /// Export every memory you can read as JSON Lines that `memory import` accepts:
+    /// current versions only, no embeddings, ids, history or relations. Each line has the
+    /// idempotency key `export:<id>:v<version>`, so re-importing it is a no-op.
+    Export {
+        /// Output file (default: stdout).
+        #[arg(long)]
+        out: Option<String>,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_type: Option<MemoryType>,
+        /// Only memories with a structured fact about this entity.
+        #[arg(long)]
+        entity: Option<String>,
     },
     /// Check a proposed fact (or a stored memory's fact) for conflicts. Deterministic.
     Conflicts {
@@ -611,6 +688,44 @@ async fn run() -> Result<()> {
                 }
                 Ok(())
             }
+            MemoryCmd::Export {
+                out,
+                memory_type,
+                entity,
+            } => {
+                use std::io::Write;
+                let mut w: Box<dyn Write> = match &out {
+                    Some(path) => Box::new(std::io::BufWriter::new(
+                        std::fs::File::create(path).with_context(|| format!("create {path}"))?,
+                    )),
+                    None => Box::new(std::io::BufWriter::new(std::io::stdout().lock())),
+                };
+                let (mut cursor, mut n) = (None, 0usize);
+                loop {
+                    let page = client
+                        .list_memories(&ListMemoriesParams {
+                            limit: Some(100),
+                            cursor: cursor.clone(),
+                            memory_type,
+                            fact_entity: entity.clone(),
+                            ..Default::default()
+                        })
+                        .await?;
+                    for m in &page.memories {
+                        let line =
+                            serde_json::to_string(&cognivex_core::portable::export_record(m))?;
+                        writeln!(w, "{line}")?;
+                        n += 1;
+                    }
+                    match page.next_cursor {
+                        Some(c) => cursor = Some(c),
+                        None => break,
+                    }
+                }
+                w.flush()?;
+                eprintln!("exported {n} memories");
+                Ok(())
+            }
             MemoryCmd::Conflicts {
                 fact,
                 memory_id,
@@ -805,6 +920,85 @@ async fn run() -> Result<()> {
                 }
             }
         }
+        Cmd::Snapshot { cmd } => match cmd {
+            SnapshotCmd::Create {
+                name,
+                description,
+                shared,
+                entity,
+                memory_types,
+            } => {
+                let filters = SnapshotFilters {
+                    entity,
+                    memory_types: (!memory_types.is_empty()).then_some(memory_types),
+                    ..Default::default()
+                };
+                print(
+                    &client
+                        .create_snapshot(&CreateSnapshotRequest {
+                            name,
+                            description,
+                            visibility: shared.then_some(Visibility::Tenant),
+                            filters: (filters != SnapshotFilters::default()).then_some(filters),
+                        })
+                        .await?,
+                )
+            }
+            SnapshotCmd::List => print(&client.list_snapshots().await?),
+            SnapshotCmd::Get { id } => print(&client.get_snapshot(id).await?),
+            SnapshotCmd::Memories { id, limit, cursor } => print(
+                &client
+                    .snapshot_memories(id, &ListSnapshotMemoriesParams { limit, cursor })
+                    .await?,
+            ),
+            SnapshotCmd::Search { id, query, limit } => print(
+                &client
+                    .search_snapshot(
+                        id,
+                        &SearchRequest {
+                            query: Some(query),
+                            limit,
+                            ..Default::default()
+                        },
+                    )
+                    .await?,
+            ),
+            SnapshotCmd::Context {
+                id,
+                query,
+                max_tokens,
+                entity,
+                text,
+            } => {
+                let r = client
+                    .snapshot_context(
+                        id,
+                        &CompileContextRequest {
+                            query,
+                            max_tokens,
+                            entity,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                if text {
+                    println!("{}", r.context);
+                    Ok(())
+                } else {
+                    print(&r)
+                }
+            }
+            SnapshotCmd::Diff { id, limit } => print(
+                &client
+                    .snapshot_diff(id, &SnapshotDiffParams { limit })
+                    .await?,
+            ),
+            SnapshotCmd::Delete { id } => {
+                client.delete_snapshot(id).await?;
+                eprintln!("deleted snapshot {id}");
+                Ok(())
+            }
+        },
         Cmd::Lifecycle { cmd } => match cmd {
             LifecycleCmd::Policies => print(&client.lifecycle_policies().await?),
             LifecycleCmd::CreatePolicy { file } => {

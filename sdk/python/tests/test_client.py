@@ -68,6 +68,11 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         if self.path.startswith("/v1/events"):
             return self._reply(200, {"events": [{"id": 1}], "next_cursor": "e1.4.0", "has_more": False})
+        if self.path.startswith("/v1/snapshots/s1/memories"):
+            page2 = "cursor=m2" in self.path
+            return self._reply(200, {"snapshot_id": "s1",
+                                     "items": [{"memory": {"id": "m3" if page2 else "m2"}}],
+                                     "next_cursor": None if page2 else "m2"})
         self._reply(200, {"id": "m1", "path": self.path})
 
     def do_POST(self):
@@ -324,6 +329,17 @@ class MockTests(unittest.TestCase):
         self.db.lifecycle.set_enabled("p/1", False)
         self.assertEqual(_Handler.calls[-1][:2], ("PATCH", "/v1/lifecycle/policies/p%2F1"))
         self.assertEqual(_Handler.calls[-1][3], {"enabled": False})
+
+    def test_snapshot_pages_and_escaped_ids(self):
+        got = [i["memory"]["id"] for i in self.db.snapshots.iter_memories("s1", page_size=1)]
+        self.assertEqual(got, ["m2", "m3"])
+        self.assertEqual(_Handler.calls[-1][1], "/v1/snapshots/s1/memories?limit=1&cursor=m2")
+        self.db.snapshots.create("before", filters={"memory_types": ["semantic"]})
+        self.assertEqual(_Handler.calls[-1][:2], ("POST", "/v1/snapshots"))
+        self.assertEqual(_Handler.calls[-1][3], {"name": "before", "filters": {"memory_types": ["semantic"]}})
+        self.db.snapshots.search("a/b", "billing", limit=3)
+        self.assertEqual(_Handler.calls[-1][1], "/v1/snapshots/a%2Fb/search")
+        self.assertEqual(_Handler.calls[-1][3], {"query": "billing", "limit": 3})
 
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).
