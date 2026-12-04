@@ -73,6 +73,9 @@ export class CognivexClient {
   readonly context: ContextApi;
   readonly admin: AdminApi;
   readonly insights: InsightsApi;
+  readonly query: QueryApi;
+  readonly events: EventsApi;
+  readonly lifecycle: LifecycleApi;
 
   constructor(options: ClientOptions) {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
@@ -96,6 +99,9 @@ export class CognivexClient {
     this.context = new ContextApi(this);
     this.admin = new AdminApi(this);
     this.insights = new InsightsApi(this);
+    this.query = new QueryApi(this);
+    this.events = new EventsApi(this);
+    this.lifecycle = new LifecycleApi(this);
   }
 
   /** A copy of this client with a different agent API key (same transport settings). */
@@ -167,6 +173,47 @@ export class CognivexClient {
       }
     }
     throw lastError instanceof RetryableStatus ? lastError.error : lastError;
+  }
+
+  /**
+   * @internal Opens a streaming GET (Server-Sent Events) with the agent key. No
+   * timeout applies once the response has started; cancel with `signal`. Non-2xx
+   * answers throw {@link CognivexApiError} like {@link request}.
+   */
+  async openStream(path: string, query: Record<string, string | number | undefined>, headers: Record<string, string>, signal?: AbortSignal): Promise<Response> {
+    const url = new URL(this.baseUrl + path, this.baseUrl ? undefined : globalThis.location?.href);
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined) url.searchParams.set(k, String(v));
+    }
+    if (!this.#apiKey) throw new CognivexError("this call needs an agent apiKey", "missing_credentials");
+    let res: Response;
+    try {
+      const init: RequestInit = {
+        method: "GET",
+        headers: { accept: "text/event-stream", ...this.#headers, ...headers, authorization: `Bearer ${this.#apiKey}` },
+        credentials: "same-origin",
+        redirect: "error",
+      };
+      if (signal) init.signal = signal;
+      res = await this.#fetch(url.toString(), init);
+    } catch (e) {
+      if (signal?.aborted) throw new CognivexAbortError(signal.reason);
+      throw new CognivexNetworkError(e);
+    }
+    if (res.ok) return res;
+    const text = await res.text().catch(() => "");
+    let code = `http_${res.status}`;
+    let message = text.slice(0, 500) || res.statusText;
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+      const err = (body as T.ErrorBody).error;
+      if (err?.code) code = err.code;
+      if (err?.message) message = err.message;
+    } catch {
+      // keep the raw status
+    }
+    throw new CognivexApiError(res.status, code, message, res.headers.get("x-request-id") ?? undefined, body);
   }
 
   async #once<R>(req: InternalRequest): Promise<R> {
@@ -583,6 +630,225 @@ export class InsightsApi {
       beforeId = page.next_before_id;
     }
   }
+}
+
+/** The read-only SQL interface (`POST /v1/query`, docs/SQL.md). */
+export class QueryApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /**
+   * Run one `SELECT` from the documented subset over the virtual tables (`memories`,
+   * `memory_versions`, `memory_relationships`, `memory_segments`, `agents`,
+   * `audit_events`). Values for `$1`, `$2`, … go in `params`; never splice untrusted
+   * values into `sql`. Read-only, so it is retried when safe.
+   */
+  run(sql: string, params: Array<string | number | boolean> = [], opts?: RequestOptions): Promise<T.QueryResponse> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/query", body: { sql, params }, retry: true });
+  }
+
+  /** Like {@link run}, with each row as an object keyed by column name. */
+  async objects(sql: string, params: Array<string | number | boolean> = [], opts?: RequestOptions): Promise<Array<Record<string, unknown>>> {
+    const r = await this.run(sql, params, opts);
+    return r.rows.map((row) => Object.fromEntries(r.columns.map((c, i) => [c.name, row[i]])));
+  }
+}
+
+/**
+ * Memory lifecycle (docs/LIFECYCLE.md): admin-managed policies, a read-only and
+ * deterministic preview with reasons, and `apply`, which is a **dry run unless
+ * `dryRun: false`** and re-checks every item under the caller's own rights.
+ */
+export class LifecycleApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /** The tenant's policies (any agent may read them). */
+  listPolicies(opts?: RequestOptions): Promise<T.ListLifecyclePoliciesResponse> {
+    return this.c.request({ ...opts, method: "GET", path: "/v1/lifecycle/policies", retry: true });
+  }
+
+  /** Create a policy (admin role). */
+  createPolicy(body: T.CreateLifecyclePolicyRequest, opts?: RequestOptions): Promise<T.LifecyclePolicy> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/lifecycle/policies", body });
+  }
+
+  /** Enable or disable a policy (admin role). */
+  setEnabled(policyId: string, enabled: boolean, opts?: RequestOptions): Promise<T.LifecyclePolicy> {
+    return this.c.request({ ...opts, method: "PATCH", path: `/v1/lifecycle/policies/${id(policyId)}`, body: { enabled } });
+  }
+
+  /** Delete a policy (admin role). */
+  async deletePolicy(policyId: string, opts?: RequestOptions): Promise<void> {
+    await this.c.request<undefined>({ ...opts, method: "DELETE", path: `/v1/lifecycle/policies/${id(policyId)}` });
+  }
+
+  /** Recommendations with reasons. Read-only, so it is retried when safe. */
+  preview(body: T.LifecyclePreviewRequest = {}, opts?: RequestOptions): Promise<T.LifecyclePreviewResponse> {
+    return this.c.request({ ...opts, method: "POST", path: "/v1/lifecycle/preview", body, retry: true });
+  }
+
+  /**
+   * Re-check and apply items (at most 100 per call). **Dry run unless
+   * `dryRun: false`.** Never retried automatically: check the per-item outcomes.
+   */
+  apply(items: T.LifecycleApplyItem[], options: { dryRun?: boolean } = {}, opts?: RequestOptions): Promise<T.LifecycleApplyResponse> {
+    return this.c.request({
+      ...opts,
+      method: "POST",
+      path: "/v1/lifecycle/apply",
+      body: { items, dry_run: options.dryRun ?? true },
+    });
+  }
+}
+
+/**
+ * The change feed: committed, content-free events (memory created / updated / deleted
+ * / expired / purged, relationship created) that this agent may read, in commit-safe
+ * order, at least once. Deduplicate on `event.id`; resume with `cursor`.
+ */
+export class EventsApi {
+  constructor(private readonly c: CognivexClient) {}
+
+  /** One page of events after `params.after` (a cursor, or `"now"`). */
+  list(params: ListEventsParams = {}, opts?: RequestOptions): Promise<T.ListEventsResponse> {
+    return this.c.request({
+      ...opts,
+      method: "GET",
+      path: "/v1/events",
+      query: eventQuery(params),
+      retry: true,
+    });
+  }
+
+  /**
+   * Live events over Server-Sent Events, as an async iterator. The server ends each
+   * stream after a while (and on shutdown); the iterator then reconnects with
+   * `Last-Event-ID`, so no event is lost. Stop with `opts.signal` or by leaving the
+   * `for await` loop. Throws {@link CognivexApiError} for `cursor_expired`,
+   * `unauthorized` and other non-transient errors.
+   */
+  async *stream(params: ListEventsParams = {}, opts: StreamOptions = {}): AsyncGenerator<T.MemoryEvent> {
+    let lastId: string | undefined = params.after;
+    let failures = 0;
+    for (;;) {
+      const headers: Record<string, string> = {};
+      if (lastId && lastId !== "now") headers["last-event-id"] = lastId;
+      let res: Response;
+      try {
+        res = await this.c.openStream("/v1/events/stream", { ...eventQuery(params), after: lastId }, headers, opts.signal);
+      } catch (e) {
+        if (opts.signal?.aborted) return;
+        const transient = e instanceof CognivexNetworkError || (e instanceof CognivexApiError && (e.status === 502 || e.status === 503 || e.status === 504));
+        if (!transient || ++failures > (opts.maxReconnects ?? 5)) throw e;
+        await sleep(backoff(opts.reconnectDelayMs ?? 1000, failures), opts.signal).catch(() => undefined);
+        continue;
+      }
+      failures = 0;
+      for await (const msg of readSse(res, opts.signal)) {
+        if (msg.id !== undefined) lastId = msg.id;
+        if (msg.event === "error") {
+          let code = "stream_error";
+          try {
+            code = (JSON.parse(msg.data) as { code?: string }).code ?? code;
+          } catch {
+            // keep the generic code
+          }
+          if (code === "unavailable" || code === "query_timeout") break;
+          throw new CognivexApiError(code === "cursor_expired" ? 410 : code === "unauthorized" ? 401 : 500, code, `event stream ended: ${code}`, undefined, undefined);
+        }
+        if (msg.event && msg.data) yield JSON.parse(msg.data) as T.MemoryEvent;
+      }
+      if (opts.signal?.aborted || opts.reconnect === false) return;
+    }
+  }
+}
+
+function eventQuery(p: ListEventsParams): Record<string, string | number | undefined> {
+  return {
+    after: p.after,
+    limit: p.limit,
+    memory_id: p.memoryId,
+    types: p.types?.join(","),
+  };
+}
+
+interface SseMessage {
+  id?: string;
+  event?: string;
+  data: string;
+}
+
+/** Minimal `text/event-stream` parser (id, event, data; comments ignored). */
+async function* readSse(res: Response, signal?: AbortSignal): AsyncGenerator<SseMessage> {
+  if (!res.body) return;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let msg: SseMessage = { data: "" };
+  let hasField = false;
+  try {
+    for (;;) {
+      if (signal?.aborted) return;
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch {
+        return; // connection dropped or aborted: the caller reconnects or stops
+      }
+      if (chunk.done) return;
+      buf += decoder.decode(chunk.value, { stream: true });
+      let nl: number;
+      while ((nl = buf.search(/\r\n|\n|\r/)) !== -1) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + (buf.startsWith("\r\n", nl) ? 2 : 1));
+        if (line === "") {
+          if (hasField) yield msg;
+          msg = { data: "" };
+          hasField = false;
+          continue;
+        }
+        if (line.startsWith(":")) continue;
+        const colon = line.indexOf(":");
+        const field = colon === -1 ? line : line.slice(0, colon);
+        let value = colon === -1 ? "" : line.slice(colon + 1);
+        if (value.startsWith(" ")) value = value.slice(1);
+        if (field === "id") {
+          msg.id = value;
+          hasField = true;
+        } else if (field === "event") {
+          msg.event = value;
+          hasField = true;
+        } else if (field === "data") {
+          msg.data = msg.data ? `${msg.data}\n${value}` : value;
+          hasField = true;
+        }
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => undefined);
+  }
+}
+
+/** Parameters of {@link EventsApi.list} and {@link EventsApi.stream}. */
+export interface ListEventsParams {
+  /** A cursor (`next_cursor`, or an event's `cursor`) or `"now"`; omitted = oldest retained. */
+  after?: string;
+  /** 1..=500 (default 100). */
+  limit?: number;
+  /** Only events about this memory. */
+  memoryId?: string;
+  /** Only these event types, e.g. `["memory.created", "memory.updated"]`. */
+  types?: string[];
+}
+
+/** Options of {@link EventsApi.stream}. */
+export interface StreamOptions {
+  signal?: AbortSignal;
+  /** Reconnect when the server ends the stream (default true). */
+  reconnect?: boolean;
+  /** Consecutive failed connection attempts before giving up (default 5). */
+  maxReconnects?: number;
+  /** Base delay between reconnection attempts in ms (default 1000, exponential). */
+  reconnectDelayMs?: number;
 }
 
 /** Parameters of {@link MemoriesApi.list}. */

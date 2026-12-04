@@ -209,6 +209,7 @@ pub fn denied(st: &AppState, ctx: &Ctx, action: &'static str, e: StoreError) -> 
         let resource = match resource {
             "agent" => "agent",
             "memory" => "memory",
+            "lifecycle" => "lifecycle_policy",
             _ => "unknown",
         };
         let mut ev = AuditEvent::success(ctx, action, None).resource(resource);

@@ -1,9 +1,12 @@
 pub mod admin;
 pub mod agents;
+pub mod events;
 pub mod health;
 pub mod insights;
 pub mod intelligence;
+pub mod lifecycle;
 pub mod memories;
+pub mod query;
 
 use crate::AppState;
 use crate::middleware::{authenticate, observe};
@@ -64,6 +67,19 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/context/compile", post(intelligence::compile_context))
         .route("/v1/stats", get(insights::stats))
         .route("/v1/audit", get(insights::list_audit))
+        .route("/v1/query", post(query::run_query))
+        .route("/v1/events", get(events::list_events))
+        .route("/v1/events/stream", get(events::stream_events))
+        .route(
+            "/v1/lifecycle/policies",
+            get(lifecycle::list_policies).post(lifecycle::create_policy),
+        )
+        .route(
+            "/v1/lifecycle/policies/{id}",
+            axum::routing::patch(lifecycle::update_policy).delete(lifecycle::delete_policy),
+        )
+        .route("/v1/lifecycle/preview", post(lifecycle::preview))
+        .route("/v1/lifecycle/apply", post(lifecycle::apply))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             authenticate,

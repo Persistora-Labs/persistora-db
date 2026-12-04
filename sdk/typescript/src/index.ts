@@ -1,5 +1,5 @@
-export { CognivexClient, VERSION, MemoriesApi, AgentsApi, ContextApi, AdminApi, InsightsApi } from "./client.js";
-export type { ClientOptions, RequestOptions, ListMemoriesParams, ListAuditParams } from "./client.js";
+export { CognivexClient, VERSION, MemoriesApi, AgentsApi, ContextApi, AdminApi, InsightsApi, EventsApi, QueryApi, LifecycleApi } from "./client.js";
+export type { ClientOptions, RequestOptions, ListMemoriesParams, ListAuditParams, ListEventsParams, StreamOptions } from "./client.js";
 export {
   CognivexError,
   CognivexApiError,

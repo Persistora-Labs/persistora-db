@@ -97,6 +97,185 @@ class _Http:
             raise CognivexError(None, "transport", str(e.reason)) from None
 
 
+def _sse_messages(resp) -> Iterable[Dict[str, Any]]:
+    """Parse a ``text/event-stream`` response into ``{"id", "event", "data"}`` dicts
+    (comments skipped; ``id``-only checkpoints are yielded with ``event`` None)."""
+    msg: Dict[str, Any] = {"id": None, "event": None, "data": None}
+    seen = False
+    for raw in resp:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line == "":
+            if seen:
+                yield msg
+            msg, seen = {"id": None, "event": None, "data": None}, False
+            continue
+        if line.startswith(":"):
+            continue
+        field, _, value = line.partition(":")
+        if value.startswith(" "):
+            value = value[1:]
+        if field == "id":
+            msg["id"], seen = value, True
+        elif field == "event":
+            msg["event"], seen = value, True
+        elif field == "data":
+            msg["data"] = value if msg["data"] is None else msg["data"] + "\n" + value
+            seen = True
+
+
+class Events:
+    """The change feed: committed, content-free events this agent may read, in
+    commit-safe order, delivered at least once (deduplicate on ``event["id"]``)."""
+
+    def __init__(self, http: _Http):
+        self._http = http
+
+    @staticmethod
+    def _query(after, limit, memory_id, types) -> Dict[str, Any]:
+        return {"after": after, "limit": limit, "memory_id": memory_id,
+                "types": ",".join(types) if types else None}
+
+    def list(self, *, after: Optional[str] = None, limit: Optional[int] = None,
+             memory_id: Optional[str] = None, types: Optional[List[str]] = None) -> dict:
+        """One page: ``events``, ``next_cursor`` (pass back as ``after``) and ``has_more``.
+        ``after="now"`` starts at the current end of the feed."""
+        return self._http.request("GET", "/v1/events", query=self._query(after, limit, memory_id, types))
+
+    def iter(self, *, after: Optional[str] = None, page_size: int = 100, follow: bool = False,
+             poll_interval: float = 1.0, memory_id: Optional[str] = None,
+             types: Optional[List[str]] = None):
+        """Yield events page by page. With ``follow=True``, keep polling for new ones."""
+        import time
+        cursor = after
+        while True:
+            page = self.list(after=cursor, limit=page_size, memory_id=memory_id, types=types)
+            yield from page["events"]
+            cursor = page["next_cursor"]
+            if not page["has_more"]:
+                if not follow:
+                    return
+                time.sleep(poll_interval)
+
+    def stream(self, *, after: Optional[str] = None, memory_id: Optional[str] = None,
+               types: Optional[List[str]] = None, reconnect: bool = True, max_reconnects: int = 5,
+               read_timeout: float = 60.0):
+        """Yield live events over Server-Sent Events. When the server ends a stream the
+        generator reconnects with ``Last-Event-ID`` (no event is lost). Raises
+        :class:`CognivexError` for ``cursor_expired``, ``unauthorized`` and other
+        non-transient errors."""
+        import time
+        last = after
+        failures = 0
+        while True:
+            hdrs = {"Accept": "text/event-stream"}
+            if last and last != "now":
+                hdrs["Last-Event-ID"] = last
+            q = {k: v for k, v in self._query(last, None, memory_id, types).items() if v is not None}
+            url = self._http.base + "/v1/events/stream" + ("?" + urllib.parse.urlencode(q) if q else "")
+            if not self._http.api_key:
+                raise CognivexError(None, "missing_credential", "an API key is required")
+            hdrs["Authorization"] = f"Bearer {self._http.api_key}"
+            req = urllib.request.Request(url, method="GET", headers=hdrs)
+            try:
+                resp = _OPENER.open(req, timeout=read_timeout)
+            except urllib.error.HTTPError as e:
+                raw = e.read()
+                try:
+                    err = json.loads(raw)["error"]
+                    code, message = err.get("code", "unknown"), err.get("message", "")
+                except (ValueError, KeyError, TypeError):
+                    code, message = "unknown", raw.decode("utf-8", "replace")[:200]
+                if e.code in (502, 503, 504) and failures < max_reconnects:
+                    failures += 1
+                    time.sleep(min(30.0, 2 ** failures))
+                    continue
+                raise CognivexError(e.code, code, message) from None
+            except (urllib.error.URLError, OSError) as e:
+                if failures < max_reconnects:
+                    failures += 1
+                    time.sleep(min(30.0, 2 ** failures))
+                    continue
+                raise CognivexError(None, "transport", str(getattr(e, "reason", e))) from None
+            failures = 0
+            transient_end = False
+            try:
+                for m in _sse_messages(resp):
+                    if m["id"] is not None:
+                        last = m["id"]
+                    if m["event"] == "error":
+                        try:
+                            code = json.loads(m["data"] or "{}").get("code", "stream_error")
+                        except ValueError:
+                            code = "stream_error"
+                        if code in ("unavailable", "query_timeout"):
+                            transient_end = True
+                            break
+                        status = {"cursor_expired": 410, "unauthorized": 401}.get(code)
+                        raise CognivexError(status, code, f"event stream ended: {code}")
+                    if m["event"] and m["data"]:
+                        yield json.loads(m["data"])
+            except (OSError, ValueError):
+                transient_end = True  # connection dropped or timed out: reconnect
+            finally:
+                resp.close()
+            if not reconnect and not transient_end:
+                return
+
+
+class Lifecycle:
+    """Memory lifecycle (docs/LIFECYCLE.md): admin-managed policies, a read-only and
+    deterministic ``preview`` with reasons, and ``apply`` -- a **dry run unless
+    ``dry_run=False``** that re-checks every item under the caller's own rights."""
+
+    def __init__(self, http: _Http):
+        self._http = http
+
+    def policies(self) -> List[dict]:
+        return self._http.request("GET", "/v1/lifecycle/policies")["policies"]
+
+    def create_policy(self, name: str, action: str, match: Dict[str, Any], *,
+                      expire_after_hours: Optional[int] = None,
+                      importance_factor: Optional[float] = None,
+                      enabled: Optional[bool] = None) -> dict:
+        """Create a policy (admin role). ``action``: ``expire`` (needs
+        ``expire_after_hours``), ``delete`` or ``lower_importance`` (needs
+        ``importance_factor``). ``match`` needs ``unchanged_for_hours``."""
+        body: Dict[str, Any] = {"name": name, "action": action, "match": match}
+        for k, v in (("expire_after_hours", expire_after_hours),
+                     ("importance_factor", importance_factor), ("enabled", enabled)):
+            if v is not None:
+                body[k] = v
+        return self._http.request("POST", "/v1/lifecycle/policies", body)
+
+    def set_enabled(self, policy_id: str, enabled: bool) -> dict:
+        return self._http.request("PATCH", f"/v1/lifecycle/policies/{urllib.parse.quote(policy_id, safe='')}",
+                                  {"enabled": enabled})
+
+    def delete_policy(self, policy_id: str) -> None:
+        self._http.request("DELETE", f"/v1/lifecycle/policies/{urllib.parse.quote(policy_id, safe='')}")
+
+    def preview(self, policy_ids: Optional[List[str]] = None, limit: Optional[int] = None) -> dict:
+        """Recommendations with reasons; never changes anything."""
+        body: Dict[str, Any] = {}
+        if policy_ids is not None:
+            body["policy_ids"] = policy_ids
+        if limit is not None:
+            body["limit"] = limit
+        return self._http.request("POST", "/v1/lifecycle/preview", body)
+
+    def apply(self, items: List[Dict[str, Any]], *, dry_run: bool = True) -> dict:
+        """``items``: ``{"policy_id", "memory_id", "expected_version"}`` (max 100).
+        Nothing changes unless ``dry_run=False``."""
+        return self._http.request("POST", "/v1/lifecycle/apply", {"items": items, "dry_run": dry_run})
+
+    @staticmethod
+    def items_from(preview: dict) -> List[Dict[str, Any]]:
+        """The apply items for every recommendation the caller may apply."""
+        return [{"policy_id": r["policy_id"], "memory_id": r["memory_id"],
+                 "expected_version": r["memory_version"]}
+                for r in preview["recommendations"] if r["can_apply"]]
+
+
 class Memories:
     def __init__(self, http: _Http):
         self._h = http
@@ -370,6 +549,8 @@ class Cognivex:
         self._http = _Http(base_url, api_key, admin_token, timeout)
         self.memories = Memories(self._http)
         self.agents = Agents(self._http)
+        self.events = Events(self._http)
+        self.lifecycle = Lifecycle(self._http)
 
     def compile_context(self, max_tokens: int, query: Optional[str] = None, *,
                         embedding: Optional[List[float]] = None, embedding_model: Optional[str] = None,
@@ -404,6 +585,26 @@ class Cognivex:
         ))
         return self._http.request("POST", "/v1/context/compile", body)
 
+    def query(self, sql: str, params: Optional[List[Any]] = None) -> dict:
+        """Run one read-only SELECT of the SQL subset (``POST /v1/query``, docs/SQL.md).
+
+        Pass values as ``params`` for ``$1``, ``$2``, ... (str, int, float or bool); never
+        format untrusted values into ``sql``. Returns ``columns``, ``rows`` (lists in column
+        order), ``has_more`` and ``next_offset``. Only rows the caller may read are returned.
+        """
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("sql must be a non-empty string")
+        for p in params or []:
+            if p is None or not isinstance(p, (str, int, float, bool)):
+                raise ValueError("params must be str, int, float or bool (use IS NULL for nulls)")
+        return self._http.request("POST", "/v1/query", {"sql": sql, "params": list(params or [])})
+
+    def query_objects(self, sql: str, params: Optional[List[Any]] = None) -> List[dict]:
+        """Like :meth:`query`, with each row as a dict keyed by column name."""
+        r = self.query(sql, params)
+        names = [c["name"] for c in r["columns"]]
+        return [dict(zip(names, row)) for row in r["rows"]]
+
     def stats(self) -> dict:
         """Counts over what the caller can read (one snapshot); agents for admins only."""
         return self._http.request("GET", "/v1/stats")
@@ -426,6 +627,10 @@ class Cognivex:
             before = page.get("next_before_id")
             if before is None:
                 return
+
+    def list_events(self, **kwargs: Any) -> dict:
+        """Shortcut for :meth:`Events.list`."""
+        return self.events.list(**kwargs)
 
     def health(self) -> dict:
         return self._http.request("GET", "/health", auth=False)

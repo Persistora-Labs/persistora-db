@@ -2,10 +2,11 @@
 //! reaches storage. Limits are explicit so resource usage per request is bounded.
 
 use crate::api::{
-    CompileContextRequest, ConsolidationRequest, CreateAgentRequest, CreateMemoryRequest,
-    CreateRelationRequest, CreateTenantRequest, DetectConflictsRequest, Granularity,
-    KeywordRanking, ListAuditParams, ListMemoriesParams, RelationshipsParams, SearchFilters,
-    SearchRequest, SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
+    CompileContextRequest, ConsolidationRequest, CreateAgentRequest, CreateLifecyclePolicyRequest,
+    CreateMemoryRequest, CreateRelationRequest, CreateTenantRequest, DetectConflictsRequest,
+    Granularity, KeywordRanking, LifecycleAction, LifecycleApplyRequest, LifecyclePreviewRequest,
+    ListAuditParams, ListMemoriesParams, RelationshipsParams, SearchFilters, SearchRequest,
+    SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
 };
 use crate::error::ValidationError;
 use crate::model::{Fact, MemoryType, RelationType};
@@ -770,9 +771,213 @@ pub fn request_hash(r: &CreateMemoryRequest) -> Vec<u8> {
     Sha256::digest(&bytes).to_vec()
 }
 
+/// A lifecycle policy: identifier-like name, bounded criteria, and exactly the
+/// parameters its action needs.
+pub fn validate_lifecycle_policy(r: &CreateLifecyclePolicyRequest) -> VResult {
+    use crate::lifecycle::{MAX_EXPIRE_AFTER_HOURS, MAX_UNCHANGED_HOURS};
+    validate_name("name", &r.name)?;
+    let m = &r.matcher;
+    if m.unchanged_for_hours > MAX_UNCHANGED_HOURS {
+        return Err(err(
+            "match.unchanged_for_hours",
+            format!("must be 0..={MAX_UNCHANGED_HOURS}"),
+        ));
+    }
+    if let Some(types) = &m.memory_types {
+        if types.is_empty() {
+            return Err(err("match.memory_types", "must not be empty when given"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        if !types.iter().all(|t| seen.insert(*t)) {
+            return Err(err("match.memory_types", "must not repeat a type"));
+        }
+    }
+    unit_interval("match.max_importance", m.max_importance)?;
+    unit_interval("match.max_confidence", m.max_confidence)?;
+    match r.action {
+        LifecycleAction::Expire => {
+            match r.expire_after_hours {
+                Some(h) if h <= MAX_EXPIRE_AFTER_HOURS => {}
+                Some(_) => {
+                    return Err(err(
+                        "expire_after_hours",
+                        format!("must be 0..={MAX_EXPIRE_AFTER_HOURS}"),
+                    ));
+                }
+                None => return Err(err("expire_after_hours", "is required for action expire")),
+            }
+            if r.importance_factor.is_some() {
+                return Err(err(
+                    "importance_factor",
+                    "is only for action lower_importance",
+                ));
+            }
+        }
+        LifecycleAction::LowerImportance => {
+            match r.importance_factor {
+                Some(f) if f.is_finite() && f > 0.0 && f < 1.0 => {}
+                Some(_) => return Err(err("importance_factor", "must be in (0, 1)")),
+                None => {
+                    return Err(err(
+                        "importance_factor",
+                        "is required for action lower_importance",
+                    ));
+                }
+            }
+            if r.expire_after_hours.is_some() {
+                return Err(err("expire_after_hours", "is only for action expire"));
+            }
+        }
+        LifecycleAction::Delete => {
+            if r.expire_after_hours.is_some() {
+                return Err(err("expire_after_hours", "is only for action expire"));
+            }
+            if r.importance_factor.is_some() {
+                return Err(err(
+                    "importance_factor",
+                    "is only for action lower_importance",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_lifecycle_preview(r: &LifecyclePreviewRequest) -> VResult {
+    use crate::lifecycle::{MAX_POLICIES, MAX_PREVIEW_LIMIT};
+    if let Some(l) = r.limit
+        && !(1..=MAX_PREVIEW_LIMIT).contains(&l)
+    {
+        return Err(err("limit", format!("must be 1..={MAX_PREVIEW_LIMIT}")));
+    }
+    if let Some(ids) = &r.policy_ids {
+        if ids.is_empty() || ids.len() as i64 > MAX_POLICIES {
+            return Err(err(
+                "policy_ids",
+                format!("must list 1..={MAX_POLICIES} ids"),
+            ));
+        }
+        let mut seen = std::collections::HashSet::new();
+        if !ids.iter().all(|i| seen.insert(*i)) {
+            return Err(err("policy_ids", "must not repeat an id"));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_lifecycle_apply(r: &LifecycleApplyRequest) -> VResult {
+    use crate::lifecycle::MAX_APPLY_ITEMS;
+    if r.items.is_empty() || r.items.len() > MAX_APPLY_ITEMS {
+        return Err(err(
+            "items",
+            format!("must contain 1..={MAX_APPLY_ITEMS} items"),
+        ));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for it in &r.items {
+        if it.expected_version < 1 {
+            return Err(err("items.expected_version", "must be >= 1"));
+        }
+        if !seen.insert((it.policy_id, it.memory_id)) {
+            return Err(err(
+                "items",
+                "must not repeat a (policy_id, memory_id) pair",
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lifecycle_policy_rules() {
+        use crate::api::{LifecycleApplyItem, LifecycleMatch};
+        let base = |action, exp, fac| CreateLifecyclePolicyRequest {
+            name: "stale-working".into(),
+            action,
+            matcher: LifecycleMatch {
+                unchanged_for_hours: 72,
+                ..Default::default()
+            },
+            expire_after_hours: exp,
+            importance_factor: fac,
+            enabled: None,
+        };
+        assert!(validate_lifecycle_policy(&base(LifecycleAction::Delete, None, None)).is_ok());
+        assert!(validate_lifecycle_policy(&base(LifecycleAction::Expire, Some(24), None)).is_ok());
+        assert!(validate_lifecycle_policy(&base(LifecycleAction::Expire, None, None)).is_err());
+        assert!(
+            validate_lifecycle_policy(&base(LifecycleAction::Expire, Some(9000), None)).is_err()
+        );
+        assert!(
+            validate_lifecycle_policy(&base(LifecycleAction::LowerImportance, None, Some(0.5)))
+                .is_ok()
+        );
+        for f in [0.0, 1.0, f32::NAN, -0.1] {
+            assert!(
+                validate_lifecycle_policy(&base(LifecycleAction::LowerImportance, None, Some(f)))
+                    .is_err()
+            );
+        }
+        assert!(validate_lifecycle_policy(&base(LifecycleAction::Delete, Some(1), None)).is_err());
+        assert!(
+            validate_lifecycle_policy(&base(LifecycleAction::Delete, None, Some(0.5))).is_err()
+        );
+        let mut r = base(LifecycleAction::Delete, None, None);
+        r.name = "has space".into();
+        assert!(validate_lifecycle_policy(&r).is_err());
+        let mut r = base(LifecycleAction::Delete, None, None);
+        r.matcher.memory_types = Some(vec![MemoryType::Working, MemoryType::Working]);
+        assert!(validate_lifecycle_policy(&r).is_err());
+        let mut r = base(LifecycleAction::Delete, None, None);
+        r.matcher.max_importance = Some(1.5);
+        assert!(validate_lifecycle_policy(&r).is_err());
+        let mut r = base(LifecycleAction::Delete, None, None);
+        r.matcher.unchanged_for_hours = 87_601;
+        assert!(validate_lifecycle_policy(&r).is_err());
+
+        let item = |v| LifecycleApplyItem {
+            policy_id: Uuid::nil(),
+            memory_id: Uuid::nil(),
+            expected_version: v,
+        };
+        let apply = |items| LifecycleApplyRequest {
+            items,
+            dry_run: None,
+        };
+        assert!(validate_lifecycle_apply(&apply(vec![item(1)])).is_ok());
+        assert!(validate_lifecycle_apply(&apply(vec![])).is_err());
+        assert!(validate_lifecycle_apply(&apply(vec![item(0)])).is_err());
+        assert!(validate_lifecycle_apply(&apply(vec![item(1), item(2)])).is_err());
+        assert!(
+            validate_lifecycle_preview(&LifecyclePreviewRequest {
+                policy_ids: None,
+                limit: Some(0)
+            })
+            .is_err()
+        );
+        assert!(
+            validate_lifecycle_preview(&LifecyclePreviewRequest {
+                policy_ids: Some(vec![Uuid::nil(), Uuid::nil()]),
+                limit: None
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn lifecycle_requests_reject_unknown_fields() {
+        let r: Result<LifecycleApplyRequest, _> =
+            serde_json::from_str(r#"{"items":[],"agent_id":"x"}"#);
+        assert!(r.is_err());
+        let r: Result<CreateLifecyclePolicyRequest, _> = serde_json::from_str(
+            r#"{"name":"a","action":"delete","match":{"unchanged_for_hours":1,"content":"x"}}"#,
+        );
+        assert!(r.is_err(), "criteria never look at content");
+    }
 
     #[test]
     fn segmentation_bounds() {

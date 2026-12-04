@@ -98,6 +98,52 @@ describe("requests", () => {
     expect(m.calls[2]!.url).toBe("http://cvx.test/v1/audit?limit=2&before_id=8&outcome=denied");
   });
 
+  it("posts SQL with bound params and maps rows to objects", async () => {
+    const body = {
+      table: "memories",
+      columns: [
+        { name: "content", type: "text" },
+        { name: "confidence", type: "float" },
+      ],
+      rows: [["annual", 0.9]],
+      row_count: 1,
+      has_more: false,
+      snapshot_time: "2026-12-03T00:00:00Z",
+      took_ms: 1,
+    };
+    const m = mockFetch(json(200, body));
+    const rows = await client(m.fn).query.objects("SELECT content, confidence FROM memories WHERE entity = $1", ["customer-1"]);
+    expect(rows).toEqual([{ content: "annual", confidence: 0.9 }]);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/query");
+    expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ sql: "SELECT content, confidence FROM memories WHERE entity = $1", params: ["customer-1"] });
+  });
+
+  it("applies lifecycle items as a dry run unless dryRun is false", async () => {
+    const res = { dry_run: true, results: [], applied: 0, would_apply: 0, skipped: 0 };
+    const m = mockFetch(json(200, res));
+    const c = client(m.fn);
+    const item = { policy_id: "p", memory_id: "m", expected_version: 2 };
+    await c.lifecycle.apply([item]);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/lifecycle/apply");
+    expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ items: [item], dry_run: true });
+    await c.lifecycle.apply([item], { dryRun: false });
+    expect(JSON.parse(String(m.calls[1]!.init.body)).dry_run).toBe(false);
+  });
+
+  it("previews lifecycle policies and manages them", async () => {
+    const m = mockFetch(
+      json(200, { recommendations: [], policies: 0, examined: 0, truncated: false, reference_time: "2026-12-03T00:00:00Z", applied: false }),
+      new Response(null, { status: 204 }),
+    );
+    const c = client(m.fn);
+    const r = await c.lifecycle.preview({ limit: 10 });
+    expect(r.applied).toBe(false);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/lifecycle/preview");
+    await expect(c.lifecycle.deletePolicy("a/b")).resolves.toBeUndefined();
+    expect(m.calls[1]!.url).toBe("http://cvx.test/v1/lifecycle/policies/a%2Fb");
+    expect(m.calls[1]!.init.method).toBe("DELETE");
+  });
+
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
     const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });
@@ -281,6 +327,7 @@ describe("retry policy", () => {
       (c: CognivexClient) => c.memories.supersede("m", { superseded_by: "n" }),
       (c: CognivexClient) => c.agents.rotateKey("a"),
       (c: CognivexClient) => c.memories.delete("m"),
+      (c: CognivexClient) => c.lifecycle.apply([{ policy_id: "p", memory_id: "m", expected_version: 1 }], { dryRun: false }),
     ]) {
       const m = mockFetch(apiError(503, "unavailable"));
       await expect(call(client(m.fn))).rejects.toMatchObject({ status: 503 });
@@ -333,5 +380,62 @@ describe("credential hygiene", () => {
     expect(dumped).not.toContain("op-token");
     expect(c.toJSON()).toEqual({ baseUrl: "http://x", hasApiKey: true, hasAdminToken: true });
     expect(c.withApiKey("cvx_other").hasApiKey).toBe(true);
+  });
+});
+
+describe("change feed", () => {
+  const sse = (text: string) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          // Split mid-message to exercise buffering across chunks.
+          const enc = new TextEncoder();
+          const mid = Math.floor(text.length / 2);
+          c.enqueue(enc.encode(text.slice(0, mid)));
+          c.enqueue(enc.encode(text.slice(mid)));
+          c.close();
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  const ev = (id: number, memory: string) =>
+    `id: e1.9.${id}\nevent: memory.created\ndata: ${JSON.stringify({ id, cursor: `e1.9.${id}`, event_type: "memory.created", memory_id: memory, occurred_at: "2026-12-03T00:00:00Z" })}\n\n`;
+
+  it("lists a page with mapped query parameters", async () => {
+    const m = mockFetch(json(200, { events: [], next_cursor: "e1.5.0", has_more: false }));
+    const r = await client(m.fn).events.list({ after: "now", limit: 10, types: ["memory.created", "relation.created"], memoryId: "m1" });
+    expect(r.next_cursor).toBe("e1.5.0");
+    expect(m.calls[0]!.url).toBe(
+      "http://cvx.test/v1/events?after=now&limit=10&memory_id=m1&types=memory.created%2Crelation.created",
+    );
+  });
+
+  it("streams events, skips comments and checkpoints, and resumes with Last-Event-ID", async () => {
+    const m = mockFetch(
+      sse(`: keep-alive\n\n${ev(1, "a")}id: e1.12.0\n\n`),
+      sse(ev(2, "b")),
+    );
+    const got: string[] = [];
+    for await (const e of client(m.fn).events.stream({ after: "now" })) {
+      got.push(e.memory_id);
+      if (got.length === 2) break;
+    }
+    expect(got).toEqual(["a", "b"]);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/events/stream?after=now");
+    const h0 = m.calls[0]!.init.headers as Record<string, string>;
+    expect(h0.accept).toBe("text/event-stream");
+    expect(h0["last-event-id"]).toBeUndefined();
+    // The checkpoint (id only) moved the resume position past the first event.
+    const h1 = m.calls[1]!.init.headers as Record<string, string>;
+    expect(h1["last-event-id"]).toBe("e1.12.0");
+    expect(m.calls[1]!.url).toContain("after=e1.12.0");
+  });
+
+  it("throws on a terminal in-stream error and on HTTP errors", async () => {
+    const m = mockFetch(sse(`event: error\ndata: {"code":"cursor_expired"}\n\n`));
+    const it1 = client(m.fn).events.stream();
+    await expect(it1.next()).rejects.toMatchObject({ code: "cursor_expired", status: 410 });
+    const m2 = mockFetch(apiError(400, "validation_error"));
+    await expect(client(m2.fn).events.stream({ after: "bogus" }).next()).rejects.toBeInstanceOf(CognivexApiError);
   });
 });

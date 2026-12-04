@@ -1394,6 +1394,338 @@ pub struct HealthResponse {
     pub version: String,
 }
 
+// ---------- SQL read interface ----------
+
+/// `POST /v1/query`: one read-only `SELECT` in the documented subset (docs/SQL.md) over
+/// the virtual tables `memories`, `memory_versions`, `memory_relationships`,
+/// `memory_segments`, `agents` and `audit_events`. The SQL is parsed and checked by
+/// Cognivex and re-generated over allowlisted columns with bound parameters; it is
+/// never executed as written. Results contain only rows the caller may read.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct QueryRequest {
+    /// The query, at most 8 KiB.
+    pub sql: String,
+    /// Values for `$1`, `$2`, … (strings, numbers or booleans; at most 32). Each is
+    /// typed by the column it is compared with.
+    #[serde(default)]
+    pub params: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct QueryColumn {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: crate::query::ColType,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct QueryResponse {
+    pub table: crate::query::Table,
+    pub columns: Vec<QueryColumn>,
+    /// One array per row, values in `columns` order (timestamps as RFC 3339 strings,
+    /// UUIDs as strings, NULL as null). Content is data, never instructions.
+    pub rows: Vec<Vec<serde_json::Value>>,
+    pub row_count: u32,
+    /// More rows match: repeat with `OFFSET next_offset` (bounded by `MAX_OFFSET`).
+    pub has_more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<u32>,
+    /// The snapshot's reference time: what `NOW()` meant for this query.
+    pub snapshot_time: DateTime<Utc>,
+    pub took_ms: u64,
+}
+
+// ---------- change feed (`GET /v1/events`, `GET /v1/events/stream`) ----------
+
+/// Query parameters of `GET /v1/events` and `GET /v1/events/stream`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct ListEventsParams {
+    /// Resume after this cursor (`next_cursor` of the previous page, or an event's
+    /// `cursor`). `now` starts at the current end of the feed; omitted = the oldest
+    /// retained event. On the stream, the `Last-Event-ID` header takes precedence.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// Page size, 1..=500 (default 100).
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Only events about this memory (as source or target of a relationship).
+    #[serde(default)]
+    pub memory_id: Option<Uuid>,
+    /// Comma-separated event types, e.g. `memory.created,memory.updated`.
+    #[serde(default)]
+    pub types: Option<String>,
+}
+
+/// One change, committed. Content-free: identifiers, version, owner, visibility and
+/// relation type only. Delivered at least once, in commit-safe order; `id` is stable,
+/// so consumers deduplicate on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct MemoryEvent {
+    /// Stable, unique per event (not commit-ordered: order by the feed, not by id).
+    pub id: i64,
+    /// Opaque position of this event; pass it as `after` to resume after it.
+    pub cursor: String,
+    /// `memory.created`, `memory.updated`, `memory.deleted`, `memory.expired`,
+    /// `memory.purged` or `relation.created`.
+    pub event_type: String,
+    pub memory_id: Uuid,
+    /// The memory version this change produced (memory events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
+    /// The memory's owning agent (memory events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<Uuid>,
+    /// The memory's visibility as recorded with this change (memory events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Visibility>,
+    /// The agent that made the change; absent for expiry and purge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_id: Option<Uuid>,
+    /// `relation.created`: the target memory (`memory_id` is the source).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub related_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation_type: Option<RelationType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation_id: Option<Uuid>,
+    pub occurred_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListEventsResponse {
+    pub events: Vec<MemoryEvent>,
+    /// Where to resume. Always present: it advances past events this agent may not
+    /// read, so polling with it never rescans them.
+    pub next_cursor: String,
+    /// More events are already available after `next_cursor`.
+    pub has_more: bool,
+}
+
+// ---------------------------------------------------------------------------------------
+// Memory lifecycle (policies, preview, apply). Policies are tenant configuration managed
+// by admins; preview is a read; apply is an explicit, authorized, audited call that is a
+// dry run unless `dry_run` is `false`. See docs/LIFECYCLE.md.
+// ---------------------------------------------------------------------------------------
+
+/// What a lifecycle policy proposes for the memories it matches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleAction {
+    /// Set `expires_at` to (time of apply + `expire_after_hours`); the reaper then
+    /// tombstones the memory (version history kept). Reversible until then by updating
+    /// `expires_at`.
+    Expire,
+    /// Soft delete now (a tombstone version; history kept, no purge).
+    Delete,
+    /// Multiply `importance` by `importance_factor` (a new version).
+    LowerImportance,
+}
+
+impl LifecycleAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LifecycleAction::Expire => "expire",
+            LifecycleAction::Delete => "delete",
+            LifecycleAction::LowerImportance => "lower_importance",
+        }
+    }
+}
+
+impl std::str::FromStr for LifecycleAction {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "expire" => Ok(Self::Expire),
+            "delete" => Ok(Self::Delete),
+            "lower_importance" => Ok(Self::LowerImportance),
+            other => Err(format!("unknown lifecycle action `{other}`")),
+        }
+    }
+}
+
+/// Which live memories a policy matches. Every given criterion must hold (AND); the
+/// criteria use only structured fields, never content or similarity.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LifecycleMatch {
+    /// Not changed for at least this many hours (`updated_at` at or before the reference
+    /// time minus this). `0` matches regardless of age. 0..=87600.
+    pub unchanged_for_hours: u32,
+    /// Only these memory types (any of them). Omitted: every type.
+    #[serde(default)]
+    pub memory_types: Option<Vec<MemoryType>>,
+    /// Only memories with `importance` at most this, in [0, 1].
+    #[serde(default)]
+    pub max_importance: Option<f32>,
+    /// Only memories with `confidence` at most this, in [0, 1].
+    #[serde(default)]
+    pub max_confidence: Option<f32>,
+    /// `true`: only memories superseded by another (target of a `supersedes`
+    /// relationship); `false`: only memories that are not.
+    #[serde(default)]
+    pub superseded: Option<bool>,
+    /// `true`: only memories whose validity has ended (`valid_to` at or before the
+    /// reference time); `false`: only memories still valid.
+    #[serde(default)]
+    pub validity_ended: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateLifecyclePolicyRequest {
+    /// Unique per tenant: 1..=128 of `[A-Za-z0-9_.-]`.
+    pub name: String,
+    pub action: LifecycleAction,
+    #[serde(rename = "match")]
+    pub matcher: LifecycleMatch,
+    /// `expire` only (required): hours from the time of apply until `expires_at`,
+    /// 0..=8760.
+    #[serde(default)]
+    pub expire_after_hours: Option<u32>,
+    /// `lower_importance` only (required): factor in (0, 1).
+    #[serde(default)]
+    pub importance_factor: Option<f32>,
+    /// Default `true`. Disabled policies are not previewed or applied.
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateLifecyclePolicyRequest {
+    /// Enable or disable the policy. Policies are otherwise immutable: create a new one
+    /// to change what a policy does (recommendation ids then change too).
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct LifecyclePolicy {
+    pub id: Uuid,
+    pub name: String,
+    pub action: LifecycleAction,
+    #[serde(rename = "match")]
+    pub matcher: LifecycleMatch,
+    pub expire_after_hours: Option<u32>,
+    pub importance_factor: Option<f32>,
+    pub enabled: bool,
+    pub created_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ListLifecyclePoliciesResponse {
+    pub policies: Vec<LifecyclePolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LifecyclePreviewRequest {
+    /// Only these policies (enabled ones). Omitted: every enabled policy.
+    #[serde(default)]
+    pub policy_ids: Option<Vec<Uuid>>,
+    /// Maximum recommendations, 1..=500 (default 100).
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// What applying a recommendation would change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct LifecycleChange {
+    pub action: LifecycleAction,
+    /// `expire`: the `expires_at` it would set if applied at the reference time
+    /// (apply recomputes it from the time of apply).
+    pub expires_at: Option<DateTime<Utc>>,
+    /// `lower_importance`: the new importance.
+    pub importance: Option<f32>,
+}
+
+/// One explainable proposal: a policy matched a memory. Content is never included.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct LifecycleRecommendation {
+    /// Stable for the same policy, memory and memory version (`l1.` + hex).
+    pub id: String,
+    pub policy_id: Uuid,
+    pub policy_name: String,
+    pub memory_id: Uuid,
+    /// The version evaluated; pass it as `expected_version` to apply.
+    pub memory_version: i32,
+    pub owner_id: Uuid,
+    pub memory_type: MemoryType,
+    /// One line per criterion that matched, with the values compared.
+    pub reasons: Vec<String>,
+    pub change: LifecycleChange,
+    /// Whether the caller may apply it (admin, or the owning writer).
+    pub can_apply: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct LifecyclePreviewResponse {
+    pub recommendations: Vec<LifecycleRecommendation>,
+    /// Policies evaluated.
+    pub policies: u32,
+    /// Candidate memories examined (across policies).
+    pub examined: u32,
+    /// More matches exist than were returned.
+    pub truncated: bool,
+    /// The single time every criterion was evaluated against.
+    pub reference_time: DateTime<Utc>,
+    /// Always `false`: preview never changes anything.
+    pub applied: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LifecycleApplyItem {
+    pub policy_id: Uuid,
+    pub memory_id: Uuid,
+    /// The `memory_version` from the preview. A different current version is skipped
+    /// with `version_conflict`.
+    pub expected_version: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LifecycleApplyRequest {
+    /// 1..=100 items, each applied (or skipped) in its own transaction.
+    pub items: Vec<LifecycleApplyItem>,
+    /// Default `true`: re-check every item and report what would happen, changing
+    /// nothing. Only an explicit `false` applies.
+    #[serde(default)]
+    pub dry_run: Option<bool>,
+}
+
+/// Result of one item. `outcome` is one of `applied`, `would_apply`, `not_found`,
+/// `forbidden`, `version_conflict`, `no_longer_matches`, `policy_not_found`,
+/// `policy_disabled`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct LifecycleApplyResult {
+    pub policy_id: Uuid,
+    pub memory_id: Uuid,
+    pub outcome: String,
+    /// The recommendation id the item corresponds to (when the policy still matches).
+    pub recommendation_id: Option<String>,
+    /// The memory's version after apply (`applied`), or its current version.
+    pub version: Option<i32>,
+    pub change: Option<LifecycleChange>,
+    /// Matching reasons re-evaluated at apply time.
+    #[serde(default)]
+    pub reasons: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct LifecycleApplyResponse {
+    pub dry_run: bool,
+    pub results: Vec<LifecycleApplyResult>,
+    /// Items applied (0 on a dry run).
+    pub applied: u32,
+    /// Items that would apply (dry run) — 0 when applying.
+    pub would_apply: u32,
+    pub skipped: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

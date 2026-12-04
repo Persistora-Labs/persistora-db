@@ -24,6 +24,14 @@ pub struct Metrics {
     pub search_candidates: HistogramVec,
     pub search_vector_path: IntCounterVec,
     pub expired: IntCounter,
+    /// Change-feed SSE streams open on this replica.
+    pub event_streams: IntGauge,
+    /// Change-feed events delivered (list and stream).
+    pub events_delivered: IntCounterVec,
+    /// Events removed by retention.
+    pub events_pruned: IntCounter,
+    /// Lifecycle apply items by action and outcome (dry runs included).
+    pub lifecycle_items: IntCounterVec,
     pub reaper_runs: IntCounterVec,
     pub reaper_duration: Histogram,
     pub reaper_last_success: IntGauge,
@@ -107,6 +115,25 @@ impl Metrics {
             "memories_expired_total",
             "Memories tombstoned by the reaper",
         )?;
+        let event_streams = IntGauge::new(
+            "event_streams_open",
+            "Change-feed SSE streams open on this replica",
+        )?;
+        let events_delivered = IntCounterVec::new(
+            Opts::new("events_delivered_total", "Change-feed events delivered"),
+            &["via"],
+        )?;
+        let events_pruned = IntCounter::new(
+            "events_pruned_total",
+            "Change-feed events removed by retention",
+        )?;
+        let lifecycle_items = IntCounterVec::new(
+            Opts::new(
+                "lifecycle_items_total",
+                "Lifecycle apply items by action and outcome (dry runs included)",
+            ),
+            &["action", "outcome"],
+        )?;
         let reaper_runs = IntCounterVec::new(
             Opts::new("reaper_runs_total", "Expiry reaper runs by outcome"),
             &["outcome"],
@@ -163,6 +190,10 @@ impl Metrics {
             Box::new(search_candidates.clone()),
             Box::new(search_vector_path.clone()),
             Box::new(expired.clone()),
+            Box::new(event_streams.clone()),
+            Box::new(events_delivered.clone()),
+            Box::new(events_pruned.clone()),
+            Box::new(lifecycle_items.clone()),
             Box::new(reaper_runs.clone()),
             Box::new(reaper_duration.clone()),
             Box::new(reaper_last_success.clone()),
@@ -197,6 +228,10 @@ impl Metrics {
             search_candidates,
             search_vector_path,
             expired,
+            event_streams,
+            events_delivered,
+            events_pruned,
+            lifecycle_items,
             reaper_runs,
             reaper_duration,
             reaper_last_success,

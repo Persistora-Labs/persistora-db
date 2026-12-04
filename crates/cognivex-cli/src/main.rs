@@ -54,6 +54,19 @@ enum Cmd {
         #[command(subcommand)]
         cmd: MemoryCmd,
     },
+    /// Run one read-only SELECT of the SQL subset over the authorized virtual tables
+    /// (memories, memory_versions, memory_relationships, memory_segments, agents,
+    /// audit_events). See docs/SQL.md.
+    Query {
+        /// The query, e.g. "SELECT content FROM memories WHERE entity = $1 LIMIT 5".
+        sql: String,
+        /// Value for $1, $2, … in order (typed by the column it is compared with).
+        #[arg(long = "param", short = 'p')]
+        params: Vec<String>,
+        /// Print the full JSON response instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
     /// Compile authorized, currently valid memories into a token budget (approximate).
     Context {
         query: Option<String>,
@@ -71,6 +84,88 @@ enum Cmd {
         #[arg(long)]
         text: bool,
     },
+    /// The change feed: committed, content-free events this agent may read, one JSON
+    /// object per line. Resume with `--after <cursor>`; `--follow` keeps polling.
+    Events {
+        /// Start after this cursor, or `now` (default: the oldest retained event).
+        #[arg(long)]
+        after: Option<String>,
+        /// Only these types (comma-separated), e.g. `memory.created,memory.updated`.
+        #[arg(long)]
+        types: Option<String>,
+        /// Only events about this memory.
+        #[arg(long)]
+        memory_id: Option<Uuid>,
+        /// Keep polling for new events (Ctrl+C to stop).
+        #[arg(long)]
+        follow: bool,
+        /// Poll interval with --follow, in milliseconds.
+        #[arg(long, default_value_t = 1000)]
+        poll_ms: u64,
+    },
+    /// Memory lifecycle: policies (admin), read-only preview, and apply (a dry run
+    /// unless `--execute`).
+    Lifecycle {
+        #[command(subcommand)]
+        cmd: LifecycleCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum LifecycleCmd {
+    /// List the tenant's lifecycle policies.
+    Policies,
+    /// Create a policy (admin) from a JSON file (`-` for stdin), e.g.
+    /// `{"name":"stale-working","action":"expire","expire_after_hours":24,
+    ///   "match":{"unchanged_for_hours":72,"memory_types":["working"]}}`.
+    CreatePolicy { file: String },
+    /// Enable a policy (admin).
+    Enable { id: Uuid },
+    /// Disable a policy (admin).
+    Disable { id: Uuid },
+    /// Delete a policy (admin).
+    DeletePolicy { id: Uuid },
+    /// Recommendations with reasons; never changes anything.
+    Preview {
+        /// Only this policy (repeatable). Default: every enabled policy.
+        #[arg(long = "policy")]
+        policies: Vec<Uuid>,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Re-check and apply recommendations. Without `--execute` this is a dry run.
+    Apply {
+        /// `POLICY_ID:MEMORY_ID:EXPECTED_VERSION` (repeatable).
+        #[arg(long = "item")]
+        items: Vec<String>,
+        /// A saved `lifecycle preview` output: every recommendation the caller may
+        /// apply (`can_apply`).
+        #[arg(long)]
+        from_preview: Option<String>,
+        /// Really apply. Without it nothing changes.
+        #[arg(long)]
+        execute: bool,
+    },
+}
+
+fn read_file_or_stdin(file: &str) -> Result<String> {
+    if file == "-" {
+        Ok(std::io::read_to_string(std::io::stdin())?)
+    } else {
+        std::fs::read_to_string(file).with_context(|| format!("read {file}"))
+    }
+}
+
+fn parse_apply_item(s: &str) -> Result<LifecycleApplyItem> {
+    let parts: Vec<&str> = s.split(':').collect();
+    let [p, m, v] = parts.as_slice() else {
+        anyhow::bail!("--item must be POLICY_ID:MEMORY_ID:EXPECTED_VERSION");
+    };
+    Ok(LifecycleApplyItem {
+        policy_id: p.parse().context("policy id")?,
+        memory_id: m.parse().context("memory id")?,
+        expected_version: v.parse().context("expected version")?,
+    })
 }
 
 /// A structured fact given as `--entity E --attribute A --value V`.
@@ -281,6 +376,69 @@ fn parse_relation(s: &str) -> Result<RelationType, String> {
 fn json_arg(field: &str, s: Option<String>) -> Result<Option<serde_json::Value>> {
     s.map(|v| serde_json::from_str(&v).with_context(|| format!("--{field} must be valid JSON")))
         .transpose()
+}
+
+/// A plain-text table of a query result. Cells are single-line and cut at 60 characters
+/// (memory content is data: control characters are shown escaped, never interpreted).
+fn print_table(r: &QueryResponse) {
+    const MAX: usize = 60;
+    let cell = |v: &serde_json::Value| -> String {
+        let s = match v {
+            serde_json::Value::Null => "NULL".to_string(),
+            serde_json::Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let s: String = s.chars().flat_map(char::escape_default).collect();
+        if s.chars().count() > MAX {
+            format!("{}…", s.chars().take(MAX - 1).collect::<String>())
+        } else {
+            s
+        }
+    };
+    let rows: Vec<Vec<String>> = r
+        .rows
+        .iter()
+        .map(|row| row.iter().map(cell).collect())
+        .collect();
+    let mut widths: Vec<usize> = r.columns.iter().map(|c| c.name.chars().count()).collect();
+    for row in &rows {
+        for (w, c) in widths.iter_mut().zip(row) {
+            *w = (*w).max(c.chars().count());
+        }
+    }
+    let line = |cells: Vec<&str>| {
+        cells
+            .iter()
+            .zip(&widths)
+            .map(|(c, w)| format!("{c:<w$}"))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    println!(
+        "{}",
+        line(r.columns.iter().map(|c| c.name.as_str()).collect())
+    );
+    println!(
+        "{}",
+        widths
+            .iter()
+            .map(|w| "-".repeat(*w))
+            .collect::<Vec<_>>()
+            .join("-+-")
+    );
+    for row in &rows {
+        println!("{}", line(row.iter().map(String::as_str).collect()));
+    }
+    println!(
+        "({} row{}{}; snapshot {}; {} ms)",
+        r.row_count,
+        if r.row_count == 1 { "" } else { "s" },
+        r.next_offset
+            .map(|o| format!("; more: OFFSET {o}"))
+            .unwrap_or_default(),
+        r.snapshot_time.to_rfc3339(),
+        r.took_ms
+    );
 }
 
 fn print<T: Serialize>(v: &T) -> Result<()> {
@@ -578,6 +736,20 @@ async fn run() -> Result<()> {
                 after_version,
             } => print(&client.list_versions(id, limit, after_version).await?),
         },
+        Cmd::Query { sql, params, json } => {
+            let r = client
+                .query(
+                    &sql,
+                    params.into_iter().map(serde_json::Value::String).collect(),
+                )
+                .await?;
+            if json {
+                print(&r)
+            } else {
+                print_table(&r);
+                Ok(())
+            }
+        }
         Cmd::Context {
             query,
             max_tokens,
@@ -603,5 +775,105 @@ async fn run() -> Result<()> {
                 print(&r)
             }
         }
+        Cmd::Events {
+            after,
+            types,
+            memory_id,
+            follow,
+            poll_ms,
+        } => {
+            let mut cursor = after;
+            loop {
+                let page = client
+                    .list_events(&ListEventsParams {
+                        after: cursor.clone(),
+                        limit: Some(500),
+                        memory_id,
+                        types: types.clone(),
+                    })
+                    .await?;
+                for e in &page.events {
+                    println!("{}", serde_json::to_string(e)?);
+                }
+                cursor = Some(page.next_cursor);
+                if !page.has_more {
+                    if !follow {
+                        eprintln!("next cursor: {}", cursor.as_deref().unwrap_or_default());
+                        return Ok(());
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(poll_ms.max(100))).await;
+                }
+            }
+        }
+        Cmd::Lifecycle { cmd } => match cmd {
+            LifecycleCmd::Policies => print(&client.lifecycle_policies().await?),
+            LifecycleCmd::CreatePolicy { file } => {
+                let req: CreateLifecyclePolicyRequest =
+                    serde_json::from_str(&read_file_or_stdin(&file)?).context("policy JSON")?;
+                print(&client.create_lifecycle_policy(&req).await?)
+            }
+            LifecycleCmd::Enable { id } => {
+                print(&client.set_lifecycle_policy_enabled(id, true).await?)
+            }
+            LifecycleCmd::Disable { id } => {
+                print(&client.set_lifecycle_policy_enabled(id, false).await?)
+            }
+            LifecycleCmd::DeletePolicy { id } => {
+                client.delete_lifecycle_policy(id).await?;
+                eprintln!("deleted lifecycle policy {id}");
+                Ok(())
+            }
+            LifecycleCmd::Preview { policies, limit } => print(
+                &client
+                    .lifecycle_preview(&LifecyclePreviewRequest {
+                        policy_ids: (!policies.is_empty()).then_some(policies),
+                        limit,
+                    })
+                    .await?,
+            ),
+            LifecycleCmd::Apply {
+                items,
+                from_preview,
+                execute,
+            } => {
+                let mut all: Vec<LifecycleApplyItem> = items
+                    .iter()
+                    .map(|i| parse_apply_item(i))
+                    .collect::<Result<_>>()?;
+                if let Some(f) = from_preview {
+                    let prev: LifecyclePreviewResponse =
+                        serde_json::from_str(&read_file_or_stdin(&f)?).context("preview JSON")?;
+                    all.extend(
+                        prev.recommendations
+                            .into_iter()
+                            .filter(|r| r.can_apply)
+                            .map(|r| LifecycleApplyItem {
+                                policy_id: r.policy_id,
+                                memory_id: r.memory_id,
+                                expected_version: r.memory_version,
+                            }),
+                    );
+                }
+                if all.is_empty() {
+                    anyhow::bail!("nothing to apply: give --item or --from-preview");
+                }
+                if !execute {
+                    eprintln!("dry run: nothing will change (add --execute to apply)");
+                }
+                // The server takes at most MAX_APPLY_ITEMS per call; each item is
+                // independent, so chunking changes nothing but the number of calls.
+                for chunk in all.chunks(cognivex_core::lifecycle::MAX_APPLY_ITEMS) {
+                    print(
+                        &client
+                            .lifecycle_apply(&LifecycleApplyRequest {
+                                items: chunk.to_vec(),
+                                dry_run: Some(!execute),
+                            })
+                            .await?,
+                    )?;
+                }
+                Ok(())
+            }
+        },
     }
 }

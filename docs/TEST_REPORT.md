@@ -265,3 +265,49 @@ LongMemEval-S coverage is above 0 with segments only. Details: BENCHMARKS.md §5
 Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
 identical; MRR@10 and mean context tokens differ in the fourth decimal.
 
+## 12. Phase 8 addendum (2026-12-03, one combined PR)
+
+Baseline: `main` at `79906f0`, CI
+[47199393798](https://github.com/vsakati6691/COGNIVEX/actions/runs/47199393798) pass.
+
+| Run | Commit | Result |
+|---|---|---|
+| [47200905756](https://github.com/vsakati6691/COGNIVEX/actions/runs/47200905756) | `94350ff` Studio Phase 7 (#30) | 18/18 |
+| [47207490169](https://github.com/vsakati6691/COGNIVEX/actions/runs/47207490169) | SQL interface (#31) after the segment-fixture fix | integration pass (the earlier failure was the test fixture, P3) |
+| [47208937406](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937406) | `385f149` SQL interface (#31) | 18/18; 105 DB tests incl. 6 query tests |
+| [47208937303](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937303) | `385f149`, release dry run | 7/7 |
+| [47208860037](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860037) | `1374559` change feed (#32) | 18/18; 105 DB tests incl. 6 event tests; Playwright 13 passed incl. `events.spec`; `event_feed_two_agents.py` passed |
+| [47208860200](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860200) | `1374559`, release dry run | 7/7 |
+
+### Security-relevant tests added in Phase 8 (all DB-backed unless noted)
+
+- **SQL interface:**
+  - Refused statements and injection attempts change nothing.
+  - Tenant visibility and liveness hold.
+  - History follows `can_read_version` and revocation.
+  - Relationships, segments, agents and audit are scoped.
+  - Core parser unit and property tests.
+- **Change feed:**
+  - Events are content-free.
+  - Per-event authorization, including revocation and purge.
+  - A late commit is never skipped and a rollback is never seen.
+  - Concurrent writers are delivered exactly once, in order.
+  - Retention returns 410; a foreign or post-restore cursor returns 410.
+  - SSE ends when the agent is disabled.
+- **Lifecycle:**
+  - Policies: admin-only (403) and tenant-closed (404, and `policy_not_found` on apply
+    across tenants).
+  - Preview: never shows another agent's private memory; content-free; deterministic;
+    read-only.
+  - Apply re-checks per item: `forbidden`, `not_found`, `version_conflict`,
+    `no_longer_matches`, `policy_disabled`.
+  - Apply is a dry run by default.
+  - Audit rows carry no content.
+  - Expiry is never postponed.
+  - Supersession-based delete keeps history.
+  - Unknown request fields (e.g. `content` in criteria, `agent_id` in apply) are
+    rejected (unit tests).
+
+The combined PR's own CI result is recorded in DEVELOPMENT_STATUS.md "Phase 8" after
+it has run.
+

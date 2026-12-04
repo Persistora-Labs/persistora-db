@@ -1,4 +1,6 @@
-use crate::routes::{admin, agents, health, insights, intelligence, memories};
+use crate::routes::{
+    admin, agents, events, health, insights, intelligence, lifecycle, memories, query,
+};
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
 use cognivex_core::segmentation::{SegmentationConfig, SegmentationStrategy};
@@ -57,6 +59,10 @@ impl Modify for SecurityAddon {
         intelligence::detect_conflicts, intelligence::consolidation, intelligence::supersede, intelligence::create_relation,
         intelligence::relationships, intelligence::compile_context,
         insights::list_memories, insights::stats, insights::list_audit,
+        query::run_query,
+        events::list_events, events::stream_events,
+        lifecycle::list_policies, lifecycle::create_policy, lifecycle::update_policy,
+        lifecycle::delete_policy, lifecycle::preview, lifecycle::apply,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -78,15 +84,25 @@ impl Modify for SecurityAddon {
         VectorStrategy, VectorPath, RetrievalReason, RetrievalDiagnostics,
         ContextFormat, TokenEstimator, ContextMessage, Granularity, SegmentMatch,
         MemorySegment, ListSegmentsResponse, ContextExcerpt, SegmentationConfig,
-        SegmentationStrategy,
+        SegmentationStrategy, QueryRequest, QueryResponse, QueryColumn,
+        cognivex_core::query::ColType, cognivex_core::query::Table,
+        MemoryEvent, ListEventsResponse,
+        LifecycleAction, LifecycleMatch, CreateLifecyclePolicyRequest,
+        UpdateLifecyclePolicyRequest, LifecyclePolicy, ListLifecyclePoliciesResponse,
+        LifecyclePreviewRequest, LifecycleChange, LifecycleRecommendation,
+        LifecyclePreviewResponse, LifecycleApplyItem, LifecycleApplyRequest,
+        LifecycleApplyResult, LifecycleApplyResponse,
     )),
     modifiers(&SecurityAddon),
     tags(
         (name = "memories", description = "Agent memory CRUD, search and history"),
         (name = "intelligence", description = "Conflict detection, supersession, relationships and context compilation"),
         (name = "agents", description = "Agent identities, permissions, budgets and API keys"),
+        (name = "events", description = "Change feed: committed, content-free memory and relationship events (pages and Server-Sent Events)"),
+        (name = "lifecycle", description = "Lifecycle policies, read-only preview and explicit, audited apply (dry run by default)"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),
+        (name = "query", description = "Read-only SQL subset over authorized virtual tables"),
     )
 )]
 pub struct ApiDoc;

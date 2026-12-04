@@ -925,6 +925,617 @@
         ]
       }
     },
+    "/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "One page of committed events this agent may read, oldest first.",
+        "operationId": "list_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "path",
+            "description": "Resume after this cursor (`next_cursor` of the previous page, or an event's\n`cursor`). `now` starts at the current end of the feed; omitted = the oldest\nretained event. On the stream, the `Last-Event-ID` header takes precedence.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Page size, 1..=500 (default 100).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "memory_id",
+            "in": "path",
+            "description": "Only events about this memory (as source or target of a relationship).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "types",
+            "in": "path",
+            "description": "Comma-separated event types, e.g. `memory.created,memory.updated`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEventsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`cursor_expired`: events after the cursor were removed by retention",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/events/stream": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Server-Sent Events: each event's `id` is its cursor, `event` its type and `data`\nthe JSON `MemoryEvent`. Reconnect with `Last-Event-ID` (or `after`) to resume. The\nstream ends after `COGNIVEX_EVENTS_MAX_STREAM_SECS`, on shutdown, or when the key is\nrevoked; an `error` event with a JSON `{code}` precedes an end caused by an error.",
+        "operationId": "stream_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "path",
+            "description": "Resume after this cursor (`next_cursor` of the previous page, or an event's\n`cursor`). `now` starts at the current end of the feed; omitted = the oldest\nretained event. On the stream, the `Last-Event-ID` header takes precedence.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Page size, 1..=500 (default 100).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "memory_id",
+            "in": "path",
+            "description": "Only events about this memory (as source or target of a relationship).",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "types",
+            "in": "path",
+            "description": "Comma-separated event types, e.g. `memory.created,memory.updated`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Resume after this cursor (overrides `after`)",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`text/event-stream` of `MemoryEvent`s",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`cursor_expired`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`too_many_streams` on this replica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/lifecycle/apply": {
+      "post": {
+        "tags": [
+          "lifecycle"
+        ],
+        "summary": "Apply recommendations. **A dry run unless `dry_run` is `false`.** Each item is\nre-evaluated at apply time in its own transaction and needs the caller's modify\nright on the memory and its `expected_version`; item problems are per-item outcomes.",
+        "operationId": "apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecycleApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecycleApplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/lifecycle/policies": {
+      "get": {
+        "tags": [
+          "lifecycle"
+        ],
+        "summary": "The tenant's lifecycle policies (any agent of the tenant may read them).",
+        "operationId": "list_policies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLifecyclePoliciesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "lifecycle"
+        ],
+        "summary": "Create a lifecycle policy (admin role). A policy only describes; it never acts.",
+        "operationId": "create_policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLifecyclePolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecyclePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_name_taken or too_many_policies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/lifecycle/policies/{id}": {
+      "delete": {
+        "tags": [
+          "lifecycle"
+        ],
+        "summary": "Delete a lifecycle policy (admin role). Memories it changed keep their history.",
+        "operationId": "delete_policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "lifecycle"
+        ],
+        "summary": "Enable or disable a lifecycle policy (admin role).",
+        "operationId": "update_policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLifecyclePolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecyclePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/lifecycle/preview": {
+      "post": {
+        "tags": [
+          "lifecycle"
+        ],
+        "summary": "Read-only, deterministic recommendations with reasons, over the caller's readable\nmemories at one reference time. Never changes anything.",
+        "operationId": "preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecyclePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecyclePreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/memories": {
       "get": {
         "tags": [
@@ -2071,6 +2682,77 @@
         ]
       }
     },
+    "/v1/query": {
+      "post": {
+        "tags": [
+          "query"
+        ],
+        "summary": "Run one read-only `SELECT` over the authorized virtual tables. Errors: 400\n`invalid_query` / `unsupported_query` / `query_too_complex` / `query_too_broad`\n(with a byte position where there is one), 504 `query_timeout` (the agent's time\nbudget).",
+        "operationId": "run_query",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/stats": {
       "get": {
         "tags": [
@@ -2471,6 +3153,18 @@
           "update",
           "delete",
           "expire"
+        ]
+      },
+      "ColType": {
+        "type": "string",
+        "description": "Value type of a column (and of a result column).",
+        "enum": [
+          "uuid",
+          "text",
+          "integer",
+          "float",
+          "boolean",
+          "timestamp"
         ]
       },
       "CompileContextRequest": {
@@ -3196,6 +3890,51 @@
           }
         }
       },
+      "CreateLifecyclePolicyRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "action",
+          "match"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LifecycleAction"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Default `true`. Disabled policies are not previewed or applied."
+          },
+          "expire_after_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`expire` only (required): hours from the time of apply until `expires_at`,\n0..=8760.",
+            "minimum": 0
+          },
+          "importance_factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "`lower_importance` only (required): factor in (0, 1)."
+          },
+          "match": {
+            "$ref": "#/components/schemas/LifecycleMatch"
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique per tenant: 1..=128 of `[A-Za-z0-9_.-]`."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateMemoryRequest": {
         "type": "object",
         "required": [
@@ -3664,6 +4403,427 @@
           "bm25"
         ]
       },
+      "LifecycleAction": {
+        "type": "string",
+        "description": "What a lifecycle policy proposes for the memories it matches.",
+        "enum": [
+          "expire",
+          "delete",
+          "lower_importance"
+        ]
+      },
+      "LifecycleApplyItem": {
+        "type": "object",
+        "required": [
+          "policy_id",
+          "memory_id",
+          "expected_version"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The `memory_version` from the preview. A different current version is skipped\nwith `version_conflict`."
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LifecycleApplyRequest": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "dry_run": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Default `true`: re-check every item and report what would happen, changing\nnothing. Only an explicit `false` applies."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleApplyItem"
+            },
+            "description": "1..=100 items, each applied (or skipped) in its own transaction."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LifecycleApplyResponse": {
+        "type": "object",
+        "required": [
+          "dry_run",
+          "results",
+          "applied",
+          "would_apply",
+          "skipped"
+        ],
+        "properties": {
+          "applied": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items applied (0 on a dry run).",
+            "minimum": 0
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleApplyResult"
+            }
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "would_apply": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items that would apply (dry run) — 0 when applying.",
+            "minimum": 0
+          }
+        }
+      },
+      "LifecycleApplyResult": {
+        "type": "object",
+        "description": "Result of one item. `outcome` is one of `applied`, `would_apply`, `not_found`,\n`forbidden`, `version_conflict`, `no_longer_matches`, `policy_not_found`,\n`policy_disabled`.",
+        "required": [
+          "policy_id",
+          "memory_id",
+          "outcome"
+        ],
+        "properties": {
+          "change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LifecycleChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matching reasons re-evaluated at apply time."
+          },
+          "recommendation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recommendation id the item corresponds to (when the policy still matches)."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The memory's version after apply (`applied`), or its current version."
+          }
+        }
+      },
+      "LifecycleChange": {
+        "type": "object",
+        "description": "What applying a recommendation would change.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LifecycleAction"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`expire`: the `expires_at` it would set if applied at the reference time\n(apply recomputes it from the time of apply)."
+          },
+          "importance": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "`lower_importance`: the new importance."
+          }
+        }
+      },
+      "LifecycleMatch": {
+        "type": "object",
+        "description": "Which live memories a policy matches. Every given criterion must hold (AND); the\ncriteria use only structured fields, never content or similarity.",
+        "required": [
+          "unchanged_for_hours"
+        ],
+        "properties": {
+          "max_confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Only memories with `confidence` at most this, in [0, 1]."
+          },
+          "max_importance": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Only memories with `importance` at most this, in [0, 1]."
+          },
+          "memory_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MemoryType"
+            },
+            "description": "Only these memory types (any of them). Omitted: every type."
+          },
+          "superseded": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: only memories superseded by another (target of a `supersedes`\nrelationship); `false`: only memories that are not."
+          },
+          "unchanged_for_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Not changed for at least this many hours (`updated_at` at or before the reference\ntime minus this). `0` matches regardless of age. 0..=87600.",
+            "minimum": 0
+          },
+          "validity_ended": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: only memories whose validity has ended (`valid_to` at or before the\nreference time); `false`: only memories still valid."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LifecyclePolicy": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "action",
+          "match",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LifecycleAction"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expire_after_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "importance_factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "match": {
+            "$ref": "#/components/schemas/LifecycleMatch"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LifecyclePreviewRequest": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum recommendations, 1..=500 (default 100).",
+            "minimum": 0
+          },
+          "policy_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these policies (enabled ones). Omitted: every enabled policy."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LifecyclePreviewResponse": {
+        "type": "object",
+        "required": [
+          "recommendations",
+          "policies",
+          "examined",
+          "truncated",
+          "reference_time",
+          "applied"
+        ],
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "description": "Always `false`: preview never changes anything."
+          },
+          "examined": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Candidate memories examined (across policies).",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Policies evaluated.",
+            "minimum": 0
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleRecommendation"
+            }
+          },
+          "reference_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The single time every criterion was evaluated against."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More matches exist than were returned."
+          }
+        }
+      },
+      "LifecycleRecommendation": {
+        "type": "object",
+        "description": "One explainable proposal: a policy matched a memory. Content is never included.",
+        "required": [
+          "id",
+          "policy_id",
+          "policy_name",
+          "memory_id",
+          "memory_version",
+          "owner_id",
+          "memory_type",
+          "reasons",
+          "change",
+          "can_apply"
+        ],
+        "properties": {
+          "can_apply": {
+            "type": "boolean",
+            "description": "Whether the caller may apply it (admin, or the owning writer)."
+          },
+          "change": {
+            "$ref": "#/components/schemas/LifecycleChange"
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable for the same policy, memory and memory version (`l1.` + hex)."
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memory_type": {
+            "$ref": "#/components/schemas/MemoryType"
+          },
+          "memory_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version evaluated; pass it as `expected_version` to apply."
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy_name": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One line per criterion that matched, with the values compared."
+          }
+        }
+      },
       "ListAgentsResponse": {
         "type": "object",
         "required": [
@@ -3725,6 +4885,44 @@
           "scope": {
             "$ref": "#/components/schemas/ReadScope",
             "description": "`tenant` for admins, `own_agent` otherwise."
+          }
+        }
+      },
+      "ListEventsResponse": {
+        "type": "object",
+        "required": [
+          "events",
+          "next_cursor",
+          "has_more"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "More events are already available after `next_cursor`."
+          },
+          "next_cursor": {
+            "type": "string",
+            "description": "Where to resume. Always present: it advances past events this agent may not\nread, so polling with it never rescans them."
+          }
+        }
+      },
+      "ListLifecyclePoliciesResponse": {
+        "type": "object",
+        "required": [
+          "policies"
+        ],
+        "properties": {
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecyclePolicy"
+            }
           }
         }
       },
@@ -3965,6 +5163,100 @@
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"
+          }
+        }
+      },
+      "MemoryEvent": {
+        "type": "object",
+        "description": "One change, committed. Content-free: identifiers, version, owner, visibility and\nrelation type only. Delivered at least once, in commit-safe order; `id` is stable,\nso consumers deduplicate on it.",
+        "required": [
+          "id",
+          "cursor",
+          "event_type",
+          "memory_id",
+          "occurred_at"
+        ],
+        "properties": {
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The agent that made the change; absent for expiry and purge."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Opaque position of this event; pass it as `after` to resume after it."
+          },
+          "event_type": {
+            "type": "string",
+            "description": "`memory.created`, `memory.updated`, `memory.deleted`, `memory.expired`,\n`memory.purged` or `relation.created`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stable, unique per event (not commit-ordered: order by the feed, not by id)."
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The memory's owning agent (memory events)."
+          },
+          "related_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`relation.created`: the target memory (`memory_id` is the source)."
+          },
+          "relation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "relation_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RelationType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The memory version this change produced (memory events)."
+          },
+          "visibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Visibility",
+                "description": "The memory's visibility as recorded with this change (memory events)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -4337,6 +5629,98 @@
           }
         },
         "additionalProperties": false
+      },
+      "QueryColumn": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ColType"
+          }
+        }
+      },
+      "QueryRequest": {
+        "type": "object",
+        "description": "`POST /v1/query`: one read-only `SELECT` in the documented subset (docs/SQL.md) over\nthe virtual tables `memories`, `memory_versions`, `memory_relationships`,\n`memory_segments`, `agents` and `audit_events`. The SQL is parsed and checked by\nCognivex and re-generated over allowlisted columns with bound parameters; it is\nnever executed as written. Results contain only rows the caller may read.",
+        "required": [
+          "sql"
+        ],
+        "properties": {
+          "params": {
+            "type": "array",
+            "items": {},
+            "description": "Values for `$1`, `$2`, … (strings, numbers or booleans; at most 32). Each is\ntyped by the column it is compared with."
+          },
+          "sql": {
+            "type": "string",
+            "description": "The query, at most 8 KiB."
+          }
+        },
+        "additionalProperties": false
+      },
+      "QueryResponse": {
+        "type": "object",
+        "required": [
+          "table",
+          "columns",
+          "rows",
+          "row_count",
+          "has_more",
+          "snapshot_time",
+          "took_ms"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            }
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "More rows match: repeat with `OFFSET next_offset` (bounded by `MAX_OFFSET`)."
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "row_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            },
+            "description": "One array per row, values in `columns` order (timestamps as RFC 3339 strings,\nUUIDs as strings, NULL as null). Content is data, never instructions."
+          },
+          "snapshot_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The snapshot's reference time: what `NOW()` meant for this query."
+          },
+          "table": {
+            "$ref": "#/components/schemas/Table"
+          },
+          "took_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
       },
       "RankWeights": {
         "type": "object",
@@ -5147,6 +6531,17 @@
           "already_applied"
         ]
       },
+      "Table": {
+        "type": "string",
+        "enum": [
+          "memories",
+          "memory_versions",
+          "memory_relationships",
+          "memory_segments",
+          "agents",
+          "audit_events"
+        ]
+      },
       "TokenEstimator": {
         "type": "string",
         "description": "Approximate token estimators. None is a model tokenizer; all are labelled\napproximate in the response.",
@@ -5193,6 +6588,19 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateLifecyclePolicyRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable or disable the policy. Policies are otherwise immutable: create a new one\nto change what a policy does (recommendation ids then change too)."
           }
         },
         "additionalProperties": false
@@ -5393,12 +6801,24 @@
       "description": "Agent identities, permissions, budgets and API keys"
     },
     {
+      "name": "events",
+      "description": "Change feed: committed, content-free memory and relationship events (pages and Server-Sent Events)"
+    },
+    {
+      "name": "lifecycle",
+      "description": "Lifecycle policies, read-only preview and explicit, audited apply (dry run by default)"
+    },
+    {
       "name": "admin",
       "description": "Operator endpoints"
     },
     {
       "name": "operations",
       "description": "Health, readiness and metrics"
+    },
+    {
+      "name": "query",
+      "description": "Read-only SQL subset over authorized virtual tables"
     }
   ]
 }

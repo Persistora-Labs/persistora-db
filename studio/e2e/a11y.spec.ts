@@ -5,7 +5,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { keys } from "./api";
 import { nav, signIn } from "./helpers";
 
-const SCREENS = ["Dashboard", "Memory Explorer", "Temporal Intelligence", "Conflict Resolution", "Context Playground", "Memory Graph", "Agents", "Security & Audit"];
+const SCREENS = ["Dashboard", "Memory Explorer", "Batch Import", "Temporal Intelligence", "Conflict Resolution", "Consolidation", "Lifecycle", "Context Playground", "Memory Graph", "SQL Playground", "Agents", "Event Monitor", "Security & Audit"];
 
 async function audit(page: Page, label: string) {
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

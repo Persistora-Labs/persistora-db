@@ -122,16 +122,35 @@ Done:
 Next:
 - measure concurrent-read QPS on one runner, and find the per-request overhead if the
   +30–50% target is still unmet;
-- lifecycle features (decay, archival proposals, retention policies);
+- lifecycle features (decay, archival proposals, retention policies) — lifecycle
+  policies with preview/apply done in Phase 8;
 - Studio views for segments and batch import;
 - change retrieval defaults only on evidence from the semantic profile;
 - OAuth/resource-server metadata for MCP over HTTP.
 
-## v0.4 — Query surface
+## Phase 8 — v0.4 query surface, change feed, lifecycle (one combined PR)
 
-- SQL read interface over memories (via PostgreSQL views or a query layer).
-- Event streams / change feed (webhooks or logical replication based).
-- Branching/snapshots of agent memory for experiments.
+Done (experimental APIs; evidence in DEVELOPMENT_STATUS "Phase 8"):
+- **SQL read interface** `POST /v1/query`: own parser and allowlist, rewritten to bound
+  tenant-scoped SQL, REST read rules, read-only with limits (ADR 0012). Not
+  wire-compatible.
+- **Change feed** `GET /v1/events` + SSE: trigger outbox, commit-order-safe `xid8`
+  cursors, per-event authorization, content-free, retention, no broker (ADR 0013).
+- **Lifecycle** policies, deterministic preview, dry-run-first apply re-checked per item,
+  no server-side auto-apply (ADR 0014).
+- **Studio:** Phase 7 screens, SQL Playground, Event Monitor, Lifecycle.
+
+Next:
+- Snapshots/branches of agent memory that can never restore revoked access (design
+  first).
+- MCP tools for query, events and lifecycle; webhooks on top of the feed if asked for
+  (the feed stays the source of truth).
+- Measured performance work (concurrent reads, per-request overhead) on one runner.
+- The flagship multi-agent example.
+
+## v0.4 — Query surface (remaining)
+
+- Branching/snapshots of agent memory for experiments (see Phase 8 "Next").
 
 ## v0.5 — Storage engine evaluation
 

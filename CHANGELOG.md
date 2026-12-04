@@ -3,7 +3,68 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
-## [Unreleased] — Phase 7 (one combined PR from `phase7/combined`; lands when it is merged)
+## [Unreleased] — Phase 8 (one combined PR from `phase8/combined`; lands when it is merged)
+
+v0.4 development. Nothing is tagged or published; the `v0.3.0-alpha.1` candidate on
+`main` is unchanged by this phase.
+
+### Added
+- **`POST /v1/query`: a read-only SQL subset over authorized virtual tables** (ADR 0012,
+  docs/SQL.md).
+  - User SQL is never sent to PostgreSQL. It is parsed by its own lexer and parser,
+    checked against an allowlist, and rewritten into bound, tenant-scoped SQL.
+  - REST read rules apply, including history and revocation. Row, time and size
+    limits.
+  - Not PostgreSQL wire-compatible.
+  - Clients: CLI `cognivex query`, Rust, Python, TypeScript `QueryApi`, and a Studio
+    SQL Playground.
+- **Transactional change feed: `GET /v1/events` and SSE `GET /v1/events/stream`** (ADR 0013,
+  docs/EVENTS.md).
+  - Trigger-written outbox in the mutating transaction.
+  - Commit-order-safe `xid8` cursors (late commits are never skipped).
+  - At-least-once delivery with stable ids, resume (`Last-Event-ID`) and backpressure.
+  - Per-event authorization at delivery; content-free.
+  - Retention with 410 `cursor_expired`; a stream cap per replica; key re-validation.
+  - No broker.
+  - Clients: CLI `cognivex events --follow`, Rust, Python `db.events`, TypeScript
+    `client.events`, and a Studio Event Monitor.
+  - Two-agent example `examples/use-cases/event_feed_two_agents.py`.
+- **Memory lifecycle: `/v1/lifecycle/{policies,preview,apply}`** (ADR 0014,
+  docs/LIFECYCLE.md).
+  - Admin-managed policies with structured criteria and one action each: expire, soft
+    delete or lower importance.
+  - Preview is deterministic and read-only, with one reason per criterion.
+  - Apply is a **dry run unless `dry_run: false`**. It re-checks each item (readable,
+    modifiable, expected version, still matching) and writes version, audit and event
+    atomically.
+  - No server-side auto-apply.
+  - Clients: CLI `cognivex lifecycle`, Rust, Python, TypeScript `LifecycleApi`, and a
+    Studio Lifecycle screen.
+  - Example `examples/use-cases/lifecycle_janitor.py`.
+- **Studio support for Phase 7:**
+  - batch import;
+  - segments and segment search;
+  - retrieval diagnostics;
+  - consolidation proposals with confirmed approval.
+- **Migrations** (additive):
+  - `20261207000001_memory_events.sql`;
+  - `20261208000001_lifecycle_policies.sql`.
+- **Configuration:**
+  - `COGNIVEX_EVENT_RETENTION_HOURS`;
+  - `COGNIVEX_EVENTS_POLL_MS`;
+  - `COGNIVEX_EVENTS_MAX_STREAM_SECS`;
+  - `COGNIVEX_EVENTS_MAX_STREAMS`.
+- **Metrics:**
+  - `cognivex_event_streams_open`;
+  - `cognivex_events_delivered_total`;
+  - `cognivex_events_pruned_total`;
+  - `cognivex_lifecycle_items_total`.
+
+### Fixed
+- **Feed cursors after a logical restore:** a cursor from before the restore is
+  answered with 410 instead of waiting forever. The runbook now truncates the feed.
+
+## [Unreleased] — Phase 7 (merged to `main` as PR #29, `79906f0`; not released)
 
 ### Fixed
 - **Filtered `auto` vector search latency** (G4).

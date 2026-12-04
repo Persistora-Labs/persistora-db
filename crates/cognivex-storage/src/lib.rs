@@ -17,21 +17,27 @@ macro_rules! sql {
 
 mod audit;
 mod batch;
+mod events;
 mod identity;
 mod insights;
 mod intelligence;
+mod lifecycle;
 mod memories;
+mod query;
 mod rows;
 mod search;
 mod segments;
 
 pub use audit::AuditEvent;
 pub use batch::{BatchOutcome, BatchWrite};
+pub use events::EventPage;
 pub use identity::NewAgent;
 pub use intelligence::{
     ConflictOutcome, ConflictSubject, ConsolidationOutcome, GraphOutcome, SupersedeOutcome,
 };
+pub use lifecycle::LifecyclePreview;
 pub use memories::{MemoryPatch, NewMemory};
+pub use query::QueryOutcome;
 pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};
 pub use segments::SegmentEmbeddings;
 
@@ -55,6 +61,12 @@ pub enum StoreError {
     Conflict { code: &'static str, message: String },
     #[error("invalid: {0}")]
     Invalid(String),
+    /// A well-formed request the server refuses to run (400 with this code).
+    #[error("{message}")]
+    BadRequest { code: &'static str, message: String },
+    /// The requested position no longer exists (e.g. removed by retention).
+    #[error("{message}")]
+    Gone { code: &'static str, message: String },
     #[error("query exceeded its time budget")]
     Timeout,
     #[error("database unavailable")]
