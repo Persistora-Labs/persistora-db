@@ -1,5 +1,5 @@
 # Rendered at start-up by the nginx image (envsubst of defined variables only).
-# COGNIVEX_API_UPSTREAM: the Cognivex API Service, e.g. http://cognivex:8080.
+# PERSISTORA_API_UPSTREAM: the Persistora API Service, e.g. http://persistora:8080.
 server {
     listen 8080;
     root /usr/share/nginx/html;
@@ -15,7 +15,7 @@ server {
     location = /v1/events/stream {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "no-store" always;
-        proxy_pass ${COGNIVEX_API_UPSTREAM};
+        proxy_pass ${PERSISTORA_API_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -30,7 +30,7 @@ server {
     location /v1/ {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "no-store" always;
-        proxy_pass ${COGNIVEX_API_UPSTREAM};
+        proxy_pass ${PERSISTORA_API_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -41,7 +41,7 @@ server {
     location ~ ^/(health|ready)$ {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "no-store" always;
-        proxy_pass ${COGNIVEX_API_UPSTREAM};
+        proxy_pass ${PERSISTORA_API_UPSTREAM};
         proxy_http_version 1.1;
     }
 

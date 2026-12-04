@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  CognivexAbortError,
-  CognivexApiError,
-  CognivexClient,
-  CognivexError,
-  CognivexNetworkError,
-  CognivexTimeoutError,
+  PersistoraAbortError,
+  PersistoraApiError,
+  PersistoraClient,
+  PersistoraError,
+  PersistoraNetworkError,
+  PersistoraTimeoutError,
 } from "../../src/index.js";
 
 type Call = { url: string; init: RequestInit };
@@ -29,8 +29,8 @@ const apiError = (status: number, code: string, message = code) =>
   json(status, { error: { code, message, request_id: "req-1" } }, { "x-request-id": "req-1" });
 
 const KEY = "cvx_0123456789abcdef_secret";
-const client = (f: typeof fetch, extra: Partial<ConstructorParameters<typeof CognivexClient>[0]> = {}) =>
-  new CognivexClient({ baseUrl: "http://cvx.test/", apiKey: KEY, fetch: f, retryBaseDelayMs: 1, ...extra });
+const client = (f: typeof fetch, extra: Partial<ConstructorParameters<typeof PersistoraClient>[0]> = {}) =>
+  new PersistoraClient({ baseUrl: "http://cvx.test/", apiKey: KEY, fetch: f, retryBaseDelayMs: 1, ...extra });
 
 describe("requests", () => {
   it("sends the agent key as a bearer token and JSON bodies", async () => {
@@ -185,14 +185,14 @@ describe("requests", () => {
 
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
-    const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });
+    const c = new PersistoraClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });
     await c.admin.createTenant({ name: "acme" });
     expect((m.calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer op-token-0123456789abcdef0123456789");
     await expect(c.agents.me()).rejects.toMatchObject({ code: "missing_credentials" });
   });
 
   it("refuses credentials passed as plain headers", () => {
-    expect(() => new CognivexClient({ baseUrl: "http://x", headers: { Authorization: "Bearer k" } })).toThrow(CognivexError);
+    expect(() => new PersistoraClient({ baseUrl: "http://x", headers: { Authorization: "Bearer k" } })).toThrow(PersistoraError);
   });
 
   it("accepts 201 and 200 for idempotent relationship creation", async () => {
@@ -274,7 +274,7 @@ describe("batch create", () => {
     const unkeyed = mockFetch(apiError(503, "unavailable"), json(201, ok));
     await expect(
       client(unkeyed.fn).memories.createBatch({ memories: [{ memory_type: "semantic", content: "a" }] }),
-    ).rejects.toBeInstanceOf(CognivexApiError);
+    ).rejects.toBeInstanceOf(PersistoraApiError);
     expect(unkeyed.calls).toHaveLength(1);
     const keyed = mockFetch(apiError(503, "unavailable"), json(201, ok));
     const r = await client(keyed.fn).memories.createBatch({
@@ -286,14 +286,14 @@ describe("batch create", () => {
 });
 
 describe("errors", () => {
-  it("maps ErrorBody to CognivexApiError with code, status and request id", async () => {
+  it("maps ErrorBody to PersistoraApiError with code, status and request id", async () => {
     const m = mockFetch(apiError(409, "version_conflict", "expected version 1 but current version is 2"));
     const e = await client(m.fn)
       .memories.update("m", { content: "y", expected_version: 1 })
       .catch((x: unknown) => x);
-    expect(e).toBeInstanceOf(CognivexApiError);
+    expect(e).toBeInstanceOf(PersistoraApiError);
     expect(e).toMatchObject({ status: 409, code: "version_conflict", requestId: "req-1" });
-    expect((e as CognivexApiError).isConflict).toBe(true);
+    expect((e as PersistoraApiError).isConflict).toBe(true);
   });
 
   it("keeps non-JSON error pages as http_<status>", async () => {
@@ -309,7 +309,7 @@ describe("errors", () => {
 
   it("wraps network failures", async () => {
     const m = mockFetch(new TypeError("fetch failed"));
-    await expect(client(m.fn, { maxRetries: 0 }).health()).rejects.toBeInstanceOf(CognivexNetworkError);
+    await expect(client(m.fn, { maxRetries: 0 }).health()).rejects.toBeInstanceOf(PersistoraNetworkError);
   });
 });
 
@@ -324,7 +324,7 @@ describe("timeouts and cancellation", () => {
     const e = await client(m.fn, { timeoutMs: 20 })
       .memories.search({ query: "x" })
       .catch((x: unknown) => x);
-    expect(e).toBeInstanceOf(CognivexTimeoutError);
+    expect(e).toBeInstanceOf(PersistoraTimeoutError);
     expect(m.calls).toHaveLength(1);
   });
 
@@ -333,14 +333,14 @@ describe("timeouts and cancellation", () => {
     const ac = new AbortController();
     const p = client(m.fn).agents.me({ signal: ac.signal });
     ac.abort();
-    await expect(p).rejects.toBeInstanceOf(CognivexAbortError);
+    await expect(p).rejects.toBeInstanceOf(PersistoraAbortError);
   });
 
   it("rejects immediately with an already-aborted signal", async () => {
     const m = mockFetch(json(200, {}));
     const ac = new AbortController();
     ac.abort();
-    await expect(client(m.fn).agents.me({ signal: ac.signal })).rejects.toBeInstanceOf(CognivexAbortError);
+    await expect(client(m.fn).agents.me({ signal: ac.signal })).rejects.toBeInstanceOf(PersistoraAbortError);
     expect(m.calls).toHaveLength(0);
   });
 });
@@ -361,12 +361,12 @@ describe("retry policy", () => {
 
   it("never retries a non-idempotent write", async () => {
     for (const call of [
-      (c: CognivexClient) => c.memories.create({ memory_type: "semantic", content: "x" }),
-      (c: CognivexClient) => c.memories.update("m", { content: "x" }),
-      (c: CognivexClient) => c.memories.supersede("m", { superseded_by: "n" }),
-      (c: CognivexClient) => c.agents.rotateKey("a"),
-      (c: CognivexClient) => c.memories.delete("m"),
-      (c: CognivexClient) => c.lifecycle.apply([{ policy_id: "p", memory_id: "m", expected_version: 1 }], { dryRun: false }),
+      (c: PersistoraClient) => c.memories.create({ memory_type: "semantic", content: "x" }),
+      (c: PersistoraClient) => c.memories.update("m", { content: "x" }),
+      (c: PersistoraClient) => c.memories.supersede("m", { superseded_by: "n" }),
+      (c: PersistoraClient) => c.agents.rotateKey("a"),
+      (c: PersistoraClient) => c.memories.delete("m"),
+      (c: PersistoraClient) => c.lifecycle.apply([{ policy_id: "p", memory_id: "m", expected_version: 1 }], { dryRun: false }),
     ]) {
       const m = mockFetch(apiError(503, "unavailable"));
       await expect(call(client(m.fn))).rejects.toMatchObject({ status: 503 });
@@ -413,7 +413,7 @@ describe("pagination", () => {
 
 describe("credential hygiene", () => {
   it("never exposes keys through enumeration, JSON or inspection", () => {
-    const c = new CognivexClient({ baseUrl: "http://x", apiKey: KEY, adminToken: "op-token-0123456789abcdef0123456789" });
+    const c = new PersistoraClient({ baseUrl: "http://x", apiKey: KEY, adminToken: "op-token-0123456789abcdef0123456789" });
     const dumped = [JSON.stringify(c), JSON.stringify(Object.entries(c)), String(Object.keys(c))].join("\n");
     expect(dumped).not.toContain(KEY);
     expect(dumped).not.toContain("op-token");
@@ -475,6 +475,6 @@ describe("change feed", () => {
     const it1 = client(m.fn).events.stream();
     await expect(it1.next()).rejects.toMatchObject({ code: "cursor_expired", status: 410 });
     const m2 = mockFetch(apiError(400, "validation_error"));
-    await expect(client(m2.fn).events.stream({ after: "bogus" }).next()).rejects.toBeInstanceOf(CognivexApiError);
+    await expect(client(m2.fn).events.stream({ after: "bogus" }).next()).rejects.toBeInstanceOf(PersistoraApiError);
   });
 });

@@ -48,7 +48,7 @@ The schema enforces several constraints:
   existing edge, while a new edge returns `201`.
 - Audited as `memory.relate` (ids and type only).
 - `confidence` on an edge is the asserter's own statement, like a memory's
-  `confidence`. Cognivex does not compute it.
+  `confidence`. Persistora does not compute it.
 
 ## Traversal — `GET /v1/memories/{id}/relationships?depth=2&types=supersedes,derived_from&limit=50`
 
@@ -73,9 +73,9 @@ visible to its owner.
 ## Limitations
 
 - At most three hops, and no path queries, weights or graph algorithms (PageRank,
-  communities). Use a graph database if you need those. Cognivex's graph exists for
+  communities). Use a graph database if you need those. Persistora's graph exists for
   provenance and supersession chains.
-- Relationships other than `supersedes` are asserted by callers. Cognivex does not
+- Relationships other than `supersedes` are asserted by callers. Persistora does not
   infer `supports` or `contradicts` from content.
 - Edges cannot be edited or retracted by the application (append-only). Retraction
   would need a future `retracted_at` column, an expand-only migration.

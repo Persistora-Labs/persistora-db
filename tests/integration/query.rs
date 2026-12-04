@@ -4,11 +4,11 @@
 //! rows), refused statements never reach PostgreSQL, values are bound, ordering is
 //! total and pagination is stable. Database-backed (PostgreSQL + pgvector).
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::segmentation::{SegmentationConfig, SegmentationStrategy};
-use cognivex_core::{Fact, MemoryType, RelationType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::segmentation::{SegmentationConfig, SegmentationStrategy};
+use persistora_core::{Fact, MemoryType, RelationType, Role, Visibility};
+use persistora_tests::*;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -45,7 +45,7 @@ fn ids(r: &QueryResponse) -> HashSet<Uuid> {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn memories_follow_tenant_visibility_and_liveness() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -125,7 +125,7 @@ async fn memories_follow_tenant_visibility_and_liveness() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn the_documented_example_returns_typed_columns() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -151,9 +151,9 @@ async fn the_documented_example_returns_typed_columns() {
         vec![json!(entity)],
     )
     .await;
-    assert_eq!(r.table, cognivex_core::query::Table::Memories);
+    assert_eq!(r.table, persistora_core::query::Table::Memories);
     let types: Vec<_> = r.columns.iter().map(|c| (c.name.as_str(), c.ty)).collect();
-    use cognivex_core::query::ColType;
+    use persistora_core::query::ColType;
     assert_eq!(
         types,
         [
@@ -181,7 +181,7 @@ async fn the_documented_example_returns_typed_columns() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn history_follows_can_read_version_and_revocation() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -258,7 +258,7 @@ async fn history_follows_can_read_version_and_revocation() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn relationships_segments_agents_and_audit_are_scoped() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -408,7 +408,7 @@ async fn relationships_segments_agents_and_audit_are_scoped() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn refused_statements_and_injection_attempts_change_nothing() {
     let ts = start().await;
     let (admin, admin_key) = new_tenant_with_key(&ts).await;
@@ -480,7 +480,7 @@ async fn refused_statements_and_injection_attempts_change_nothing() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn pagination_is_total_and_stable_and_now_is_the_snapshot_time() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;

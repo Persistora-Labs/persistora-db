@@ -1,12 +1,12 @@
--- Cognivex database roles (least privilege). Run ONCE as a superuser (or a role with
+-- Persistora database roles (least privilege). Run ONCE as a superuser (or a role with
 -- CREATEROLE) in the target database BEFORE the first migration:
 --
 --   psql -v ON_ERROR_STOP=1 -v owner_pw="$OWNER_PW" -v app_pw="$APP_PW" \
 --        -d cognivex -f deploy/sql/roles.sql
 --
--- cognivex_owner  Runs migrations (`cognivex-server migrate`); owns every table.
+-- cognivex_owner  Runs migrations (`persistora-server migrate`); owns every table.
 --                 Never used by the running server.
--- cognivex        Runtime role used by `cognivex-server serve`: DML only. It does not
+-- cognivex        Runtime role used by `persistora-server serve`: DML only. It does not
 --                 own tables, so it cannot ALTER them, disable row-level security or
 --                 drop policies, and it cannot create objects.
 --

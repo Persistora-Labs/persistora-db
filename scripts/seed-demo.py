@@ -5,7 +5,7 @@ Creates a tenant and three agents, then the memories of the Studio demo
 ("AI agents that remember correctly"): two agents disagree about a customer's billing
 plan, so Studio has a real conflict to resolve. Nothing is resolved for you.
 
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... python3 scripts/seed-demo.py
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... python3 scripts/seed-demo.py
 
 The agent API keys are printed ONCE to this terminal and stored nowhere. Every value
 here is synthetic; no real customer data.
@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080").rstrip("/")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080").rstrip("/")
 
 
 def call(token: str, method: str, path: str, body: dict | None = None) -> dict:
@@ -39,9 +39,9 @@ def call(token: str, method: str, path: str, body: dict | None = None) -> dict:
 
 
 def main() -> None:
-    admin_token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    admin_token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not admin_token:
-        sys.exit("set COGNIVEX_ADMIN_TOKEN (the operator token from .env)")
+        sys.exit("set PERSISTORA_ADMIN_TOKEN (the operator token from .env)")
 
     tenant = call(admin_token, "POST", "/v1/admin/tenants", {"name": f"demo-{int(time.time())}"})
     admin = tenant["api_key"]

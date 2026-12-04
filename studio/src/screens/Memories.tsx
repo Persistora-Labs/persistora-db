@@ -9,7 +9,7 @@ import type {
   UpdateMemoryRequest,
   VectorStrategy,
   Visibility,
-} from "@cognivex/sdk";
+} from "@persistora-labs/sdk";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";

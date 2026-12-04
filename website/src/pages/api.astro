@@ -12,13 +12,13 @@ const headings = [
   ...spec.tags.map((t) => ({ depth: 2, slug: `tag-${t.name}`, text: tagTitle(t.name) })),
   { depth: 2, slug: "schemas", text: "Schemas" },
 ];
-const repo = "https://github.com/vsakati6691/COGNIVEX";
+const repo = "https://github.com/persistora-labs/persistora-db";
 ---
 
 <StarlightPage
   frontmatter={{
     title: "API reference",
-    description: `Every endpoint of the Cognivex REST API (${spec.title} ${spec.version}), generated at build time from the repository's OpenAPI ${spec.openapi} document.`,
+    description: `Every endpoint of the Persistora REST API (${spec.title} ${spec.version}), generated at build time from the repository's OpenAPI ${spec.openapi} document.`,
     editUrl: false,
   }}
   headings={headings}
@@ -26,7 +26,7 @@ const repo = "https://github.com/vsakati6691/COGNIVEX";
   <p>
     {"Generated at build time from "}<a href={`${repo}/blob/main/docs/api/openapi.json`}><code>docs/api/openapi.json</code></a>
     {` (OpenAPI ${spec.openapi}, `}<strong>{`${spec.title} ${spec.version}`}</strong>{`, ${spec.operationCount} operations, ${spec.schemas.length} schemas). `}
-    {"That file is itself generated from the server code ("}<code>cognivex-server openapi</code>{"), and CI fails if it is out of date; a running server also serves it at "}<code>GET /openapi.json</code>{". Nothing on this page is written by hand."}
+    {"That file is itself generated from the server code ("}<code>persistora-server openapi</code>{"), and CI fails if it is out of date; a running server also serves it at "}<code>GET /openapi.json</code>{". Nothing on this page is written by hand."}
   </p>
 
   <Aside type="caution" title="Pre-1.0 API">

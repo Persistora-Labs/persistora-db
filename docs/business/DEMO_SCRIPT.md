@@ -1,13 +1,13 @@
 # Demo script: "AI agents that remember correctly" (3 minutes)
 
-**Cognivex: open-source, governed memory infrastructure for autonomous AI agents.**
+**Persistora: open-source, governed memory infrastructure for autonomous AI agents.**
 
 There are two tracks. Pick one per audience:
 
 | Track | Audience | Verification status |
 |---|---|---|
 | **A. Studio** (browser) | Operators, platform and security teams, mixed rooms | The same flow is the Playwright test `studio/e2e/demo.spec.ts`, run in CI against the real Studio container ([DEMO.md](../DEMO.md)). What you show is what is tested. |
-| **B. Terminal** (CLI) | Developers and agent-framework authors | Every command and flag was checked against `crates/cognivex-cli/src/main.rs` and parses with the built CLI. **The sequence itself is not run in CI.** Rehearse it on the same build before showing it. |
+| **B. Terminal** (CLI) | Developers and agent-framework authors | Every command and flag was checked against `crates/persistora-cli/src/main.rs` and parses with the built CLI. **The sequence itself is not run in CI.** Rehearse it on the same build before showing it. |
 
 Rules for both tracks:
 
@@ -29,9 +29,9 @@ Use the theme the audience prefers.
 
 | Time | Screen | Say | Do |
 |---|---|---|---|
-| 0:00 | Dashboard | "Cognivex is open-source, governed memory infrastructure for autonomous AI agents. Every agent has its own key, and this console sees exactly what my key may read." | Point at live memories, facts, agents, audit outcomes. |
+| 0:00 | Dashboard | "Persistora is open-source, governed memory infrastructure for autonomous AI agents. Every agent has its own key, and this console sees exactly what my key may read." | Point at live memories, facts, agents, audit outcomes. |
 | 0:20 | Memory Explorer | "Our support agent heard on a call that Acme is on the monthly plan. Weeks later, the billing agent saw a signed renewal: annual. Both are stored as structured facts, with who said it and how confident they were." | Open both memories; show the fact, source, confidence. |
-| 0:45 | Context Playground | "Ask the question an agent would ask. Cognivex doesn't pick one for you: it flags the conflict." | Query "Which billing plan is Acme on?", entity `customer:acme`, Compile. Point at "Unresolved conflicts". |
+| 0:45 | Context Playground | "Ask the question an agent would ask. Persistora doesn't pick one for you: it flags the conflict." | Query "Which billing plan is Acme on?", entity `customer:acme`, Compile. Point at "Unresolved conflicts". |
 | 1:05 | Conflict Resolution | "The assessment is deterministic. Same entity and attribute, different values, overlapping validity, and the new statement is later and at least as confident. So it recommends superseding, and says why. No model decides this." | Open the `billing_plan` group, read the explanation. |
 | 1:25 | (confirm dialog) | "Resolution needs someone with the right to change that memory. It is one transaction, and nothing is deleted." | Supersede → Confirm. |
 | 1:40 | Temporal Intelligence | "Now time works. Monthly was true until the renewal; annual is true now. And we can still read exactly what we knew before." | Fact timeline; click version 1 in the transaction timeline to read as-of. |
@@ -48,8 +48,8 @@ Use the theme the audience prefers.
 
 ```bash
 bash scripts/quickstart.sh                    # starts the stack and prints four agent keys once
-cargo build --release -p cognivex-cli         # or use the `cognivex` binary from the image
-export PATH="$PWD/target/release:$PATH" COGNIVEX_URL=http://127.0.0.1:8080
+cargo build --release -p persistora-cli         # or use the `persistora` binary from the image
+export PATH="$PWD/target/release:$PATH" PERSISTORA_URL=http://127.0.0.1:8080
 
 # Paste each printed key at its prompt; nothing is echoed or stored in history.
 read -rsp 'admin key: ' ADMIN_KEY; echo; read -rsp 'support-agent key: ' SUPPORT_KEY; echo
@@ -63,7 +63,7 @@ cvx() {
     billing) k=$BILLING_KEY ;; auditor) k=$AUDITOR_KEY ;;
     *) echo "unknown agent: $1" >&2; return 2 ;;
   esac
-  shift; COGNIVEX_API_KEY="$k" cognivex "$@"
+  shift; PERSISTORA_API_KEY="$k" persistora "$@"
 }
 ```
 
@@ -74,7 +74,7 @@ every id appear, and the seeded Acme conflict stays untouched for track A.
 
 | Time | Say | Type |
 |---|---|---|
-| 0:00 | "Cognivex is open-source, governed memory infrastructure for agents: a service on PostgreSQL. Each of these agents has its own key and role." | `cognivex health` |
+| 0:00 | "Persistora is open-source, governed memory infrastructure for agents: a service on PostgreSQL. Each of these agents has its own key and role." | `persistora health` |
 | 0:15 | "The support agent records a structured fact, shared with the tenant." | `MONTHLY=$(cvx support memory add "Globex is on the monthly billing plan (onboarding call)." --shared --source support-call --confidence 0.9 --entity customer:globex --attribute billing_plan --value monthly \| jq -r .memory.id)` |
 | 0:35 | "Weeks later the billing agent sees a signed renewal. Before writing, it asks: does this conflict with anything I can read? No model is called." | `cvx billing memory conflicts --entity customer:globex --attribute billing_plan --value annual --confidence 0.95 \| jq '.conflicts[] \| {conflict_type, recommended_resolution, basis, explanation}'` |
 | 0:55 | "It stores its statement anyway. Both are now on record." | `ANNUAL=$(cvx billing memory add "Globex switched to the annual billing plan (signed renewal)." --shared --source billing-system --confidence 0.95 --entity customer:globex --attribute billing_plan --value annual \| jq -r .memory.id)` |
@@ -84,7 +84,7 @@ every id appear, and the seeded Acme conflict stays untouched for track A.
 | 1:55 | "Same question, current answer, no conflict." | `cvx billing context "Which billing plan is Globex on?" --entity customer:globex --max-tokens 200 --text` |
 | 2:05 | "History is kept. Here is the support memory as we knew it before the resolution: version 1, still open-ended." | `cvx admin memory get $MONTHLY --as-of $T0 \| jq '{version, content, valid_to}'` then `cvx admin memory history $MONTHLY \| jq '.versions[] \| {version, change_kind, change_reason}'` |
 | 2:25 | "Isolation: the support agent writes a private note. The read-only auditor can't read it, and gets 404 rather than 403, so it can't even learn the note exists." | `PRIVATE=$(cvx support memory add --type episodic "Private: Globex's CFO prefers calls on Fridays." \| jq -r .memory.id); cvx auditor memory get $PRIVATE` → `API error 404 not_found` |
-| 2:40 | "And the audit trail: who did what, with ids and outcomes, never content." | `curl -s -H @<(printf 'Authorization: Bearer %s\n' "$ADMIN_KEY") "$COGNIVEX_URL/v1/audit?action=memory.supersede&limit=1" \| jq '.events[0] \| {action, outcome, agent_id, resource_id}'` |
+| 2:40 | "And the audit trail: who did what, with ids and outcomes, never content." | `curl -s -H @<(printf 'Authorization: Bearer %s\n' "$ADMIN_KEY") "$PERSISTORA_URL/v1/audit?action=memory.supersede&limit=1" \| jq '.events[0] \| {action, outcome, agent_id, resource_id}'` |
 | 2:55 | "PostgreSQL underneath, Apache-2.0, works offline. It is an alpha, and `docs/DEVELOPMENT_STATUS.md` lists exactly what is tested." | — |
 
 Notes for track B:

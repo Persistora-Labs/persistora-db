@@ -14,18 +14,18 @@ The script shows, and checks:
   6. persistence: everything above still holds after a server restart.
 
     # one go, no restart:
-    COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \
+    PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \
         python3 examples/use-cases/enterprise_multi_agent.py
     # with a restart in between (what CI does):
     python3 examples/use-cases/enterprise_multi_agent.py --phase write
-    #   ... restart the Cognivex server ...
+    #   ... restart the Persistora server ...
     python3 examples/use-cases/enterprise_multi_agent.py --phase verify
 
 The write phase keeps agent keys and ids in a state file (``--state``, default
-$COGNIVEX_ENTERPRISE_DEMO_STATE or ./.cognivex-enterprise-demo.json, mode 600). It
+$PERSISTORA_ENTERPRISE_DEMO_STATE or ./.persistora-enterprise-demo.json, mode 600). It
 holds API keys of the demo tenant: delete it afterwards.
 
-Fully offline: run the server with COGNIVEX_EMBEDDING_PROVIDER=hash (or none). Every
+Fully offline: run the server with PERSISTORA_EMBEDDING_PROVIDER=hash (or none). Every
 claim printed below is checked; the script exits non-zero at the first mismatch.
 
 All data is SYNTHETIC: "Halvorsen Maritime Logistics" and its policies are invented.
@@ -42,10 +42,10 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "python"))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-DEFAULT_STATE = os.environ.get("COGNIVEX_ENTERPRISE_DEMO_STATE", ".cognivex-enterprise-demo.json")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+DEFAULT_STATE = os.environ.get("PERSISTORA_ENTERPRISE_DEMO_STATE", ".persistora-enterprise-demo.json")
 POLICY = "policy:halvorsen/travel"  # synthetic organisation
 
 TRAVEL_POLICY = ("Travel policy TP-7 (Halvorsen Maritime Logistics, synthetic): book economy for "
@@ -75,7 +75,7 @@ def check(cond, msg):
 def expect_error(status, fn, what):
     try:
         fn()
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == status, f"{what}: HTTP {e.status} {e.code} (expected {status})")
         return e
     check(False, f"{what}: expected HTTP {status}, but the call succeeded")
@@ -115,10 +115,10 @@ def save_state(path, state):
 
 
 def write_phase(state_path):
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("COGNIVEX_ADMIN_TOKEN is required for the write phase")
-    op = Cognivex(URL, admin_token=token)
+        sys.exit("PERSISTORA_ADMIN_TOKEN is required for the write phase")
+    op = Persistora(URL, admin_token=token)
     wait_ready(op)
     print("== Use case: multi-agent enterprise assistant (synthetic data, offline)")
 
@@ -126,7 +126,7 @@ def write_phase(state_path):
     step(1, "the tenant admin creates assistants with independent identities and roles")
     tenant = op.create_tenant(f"synthetic-enterprise-{uuid.uuid4().hex[:8]}", admin_agent_name="it-admin")
     admin_key = tenant["api_key"]
-    admin = Cognivex(URL, api_key=admin_key)
+    admin = Persistora(URL, api_key=admin_key)
     roles = {"hr-assistant": "writer", "finance-assistant": "writer", "exec-briefing-bot": "reader",
              "contractor-assistant": "writer", "legacy-integration": "writer"}
     agents, keys = {}, {}
@@ -134,7 +134,7 @@ def write_phase(state_path):
         out = admin.agents.create(name, role)
         agents[name], keys[name] = out["agent"]["id"], out["api_key"]
         say(f"{name:<22} role={role:<6} id={out['agent']['id']} key prefix {out['api_key'][:12]}...")
-    c = {n: Cognivex(URL, api_key=k) for n, k in keys.items()}
+    c = {n: Persistora(URL, api_key=k) for n, k in keys.items()}
     for name in roles:
         me = c[name].agents.me()
         check(me["id"] == agents[name] and me["role"] == roles[name],
@@ -179,8 +179,8 @@ def write_phase(state_path):
     new_key = rotated["api_key"]
     check(rotated["revoked_keys"] == 0 and new_key != old_key,
           "zero-downtime rollover: a second key was issued without revoking the first")
-    check(Cognivex(URL, api_key=old_key).agents.me()["id"] == agents["legacy-integration"]
-          and Cognivex(URL, api_key=new_key).agents.me()["id"] == agents["legacy-integration"],
+    check(Persistora(URL, api_key=old_key).agents.me()["id"] == agents["legacy-integration"]
+          and Persistora(URL, api_key=new_key).agents.me()["id"] == agents["legacy-integration"],
           "both keys authenticate as legacy-integration during the rollover")
     key_meta = admin.agents.keys(agents["legacy-integration"])
     old_meta = [k for k in key_meta if k["key_prefix"] == old_key[:12]]
@@ -188,8 +188,8 @@ def write_phase(state_path):
           f"key metadata lists {len(key_meta)} keys by prefix only, never the key material")
     revoked = admin.agents.revoke_key(agents["legacy-integration"], old_meta[0]["id"])
     check(revoked["revoked_at"] is not None, f"the admin revoked the old key {revoked['key_prefix']}...")
-    expect_error(401, lambda: Cognivex(URL, api_key=old_key).agents.me(), "the revoked key is rejected")
-    check(Cognivex(URL, api_key=new_key).agents.me()["id"] == agents["legacy-integration"],
+    expect_error(401, lambda: Persistora(URL, api_key=old_key).agents.me(), "the revoked key is rejected")
+    check(Persistora(URL, api_key=new_key).agents.me()["id"] == agents["legacy-integration"],
           "the rotated key keeps working")
     keys["legacy-integration-new"] = new_key
 
@@ -270,9 +270,9 @@ def write_phase(state_path):
 def verify_phase(state_path):
     with open(state_path, encoding="utf-8") as f:
         st = json.load(f)
-    admin = Cognivex(URL, api_key=st["admin_key"])
+    admin = Persistora(URL, api_key=st["admin_key"])
     wait_ready(admin)
-    c = {n: Cognivex(URL, api_key=k) for n, k in st["keys"].items()}
+    c = {n: Persistora(URL, api_key=k) for n, k in st["keys"].items()}
     agents = st["agents"]
 
     step(6, "after a server restart: identities, permissions, history and audit persisted")

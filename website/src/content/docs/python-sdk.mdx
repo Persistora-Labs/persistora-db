@@ -1,12 +1,12 @@
 ---
 title: Python SDK
-description: The dependency-free (standard library only) Python client for the Cognivex REST API — memories, search, history, memory intelligence, governance and audit.
+description: The dependency-free (standard library only) Python client for the Persistora REST API — memories, search, history, memory intelligence, governance and audit.
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import Status from "../../components/Status.astro";
 
-<Status kind="partial" label="Implemented, not on PyPI" /> The `cognivex` package
+<Status kind="partial" label="Implemented, not on PyPI" /> The `persistora` package
 (`sdk/python`, version `0.3.0a1`) has no dependencies outside the Python standard library.
 
 ## Install
@@ -17,16 +17,16 @@ then, install it from a checkout.
 </Aside>
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
 pip install ./sdk/python        # or: pip install -e sdk/python, or add sdk/python to PYTHONPATH
 ```
 
 ## Use
 
 ```python
-from cognivex import Cognivex
+from persistora import Persistora
 
-db = Cognivex("http://127.0.0.1:8080", api_key="cvx_...")
+db = Persistora("http://127.0.0.1:8080", api_key="cvx_...")
 m = db.memories.create("semantic", "The user prefers dark mode", importance=0.8)
 hits = db.memories.search("what theme does the user like?", limit=5)
 db.memories.update(m["memory"]["id"], content="The user prefers light mode",
@@ -54,7 +54,7 @@ hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results
 | Operator | `create_tenant` |
 
 Every call sees only what the key's agent may read. Errors raise
-`cognivex.CognivexError` with `.status`, `.code`, `.message` and `.request_id`.
+`persistora.PersistoraError` with `.status`, `.code`, `.message` and `.request_id`.
 
 ## Context for a chat model
 
@@ -82,7 +82,7 @@ Token counts are approximate (`approx_chars_div_4` by default); context never tr
 | Offline agent integration (`examples/integrations/offline_agent.py`): duplicate skipped, own memory superseded, cross-agent conflict left for review | CI `live clients` job |
 
 Run the tests locally: `python -m unittest discover -s sdk/python/tests` (set
-`COGNIVEX_TEST_URL` and `COGNIVEX_TEST_ADMIN_TOKEN` to include the live tests).
+`PERSISTORA_TEST_URL` and `PERSISTORA_TEST_ADMIN_TOKEN` to include the live tests).
 
-Source: [sdk/python](https://github.com/vsakati6691/COGNIVEX/tree/main/sdk/python) ·
-[integrations](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/INTEGRATIONS.md).
+Source: [sdk/python](https://github.com/persistora-labs/persistora-db/tree/main/sdk/python) ·
+[integrations](https://github.com/persistora-labs/persistora-db/blob/main/docs/INTEGRATIONS.md).

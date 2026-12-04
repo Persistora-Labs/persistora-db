@@ -5,7 +5,7 @@
 
 ## Context
 
-Cognivex must run on Kubernetes (local, EKS, other managed clusters) without weakening
+Persistora must run on Kubernetes (local, EKS, other managed clusters) without weakening
 its invariants: least-privilege database roles, no RLS bypass, no secrets in
 configuration, deterministic behavior, no mandatory external AI service.
 
@@ -16,7 +16,7 @@ configuration, deterministic behavior, no mandatory external AI service.
    database inside the application chart would couple data lifetime to `helm uninstall`
    and hide durability decisions.
 2. **Migrations run in a dedicated Job with the owner role**, never from server pods
-   (`COGNIVEX_AUTO_MIGRATE=false`). Default: Helm `pre-install,pre-upgrade` hook that
+   (`PERSISTORA_AUTO_MIGRATE=false`). Default: Helm `pre-install,pre-upgrade` hook that
    references only pre-existing Secrets (no chart-created dependency → no first-install
    deadlock). Alternative `job` mode for GitOps tools. sqlx's advisory lock serializes
    concurrent runs.

@@ -1,7 +1,7 @@
 # Query Engine: Hybrid Retrieval
 
-Code: `crates/cognivex-storage/src/search.rs` (candidate generation) and
-`crates/cognivex-core/src/ranking.rs` (fusion). Decision record:
+Code: `crates/persistora-storage/src/search.rs` (candidate generation) and
+`crates/persistora-core/src/ranking.rs` (fusion). Decision record:
 [ADR 0005](adr/0005-deterministic-hybrid-ranking.md).
 
 ## 1. Pipeline
@@ -92,7 +92,7 @@ embedding space:
   exact re-sort of the candidates.
 
 `SearchRequest.vector_strategy` picks one: `auto` (default), `exact` or `approximate`;
-`ef_search` (1..1000) overrides the server default (`COGNIVEX_HNSW_EF_SEARCH`, 100) for
+`ef_search` (1..1000) overrides the server default (`PERSISTORA_HNSW_EF_SEARCH`, 100) for
 approximate scans. `auto` decides in this order:
 
 | # | Condition | Path | `reason` |
@@ -100,7 +100,7 @@ approximate scans. `auto` decides in this order:
 | 1 | `as_of` (history has no vector index) | exact | `history` |
 | 2 | dimension without an HNSW index | exact | `unindexed_dimension` |
 | 3 | `vector_strategy` is `exact` / `approximate` | as requested | `requested` |
-| 4 | `COGNIVEX_EXACT_SEARCH_MAX_ROWS = 0` | approximate | `exact_disabled` |
+| 4 | `PERSISTORA_EXACT_SEARCH_MAX_ROWS = 0` | approximate | `exact_disabled` |
 | 5 | this caller, space and filter set under-filled within 10 min | exact | `recent_underfill` |
 | 6 | readable candidates ≤ threshold (default 2 000) | exact | `small_candidate_set` |
 | 7 | index returned ≥ k rows | approximate | `large_candidate_set` |
@@ -128,7 +128,7 @@ tenants. Every response carries `retrieval`:
 ```
 
 The audit event records `vector_path`, and the Prometheus counter
-`cognivex_search_vector_path_total{path,reason}` counts decisions per replica.
+`persistora_search_vector_path_total{path,reason}` counts decisions per replica.
 
 **Determinism.** Each path is deterministic (distance, then id). `auto` can choose
 differently over time (cache expiry, growth past the threshold, another replica), and
@@ -142,7 +142,7 @@ had recall@10 = 1.0, so exact at 10 000 rows only added latency; on the `uniform
 case HNSW recall was 0.356 and exact 1.0. 2 000 rows keeps the exact path close to the
 index's latency while guaranteeing recall 1.0 for small tenants and selective filters.
 
-**Tuning.** `COGNIVEX_EXACT_SEARCH_MAX_ROWS` (Helm `config.exactSearchMaxRows`,
+**Tuning.** `PERSISTORA_EXACT_SEARCH_MAX_ROWS` (Helm `config.exactSearchMaxRows`,
 0..1 000 000): raise it when your embeddings index poorly (measure recall@k with
 `benchmarks/run_bench.py --strategies approximate,exact` on your own vectors) and exact
 scans are cheap enough; lower it when p95 latency matters more; 0 restores the

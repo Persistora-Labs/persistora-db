@@ -1,6 +1,6 @@
 # AI Agent Memory Model
 
-Cognivex v0.1 is a memory store for AI agents. This document explains how agents are
+Persistora v0.1 is a memory store for AI agents. This document explains how agents are
 expected to use it and which guarantees they can rely on.
 
 ## 1. Memory types
@@ -10,7 +10,7 @@ expected to use it and which guarantees they can rely on.
 | `episodic` | Things that happened: conversations, tool calls, observations | Until deleted |
 | `semantic` | Facts and preferences distilled from episodes | Until deleted |
 | `procedural` | How-tos, playbooks, learned procedures | Until deleted |
-| `working` | Scratch state for the current task | `COGNIVEX_WORKING_MEMORY_TTL_SECS` (default 86 400 s) unless `ttl_seconds`/`expires_at` given |
+| `working` | Scratch state for the current task | `PERSISTORA_WORKING_MEMORY_TTL_SECS` (default 86 400 s) unless `ttl_seconds`/`expires_at` given |
 
 Type is a filter and part of the dedup hash; ranking does not weight types differently.
 

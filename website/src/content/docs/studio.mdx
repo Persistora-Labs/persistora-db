@@ -1,6 +1,6 @@
 ---
 title: Studio
-description: Cognivex Studio is the browser console for operators — dashboard, memory explorer, temporal timelines, conflict resolution, context playground, graph, agents and audit.
+description: Persistora Studio is the browser console for operators — dashboard, memory explorer, temporal timelines, conflict resolution, context playground, graph, agents and audit.
 ---
 
 import { Aside } from "@astrojs/starlight/components";
@@ -26,15 +26,15 @@ production-ready enterprise console.
 
 | How | Command | URL |
 |---|---|---|
-| Five-minute quickstart (Compose: PostgreSQL, Cognivex, Studio, demo seed) | `bash scripts/quickstart.sh` | `http://127.0.0.1:3000` |
-| Container against an existing server | `docker build -f studio/Dockerfile -t cognivex-studio .` then `docker run --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:8080 -e COGNIVEX_API_UPSTREAM=http://<api-host>:8080 cognivex-studio` | `http://127.0.0.1:3000` |
+| Five-minute quickstart (Compose: PostgreSQL, Persistora, Studio, demo seed) | `bash scripts/quickstart.sh` | `http://127.0.0.1:3000` |
+| Container against an existing server | `docker build -f studio/Dockerfile -t persistora-studio .` then `docker run --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:8080 -e PERSISTORA_API_UPSTREAM=http://<api-host>:8080 persistora-studio` | `http://127.0.0.1:3000` |
 | Kubernetes (Helm, disabled by default) | `--set studio.enabled=true` | your Ingress host |
-| Development | `cd studio && npm ci && COGNIVEX_STUDIO_API=http://127.0.0.1:8080 npm run dev` | `http://127.0.0.1:5173` |
+| Development | `cd studio && npm ci && PERSISTORA_STUDIO_API=http://127.0.0.1:8080 npm run dev` | `http://127.0.0.1:5173` |
 
 Sign in with an **agent API key** (`cvx_…`). An admin agent sees the whole tenant and can
 manage agents; writers and readers see what their role and visibility rules allow. The
 operator token is never used by Studio. The published image
-`ghcr.io/vsakati6691/cognivex-studio` is **available after the first release is published**.
+`ghcr.io/persistora-labs/persistora-studio` is **available after the first release is published**.
 
 ## Screens
 
@@ -90,4 +90,4 @@ request id); nothing is shown as done before the server confirms it.
 | Studio deployed by the chart in Kind, with the same Playwright suite | `kubernetes e2e (kind)` |
 
 See the [product demo](../demo/) for the scenario these screenshots come from. Source:
-[STUDIO.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/STUDIO.md).
+[STUDIO.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/STUDIO.md).

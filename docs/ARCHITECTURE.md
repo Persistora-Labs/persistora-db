@@ -5,20 +5,20 @@ Status legend: **Implemented** (code exists in 0.2.0-alpha.1), **Planned** (desi
 
 ## 1. Overview
 
-Cognivex is a stateless Rust service in front of PostgreSQL + pgvector. All state lives
+Persistora is a stateless Rust service in front of PostgreSQL + pgvector. All state lives
 in PostgreSQL; any number of server replicas can point at the same database (rate limits
 are then per replica — see limitations). The Helm chart runs it on Kubernetes.
 
 ```
 ┌───────────────────────── Access layer ──────────────────────────┐
 │ REST /v1 (Axum)  · OpenAPI · CLI · Rust client · Python SDK     │ Implemented
-│ MCP stdio server (cognivex-mcp → REST)                          │ Implemented
+│ MCP stdio server (persistora-mcp → REST)                          │ Implemented
 │ gRPC · SQL interface · PostgreSQL wire · TypeScript SDK         │ Planned
 ├──────────────────────── Request pipeline ───────────────────────┤
 │ observe: request id, deadline, metrics, access log              │ Implemented
 │ pre-auth failure limiter (per client IP) → authenticate:        │ Implemented
 │ API key → Principal, per-agent rate limit                       │
-│ validate (cognivex-core) → optional embedder → storage call     │ Implemented
+│ validate (persistora-core) → optional embedder → storage call     │ Implemented
 ├──────────────────────── AI intelligence layer ──────────────────┤
 │ Deterministic hybrid ranking, explainable score breakdown       │ Implemented
 │ Embedding providers: none / hash (offline) / OpenAI-compatible  │ Implemented
@@ -50,8 +50,8 @@ I/O, which keeps validation and ranking unit- and property-testable.
 ## 3. Request lifecycle (`POST /v1/memories/search`)
 
 1. `observe` assigns/propagates `x-request-id` (task-local, echoed in errors and audit),
-   applies the request deadline (`COGNIVEX_REQUEST_TIMEOUT_MS`, default 30 s), records
-   `cognivex_http_requests_total` / latency histograms by route template.
+   applies the request deadline (`PERSISTORA_REQUEST_TIMEOUT_MS`, default 30 s), records
+   `persistora_http_requests_total` / latency histograms by route template.
 2. `authenticate` parses `Authorization: Bearer cvx_<64 hex>`, looks up SHA-256(key) in
    `api_keys` joined to an enabled agent, applies the agent's token bucket, and attaches
    `Ctx { principal, request_id }`.
@@ -60,13 +60,13 @@ I/O, which keeps validation and ranking unit- and property-testable.
 4. `Store::search` opens a REPEATABLE READ scoped transaction (`cognivex.tenant_id`,
    `statement_timeout`), captures one `now()`, runs keyword/vector/filter candidate
    queries (vector only within the requested embedding space), loads rows, ranks them in
-   Rust (`cognivex_core::ranking`), writes a read-audit event and commits — all from one
+   Rust (`persistora_core::ranking`), writes a read-audit event and commits — all from one
    snapshot (TRANSACTION_MODEL.md §2a).
 
 ## 4. Deployment topology
 
 - Docker Compose: `postgres` (pgvector, digest-pinned, not published to host), one-shot
-  `migrate` (owner role) and `cognivex` (runtime role, read-only root FS, published on
+  `migrate` (owner role) and `persistora` (runtime role, read-only root FS, published on
   127.0.0.1:8080). Implemented.
 - Kubernetes (Helm chart, [deployment/KUBERNETES.md](deployment/KUBERNETES.md)): stateless
   Deployment + migration Job (hook or GitOps) + wait-for-schema init container, API and

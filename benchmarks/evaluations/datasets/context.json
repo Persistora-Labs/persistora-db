@@ -1,6 +1,6 @@
 {
   "description": "Context compression at equal coverage. Memories about one customer: required facts (must be in the context), outdated statements superseded by newer ones (must not be packed as current), near-duplicates and unrelated filler. The baseline concatenates hybrid-search results in rank order until it covers every required memory. Synthetic data only.",
-  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "license": "Apache-2.0 (part of the Persistora repository)",
   "query": "What do we know about the customer Acme billing and support setup?",
   "budget_tokens": 400,
   "memories": [

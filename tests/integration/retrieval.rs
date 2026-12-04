@@ -4,13 +4,13 @@
 //! changes authorization. Database-backed (PostgreSQL + pgvector).
 
 use chrono::Utc;
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::embedding::hash_embed;
-use cognivex_core::ranking::RankWeights;
-use cognivex_core::{MemoryType, Role, Visibility};
-use cognivex_storage::StoreConfig;
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::embedding::hash_embed;
+use persistora_core::ranking::RankWeights;
+use persistora_core::{MemoryType, Role, Visibility};
+use persistora_storage::StoreConfig;
+use persistora_tests::*;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -132,7 +132,7 @@ async fn server_with_threshold(rows: u32) -> TestServer {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn exact_search_matches_brute_force() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -190,7 +190,7 @@ async fn exact_search_matches_brute_force() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn diagnostics_and_paths_for_each_mode() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -237,7 +237,7 @@ async fn diagnostics_and_paths_for_each_mode() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn threshold_zero_always_uses_the_index() {
     let ts = server_with_threshold(0).await;
     let c = new_tenant(&ts).await;
@@ -256,7 +256,7 @@ async fn threshold_zero_always_uses_the_index() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn large_sets_use_the_index_and_underfills_fall_back_to_exact() {
     let ts = server_with_threshold(5).await;
     let c = new_tenant(&ts).await;
@@ -302,7 +302,7 @@ async fn large_sets_use_the_index_and_underfills_fall_back_to_exact() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn selective_filters_are_estimated_and_answered_exactly() {
     let ts = server_with_threshold(5).await;
     let admin = new_tenant(&ts).await;
@@ -326,7 +326,7 @@ async fn selective_filters_are_estimated_and_answered_exactly() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn estimates_and_results_cover_only_readable_memories() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -372,7 +372,7 @@ async fn estimates_and_results_cover_only_readable_memories() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_adaptive_searches_agree() {
     let ts = server_with_threshold(5).await;
     let c = new_tenant(&ts).await;
@@ -421,7 +421,7 @@ async fn seed_tagged(
 /// the diagnostics report the path taken with candidate counts that cover only what
 /// the caller may read.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn selective_vector_searches_never_cross_tenants_or_private_memories() {
     // Threshold 5 (exact cap after an under-fill: 4 x 5 = 20).
     let ts = server_with_threshold(5).await;
@@ -684,7 +684,7 @@ fn keyword_scores(r: &SearchResponse) -> Vec<(Uuid, f64)> {
 /// frequencies come only from memories the caller can read: another agent's private
 /// memories and another tenant's memories never change a caller's scores.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn bm25_uses_only_readable_memories_for_term_statistics() {
     // No server embedder: the keyword channel alone decides which memories match.
     let ts = start_with(Options {
@@ -802,7 +802,7 @@ async fn bm25_uses_only_readable_memories_for_term_statistics() {
 /// `(statement, generic_plans, custom_plans)` of this connection's prepared statements
 /// that read `memories m` (every search channel, the estimate and the final load).
 async fn memory_statement_plans(
-    store: &cognivex_storage::Store,
+    store: &persistora_storage::Store,
 ) -> std::collections::HashMap<String, (i64, i64)> {
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT statement, generic_plans, custom_plans FROM pg_prepared_statements \
@@ -826,7 +826,7 @@ async fn memory_statement_plans(
 /// BM25 searches; afterwards no statement that reads `memories` gained a generic plan,
 /// and the filtered estimate was planned for its parameters on every request.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn search_statements_are_always_planned_for_their_parameters() {
     // A single connection, so pg_prepared_statements sees the server's statements.
     let store = tagged_store(&unique("cvx-plans"), 1).await;
@@ -895,12 +895,12 @@ async fn search_statements_are_always_planned_for_their_parameters() {
     );
 }
 
-/// `COGNIVEX_READ_AUDIT_ASYNC_COMMIT` (opt-in) only changes how audited *reads* commit:
+/// `PERSISTORA_READ_AUDIT_ASYNC_COMMIT` (opt-in) only changes how audited *reads* commit:
 /// they run in one `REPEATABLE READ` snapshot for the caller's tenant, are still audited
 /// (search, get, versions), and writes keep `synchronous_commit = on`. With the default
 /// configuration reads commit synchronously too.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn async_read_audit_keeps_reads_audited_and_writes_synchronous() {
     let store = store_with(StoreConfig {
         max_connections: 4,
@@ -915,7 +915,7 @@ async fn async_read_audit_keeps_reads_audited_and_writes_synchronous() {
     .await;
     let (c, key) = new_tenant_with_key(&ts).await;
     let principal = store
-        .principal_for_key_hash(&cognivex_auth::hash_key(&key))
+        .principal_for_key_hash(&persistora_auth::hash_key(&key))
         .await
         .expect("lookup")
         .expect("principal");

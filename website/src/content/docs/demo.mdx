@@ -1,12 +1,12 @@
 ---
 title: "Product demo: AI agents that remember correctly"
-description: Two agents learn contradictory facts about a customer. Cognivex flags the conflict, an operator resolves it in Studio, and history, context, graph and audit reflect it. Real screenshots from CI.
+description: Two agents learn contradictory facts about a customer. Persistora flags the conflict, an operator resolves it in Studio, and history, context, graph and audit reflect it. Real screenshots from CI.
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import Shot from "../../components/Shot.astro";
 
-Two agents learn contradictory facts about a customer. Cognivex does not guess: it flags
+Two agents learn contradictory facts about a customer. Persistora does not guess: it flags
 the conflict, an operator resolves it in Studio, history is kept, and every later answer,
 timeline, context and graph reflects the resolution. Private memories stay private
 throughout.
@@ -21,8 +21,8 @@ synthetic.**
 ## Run it yourself
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
-bash scripts/quickstart.sh      # PostgreSQL + Cognivex + Studio, then seeds this scenario
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+bash scripts/quickstart.sh      # PostgreSQL + Persistora + Studio, then seeds this scenario
 ```
 
 Open `http://127.0.0.1:3000` and sign in with the **admin** key the seed printed. The seed
@@ -150,5 +150,5 @@ Audit lists `memory.supersede`. A **reader** agent opening the private note's UR
   embeddings: the demo uses the offline `hash` embedding provider. See
   [benchmarks](../benchmarks/) for measured numbers and their limits.
 
-Source: [DEMO.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEMO.md) ·
-[demo.spec.ts](https://github.com/vsakati6691/COGNIVEX/blob/main/studio/e2e/demo.spec.ts).
+Source: [DEMO.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEMO.md) ·
+[demo.spec.ts](https://github.com/persistora-labs/persistora-db/blob/main/studio/e2e/demo.spec.ts).

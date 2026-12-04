@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cognivex DB demo: a support agent with persistent, versioned memory.
+"""Persistora DB demo: a support agent with persistent, versioned memory.
 
 Phases (run `seed`, restart the server, then run `recall` to prove persistence):
 
@@ -8,11 +8,11 @@ Phases (run `seed`, restart the server, then run `recall` to prove persistence):
   python examples/agent_demo.py all      # both phases without a restart
 
 Environment:
-  COGNIVEX_URL           server URL (default http://127.0.0.1:8080)
-  COGNIVEX_ADMIN_TOKEN   operator token, used once to create the demo tenant
-  COGNIVEX_DEMO_STATE    where to keep the demo agent key (default ./.cognivex-demo-state.json)
+  PERSISTORA_URL           server URL (default http://127.0.0.1:8080)
+  PERSISTORA_ADMIN_TOKEN   operator token, used once to create the demo tenant
+  PERSISTORA_DEMO_STATE    where to keep the demo agent key (default ./.persistora-demo-state.json)
 
-The demo works fully offline: run the server with COGNIVEX_EMBEDDING_PROVIDER=hash
+The demo works fully offline: run the server with PERSISTORA_EMBEDDING_PROVIDER=hash
 (or supply your own embedding model). Exits non-zero if any check fails.
 """
 
@@ -24,10 +24,10 @@ import uuid
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk", "python"))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-STATE = os.environ.get("COGNIVEX_DEMO_STATE", ".cognivex-demo-state.json")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+STATE = os.environ.get("PERSISTORA_DEMO_STATE", ".persistora-demo-state.json")
 
 
 def say(msg):
@@ -52,16 +52,16 @@ def wait_ready(db, seconds=60):
 
 
 def seed():
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("COGNIVEX_ADMIN_TOKEN is required for the seed phase")
-    op = Cognivex(URL, admin_token=token)
+        sys.exit("PERSISTORA_ADMIN_TOKEN is required for the seed phase")
+    op = Persistora(URL, admin_token=token)
     wait_ready(op)
     print("== seed: bootstrap identities")
     tenant = op.create_tenant(f"demo-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(URL, api_key=tenant["api_key"])
+    admin = Persistora(URL, api_key=tenant["api_key"])
     agent = admin.agents.create("support-agent", role="writer")
-    db = Cognivex(URL, api_key=agent["api_key"])
+    db = Persistora(URL, api_key=agent["api_key"])
     say(f"tenant {tenant['tenant_id']} / agent {agent['agent']['id']} (key shown once, stored in {STATE})")
 
     print("== seed: the agent learns from a conversation")
@@ -105,7 +105,7 @@ def seed():
 def recall():
     with open(STATE, encoding="utf-8") as f:
         st = json.load(f)
-    db = Cognivex(URL, api_key=st["api_key"])
+    db = Persistora(URL, api_key=st["api_key"])
     wait_ready(db)
     me = db.agents.me()
     print(f"== recall as agent '{me['name']}' (state survived the restart)")
@@ -135,9 +135,9 @@ def recall():
     check(len(steps) == 1, "procedural memory retrieved by type")
 
     try:
-        Cognivex(URL, api_key="cvx_" + "0" * 64).agents.me()
+        Persistora(URL, api_key="cvx_" + "0" * 64).agents.me()
         check(False, "invalid key rejected")
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == 401, "invalid key rejected with 401")
     print("recall complete: all checks passed")
 

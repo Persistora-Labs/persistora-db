@@ -1,23 +1,23 @@
 ---
 title: Contributing
-description: How to contribute to Cognivex — workflow, checks to run before pushing, engineering invariants, conventional commits and branch protection.
+description: How to contribute to Persistora — workflow, checks to run before pushing, engineering invariants, conventional commits and branch protection.
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-Cognivex is Apache-2.0 licensed; by contributing you agree your contribution is licensed
+Persistora is Apache-2.0 licensed; by contributing you agree your contribution is licensed
 under the same terms (inbound = outbound). Participation is governed by the
-[Code of Conduct](https://github.com/vsakati6691/COGNIVEX/blob/main/CODE_OF_CONDUCT.md).
+[Code of Conduct](https://github.com/persistora-labs/persistora-db/blob/main/CODE_OF_CONDUCT.md).
 
 ## Workflow
 
 <Steps>
 
-1. Open an [issue](https://github.com/vsakati6691/COGNIVEX/issues) (or comment on one)
+1. Open an [issue](https://github.com/persistora-labs/persistora-db/issues) (or comment on one)
    describing the problem or proposal. Larger design changes come with an ADR in `docs/adr/`.
 2. Fork, branch from `main` (`feat/...`, `fix/...`), keep changes small and independently reviewable.
 3. Follow the invariants and the task template in
-   [AGENTS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/AGENTS.md), the
+   [AGENTS.md](https://github.com/persistora-labs/persistora-db/blob/main/AGENTS.md), the
    engineering contract for every human and AI contributor.
 4. Use conventional commit messages: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`,
    `perf:`, `ci:`, `security:`.
@@ -49,12 +49,12 @@ under the same terms (inbound = outbound). Participation is governed by the
 - Never claim tests passed, benchmarks, ACID, zero data loss or production readiness
   without executed evidence; record evidence in `docs/DEVELOPMENT_STATUS.md`.
 - After changing routes or wire types, regenerate `docs/api/openapi.json`
-  (`cargo run -p cognivex-server -- openapi > docs/api/openapi.json`); CI diffs it. The
+  (`cargo run -p persistora-server -- openapi > docs/api/openapi.json`); CI diffs it. The
   [API reference](../api/) on this site is generated from that file.
 
 ## This website
 
-The site lives in [`website/`](https://github.com/vsakati6691/COGNIVEX/tree/main/website)
+The site lives in [`website/`](https://github.com/persistora-labs/persistora-db/tree/main/website)
 (Astro + Starlight, static output). Preview it with `cd website && npm ci && npm run dev`.
 Every page has an "Edit page" link. Keep the rules of the rest of the project: every
 number must come from `docs/BENCHMARKS.md` or `docs/DEVELOPMENT_STATUS.md` with its
@@ -64,10 +64,10 @@ caveat, and planned features carry the Planned badge.
 
 `main` is protected by two rulesets: required CI jobs and history protection (no force
 push or deletion, no bypass), and pull-request review with one approval and resolved
-conversations. Details: [CONTRIBUTING.md](https://github.com/vsakati6691/COGNIVEX/blob/main/CONTRIBUTING.md).
+conversations. Details: [CONTRIBUTING.md](https://github.com/persistora-labs/persistora-db/blob/main/CONTRIBUTING.md).
 
 <Aside type="caution" title="Security issues">
 Report vulnerabilities privately through
-[GitHub Security Advisories](https://github.com/vsakati6691/COGNIVEX/security/advisories/new),
+[GitHub Security Advisories](https://github.com/persistora-labs/persistora-db/security/advisories/new),
 not public issues. See [Security](../security/).
 </Aside>

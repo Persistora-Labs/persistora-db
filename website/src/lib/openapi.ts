@@ -1,5 +1,5 @@
 // Reads the repository's OpenAPI document (docs/api/openapi.json, generated from the
-// server code by `cognivex-server openapi`) at build time and turns it into plain data
+// server code by `persistora-server openapi`) at build time and turns it into plain data
 // for the API reference page. Nothing is hand-copied: the page always matches the file.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -100,7 +100,7 @@ function responseType(resp: Json): TypeRef[] {
 
 export function loadSpec(): ApiSpec {
   const sourcePath =
-    process.env.COGNIVEX_OPENAPI_PATH || resolve(process.cwd(), "..", "docs", "api", "openapi.json");
+    process.env.PERSISTORA_OPENAPI_PATH || resolve(process.cwd(), "..", "docs", "api", "openapi.json");
   const doc: Json = JSON.parse(readFileSync(sourcePath, "utf8"));
 
   const tagOrder: { name: string; description?: string }[] = (doc.tags ?? []).map((t: Json) => ({

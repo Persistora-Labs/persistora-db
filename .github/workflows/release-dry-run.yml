@@ -81,7 +81,7 @@ jobs:
             dockerfile: studio/Dockerfile
     runs-on: ${{ matrix.runner }}
     env:
-      REF: cognivex-${{ matrix.component }}:dryrun-${{ matrix.arch }}
+      REF: persistora-${{ matrix.component }}:dryrun-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,7 +97,7 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           # Same build args as release.yml; loaded locally instead of pushed by digest.
           build-args: |
-            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            PERSISTORA_GIT_COMMIT=${{ github.sha }}
             VERSION=${{ needs.meta.outputs.version }}
             BUILD_DATE=${{ steps.date.outputs.created }}
           push: false
@@ -118,9 +118,9 @@ jobs:
           test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$REF")" = "$SHA"
           test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$REF")" = "$VERSION"
           run() { docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$@"; }
-          run --entrypoint cognivex-server "$REF" --version | tee version.txt
+          run --entrypoint persistora-server "$REF" --version | tee version.txt
           grep -q "$SHA" version.txt
-          for b in cognivex-server cognivex cognivex-mcp; do
+          for b in persistora-server persistora persistora-mcp; do
             run --entrypoint "$b" "$REF" --version
             run --entrypoint "$b" "$REF" --help > /dev/null
           done
@@ -173,23 +173,23 @@ jobs:
         run: |
           set -eu
           tmp=$(mktemp -d)
-          cp -r charts/cognivex "$tmp/"
+          cp -r charts/persistora-db "$tmp/"
           d="sha256:$(printf 'dry-run' | sha256sum | cut -d' ' -f1)"
           sd="sha256:$(printf 'dry-run-studio' | sha256sum | cut -d' ' -f1)"
           # The same script release.yml runs ("Pin both released image digests").
-          bash scripts/ci/pin-chart-digests.sh "$tmp/cognivex/values.yaml" "$d" "$sd"
-          helm template t "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml --set studio.enabled=true > pinned.yaml
-          grep -q "image: \"ghcr.io/vsakati6691/cognivex:${V}@$d\"" pinned.yaml
-          grep -q "image: \"ghcr.io/vsakati6691/cognivex-studio:${V}@$sd\"" pinned.yaml
-          helm lint --strict "$tmp/cognivex" -f charts/cognivex/examples/values-local.yaml
+          bash scripts/ci/pin-chart-digests.sh "$tmp/persistora-db/values.yaml" "$d" "$sd"
+          helm template t "$tmp/persistora-db" -f charts/persistora-db/examples/values-local.yaml --set studio.enabled=true > pinned.yaml
+          grep -q "image: \"ghcr.io/persistora-labs/persistora-db:${V}@$d\"" pinned.yaml
+          grep -q "image: \"ghcr.io/persistora-labs/persistora-studio:${V}@$sd\"" pinned.yaml
+          helm lint --strict "$tmp/persistora-db" -f charts/persistora-db/examples/values-local.yaml
       - name: Lint and package (as release.yml does)
         env:
           V: ${{ needs.meta.outputs.version }}
         run: |
           set -eu
-          helm lint --strict charts/cognivex -f charts/cognivex/examples/values-local.yaml
-          helm package charts/cognivex -d dist
-          tgz="dist/cognivex-${V}.tgz"
+          helm lint --strict charts/persistora-db -f charts/persistora-db/examples/values-local.yaml
+          helm package charts/persistora-db -d dist
+          tgz="dist/persistora-db-${V}.tgz"
           test -f "$tgz"
           test "$(helm show chart "$tgz" | sed -n 's/^version: *//p')" = "$V"
           # Test-only files stay out of the published chart.
@@ -239,11 +239,11 @@ jobs:
       - name: Kind end-to-end against the packaged chart (all steps, Studio and browser tests)
         env:
           SKIP_BUILD: "1"
-          IMAGE_REPO: cognivex-server
+          IMAGE_REPO: persistora-server
           IMAGE_TAG: dryrun-amd64
-          STUDIO_IMAGE: cognivex-studio:dryrun-amd64
+          STUDIO_IMAGE: persistora-studio:dryrun-amd64
           STUDIO_PLAYWRIGHT: "1"
-          CHART: artifacts/cognivex-${{ needs.meta.outputs.version }}.tgz
+          CHART: artifacts/persistora-db-${{ needs.meta.outputs.version }}.tgz
         run: bash scripts/k8s-e2e.sh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

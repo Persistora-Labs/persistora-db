@@ -1,4 +1,22 @@
-# Handover (Phase 9, 2026-12-03)
+# Handover (rebrand, 2026-12-04)
+
+## Now: Cognivex DB → Persistora DB
+
+- The product is **Persistora DB** by **Persistora Labs**. The rename is on branch
+  `chore/persistora-rebranding` (one PR, cut from `main` at `cd9658e`, which includes
+  Phase 10 / PR #38). Read [REBRANDING.md](REBRANDING.md) first: availability findings,
+  old→new names, intentional legacy identifiers, the compatibility layer, the exact
+  org-creation and transfer steps, the `v0.3.0-alpha.1` path, and Pages deployment.
+- **Order matters:** create the `persistora-labs` org and transfer the repository
+  (renaming it to `persistora-db`) **before** merging the rebrand PR. The PR's links,
+  release guard and cosign identities assume the new location.
+- **Never rename** database roles, RLS settings, migrations, stored keys or hash domain
+  separators (AGENTS.md invariant 30). `COGNIVEX_*` variables keep working through
+  `persistora_core::compat`.
+- Nothing is transferred, tagged or published. The org `persistora-labs` does not exist
+  yet. The website is not deployed.
+
+## Earlier state (Phase 9, 2026-12-03)
 
 One page for whoever picks this up next, human or agent. The rules are in
 [AGENTS.md](../AGENTS.md), the evidence is in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md),
@@ -7,12 +25,12 @@ and releases are in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 ## Where things are
 
 - **`main`** is `f938229` (Phase 8, PR #33). CI is green:
-  [47257193118](https://github.com/vsakati6691/COGNIVEX/actions/runs/47257193118).
+  [47257193118](https://github.com/persistora-labs/persistora-db/actions/runs/47257193118).
   Nothing is tagged or published.
 - **Release:** `v0.3.0-alpha.1` is not tagged yet. The recommended commit is `79906f0`
   (Phase 7). It needs a `release/v0.3` branch and a dry run on that exact SHA, and
   only the maintainer does that. Exact commands: RELEASE_CHECKLIST.md §0.
-- **Phase 9** is one PR, [#36](https://github.com/vsakati6691/COGNIVEX/pull/36), from
+- **Phase 9** is one PR, [#36](https://github.com/persistora-labs/persistora-db/pull/36), from
   `phase9/combined`. The step PRs #34 and #35 were closed unmerged. Their branches, and
   `feat/agent-platform`, `feat/data-import-export` and `feat/cli-snapshots`, are kept
   for reference. Agents never merge.
@@ -21,10 +39,10 @@ and releases are in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 | Piece | Where | Tests |
 |---|---|---|
-| Memory snapshots | ADR 0015, docs/SNAPSHOTS.md, `crates/cognivex-storage/src/snapshots.rs`, migration `20261209000001` | `tests/integration/snapshots.rs` (6 DB tests, CI) and core validation unit tests |
-| MCP tools for batch, segments, SQL subset, events, consolidation, lifecycle, snapshots | `crates/cognivex-mcp/src/extended.rs`, docs/INTEGRATIONS.md#mcp-tools | 12 unit tests; `tests/e2e/mcp_smoke.py` against a real server (CI `integration`) |
-| Flagship five-agent app | `examples/cognivex-agent-platform/` | 14 offline unit tests and a full run against a real server (CI `live clients`) |
-| JSONL import/export, CLI snapshot commands | docs/IMPORT_EXPORT.md, `crates/cognivex-core/src/portable.rs`, `crates/cognivex-cli` | 2 unit tests; export → import → re-import → re-export round trip in `scripts/e2e.sh` (CI `integration`) |
+| Memory snapshots | ADR 0015, docs/SNAPSHOTS.md, `crates/persistora-storage/src/snapshots.rs`, migration `20261209000001` | `tests/integration/snapshots.rs` (6 DB tests, CI) and core validation unit tests |
+| MCP tools for batch, segments, SQL subset, events, consolidation, lifecycle, snapshots | `crates/persistora-mcp/src/extended.rs`, docs/INTEGRATIONS.md#mcp-tools | 12 unit tests; `tests/e2e/mcp_smoke.py` against a real server (CI `integration`) |
+| Flagship five-agent app | `examples/persistora-agent-platform/` | 14 offline unit tests and a full run against a real server (CI `live clients`) |
+| JSONL import/export, CLI snapshot commands | docs/IMPORT_EXPORT.md, `crates/persistora-core/src/portable.rs`, `crates/persistora-cli` | 2 unit tests; export → import → re-import → re-export round trip in `scripts/e2e.sh` (CI `integration`) |
 | Test entrypoint, dev container | `scripts/test.sh`, `.devcontainer/` | `quick` tier run locally; `db` tier untested locally (no Docker on the dev machine) |
 
 ## Build and test
@@ -59,7 +77,7 @@ After changing routes or wire types, run `make openapi`, then
 5. Knowledge extraction (P2), retrieval-quality experiments, enterprise operations.
 6. Version history and relations in exports; SDK import/export helpers.
 
-## Next five priorities
+## Next five priorities (rebrand first: REBRANDING.md §7)
 
 1. Get #36 green and reviewed, then merge it (maintainer).
 2. Make the `v0.3.0-alpha.1` decision and run the dry run on `79906f0`

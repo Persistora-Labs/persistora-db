@@ -1,0 +1,20 @@
+apiVersion: v2
+name: persistora-db
+description: >-
+  Persistora DB — AI-native agent memory database (REST API + MCP) on PostgreSQL with
+  pgvector. Deploys the stateless API tier; PostgreSQL is provided separately
+  (external/managed, an operator such as CloudNativePG, or a demo instance).
+type: application
+version: 0.3.0-alpha.1
+appVersion: "0.3.0-alpha.1"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/persistora-labs/persistora-db
+sources:
+  - https://github.com/persistora-labs/persistora-db
+keywords: [ai, agents, memory, postgresql, pgvector, vector-search, mcp]
+maintainers:
+  - name: Persistora DB contributors
+    url: https://github.com/persistora-labs/persistora-db
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/prerelease: "true"

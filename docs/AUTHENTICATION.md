@@ -3,33 +3,33 @@
 Status: API keys since v0.1. OIDC / OAuth 2.0 bearer tokens are new in Phase 10
 (experimental during v0.4 development). Design: [ADR 0016](adr/0016-oidc-resource-server.md).
 
-Cognivex authenticates **agents**. Every request runs as exactly one agent of one tenant,
+Persistora authenticates **agents**. Every request runs as exactly one agent of one tenant,
 with that agent's role, rate limit, query budget and audit identity. There are two ways to
 present that identity, and both use `Authorization: Bearer ...`:
 
 | Credential | Issued by | Maps to an agent by |
 |---|---|---|
-| Agent API key `cvx_...` | Cognivex (`POST /v1/agents`, key rotation) | its SHA-256 hash in `api_keys` |
+| Agent API key `cvx_...` | Persistora (`POST /v1/agents`, key rotation) | its SHA-256 hash in `api_keys` |
 | JWT access token | your identity provider (Keycloak, Entra ID, Okta, Auth0, ...) | an admin-created **identity binding** of (issuer, subject) |
 
 API keys always work. OIDC is **off by default**; nothing changes until an operator sets
-`COGNIVEX_OIDC_CONFIG`.
+`PERSISTORA_OIDC_CONFIG`.
 
-## What Cognivex is, and is not
+## What Persistora is, and is not
 
-- Cognivex is an OAuth 2.0 **resource server**. It validates access tokens that your
+- Persistora is an OAuth 2.0 **resource server**. It validates access tokens that your
   authorization server issued. It never issues, refreshes, exchanges or introspects tokens,
   has no login page, and runs no authorization server.
 - **Claims never select a tenant or an agent.** A token's `sub` reaches an agent only
   through a binding that a tenant admin created. Claims such as `tenant_id`, `agent_id`,
   `roles` or `groups` are ignored. The tenant is the bound agent's tenant.
-- The agent's role comes from Cognivex (`PATCH /v1/agents/{id}`), not from the token.
+- The agent's role comes from Persistora (`PATCH /v1/agents/{id}`), not from the token.
   Scopes are a gate on top: a token without the required scopes is refused even if the
   agent is an admin.
 
 ## Configure the server
 
-`COGNIVEX_OIDC_CONFIG` holds JSON, inline or as `@/path/to/file.json`:
+`PERSISTORA_OIDC_CONFIG` holds JSON, inline or as `@/path/to/file.json`:
 
 ```json
 {
@@ -37,13 +37,13 @@ API keys always work. OIDC is **off by default**; nothing changes until an opera
     {
       "issuer": "https://login.example.com/realms/agents",
       "jwks_uri": "https://login.example.com/realms/agents/protocol/openid-connect/certs",
-      "audiences": ["https://cognivex.example.com"],
-      "required_scopes": ["cognivex"],
+      "audiences": ["https://persistora.example.com"],
+      "required_scopes": ["persistora"],
       "algorithms": ["RS256", "ES256"],
       "leeway_seconds": 60
     }
   ],
-  "resource": "https://cognivex.example.com",
+  "resource": "https://persistora.example.com",
   "jwks_cache_seconds": 600,
   "jwks_min_refresh_seconds": 30
 }
@@ -53,7 +53,7 @@ API keys always work. OIDC is **off by default**; nothing changes until an opera
 |---|---|---|
 | `issuers[]` | trusted issuers (exact `iss` match) | 1..=16 |
 | `issuer` | the issuer identifier | https URL, ≤512 bytes |
-| `jwks_uri` | where this issuer's signing keys are published; the **only** URL Cognivex fetches (no discovery) | https URL |
+| `jwks_uri` | where this issuer's signing keys are published; the **only** URL Persistora fetches (no discovery) | https URL |
 | `audiences` | accepted `aud` values; at least one must be in the token | 1..=16 |
 | `required_scopes` | every one must be in `scope` (space-separated) or `scp` (array) | may be empty |
 | `algorithms` | accepted `alg` | `RS256`, `ES256`; allowed: `RS256/384/512`, `PS256/384/512`, `ES256`, `ES384`, `EdDSA`. `HS*` and `none` are refused at startup |
@@ -83,20 +83,20 @@ A token is accepted only if all of these hold:
 7. The token has every `required_scopes` entry.
 
 Failures 1–6 answer `401` with
-`WWW-Authenticate: Bearer realm="cognivex", error="invalid_token", resource_metadata="..."`.
+`WWW-Authenticate: Bearer realm="persistora", error="invalid_token", resource_metadata="..."`.
 Failure 7 answers `403` with `error="insufficient_scope", scope="..."`. Error bodies do not
-say which check failed; metrics (`cognivex_auth_failures_total{reason}`) and logs do.
+say which check failed; metrics (`persistora_auth_failures_total{reason}`) and logs do.
 
 ### Signing keys and rotation
 
 - Keys are fetched on first use and cached for `jwks_cache_seconds`.
 - A token whose `kid` is not in the cache triggers one refresh, at most once per
   `jwks_min_refresh_seconds` per issuer, and one fetch at a time (single flight). Random
-  key ids cannot make Cognivex hammer the identity provider.
+  key ids cannot make Persistora hammer the identity provider.
 - If a refresh fails, the last keys stay in use for at most one hour after they were
   fetched; then tokens from that issuer are refused (fail closed) until a fetch succeeds.
 - **Rotation**: publish the new key in the JWKS next to the old one, then start signing
-  with it. Remove the old key when its tokens have expired. Cognivex picks up the new key
+  with it. Remove the old key when its tokens have expired. Persistora picks up the new key
   on the first token that names it.
 
 ### SSRF protection
@@ -114,10 +114,10 @@ A tenant admin binds an identity to one of the tenant's agents. The issuer must 
 server's configuration (`400 issuer_not_trusted` otherwise):
 
 ```bash
-cognivex agent bind-identity <agent-id> \
+persistora agent bind-identity <agent-id> \
   --issuer https://login.example.com/realms/agents --subject 5f1c...e2
-cognivex agent identities <agent-id>
-cognivex agent revoke-identity <agent-id> <identity-id>
+persistora agent identities <agent-id>
+persistora agent revoke-identity <agent-id> <identity-id>
 ```
 
 REST: `POST /v1/agents/{id}/identities` `{"issuer", "subject"}`,
@@ -142,11 +142,11 @@ With `resource` set, `GET /.well-known/oauth-protected-resource` (no authenticat
 returns:
 
 ```json
-{"resource": "https://cognivex.example.com",
+{"resource": "https://persistora.example.com",
  "authorization_servers": ["https://login.example.com/realms/agents"],
  "bearer_methods_supported": ["header"],
- "scopes_supported": ["cognivex"],
- "resource_name": "Cognivex DB"}
+ "scopes_supported": ["persistora"],
+ "resource_name": "Persistora DB"}
 ```
 
 and every `401` names it in `resource_metadata`. Without `resource` the endpoint is `404`.
@@ -170,45 +170,45 @@ attributed to any tenant. Binding changes are audited as
 
 ## MCP over Streamable HTTP with OAuth
 
-`cognivex-mcp --http` can act as an OAuth protected resource for MCP clients that expect
+`persistora-mcp --http` can act as an OAuth protected resource for MCP clients that expect
 the MCP authorization flow:
 
 ```bash
-COGNIVEX_URL=https://cognivex.example.com \
-COGNIVEX_MCP_RESOURCE=https://mcp.example.com/mcp \
-COGNIVEX_MCP_AUTHORIZATION_SERVERS=https://login.example.com/realms/agents \
-COGNIVEX_MCP_SCOPES=cognivex \
-COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true \
-cognivex-mcp --http 0.0.0.0:8765    # behind a TLS-terminating proxy
+PERSISTORA_URL=https://persistora.example.com \
+PERSISTORA_MCP_RESOURCE=https://mcp.example.com/mcp \
+PERSISTORA_MCP_AUTHORIZATION_SERVERS=https://login.example.com/realms/agents \
+PERSISTORA_MCP_SCOPES=persistora \
+PERSISTORA_MCP_ALLOW_NON_LOOPBACK=true \
+persistora-mcp --http 0.0.0.0:8765    # behind a TLS-terminating proxy
 ```
 
 - `GET /.well-known/oauth-protected-resource/mcp` (and without `/mcp`) serves RFC 9728
   metadata for the MCP resource.
 - A request without a credential gets `401` with
-  `WWW-Authenticate: Bearer realm="cognivex-mcp", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"`;
+  `WWW-Authenticate: Bearer realm="persistora-mcp", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"`;
   the client discovers the authorization server from there and obtains a token itself.
 - Each credential is checked with the API (`GET /v1/agents/me`) before the request is
   served: a rejection is `401 invalid_token`, a scope failure `403 insufficient_scope`, an
   unreachable API `503`. Acceptances are cached for 30 s as SHA-256 digests; every tool call
   is still authorized by the API.
 - **Audience.** Tokens for MCP name the MCP resource as their audience. Add it to the
-  issuer's `audiences` in the API's `COGNIVEX_OIDC_CONFIG`
-  (`["https://cognivex.example.com", "https://mcp.example.com/mcp"]`). The adapter forwards
+  issuer's `audiences` in the API's `PERSISTORA_OIDC_CONFIG`
+  (`["https://persistora.example.com", "https://mcp.example.com/mcp"]`). The adapter forwards
   the token to the API it fronts, and the API performs every check above. The adapter and
   the API are one protected resource split across two processes; ADR 0016 explains why
   this is not the "token passthrough" that the MCP specification forbids, and when to
   prefer separate audiences.
-- Agent API keys keep working in this mode. Without `COGNIVEX_MCP_RESOURCE` the adapter
+- Agent API keys keep working in this mode. Without `PERSISTORA_MCP_RESOURCE` the adapter
   behaves as before (API keys, plain `Bearer` challenge, no metadata).
 
 ## Operations checklist
 
-- Use a dedicated scope (for example `cognivex`) and audience for Cognivex.
-- Keep token lifetimes short (minutes); Cognivex does not check revocation at the IdP.
+- Use a dedicated scope (for example `persistora`) and audience for Persistora.
+- Keep token lifetimes short (minutes); Persistora does not check revocation at the IdP.
   Revoke the **binding** (or disable the agent) for immediate effect.
-- Watch `cognivex_auth_failures_total{reason=~"jwt_.*"}` and the `auth.oidc` audit
+- Watch `persistora_auth_failures_total{reason=~"jwt_.*"}` and the `auth.oidc` audit
   events. `jwt_keys_unavailable` means the JWKS cannot be fetched.
-- The pre-authentication limiter (`COGNIVEX_AUTH_FAILURES_PER_MINUTE`) counts failed
+- The pre-authentication limiter (`PERSISTORA_AUTH_FAILURES_PER_MINUTE`) counts failed
   tokens like failed API keys.
 
 ## Limitations

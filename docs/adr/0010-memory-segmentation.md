@@ -25,7 +25,7 @@ histories) needs retrieval at turn level. The invariants still apply:
    before. Segments are derived rows in `memory_segments`: offsets, text, approximate
    tokens, the configuration, an optional embedding, and the digest of the content they
    were cut from.
-2. **Pure, deterministic cutting.** `cognivex_core::segmentation::segment` is a pure
+2. **Pure, deterministic cutting.** `persistora_core::segmentation::segment` is a pure
    function of `(content, config)`.
    - Units cover the text exactly.
    - Long units are split at whitespace.

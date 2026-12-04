@@ -12,7 +12,7 @@ binary, and suitable for a later native engine.
 
 Rust (edition 2024) with Tokio (async runtime), Axum (HTTP), sqlx (PostgreSQL driver with
 embedded migrations), utoipa (OpenAPI generated from code), tracing (logs), prometheus
-(metrics), clap (CLIs), proptest (property tests). Workspace split: `cognivex-core`
+(metrics), clap (CLIs), proptest (property tests). Workspace split: `persistora-core`
 (pure types, validation, ranking — no I/O), `-auth`, `-storage`, `-server`, `-client`,
 `-cli`, `-mcp`, plus a `tests` crate. Dependencies are license-checked with cargo-deny.
 

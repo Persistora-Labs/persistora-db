@@ -1,7 +1,7 @@
-// Minimal direct API helpers for test setup (the app itself uses @cognivex/sdk).
+// Minimal direct API helpers for test setup (the app itself uses @persistora-labs/sdk).
 // Test credentials live in process.env for this run only; they are never written to
 // files, reports or screenshots.
-export const API = process.env.COGNIVEX_TEST_URL ?? "http://127.0.0.1:8080";
+export const API = process.env.PERSISTORA_TEST_URL ?? "http://127.0.0.1:8080";
 
 export async function call<T>(key: string, method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(`${API}${path}`, {

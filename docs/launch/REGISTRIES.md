@@ -1,4 +1,4 @@
-# Registry listings: Artifact Hub (Helm chart) and the MCP Registry (`cognivex-mcp`)
+# Registry listings: Artifact Hub (Helm chart) and the MCP Registry (`persistora-mcp`)
 
 Status: instructions for the maintainer, 2026-12-02. **Nothing has been registered,
 submitted or published**, and no account was created. Every step below is a manual
@@ -30,7 +30,7 @@ recognizes cosign signatures on OCI charts. Do not promise either.
 
 ### 1.2 Proposed `Chart.yaml` annotations (not applied)
 
-`charts/cognivex/Chart.yaml` is owned by the release work and was **not** changed here.
+`charts/persistora-db/Chart.yaml` is owned by the release work and was **not** changed here.
 Proposed replacement for its `annotations:` block (keep the two existing keys):
 
 ```yaml
@@ -40,29 +40,29 @@ annotations:
   artifacthub.io/category: database
   artifacthub.io/links: |
     - name: Documentation
-      url: https://github.com/vsakati6691/COGNIVEX/blob/main/docs/deployment/KUBERNETES.md
+      url: https://github.com/persistora-labs/persistora-db/blob/main/docs/deployment/KUBERNETES.md
     - name: Chart README
-      url: https://github.com/vsakati6691/COGNIVEX/blob/main/charts/cognivex/README.md
+      url: https://github.com/persistora-labs/persistora-db/blob/main/charts/persistora-db/README.md
     - name: support
-      url: https://github.com/vsakati6691/COGNIVEX/issues
+      url: https://github.com/persistora-labs/persistora-db/issues
     - name: Security policy
-      url: https://github.com/vsakati6691/COGNIVEX/security/policy
+      url: https://github.com/persistora-labs/persistora-db/security/policy
   artifacthub.io/images: |
-    - name: cognivex
-      image: ghcr.io/vsakati6691/cognivex:0.3.0-alpha.1
+    - name: persistora
+      image: ghcr.io/persistora-labs/persistora-db:0.3.0-alpha.1
       platforms:
         - linux/amd64
         - linux/arm64
-    - name: cognivex-studio
-      image: ghcr.io/vsakati6691/cognivex-studio:0.3.0-alpha.1
+    - name: persistora-studio
+      image: ghcr.io/persistora-labs/persistora-studio:0.3.0-alpha.1
       platforms:
         - linux/amd64
         - linux/arm64
   artifacthub.io/screenshots: |
     - title: Conflict resolution in Studio
-      url: https://raw.githubusercontent.com/vsakati6691/COGNIVEX/v0.3.0-alpha.1/docs/images/studio/05-conflict-assessment.png
+      url: https://raw.githubusercontent.com/persistora-labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/05-conflict-assessment.png
     - title: Fact timeline
-      url: https://raw.githubusercontent.com/vsakati6691/COGNIVEX/v0.3.0-alpha.1/docs/images/studio/07-fact-timeline.png
+      url: https://raw.githubusercontent.com/persistora-labs/persistora-db/v0.3.0-alpha.1/docs/images/studio/07-fact-timeline.png
   artifacthub.io/changes: |
     - kind: added
       description: Memory intelligence (structured facts, deterministic conflicts, supersession, relationships, context compilation)
@@ -87,15 +87,15 @@ Notes for whoever applies it:
 
 ### 1.3 Steps (maintainer only)
 
-1. Prerequisites: the tag exists; `helm pull oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1` works **without** credentials (anonymous pull, as the `verify` job of `release.yml` checks).
+1. Prerequisites: the tag exists; `helm pull oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1` works **without** credentials (anonymous pull, as the `verify` job of `release.yml` checks).
 2. Sign in to <https://artifacthub.io> with the account that will own the listing
    (the maintainer creates it; agents never do).
-3. Control panel → Repositories → Add: kind **Helm charts**, name `cognivex`, URL
-   `oci://ghcr.io/vsakati6691/charts/cognivex`. Optionally create an organization first
+3. Control panel → Repositories → Add: kind **Helm charts**, name `persistora`, URL
+   `oci://ghcr.io/persistora-labs/charts/persistora-db`. Optionally create an organization first
    and add the repository to it.
 4. Copy the repository ID from the repository card.
 5. Create `artifacthub-repo.yml` (suggested location in the repository:
-   `charts/cognivex/artifacthub-repo.yml`, so it is versioned with the chart):
+   `charts/persistora-db/artifacthub-repo.yml`, so it is versioned with the chart):
 
    ```yaml
    repositoryID: <repository ID from step 4>
@@ -109,9 +109,9 @@ Notes for whoever applies it:
 6. Push it next to the chart (needs `oras` and a GHCR login with `write:packages`):
 
    ```bash
-   oras push ghcr.io/vsakati6691/charts/cognivex:artifacthub.io \
+   oras push ghcr.io/persistora-labs/charts/persistora-db:artifacthub.io \
      --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
-     charts/cognivex/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+     charts/persistora-db/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
    ```
 
    The `artifacthub.io` tag is not semver, so Helm ignores it. It must also be publicly
@@ -123,7 +123,7 @@ Notes for whoever applies it:
 
 ---
 
-## 2. MCP Registry submission for `cognivex-mcp`
+## 2. MCP Registry submission for `persistora-mcp`
 
 ### 2.1 Requirements (verified 2026-12-02)
 
@@ -154,51 +154,51 @@ API `https://registry.modelcontextprotocol.io/v0.1/servers`.
 
 | Option | Work needed | Assessment |
 |---|---|---|
-| **A. Dedicated OCI image `ghcr.io/vsakati6691/cognivex-mcp`** (recommended) | A small image target with `ENTRYPOINT ["/usr/local/bin/cognivex-mcp"]` and `LABEL io.modelcontextprotocol.server.name="io.github.vsakati6691/cognivex"`, built from the existing build stage and published, signed and scanned by `release.yml` like the other images | Reuses the signed multi-arch pipeline; users need only Docker |
-| A'. Label the existing server image and override the entrypoint | `LABEL …server.name` on `ghcr.io/vsakati6691/cognivex`, plus `runtimeArguments` `--entrypoint cognivex-mcp` | Works on paper, but labels the server image as an MCP server and relies on every client honouring the entrypoint argument. Not recommended |
-| B. `cargo` on crates.io | Publish `cognivex-core`, `cognivex-client` and `cognivex-mcp` to crates.io (names not checked); visible `mcp-name: io.github.vsakati6691/cognivex` line in the crate README | Users need a Rust toolchain; three crates to maintain on crates.io |
+| **A. Dedicated OCI image `ghcr.io/persistora-labs/persistora-mcp`** (recommended) | A small image target with `ENTRYPOINT ["/usr/local/bin/persistora-mcp"]` and `LABEL io.modelcontextprotocol.server.name="io.github.persistora-labs/persistora-db"`, built from the existing build stage and published, signed and scanned by `release.yml` like the other images | Reuses the signed multi-arch pipeline; users need only Docker |
+| A'. Label the existing server image and override the entrypoint | `LABEL …server.name` on `ghcr.io/persistora-labs/persistora-db`, plus `runtimeArguments` `--entrypoint persistora-mcp` | Works on paper, but labels the server image as an MCP server and relies on every client honouring the entrypoint argument. Not recommended |
+| B. `cargo` on crates.io | Publish `persistora-core`, `persistora-client` and `persistora-mcp` to crates.io (names not checked); visible `mcp-name: io.github.persistora-labs/persistora-db` line in the crate README | Users need a Rust toolchain; three crates to maintain on crates.io |
 | C. `mcpb` bundle | Per-platform binaries and an MCPB manifest attached to GitHub releases | `release.yml` publishes no binaries today; most work |
 
 `npm` and `pypi` do not fit a Rust binary unless a wrapper package is added; not proposed.
 
 ### 2.3 Proposed `server.json` (option A; not committed)
 
-Suggested location: `crates/cognivex-mcp/server.json` (outside this change, because
+Suggested location: `crates/persistora-mcp/server.json` (outside this change, because
 `crates/` is owned by other work). Validate it with `mcp-publisher` before publishing.
 
 ```json
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.vsakati6691/cognivex",
-  "title": "Cognivex",
+  "name": "io.github.persistora-labs/persistora-db",
+  "title": "Persistora",
   "description": "Governed memory for AI agents: facts with history, conflict checks, context. Alpha.",
   "version": "0.3.0-alpha.1",
-  "websiteUrl": "https://github.com/vsakati6691/COGNIVEX",
+  "websiteUrl": "https://github.com/persistora-labs/persistora-db",
   "repository": {
-    "url": "https://github.com/vsakati6691/COGNIVEX",
+    "url": "https://github.com/persistora-labs/persistora-db",
     "source": "github",
-    "subfolder": "crates/cognivex-mcp"
+    "subfolder": "crates/persistora-mcp"
   },
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/vsakati6691/cognivex-mcp:0.3.0-alpha.1",
+      "identifier": "ghcr.io/persistora-labs/persistora-mcp:0.3.0-alpha.1",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {
-          "name": "COGNIVEX_URL",
-          "description": "Cognivex server URL reachable from inside the container (127.0.0.1 is the container itself)",
+          "name": "PERSISTORA_URL",
+          "description": "Persistora server URL reachable from inside the container (127.0.0.1 is the container itself)",
           "isRequired": true,
           "default": "http://host.docker.internal:8080"
         },
         {
-          "name": "COGNIVEX_API_KEY",
+          "name": "PERSISTORA_API_KEY",
           "description": "API key of the one agent this MCP server acts as (cvx_...)",
           "isRequired": true,
           "isSecret": true
         },
         {
-          "name": "COGNIVEX_MCP_ALLOW_DELETE",
+          "name": "PERSISTORA_MCP_ALLOW_DELETE",
           "description": "Expose memory_delete when set to true",
           "isRequired": false,
           "default": "false",
@@ -215,20 +215,21 @@ that install OCI packages add that themselves, but test it with at least one cli
 
 ### 2.4 Steps (maintainer only)
 
-1. Add the `cognivex-mcp` image (option A) to the Dockerfile and `release.yml`, with the
+1. Add the `persistora-mcp` image (option A) to the Dockerfile and `release.yml`, with the
    label above; keep the non-root user, read-only filesystem and the `--version` smoke
    test. This is a code and release change for its own PR.
-2. Tag and release; make `ghcr.io/vsakati6691/cognivex-mcp` public; check
-   `docker buildx imagetools inspect ghcr.io/vsakati6691/cognivex-mcp:0.3.0-alpha.1`
+2. Tag and release; make `ghcr.io/persistora-labs/persistora-mcp` public; check
+   `docker buildx imagetools inspect ghcr.io/persistora-labs/persistora-mcp:0.3.0-alpha.1`
    shows the label, and that anonymous `docker pull` works.
-3. Test locally with an MCP host (for example `docker run -i --rm -e COGNIVEX_URL -e COGNIVEX_API_KEY ghcr.io/vsakati6691/cognivex-mcp:0.3.0-alpha.1`, `tools/list` returns the eight tools).
+3. Test locally with an MCP host (for example `docker run -i --rm -e PERSISTORA_URL -e PERSISTORA_API_KEY ghcr.io/persistora-labs/persistora-mcp:0.3.0-alpha.1`, `tools/list` returns the eight tools).
 4. Install `mcp-publisher` from a pinned release of `modelcontextprotocol/registry`,
    verifying its sigstore bundle.
 5. `mcp-publisher login github` as `vsakati6691` (device flow; the maintainer enters the
-   code). If the repository moves to an organization, use the org namespace only with
-   the Owner role, via GitHub Actions OIDC.
+   code). The `io.github.persistora-labs/*` namespace requires membership of the
+   `persistora-labs` organization (an owner may need to make the membership public), or
+   GitHub Actions OIDC from `persistora-labs/persistora-db` (docs/REBRANDING.md §4.3).
 6. `mcp-publisher publish` from the directory that holds `server.json`.
-7. Verify: `curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.vsakati6691/cognivex"`.
+7. Verify: `curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.persistora-labs/persistora-db"`.
 8. For later releases, publish a new `version` each time (versions are immutable),
    ideally from `release.yml` with `mcp-publisher login github-oidc`.
 

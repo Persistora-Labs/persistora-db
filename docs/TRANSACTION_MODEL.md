@@ -1,6 +1,6 @@
 # Transaction Model
 
-Cognivex delegates atomicity, isolation, durability and crash recovery to PostgreSQL.
+Persistora delegates atomicity, isolation, durability and crash recovery to PostgreSQL.
 It makes **no ACID or durability claims beyond what PostgreSQL provides and what the
 test suite verifies** (database tests run in CI against PostgreSQL 18 + pgvector; see
 DEVELOPMENT_STATUS.md for the runs).
@@ -83,5 +83,5 @@ chain: `v[i].superseded_at = v[i+1].recorded_at`.
 
 `statement_timeout` = min(agent `query_timeout_ms`, 30 s server cap) per statement →
 `504 query_timeout`. The whole HTTP request is also bounded by
-`COGNIVEX_REQUEST_TIMEOUT_MS` → `503 timeout`; the in-flight transaction is then
+`PERSISTORA_REQUEST_TIMEOUT_MS` → `503 timeout`; the in-flight transaction is then
 dropped and rolled back by PostgreSQL.

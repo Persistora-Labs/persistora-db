@@ -27,7 +27,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIP
 
 ### Slide 1: Title
 
-- **Cognivex**: open-source, governed memory infrastructure for autonomous AI agents.
+- **Persistora**: open-source, governed memory infrastructure for autonomous AI agents.
 - Apache-2.0 · runs on PostgreSQL + pgvector · `v0.3.0-alpha.1` (alpha).
 - *Speaker note:* say "alpha" in the first minute.
 
@@ -46,7 +46,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIP
 - Agent identity is arriving in IAM (Entra Agent ID, AgentCore Identity; §2.23), so data-layer authorization has to work with real agent identities.
 - *No market-size numbers.* We have none that we have verified.
 
-### Slide 4: What Cognivex is
+### Slide 4: What Persistora is
 
 - A memory **service** (REST `/v1`, Python/TypeScript/Rust clients, CLI, MCP server, Studio console) on PostgreSQL.
 - Four memory types, hybrid retrieval with per-result score breakdown, bitemporal history.
@@ -55,7 +55,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIP
 
 ### Slide 5: Demo (3 minutes)
 
-- Two agents disagree → Cognivex flags the conflict → an authorized operator supersedes → history, context, graph and audit all reflect it; a reader cannot see a private note.
+- Two agents disagree → Persistora flags the conflict → an authorized operator supersedes → history, context, graph and audit all reflect it; a reader cannot see a private note.
 - *Run:* [DEMO_SCRIPT.md](DEMO_SCRIPT.md), track A (CI-tested) or track B (terminal).
 - *Backup:* the screenshots in [DEMO.md](../DEMO.md), taken from a CI run.
 
@@ -65,7 +65,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIP
 - Each API call is one PostgreSQL transaction. Memory change, version row and audit event commit together ([TRANSACTION_MODEL.md](../TRANSACTION_MODEL.md)).
 - No external AI service required (`embedding_provider=none`).
 
-### Slide 7: Three reasons to choose Cognivex
+### Slide 7: Three reasons to choose Persistora
 
 | Reason | One-line caveat on the slide |
 |---|---|
@@ -73,18 +73,18 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) · [DEMO_SCRIP
 | R2. Bitemporal facts without a graph database or a mandatory LLM | Valid times are supplied, not extracted from text |
 | R3. Self-hosted, database-enforced per-agent access and audit, Helm-packaged, in open source | Cognee OSS also has dataset ACLs; no external security audit yet |
 
-- *Evidence:* [COMPETITIVE_ANALYSIS.md §9.5](../COMPETITIVE_ANALYSIS.md#95-three-defensible-reasons-to-choose-cognivex).
+- *Evidence:* [COMPETITIVE_ANALYSIS.md §9.5](../COMPETITIVE_ANALYSIS.md#95-three-defensible-reasons-to-choose-persistora).
 
 ### Slide 8: Landscape
 
-- A condensed version of the §9.2 table: rows Mem0 OSS, Mem0 Platform, Zep Cloud, Graphiti, Letta, LangMem, Cognee, Qdrant, pgvector, Cognivex; columns: LLM required, time model, contradictions, access control, Kubernetes packaging.
+- A condensed version of the §9.2 table: rows Mem0 OSS, Mem0 Platform, Zep Cloud, Graphiti, Letta, LangMem, Cognee, Qdrant, pgvector, Persistora; columns: LLM required, time model, contradictions, access control, Kubernetes packaging.
 - Footer: "Sources and check dates: COMPETITIVE_ANALYSIS.md §9.8. Competitor benchmark figures are vendor claims."
-- *Speaker note:* do not put competitor benchmark numbers on this slide. If asked, say they exist (§9.3), are vendor claims, and Cognivex has none.
+- *Speaker note:* do not put competitor benchmark numbers on this slide. If asked, say they exist (§9.3), are vendor claims, and Persistora has none.
 
 ### Slide 9: Where competitors are stronger
 
-- Published QA benchmarks (Mem0, Zep, Letta, Memori; vendor claims). Cognivex has none.
-- LLM extraction from conversations (Mem0, Graphiti, LangMem, Letta, Cognee). Cognivex has none.
+- Published QA benchmarks (Mem0, Zep, Letta, Memori; vendor claims). Persistora has none.
+- LLM extraction from conversations (Mem0, Graphiti, LangMem, Letta, Cognee). Persistora has none.
 - Vector scale and filtered ANN (Qdrant).
 - Managed services (Mem0 Platform, Zep Cloud).
 - *Evidence:* [§9.6](../COMPETITIVE_ANALYSIS.md#96-where-competitors-are-stronger-be-candid).

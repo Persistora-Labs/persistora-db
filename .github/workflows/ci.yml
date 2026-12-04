@@ -51,11 +51,11 @@ jobs:
     env:
       # Production-style roles: migrations run as the owner, tests and the server run as
       # the DML-only runtime role, so RLS and least-privilege grants are really exercised.
-      COGNIVEX_TEST_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_TEST_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_TEST_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_TEST_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_MIGRATION_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -69,14 +69,14 @@ jobs:
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
       - name: Database-backed tests (integration, security, correctness)
-        run: cargo test -p cognivex-tests --no-fail-fast -- --include-ignored
+        run: cargo test -p persistora-tests --no-fail-fast -- --include-ignored
       - name: Build binaries
-        run: cargo build -p cognivex-server -p cognivex-cli -p cognivex-mcp
+        run: cargo build -p persistora-server -p persistora-cli -p persistora-mcp
       - name: End-to-end (demo across restart, CLI, MCP, Python SDK live)
         run: bash scripts/e2e.sh
       - name: OpenAPI document is up to date
         run: |
-          ./target/debug/cognivex-server openapi > /tmp/openapi.json
+          ./target/debug/persistora-server openapi > /tmp/openapi.json
           diff -u docs/api/openapi.json /tmp/openapi.json
 
   supply-chain:
@@ -105,36 +105,36 @@ jobs:
           context: .
           push: false
           load: true
-          tags: cognivex:ci
+          tags: persistora:ci
           build-args: |
-            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            PERSISTORA_GIT_COMMIT=${{ github.sha }}
             VERSION=ci
           cache-from: type=gha,scope=amd64
           cache-to: type=gha,mode=max,scope=amd64
       - name: Smoke-test image (non-root, read-only root FS, no capabilities)
         run: |
           set -eux
-          test "$(docker inspect -f '{{.Config.User}}' cognivex:ci)" = "10001:10001"
-          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' cognivex:ci)" = "${{ github.sha }}"
+          test "$(docker inspect -f '{{.Config.User}}' persistora:ci)" = "10001:10001"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' persistora:ci)" = "${{ github.sha }}"
           run() { docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$@"; }
-          run --entrypoint cognivex-server cognivex:ci --version | tee version.txt
+          run --entrypoint persistora-server persistora:ci --version | tee version.txt
           grep -q "${{ github.sha }}" version.txt
-          run --entrypoint cognivex cognivex:ci --version
-          run --entrypoint cognivex-mcp cognivex:ci --version
+          run --entrypoint persistora persistora:ci --version
+          run --entrypoint persistora-mcp persistora:ci --version
           # --help needs no credentials or database for any binary.
-          for b in cognivex-server cognivex cognivex-mcp; do run --entrypoint "$b" cognivex:ci --help > /dev/null; done
+          for b in persistora-server persistora persistora-mcp; do run --entrypoint "$b" persistora:ci --help > /dev/null; done
           # No shell or package manager in the runtime image.
           # (`! cmd` never trips `set -e`, so negative checks use an explicit exit.)
-          if docker run --rm --entrypoint /bin/sh cognivex:ci -c true; then echo 'FAIL: image has a shell'; exit 1; fi
-          docker image inspect cognivex:ci --format 'size={{.Size}}'
+          if docker run --rm --entrypoint /bin/sh persistora:ci -c true; then echo 'FAIL: image has a shell'; exit 1; fi
+          docker image inspect persistora:ci --format 'size={{.Size}}'
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: cognivex:ci
+          image: persistora:ci
           format: spdx-json
           output-file: sbom.spdx.json
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: cognivex:ci
+          image: persistora:ci
           severity-cutoff: critical
           only-fixed: true
           fail-build: true
@@ -154,9 +154,9 @@ jobs:
           --health-cmd "pg_isready -U postgres -d cognivex"
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
-      COGNIVEX_AUDIT_READS: "true"
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_AUDIT_READS: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -169,18 +169,18 @@ jobs:
           psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
-      - run: cargo build --release -p cognivex-server
+      - run: cargo build --release -p persistora-server
       - name: Migrate as the owner role
-        run: ./target/release/cognivex-server migrate
+        run: ./target/release/persistora-server migrate
         env:
-          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+          PERSISTORA_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       # Smoke test on a shared runner: numbers are not comparable benchmarks.
       # Each run measures vector_strategy auto / approximate (pre-0.3 behaviour) / exact;
       # the clustered run spreads records over 50 agents (2% each) for the multi-agent
       # and selective-filter workloads.
       - name: Run benchmarks (10,000 records, 384-d; clustered + uniform stress)
         run: |
-          ./target/release/cognivex-server serve > server.log 2>&1 &
+          ./target/release/persistora-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
           # Fresh statistics before timing (as the owner role; the app role cannot ANALYZE).
           AL="psql postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex -qc 'ANALYZE memories'"
@@ -188,7 +188,7 @@ jobs:
           python3 benchmarks/run_bench.py --distribution uniform --records 10000 --dim 384 --queries 100 --k 10 --after-load "$AL" --out bench-uniform.json
       - name: Ingestion throughput (single-record API vs batches of 10/50/100/500, same guarantees)
         env:
-          COGNIVEX_MAINT_DATABASE_URL: postgres://postgres:ci-superuser-password@localhost:5432/cognivex
+          PERSISTORA_MAINT_DATABASE_URL: postgres://postgres:ci-superuser-password@localhost:5432/cognivex
         run: |
           python3 benchmarks/batch_ingest.py --records 20000 --workers 8 --out ingest.json | tail -8 | tee -a "$GITHUB_STEP_SUMMARY"
           python3 benchmarks/batch_ingest.py --records 20000 --workers 8 --with-keys --out ingest-keys.json | tail -8 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -213,7 +213,7 @@ jobs:
   # Jobs below are not (yet) required status checks; the five above are (AGENTS.md §6).
 
   benchmark-compare:
-    name: benchmark comparison smoke (Cognivex vs Qdrant, same runner)
+    name: benchmark comparison smoke (Persistora vs Qdrant, same runner)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -231,9 +231,9 @@ jobs:
         image: qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649
         ports: ["6333:6333"]
     env:
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
-      COGNIVEX_AUDIT_READS: "true"
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_AUDIT_READS: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -246,16 +246,16 @@ jobs:
           psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
-      - run: cargo build --release -p cognivex-server
+      - run: cargo build --release -p persistora-server
       - name: Migrate as the owner role
-        run: ./target/release/cognivex-server migrate
+        run: ./target/release/persistora-server migrate
         env:
-          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+          PERSISTORA_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       # Smoke test on one shared runner: same seeded vectors for both systems, run one
       # after the other. Not an authoritative comparison (docs/BENCHMARKS.md rules 4-5).
-      - name: Run Cognivex and Qdrant on the same data
+      - name: Run Persistora and Qdrant on the same data
         run: |
-          ./target/release/cognivex-server serve > server.log 2>&1 &
+          ./target/release/persistora-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6333/readyz && break; sleep 0.5; done
           A="--records 10000 --dim 384 --k 10 --seed 42"
@@ -291,8 +291,8 @@ jobs:
           --health-cmd "pg_isready -U postgres -d cognivex"
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -305,17 +305,17 @@ jobs:
           psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
-      - run: cargo build --release -p cognivex-server
+      - run: cargo build --release -p persistora-server
       - name: Migrate as the owner role
-        run: ./target/release/cognivex-server migrate
+        run: ./target/release/persistora-server migrate
         env:
-          COGNIVEX_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
+          PERSISTORA_DATABASE_URL: postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex
       # Synthetic, labelled fixtures: --strict fails on any access leak or regression.
       # LoCoMo (CC BY-NC 4.0) is downloaded at run time from a pinned commit and
       # checksum, never committed; retrieval-only metrics, no LLM, no embedding provider (keyword + filters).
       - name: Run evaluations
         run: |
-          ./target/release/cognivex-server serve > server.log 2>&1 &
+          ./target/release/persistora-server serve > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
           python3 benchmarks/evaluations/run_evals.py --strict --out evals.json
           # Every retrieval/context strategy on the same data; the default configuration
@@ -344,8 +344,8 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy -p cognivex-server -p cognivex-cli -p cognivex-mcp --all-targets --features cognivex-server/tls,cognivex-cli/tls,cognivex-mcp/tls -- -D warnings
-      - run: cargo test -p cognivex-server -p cognivex-cli -p cognivex-mcp --features cognivex-server/tls,cognivex-cli/tls,cognivex-mcp/tls
+      - run: cargo clippy -p persistora-server -p persistora-cli -p persistora-mcp --all-targets --features persistora-server/tls,persistora-cli/tls,persistora-mcp/tls -- -D warnings
+      - run: cargo test -p persistora-server -p persistora-cli -p persistora-mcp --features persistora-server/tls,persistora-cli/tls,persistora-mcp/tls
 
   container-arm64:
     name: container build (linux/arm64, native)
@@ -358,16 +358,16 @@ jobs:
           context: .
           push: false
           load: true
-          tags: cognivex:ci-arm64
+          tags: persistora:ci-arm64
           build-args: |
-            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            PERSISTORA_GIT_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=arm64
           cache-to: type=gha,mode=max,scope=arm64
       - name: Smoke-test image
         run: |
           set -eux
-          test "$(docker inspect -f '{{.Architecture}}' cognivex:ci-arm64)" = "arm64"
-          docker run --rm --read-only --cap-drop ALL --entrypoint cognivex-server cognivex:ci-arm64 --version
+          test "$(docker inspect -f '{{.Architecture}}' persistora:ci-arm64)" = "arm64"
+          docker run --rm --read-only --cap-drop ALL --entrypoint persistora-server persistora:ci-arm64 --version
 
   helm:
     name: helm lint / template / kubeconform / unittest
@@ -379,19 +379,19 @@ jobs:
       - name: helm lint (every example values file)
         run: |
           set -eux
-          for f in charts/cognivex/examples/values-*.yaml; do
+          for f in charts/persistora-db/examples/values-*.yaml; do
             # helm lint has no --api-versions: lint with the CRD-backed resources off;
             # they are rendered with the CRD APIs and validated by kubeconform below.
-            helm lint --strict charts/cognivex -f "$f"               --set metrics.serviceMonitor.enabled=false --set metrics.prometheusRule.enabled=false
+            helm lint --strict charts/persistora-db -f "$f"               --set metrics.serviceMonitor.enabled=false --set metrics.prometheusRule.enabled=false
           done
       - name: helm unittest
-        run: helm unittest --strict -f 'unittests/*_test.yaml' charts/cognivex
+        run: helm unittest --strict -f 'unittests/*_test.yaml' charts/persistora-db
       - name: Render and validate manifests (Kubernetes 1.30 and 1.33 schemas)
         run: |
           set -eux
           mkdir -p rendered
-          for f in charts/cognivex/examples/values-*.yaml; do
-            helm template cognivex charts/cognivex -n cognivex -f "$f" \
+          for f in charts/persistora-db/examples/values-*.yaml; do
+            helm template persistora charts/persistora-db -n persistora -f "$f" \
               --api-versions monitoring.coreos.com/v1/ServiceMonitor --api-versions monitoring.coreos.com/v1/PrometheusRule > "rendered/$(basename "$f" .yaml).yaml"
           done
           for v in 1.30.0 1.33.0; do
@@ -404,11 +404,11 @@ jobs:
         run: |
           set -eux
           # (`! cmd` never trips `set -e`, so negative checks use an explicit exit.)
-          if helm template x charts/cognivex -f charts/cognivex/examples/values-local.yaml --set notAValue=1 > /dev/null; then
+          if helm template x charts/persistora-db -f charts/persistora-db/examples/values-local.yaml --set notAValue=1 > /dev/null; then
             echo 'FAIL: values schema accepted an unknown key'; exit 1
           fi
-          if grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|COGNIVEX_DATABASE_URL|\$\(COGNIVEX_DB_PASSWORD\)'; then
-            # (The database URL embeds the Kubernetes env reference $(COGNIVEX_DB_PASSWORD),
+          if grep -rniE '(password|token|api[_-]?key)[^:]*:[[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{12,}' rendered/ | grep -viE 'secretKeyRef|existingSecret|key:|name:|PERSISTORA_DATABASE_URL|\$\(PERSISTORA_DB_PASSWORD\)'; then
+            # (The database URL embeds the Kubernetes env reference $(PERSISTORA_DB_PASSWORD),
             # resolved by the kubelet from a Secret: a reference, not a literal.)
             echo 'FAIL: secret-like literal in rendered manifests'; exit 1
           fi
@@ -422,7 +422,7 @@ jobs:
           print("no credentials in ConfigMaps")
           PY
       - name: Package chart
-        run: helm package charts/cognivex -d dist && ls -l dist
+        run: helm package charts/persistora-db -d dist && ls -l dist
 
   typescript:
     name: typescript sdk (lint, types, unit, package, audit)
@@ -467,7 +467,7 @@ jobs:
       - run: npm test
       - name: Build (fails if a key-shaped string, a known token or a source map ships)
         env:
-          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: npm run build
       - name: Dependency audit (high and critical)
         run: npm audit --audit-level=high
@@ -491,7 +491,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
           build-args: |
-            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            PERSISTORA_GIT_COMMIT=${{ github.sha }}
             VERSION=ci
           cache-from: type=gha,scope=studio
           cache-to: type=gha,mode=max,scope=studio
@@ -502,21 +502,21 @@ jobs:
           file: studio/Dockerfile
           push: false
           load: true
-          tags: cognivex-studio:ci
+          tags: persistora-studio:ci
           build-args: |
-            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            PERSISTORA_GIT_COMMIT=${{ github.sha }}
             VERSION=ci
           cache-from: type=gha,scope=studio
       - name: Smoke-test image (non-root, read-only root FS, no capabilities, headers)
-        run: bash scripts/ci/studio-image-smoke.sh cognivex-studio:ci "${{ github.sha }}" ci
+        run: bash scripts/ci/studio-image-smoke.sh persistora-studio:ci "${{ github.sha }}" ci
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: cognivex-studio:ci
+          image: persistora-studio:ci
           format: spdx-json
           output-file: studio-sbom.spdx.json
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: cognivex-studio:ci
+          image: persistora-studio:ci
           output-format: table
           severity-cutoff: critical
           only-fixed: true
@@ -535,8 +535,8 @@ jobs:
           python -m build sdk/python --outdir dist
           twine check --strict dist/*
           python -m venv /tmp/use && /tmp/use/bin/pip install --quiet dist/*.whl
-          cd /tmp && /tmp/use/bin/python -c "import cognivex, importlib.metadata as m; print(m.version('cognivex')); assert cognivex.Cognivex"
-          unzip -l "$GITHUB_WORKSPACE"/dist/*.whl | grep -q 'cognivex/py.typed'
+          cd /tmp && /tmp/use/bin/python -c "import persistora, importlib.metadata as m; print(m.version('persistora')); assert persistora.Persistora"
+          unzip -l "$GITHUB_WORKSPACE"/dist/*.whl | grep -q 'persistora/py.typed'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-sdk-dist
@@ -558,10 +558,10 @@ jobs:
           --health-cmd "pg_isready -U postgres -d cognivex"
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      COGNIVEX_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
-      COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
-      COGNIVEX_EMBEDDING_PROVIDER: hash
-      COGNIVEX_AUTO_MIGRATE: "false"
+      PERSISTORA_DATABASE_URL: postgres://cognivex:ci-app-password@localhost:5432/cognivex
+      PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+      PERSISTORA_EMBEDDING_PROVIDER: hash
+      PERSISTORA_AUTO_MIGRATE: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -581,19 +581,19 @@ jobs:
           psql -h localhost -U postgres -d cognivex -v ON_ERROR_STOP=1
           -v owner_pw=ci-owner-password -v app_pw=ci-app-password
           -f deploy/sql/roles.sql
-      - run: cargo build -p cognivex-server
+      - run: cargo build -p persistora-server
       - name: Migrate (owner) and start the server (runtime role)
         run: |
-          COGNIVEX_DATABASE_URL=postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex ./target/debug/cognivex-server migrate
+          PERSISTORA_DATABASE_URL=postgres://cognivex_owner:ci-owner-password@localhost:5432/cognivex ./target/debug/persistora-server migrate
           # 0.0.0.0 on this throwaway runner only, so the Studio container can reach it.
-          COGNIVEX_BIND=0.0.0.0:8080 ./target/debug/cognivex-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          PERSISTORA_BIND=0.0.0.0:8080 ./target/debug/persistora-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready && break; sleep 0.5; done
       - name: TypeScript SDK live tests and example
         working-directory: sdk/typescript
         env:
-          COGNIVEX_TEST_URL: http://127.0.0.1:8080
-          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
-          COGNIVEX_URL: http://127.0.0.1:8080
+          PERSISTORA_TEST_URL: http://127.0.0.1:8080
+          PERSISTORA_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          PERSISTORA_URL: http://127.0.0.1:8080
         run: |
           npm ci --no-audit --no-fund
           npm run test:live
@@ -601,25 +601,25 @@ jobs:
           node examples/agents-that-remember.mjs
       - name: Python SDK live tests
         env:
-          COGNIVEX_TEST_URL: http://127.0.0.1:8080
-          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          PERSISTORA_TEST_URL: http://127.0.0.1:8080
+          PERSISTORA_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: python3 -m unittest discover -s sdk/python/tests -v
       - name: Offline agent integration example (no external AI service)
         env:
-          COGNIVEX_URL: http://127.0.0.1:8080
-          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          PERSISTORA_URL: http://127.0.0.1:8080
+          PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: python3 examples/integrations/offline_agent.py
       - name: Flagship agent platform (five agents, deterministic, offline)
         env:
-          COGNIVEX_URL: http://127.0.0.1:8080
-          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          PERSISTORA_URL: http://127.0.0.1:8080
+          PERSISTORA_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: |
-          python3 -m unittest discover -s examples/cognivex-agent-platform -v
-          python3 examples/cognivex-agent-platform/agent_platform.py --report "$RUNNER_TEMP/agent-platform-report.json"
+          python3 -m unittest discover -s examples/persistora-agent-platform -v
+          python3 examples/persistora-agent-platform/agent_platform.py --report "$RUNNER_TEMP/agent-platform-report.json"
       - name: Use-case demos (customer support, SRE, event feed, lifecycle, multi-agent across a server restart)
         env:
-          COGNIVEX_URL: http://127.0.0.1:8080
-          COGNIVEX_ENTERPRISE_DEMO_STATE: ${{ runner.temp }}/enterprise-demo-state.json
+          PERSISTORA_URL: http://127.0.0.1:8080
+          PERSISTORA_ENTERPRISE_DEMO_STATE: ${{ runner.temp }}/enterprise-demo-state.json
         run: |
           set -eu
           python3 examples/use-cases/customer_support.py
@@ -628,29 +628,29 @@ jobs:
           python3 examples/use-cases/lifecycle_janitor.py
           python3 examples/use-cases/enterprise_multi_agent.py --phase write
           # Restart the server (same binary, database and settings) between the phases.
-          pkill -TERM -f 'target/debug/cognivex-server serve'
-          for i in $(seq 1 60); do pgrep -f 'target/debug/cognivex-server serve' > /dev/null || break; sleep 0.5; done
-          if pgrep -f 'target/debug/cognivex-server serve' > /dev/null; then echo "server did not stop"; exit 1; fi
+          pkill -TERM -f 'target/debug/persistora-server serve'
+          for i in $(seq 1 60); do pgrep -f 'target/debug/persistora-server serve' > /dev/null || break; sleep 0.5; done
+          if pgrep -f 'target/debug/persistora-server serve' > /dev/null; then echo "server did not stop"; exit 1; fi
           echo "--- server restarted ---" >> "$RUNNER_TEMP/server.log"
-          COGNIVEX_BIND=0.0.0.0:8080 ./target/debug/cognivex-server serve >> "$RUNNER_TEMP/server.log" 2>&1 &
+          PERSISTORA_BIND=0.0.0.0:8080 ./target/debug/persistora-server serve >> "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready > /dev/null 2>&1 && break; sleep 0.5; done
           curl -fsS http://127.0.0.1:8080/ready
           python3 examples/use-cases/enterprise_multi_agent.py --phase verify
-          rm -f "$COGNIVEX_ENTERPRISE_DEMO_STATE"
+          rm -f "$PERSISTORA_ENTERPRISE_DEMO_STATE"
       - name: Build and start the Studio container against this server
         run: |
           set -eux
-          docker build -f studio/Dockerfile -t cognivex-studio:e2e .
+          docker build -f studio/Dockerfile -t persistora-studio:e2e .
           docker run -d --name studio --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --add-host host.docker.internal:host-gateway \
-            -e COGNIVEX_API_UPSTREAM=http://host.docker.internal:8080 -p 4180:8080 cognivex-studio:e2e
+            -e PERSISTORA_API_UPSTREAM=http://host.docker.internal:8080 -p 4180:8080 persistora-studio:e2e
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4180/ready && break; sleep 1; done
           curl -fsS http://127.0.0.1:4180/ready
       - name: Studio end-to-end (Playwright against the container; security, a11y, demo)
         working-directory: studio
         env:
-          COGNIVEX_TEST_URL: http://127.0.0.1:8080
-          COGNIVEX_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+          PERSISTORA_TEST_URL: http://127.0.0.1:8080
+          PERSISTORA_TEST_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
           STUDIO_BASE_URL: http://127.0.0.1:4180
         run: |
           npm ci --no-audit --no-fund
@@ -677,6 +677,23 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compose still accepts a pre-rebrand .env (COGNIVEX_* names)
+        run: |
+          set -eu
+          cat > "$RUNNER_TEMP/legacy.env" <<'ENV'
+          POSTGRES_PASSWORD=legacy-superuser-pw
+          COGNIVEX_DB_PASSWORD=legacy-app-pw
+          COGNIVEX_OWNER_DB_PASSWORD=legacy-owner-pw
+          COGNIVEX_ADMIN_TOKEN=legacy-admin-token-0123456789abcdef0123
+          COGNIVEX_PORT=18080
+          ENV
+          sed -i 's/^ *//' "$RUNNER_TEMP/legacy.env"
+          docker compose --env-file "$RUNNER_TEMP/legacy.env" config > "$RUNNER_TEMP/legacy-config.yml"
+          grep -q 'PERSISTORA_ADMIN_TOKEN: legacy-admin-token-0123456789abcdef0123' "$RUNNER_TEMP/legacy-config.yml"
+          grep -q 'postgres://cognivex:legacy-app-pw@postgres:5432/cognivex' "$RUNNER_TEMP/legacy-config.yml"
+          grep -q 'postgres://cognivex_owner:legacy-owner-pw@postgres:5432/cognivex' "$RUNNER_TEMP/legacy-config.yml"
+          grep -q 'published: "18080"' "$RUNNER_TEMP/legacy-config.yml"
+          test ! -f .env
       - name: scripts/quickstart.sh from a clean checkout (timed)
         run: |
           set -eux
@@ -743,7 +760,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Kind end-to-end (install, restart, upgrade, rollback, outage, netpol, uninstall, Studio)
         env:
-          STUDIO_IMAGE: cognivex-studio:e2e
+          STUDIO_IMAGE: persistora-studio:e2e
           STUDIO_PLAYWRIGHT: "1"
         run: bash scripts/k8s-e2e.sh
       - if: always()

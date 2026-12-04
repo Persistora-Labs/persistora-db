@@ -1,0 +1,35 @@
+# Local / demo install (Kind, k3d, minikube, Docker Desktop) against the single-pod demo
+# PostgreSQL from deploy/kubernetes/postgres-demo.yaml. NOT highly available.
+#
+#   kubectl create namespace persistora
+#   kubectl -n persistora create secret generic persistora-db \
+#     --from-literal=superuser-password="$(openssl rand -hex 24)" \
+#     --from-literal=owner-password="$(openssl rand -hex 24)" \
+#     --from-literal=password="$(openssl rand -hex 24)"
+#   kubectl -n persistora create secret generic persistora-admin \
+#     --from-literal=admin-token="$(openssl rand -hex 32)"
+#   kubectl -n persistora apply -f deploy/kubernetes/postgres-demo.yaml
+#   kubectl -n persistora wait --for=condition=complete job/persistora-postgres-roles --timeout=300s
+#   helm upgrade --install persistora-db charts/persistora-db -n persistora -f charts/persistora-db/examples/values-local.yaml
+
+database:
+  host: persistora-postgres
+  name: cognivex
+  user: cognivex
+  passwordSecret: { name: persistora-db, key: password }
+  sslMode: disable          # in-cluster demo only; use verify-full for real deployments
+  maxConnections: 5
+
+migration:
+  database:
+    user: cognivex_owner
+    passwordSecret: { name: persistora-db, key: owner-password }
+
+config:
+  adminToken: { existingSecret: persistora-admin, key: admin-token }
+  embedding:
+    provider: hash          # offline, deterministic; lexical, not semantic
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { cpu: "1", memory: 256Mi }

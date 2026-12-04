@@ -12,10 +12,10 @@ audit trail, availability of the service.
 
 ## Trust boundaries
 
-1. Network client → Cognivex HTTP API.
-2. LLM / MCP host → `cognivex-mcp` (stdio) → HTTP API.
-3. Cognivex → PostgreSQL.
-4. Cognivex → external embedding provider (`openai` provider only).
+1. Network client → Persistora HTTP API.
+2. LLM / MCP host → `persistora-mcp` (stdio) → HTTP API.
+3. Persistora → PostgreSQL.
+4. Persistora → external embedding provider (`openai` provider only).
 5. Stored memory content → LLM prompt (data crossing back into a model).
 6. Kubernetes: ingress/load balancer → pods; pods → PostgreSQL; Prometheus → metrics port;
    registry → nodes (image supply chain); Secrets → pod environment.
@@ -25,7 +25,7 @@ audit trail, availability of the service.
 | # | Threat (STRIDE) | Control | Status |
 |---|---|---|---|
 | T1 | Spoofing: forged or guessed API key | 256-bit random keys, SHA-256 lookup, revocation/disable checked per request | Mitigated |
-| T2 | Spoofing: brute force of keys/admin token | Key space makes guessing infeasible; constant-time token compare; auth failures counted in metrics | Mitigated per replica — pre-auth limiter (per client IP, atomic per-attempt reservation, 429 before key lookup); forwarded client IPs trusted only from `COGNIVEX_TRUSTED_PROXIES`, so direct clients cannot rotate identities via headers; N replicas allow N × budget |
+| T2 | Spoofing: brute force of keys/admin token | Key space makes guessing infeasible; constant-time token compare; auth failures counted in metrics | Mitigated per replica — pre-auth limiter (per client IP, atomic per-attempt reservation, 429 before key lookup); forwarded client IPs trusted only from `PERSISTORA_TRUSTED_PROXIES`, so direct clients cannot rotate identities via headers; N replicas allow N × budget |
 | T3 | Tampering: cross-tenant read/write via id guessing | Tenant filter in every query + FORCEd RLS; 404 for unreadable ids | Mitigated (DB tests in CI) |
 | T4 | Tampering: lost or interleaved updates | Row locks, `expected_version`, transactional versioning | Mitigated (DB tests in CI) |
 | T5 | Repudiation: agent denies an action | Audit events with agent id + request id, append-only trigger | Partial — superuser can alter |
@@ -45,7 +45,7 @@ audit trail, availability of the service.
 | T18 | Plaintext transport | Compose binds to localhost; TLS at ingress; `sslmode=verify-full` + CA mount to PostgreSQL; `tls` feature built in the image | Partial — HTTPS serving not covered by an automated test |
 | T19 | Key compromise / staff departure | Key rotation with overlap, immediate revocation, agent disable, all audited; self-lockout guard | Mitigated |
 | T20 | Mixed embedding spaces return meaningless or misleading neighbours | Vectors compared only within the same model, version and dimension; search embedding requires a model | Mitigated (DB test `embedding_spaces_are_never_mixed`) |
-| T21 | Lateral movement inside the cluster to the database or API | NetworkPolicy (pods: ingress API/metrics only, egress DNS + PostgreSQL; demo DB accepts only Cognivex pods); verified in Kind e2e | Partial — needs an enforcing CNI |
+| T21 | Lateral movement inside the cluster to the database or API | NetworkPolicy (pods: ingress API/metrics only, egress DNS + PostgreSQL; demo DB accepts only Persistora pods); verified in Kind e2e | Partial — needs an enforcing CNI |
 | T22 | Metrics leak operational data / scrape abuse | Separate metrics listener and ClusterIP Service, never routed by Ingress, optional token | Mitigated |
 | T23 | Container breakout / privilege escalation | Non-root UID, read-only root FS, no capabilities, seccomp, no shell in image, no SA token; restricted PSS enforced in CI | Mitigated (defense in depth) |
 | T24 | Secrets exposure via Helm/ConfigMaps/logs | Only Secret references; CI fails if a ConfigMap carries credential-like keys; env secrets hidden from `--help` | Mitigated |

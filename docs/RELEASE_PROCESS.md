@@ -9,13 +9,13 @@ The step-by-step list for the first public alpha is
 
 | Artifact | Location |
 |---|---|
-| Server image (linux/amd64 + linux/arm64) | `ghcr.io/vsakati6691/cognivex:<version>` and `@sha256:<index digest>` |
-| Studio image (linux/amd64 + linux/arm64) | `ghcr.io/vsakati6691/cognivex-studio:<version>` and `@sha256:<index digest>` |
-| Helm chart (both image digests pinned in its defaults) | `oci://ghcr.io/vsakati6691/charts/cognivex --version <version>` |
+| Server image (linux/amd64 + linux/arm64) | `ghcr.io/persistora-labs/persistora-db:<version>` and `@sha256:<index digest>` |
+| Studio image (linux/amd64 + linux/arm64) | `ghcr.io/persistora-labs/persistora-studio:<version>` and `@sha256:<index digest>` |
+| Helm chart (both image digests pinned in its defaults) | `oci://ghcr.io/persistora-labs/charts/persistora-db --version <version>` |
 | SBOM (SPDX), one per image | GitHub release assets; BuildKit SBOM attestations in the registry |
 | Provenance | BuildKit SLSA provenance (`mode=max`) + GitHub build-provenance attestation per image; GitHub build-provenance attestation for the chart `.tgz` |
 | Signatures | Keyless cosign (GitHub OIDC) on both image indexes and the chart |
-| Python / TypeScript SDKs | PyPI `cognivex`, npm `@cognivex/sdk`: `publish-packages.yml`, manual dispatch from a tag, dry run by default, OIDC trusted publishing (PyPI attestations, npm provenance). npm needs the package to exist before a trusted publisher can be configured, so the first npm version is published by hand (RELEASE_CHECKLIST.md §1.4) |
+| Python / TypeScript SDKs | PyPI `persistora`, npm `@persistora-labs/sdk`: `publish-packages.yml`, manual dispatch from a tag, dry run by default, OIDC trusted publishing (PyPI attestations, npm provenance). npm needs the package to exist before a trusted publisher can be configured, so the first npm version is published by hand (RELEASE_CHECKLIST.md §1.4) |
 
 ## Pre-flight (fail closed)
 
@@ -63,13 +63,13 @@ by the CI jobs `python sdk package` and `typescript sdk` on every change and by
 1. `main` is green (CI) and contains the release PR, merged by a human. The **Release dry
    run** is green on that exact commit (enforced by the pre-flight).
 2. Versions agree (`scripts/check-versions.sh`): workspace `Cargo.toml`,
-   `charts/cognivex/Chart.yaml` `version` and `appVersion`, Studio and TypeScript
+   `charts/persistora-db/Chart.yaml` `version` and `appVersion`, Studio and TypeScript
    `package.json`, Python SDK (`0.3.0a1` ↔ `0.3.0-alpha.1`); OpenAPI regenerated.
 3. `CHANGELOG.md` has the release section; `docs/DEVELOPMENT_STATUS.md` lists the evidence
    (CI run links) and known limitations.
 4. A maintainer tags the merge commit and pushes the tag:
    ```bash
-   git tag -s v0.3.0-alpha.1 <sha> -m "Cognivex v0.3.0-alpha.1"
+   git tag -s v0.3.0-alpha.1 <sha> -m "Persistora v0.3.0-alpha.1"
    git push origin v0.3.0-alpha.1
    ```
 5. `.github/workflows/release.yml` runs in the `release` environment, which must exist
@@ -81,7 +81,7 @@ by the CI jobs `python sdk package` and `typescript sdk` on every change and by
    **draft** GitHub release.
 6. First release only: GHCR packages are created **private** (they do not inherit the
    repository's visibility), so `verify` fails as expected. In the package settings
-   (`cognivex`, `cognivex-studio` and `charts/cognivex`) set visibility to public
+   (`persistora`, `persistora-studio` and `charts/persistora-db`) set visibility to public
    (irreversible) and connect the chart to the repository, then
    `gh run rerun <run-id> --failed`.
 7. Review the draft release (notes, assets, digests) and publish it.

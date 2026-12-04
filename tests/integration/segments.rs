@@ -1,14 +1,14 @@
 //! Memory segmentation: storage, inspection, segment retrieval and segment context.
 //! Segments must inherit every access and lifecycle rule of their parent memory and
 //! must never surface text the parent no longer holds, whichever binary wrote it.
-//! Requires PostgreSQL + pgvector (`COGNIVEX_TEST_DATABASE_URL`).
+//! Requires PostgreSQL + pgvector (`PERSISTORA_TEST_DATABASE_URL`).
 
 use chrono::Utc;
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::segmentation::{SegmentationConfig, SegmentationStrategy};
-use cognivex_core::{Fact, MemoryType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::segmentation::{SegmentationConfig, SegmentationStrategy};
+use persistora_core::{Fact, MemoryType, Role, Visibility};
+use persistora_tests::*;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -76,7 +76,7 @@ fn conversation(secret: &str) -> String {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn segments_are_stored_inspected_and_reassembled() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -153,7 +153,7 @@ async fn segments_are_stored_inspected_and_reassembled() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn segments_inherit_parent_visibility_and_tenant() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -232,7 +232,7 @@ async fn segments_inherit_parent_visibility_and_tenant() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn content_updates_recut_segments_and_never_return_stale_text() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -292,7 +292,7 @@ async fn content_updates_recut_segments_and_never_return_stale_text() {
 /// whitespace-only edit (which leaves the normalized `content_hash` unchanged but shifts
 /// segment offsets).
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn older_binary_content_updates_hide_stale_segments() {
     // The update statement of binaries before segmentation (unchanged since v0.2 apart
     // from columns this test does not need): content and content_hash only.
@@ -322,7 +322,7 @@ async fn older_binary_content_updates_hide_stale_segments() {
                 .execute(&mut *tx)
                 .await
                 .unwrap();
-            let hash = cognivex_core::validation::content_hash(MemoryType::Episodic, &text);
+            let hash = persistora_core::validation::content_hash(MemoryType::Episodic, &text);
             sqlx::query(OLD_UPDATE)
                 .bind(id)
                 .bind(tenant)
@@ -338,8 +338,8 @@ async fn older_binary_content_updates_hide_stale_segments() {
     // Whitespace-only edit: same normalized hash, different offsets.
     let squeezed = content.replace("Miso last spring", "Miso  last  spring");
     assert_eq!(
-        cognivex_core::validation::content_hash(MemoryType::Episodic, &squeezed),
-        cognivex_core::validation::content_hash(MemoryType::Episodic, &content)
+        persistora_core::validation::content_hash(MemoryType::Episodic, &squeezed),
+        persistora_core::validation::content_hash(MemoryType::Episodic, &content)
     );
     old_update(squeezed).await;
     let l = c.list_segments(m.id).await.unwrap();
@@ -383,7 +383,7 @@ async fn older_binary_content_updates_hide_stale_segments() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn delete_expiry_supersede_and_purge_reach_segments() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -511,7 +511,7 @@ async fn delete_expiry_supersede_and_purge_reach_segments() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn segment_context_merges_overlapping_segments_without_duplicate_text() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -575,7 +575,7 @@ async fn segment_context_merges_overlapping_segments_without_duplicate_text() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn segmentation_requests_are_validated_and_batches_segment() {
     let ts = start().await;
     let c = new_tenant(&ts).await;

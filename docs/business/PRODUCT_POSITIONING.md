@@ -1,6 +1,6 @@
 # Product positioning
 
-**Cognivex: open-source, governed memory infrastructure for autonomous AI agents.**
+**Persistora: open-source, governed memory infrastructure for autonomous AI agents.**
 
 Launch documents: [competitive positioning](COMPETITIVE_POSITIONING.md) ·
 [business model](BUSINESS_MODEL.md) · [go-to-market](GO_TO_MARKET.md) ·
@@ -11,7 +11,7 @@ Launch documents: [competitive positioning](COMPETITIVE_POSITIONING.md) ·
 ## One paragraph
 
 Agents that run for weeks accumulate facts that change, conflict and expire, and they
-share them with other agents that should not see everything. Cognivex is the memory
+share them with other agents that should not see everything. Persistora is the memory
 layer for that: an Apache-2.0 service on PostgreSQL + pgvector that gives every agent an
 authenticated identity, keeps every memory with full bitemporal history, detects
 conflicting facts with explicit rules, resolves them only with authorization, compiles
@@ -20,7 +20,7 @@ SDKs, a CLI, an MCP server and Studio, a browser console for operators.
 
 ## For whom
 
-| Audience | Pain | What Cognivex gives them |
+| Audience | Pain | What Persistora gives them |
 |---|---|---|
 | Teams building multi-agent systems | Agents overwrite or contradict each other; nobody knows which statement is current | Facts with validity time, deterministic conflict detection, transactional supersession, history |
 | Platform / security engineers | Agent memory is an unaudited blob in a vector store | Per-agent keys, roles, tenant isolation enforced by PostgreSQL RLS, audit events without content |
@@ -38,7 +38,7 @@ SDKs, a CLI, an MCP server and Studio, a browser console for operators.
    compilation, statistics and listings never reveal what the caller cannot read
    (negative tests in `tests/`).
 4. **Boring infrastructure.** PostgreSQL does durability, backups and replication;
-   Cognivex adds stateless API replicas, a Helm chart and documented drills.
+   Persistora adds stateless API replicas, a Helm chart and documented drills.
 5. **Explainable retrieval.** Deterministic ranking with a per-result score breakdown.
 
 ## What we do not claim
@@ -54,7 +54,7 @@ SDKs, a CLI, an MCP server and Studio, a browser console for operators.
 General vector databases store and retrieve embeddings well but leave identity,
 temporal validity, conflicts and audit to the application. Framework-level memory
 modules are convenient inside one agent process but are not a shared, governed service.
-Cognivex sits between: a governed memory service that agent frameworks call. See
+Persistora sits between: a governed memory service that agent frameworks call. See
 [COMPETITIVE_ANALYSIS.md §9](../COMPETITIVE_ANALYSIS.md#9-launch-refresh-for-v030-alpha1-2026-12-02)
 for a sourced comparison, including where competitors are stronger, and
 [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) for how to talk about it.

@@ -2,7 +2,7 @@
 
 Status: **hypotheses only**, 2026-12-02.
 
-Today, Cognivex has:
+Today, Persistora has:
 - no revenue and no customers;
 - no paid offering and no pricing;
 - no design partners, investors or company commitments.
@@ -44,8 +44,8 @@ Each hypothesis has:
 
 | | |
 |---|---|
-| Who pays | Organizations that self-host Cognivex because data cannot leave their infrastructure (the R3 audience). |
-| Why we think so | Self-hosting teams take on upgrade, backup and incident risk. Cognivex already invests in exactly that: release drills, upgrade and backup runbooks, a Helm chart. Paid assurance would cover response times, upgrade help and security advisories. |
+| Who pays | Organizations that self-host Persistora because data cannot leave their infrastructure (the R3 audience). |
+| Why we think so | Self-hosting teams take on upgrade, backup and incident risk. Persistora already invests in exactly that: release drills, upgrade and backup runbooks, a Helm chart. Paid assurance would cover response times, upgrade help and security advisories. |
 | Risks | Alpha software is hard to sell support for. Support revenue scales with people, not software. |
 | Test | Ask every design partner which operational help they would pay for, and which they would refuse to pay for. Offer a written support scope (no price) and record whether it is accepted, rejected or modified. |
 | Kill criterion | Fewer than half of the design partners that reach production evaluation say they would budget for support. Set the exact threshold with the maintainer before the first interview. |
@@ -60,7 +60,7 @@ Each hypothesis has:
 | Test | Rank the candidates in design-partner interviews ("which would block your adoption?"). Build nothing commercial until at least two partners independently name the same blocker. |
 | Kill criterion | No add-on is named as a blocker by more than one partner. |
 
-### H3. Managed Cognivex (later, if ever)
+### H3. Managed Persistora (later, if ever)
 
 | | |
 |---|---|
@@ -73,7 +73,7 @@ Each hypothesis has:
 
 | | |
 |---|---|
-| Who pays | Early adopters who want help integrating Cognivex with their agent framework. |
+| Who pays | Early adopters who want help integrating Persistora with their agent framework. |
 | Why we think so | It funds work that also produces evidence (integrations tested in CI, real workload shapes for evaluations). |
 | Risks | It is services revenue, does not scale, and can pull the roadmap toward one customer. |
 | Test | Offer it only after a free design-partner phase. Record which requests generalize into the open-source repository. |
@@ -95,7 +95,7 @@ There is no telemetry, so every metric comes from public signals or partner repo
 | Metric | Definition | Source |
 |---|---|---|
 | Qualified conversations | Conversations with teams that match the ICP in [GO_TO_MARKET.md](GO_TO_MARKET.md) §2 | Interview log |
-| Partners reaching evaluation | Partners running Cognivex on their own workload (synthetic or anonymized) | Partner check-ins |
+| Partners reaching evaluation | Partners running Persistora on their own workload (synthetic or anonymized) | Partner check-ins |
 | Named blockers | Distinct adoption blockers, ranked | Interview log |
 | Support-scope acceptance | Accepted, rejected or modified written scopes (H1) | Interview log |
 

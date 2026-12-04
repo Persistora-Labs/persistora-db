@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captures EXPLAIN (ANALYZE, BUFFERS) for representative Cognivex query shapes against a
+# Captures EXPLAIN (ANALYZE, BUFFERS) for representative Persistora query shapes against a
 # populated database (e.g. after benchmarks/run_bench.py). Read-only.
 #
 # Connects as a superuser only to pick a sample tenant/agent/embedding, then runs every
@@ -29,7 +29,7 @@ ANALYZE memories;
 SET ROLE cognivex;
 BEGIN;
 SELECT set_config('cognivex.tenant_id', :'tenant', true) IS NOT NULL AS scoped;
-SET LOCAL hnsw.ef_search = 100;   -- server default (COGNIVEX_HNSW_EF_SEARCH)
+SET LOCAL hnsw.ef_search = 100;   -- server default (PERSISTORA_HNSW_EF_SEARCH)
 SET LOCAL hnsw.iterative_scan = relaxed_order;
 
 \echo '=== V1 vector channel as implemented (limit 10 => 50 candidates, exact re-sort) ==='

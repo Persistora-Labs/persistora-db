@@ -8,7 +8,7 @@
 Agents need to know when stored memories disagree, to replace outdated facts without
 losing history, to link related memories, and to get a compact, current context for a
 prompt. Competing memory systems mostly let an LLM decide whether to add, update or
-delete (see COMPETITIVE_ANALYSIS.md). Cognivex's existing guarantees include
+delete (see COMPETITIVE_ANALYSIS.md). Persistora's existing guarantees include
 determinism (invariant 9), no mandatory AI service (10), per-agent authorization
 with no existence leaks (6), and transactional versioning plus audit (4). An LLM in
 the decision path would weaken all of them.

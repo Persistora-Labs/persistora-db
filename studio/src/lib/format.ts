@@ -1,4 +1,4 @@
-import type { Fact, Memory } from "@cognivex/sdk";
+import type { Fact, Memory } from "@persistora-labs/sdk";
 
 /**
  * Short form of an id for display. Ids are UUIDv7, whose leading digits are a timestamp

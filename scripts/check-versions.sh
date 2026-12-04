@@ -8,10 +8,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-chart=$(sed -n 's/^version: *//p' charts/cognivex/Chart.yaml)
-app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' charts/cognivex/Chart.yaml)
+chart=$(sed -n 's/^version: *//p' charts/persistora-db/Chart.yaml)
+app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' charts/persistora-db/Chart.yaml)
 py=$(sed -n 's/^version = "\(.*\)"/\1/p' sdk/python/pyproject.toml | head -1)
-py_init=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' sdk/python/cognivex/__init__.py)
+py_init=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' sdk/python/persistora/__init__.py)
 
 fail() { echo "version mismatch: $*" >&2; exit 1; }
 [ -n "$crate" ] || fail "no version in Cargo.toml"
@@ -22,7 +22,7 @@ echo "$crate" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' \
 
 pep440=$(echo "$crate" | sed -E 's/-alpha\./a/; s/-beta\./b/; s/-rc\./rc/')
 [ "$py" = "$pep440" ] || fail "sdk/python/pyproject.toml $py != $pep440"
-[ "$py_init" = "$pep440" ] || fail "sdk/python/cognivex/__init__.py $py_init != $pep440"
+[ "$py_init" = "$pep440" ] || fail "sdk/python/persistora/__init__.py $py_init != $pep440"
 
 for pkg in sdk/typescript/package.json studio/package.json; do
   if [ -f "$pkg" ]; then

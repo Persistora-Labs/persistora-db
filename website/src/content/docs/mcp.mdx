@@ -1,13 +1,13 @@
 ---
 title: MCP integration
-description: cognivex-mcp is an MCP stdio server that gives Claude Desktop, Claude Code and other MCP hosts governed memory tools backed by one Cognivex agent key.
+description: persistora-mcp is an MCP stdio server that gives Claude Desktop, Claude Code and other MCP hosts governed memory tools backed by one Persistora agent key.
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 import Status from "../../components/Status.astro";
 
-<Status kind="implemented" /> `cognivex-mcp` is a Model Context Protocol server over
-stdio (JSON-RPC 2.0). It calls the Cognivex REST API with **one agent key**, so the
+<Status kind="implemented" /> `persistora-mcp` is a Model Context Protocol server over
+stdio (JSON-RPC 2.0). It calls the Persistora REST API with **one agent key**, so the
 assistant's memories are attributable, audited and limited to that agent's role and
 visibility. No SQL, purge or admin operations are exposed to models.
 
@@ -23,7 +23,7 @@ visibility. No SQL, purge or admin operations are exposed to models.
 | `memory_context` | Authorized, currently valid memories relevant to a query, packed whole into a token budget |
 | `memory_conflicts` | Check a fact deterministically against stored facts before storing it |
 | `memory_supersede` | Mark a memory as replaced by another (transactional, history kept) |
-| `memory_delete` | Soft delete; **hidden unless** `COGNIVEX_MCP_ALLOW_DELETE=true` |
+| `memory_delete` | Soft delete; **hidden unless** `PERSISTORA_MCP_ALLOW_DELETE=true` |
 
 ## Set up
 
@@ -32,39 +32,39 @@ visibility. No SQL, purge or admin operations are exposed to models.
 1. **Build or install the binary** (no published release yet):
 
    ```bash
-   git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
-   cargo install --path crates/cognivex-mcp      # or: cargo build --release -p cognivex-mcp
+   git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+   cargo install --path crates/persistora-mcp      # or: cargo build --release -p persistora-mcp
    ```
 
    It is also included in the container image you build from the repository
-   (`docker run --rm -i --entrypoint cognivex-mcp …`).
+   (`docker run --rm -i --entrypoint persistora-mcp …`).
 
 2. **Create a dedicated agent** for the assistant with the least role it needs — a
    `writer` for an assistant that stores memories, a `reader` for recall-only use — not
    the tenant admin:
 
    ```bash
-   cognivex agent create --name desktop-assistant --role writer   # admin key required
+   persistora agent create --name desktop-assistant --role writer   # admin key required
    ```
 
 3. **Register the server** in your MCP host's configuration (for Claude Desktop,
    `claude_desktop_config.json`):
 
    ```json
-   { "mcpServers": { "cognivex": {
-       "command": "cognivex-mcp",
-       "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "<agent key>" } } } }
+   { "mcpServers": { "persistora": {
+       "command": "persistora-mcp",
+       "env": { "PERSISTORA_URL": "http://127.0.0.1:8080", "PERSISTORA_API_KEY": "<agent key>" } } } }
    ```
 
 </Steps>
 
 | Variable | Meaning |
 |---|---|
-| `COGNIVEX_URL` | Server URL (default `http://127.0.0.1:8080`) |
-| `COGNIVEX_API_KEY` | Agent API key (required) |
-| `COGNIVEX_MCP_ALLOW_DELETE` | Expose `memory_delete` when `"true"` |
+| `PERSISTORA_URL` | Server URL (default `http://127.0.0.1:8080`) |
+| `PERSISTORA_API_KEY` | Agent API key (required) |
+| `PERSISTORA_MCP_ALLOW_DELETE` | Expose `memory_delete` when `"true"` |
 
-`cognivex-mcp --version` and `--help` work without credentials. stdout carries only
+`persistora-mcp --version` and `--help` work without credentials. stdout carries only
 JSON-RPC messages; diagnostics go to stderr.
 
 <Aside type="caution" title="Keys and prompt injection">
@@ -83,4 +83,4 @@ tool parsing and delete gating have unit tests. It is **not** tested inside the 
 Desktop app itself. MCP over Streamable HTTP is <Status kind="planned" />.
 
 More integrations (offline agent loop, Ollama embeddings and chat, LangGraph recipes):
-[INTEGRATIONS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/INTEGRATIONS.md).
+[INTEGRATIONS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/INTEGRATIONS.md).

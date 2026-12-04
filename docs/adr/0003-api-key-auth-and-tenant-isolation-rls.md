@@ -35,7 +35,7 @@ needed in v0.1.
 
 ## Consequences
 
-- The application DB role must not be superuser or `BYPASSRLS`; `cognivex-server serve`
+- The application DB role must not be superuser or `BYPASSRLS`; `persistora-server serve`
   checks this at startup and refuses to run otherwise.
 - One DB lookup per request (no cache) — immediate revocation, small latency cost.
 - No key rotation API yet.

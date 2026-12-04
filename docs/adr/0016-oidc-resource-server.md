@@ -8,13 +8,13 @@
 ## Context
 
 Enterprises want agents to authenticate with their identity provider (IdP) instead of
-long-lived Cognivex API keys. They want short-lived tokens, central revocation, and
+long-lived Persistora API keys. They want short-lived tokens, central revocation, and
 workload or service-account identities. MCP clients that follow the MCP authorization
 specification expect a protected resource. It must answer `401` with a pointer to OAuth
 Protected Resource Metadata (RFC 9728). The client then finds an authorization server and
 obtains a token itself.
 
-Cognivex's security model rests on one rule (AGENTS.md invariant 1): **identity comes from
+Persistora's security model rests on one rule (AGENTS.md invariant 1): **identity comes from
 credentials only**, and tenant and agent are derived server-side. A token is a credential,
 but it is written by an external system that may serve many applications and tenants. A
 claim such as `tenant_id` is only as trustworthy as every client that can obtain a token
@@ -22,14 +22,14 @@ with it.
 
 ## Decision
 
-### 1. Cognivex is a resource server, never an authorization server
+### 1. Persistora is a resource server, never an authorization server
 
-Cognivex validates JWT access tokens and does nothing else. It has:
+Persistora validates JWT access tokens and does nothing else. It has:
 - no login, consent, token, refresh, introspection or dynamic client registration endpoint;
 - no client secrets;
 - no OIDC discovery.
 
-The operator configures each trusted issuer explicitly (`COGNIVEX_OIDC_CONFIG`) with:
+The operator configures each trusted issuer explicitly (`PERSISTORA_OIDC_CONFIG`) with:
 - its `jwks_uri`;
 - accepted audiences;
 - required scopes;
@@ -105,7 +105,7 @@ tenant's audit log. They also count against the pre-authentication limiter.
 
 ### 5. MCP over Streamable HTTP as a protected resource (opt-in)
 
-With `COGNIVEX_MCP_RESOURCE` and `COGNIVEX_MCP_AUTHORIZATION_SERVERS` set, `cognivex-mcp
+With `PERSISTORA_MCP_RESOURCE` and `PERSISTORA_MCP_AUTHORIZATION_SERVERS` set, `persistora-mcp
 --http` does the following:
 
 - It serves RFC 9728 metadata for the MCP resource and answers a missing credential with
@@ -121,7 +121,7 @@ not issued for it, and from passing a client's token to an *upstream* API. Two r
 - the upstream would see a token meant for someone else (confused deputy);
 - the MCP server would lose accountability for its own calls.
 
-Cognivex avoids both, because the adapter and the API are one protected resource split
+Persistora avoids both, because the adapter and the API are one protected resource split
 across two processes:
 
 - **One audience.** Tokens are issued for the MCP resource, the operator adds that
@@ -149,9 +149,9 @@ exchange (RFC 8693) is supported. That trade-off is documented in AUTHENTICATION
   is the right tool for opaque tokens and real-time revocation and may follow.
 - **OIDC discovery.** Rejected: it fetches a document whose `jwks_uri` could point
   anywhere, which widens the SSRF surface. Configuring `jwks_uri` costs operators one line.
-- **Embedding an authorization server.** Rejected (brief and security scope): Cognivex
+- **Embedding an authorization server.** Rejected (brief and security scope): Persistora
   must not become an IdP.
-- **HMAC (HS*) tokens.** Rejected: a shared secret would let Cognivex forge tokens that
+- **HMAC (HS*) tokens.** Rejected: a shared secret would let Persistora forge tokens that
   other services accept, and `alg` confusion is a known vulnerability class.
 
 ## Consequences

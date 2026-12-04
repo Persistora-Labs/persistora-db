@@ -1,19 +1,19 @@
 ---
-title: Memory infrastructure for autonomous AI.
-description: Give AI agents persistent, governed and temporally aware memory with explainable retrieval and self-hosted infrastructure. Open source (Apache-2.0), on PostgreSQL + pgvector.
+title: The database for autonomous intelligence
+description: "Persistora DB: the database for autonomous intelligence. Persistent, governed and temporally aware memory infrastructure for AI agents. Open source (Apache-2.0), on PostgreSQL + pgvector, by Persistora Labs."
 template: splash
 tableOfContents: false
 editUrl: false
 hero:
-  title: Memory infrastructure for autonomous AI.
-  tagline: Give AI agents persistent, governed and temporally aware memory with explainable retrieval and self-hosted infrastructure.
+  title: Persistora DB
+  tagline: "The database for autonomous intelligence. Persistent, governed and temporally aware memory infrastructure for AI agents."
   actions:
     - text: Get started
       link: quickstart/
       icon: right-arrow
       variant: primary
     - text: View GitHub repository
-      link: https://github.com/vsakati6691/COGNIVEX
+      link: https://github.com/persistora-labs/persistora-db
       icon: github
       variant: secondary
     - text: Explore documentation
@@ -33,13 +33,13 @@ import Shot from "../../components/Shot.astro";
 <Shot
   file="05-conflict-assessment.png"
   eager
-  alt="Cognivex Studio, Conflict Resolution screen: two current values (annual and monthly) for the fact customer:acme · billing_plan, assessed as a contradiction with the recommendation to supersede the existing statement, and buttons to supersede or mark as contradiction."
-  caption="Cognivex Studio flags two agents' contradictory facts with a deterministic assessment. Real screenshot from the automated demo in CI; synthetic data."
+  alt="Persistora Studio, Conflict Resolution screen: two current values (annual and monthly) for the fact customer:acme · billing_plan, assessed as a contradiction with the recommendation to supersede the existing statement, and buttons to supersede or mark as contradiction."
+  caption="Persistora Studio flags two agents' contradictory facts with a deterministic assessment. Real screenshot from the automated demo in CI; synthetic data."
 />
 
-## What Cognivex is
+## What Persistora is
 
-Cognivex is an open-source (Apache-2.0) **memory service for AI agents**, written in Rust on
+Persistora is an open-source (Apache-2.0) **memory service for AI agents**, written in Rust on
 top of PostgreSQL + pgvector: stateless API replicas in front of one PostgreSQL database.
 Every agent gets an authenticated identity; every memory keeps full bitemporal version
 history; retrieval is deterministic and explains its scores. You reach it over a REST
@@ -58,7 +58,7 @@ See [what has been verified](roadmap/).
 
 <CardGrid>
   <Card title="Correct" icon="approve-check">
-    When two agents disagree about a fact, Cognivex reports the conflict with an explicit,
+    When two agents disagree about a fact, Persistora reports the conflict with an explicit,
     deterministic rule instead of guessing. Resolution is an authorized supersession in
     one transaction, with history kept.
   </Card>
@@ -71,7 +71,7 @@ See [what has been verified](roadmap/).
     server and by PostgreSQL row-level security, in the edition you run yourself.
   </Card>
   <Card title="Boring underneath" icon="seti:db">
-    PostgreSQL provides durability, backups and replication. Cognivex adds stateless API
+    PostgreSQL provides durability, backups and replication. Persistora adds stateless API
     replicas, a Helm chart and documented operational drills. It works fully offline.
   </Card>
 </CardGrid>
@@ -96,7 +96,7 @@ See [what has been verified](roadmap/).
 ## See it work
 
 The product demo is an automated Playwright test that runs in CI against the real Studio
-container and a real server. Two agents record contradictory facts; Cognivex flags the
+container and a real server. Two agents record contradictory facts; Persistora flags the
 conflict, an operator supersedes it, and timelines, as-of reads, context, graph and audit
 all reflect the resolution.
 
@@ -120,14 +120,14 @@ all reflect the resolution.
 Requirements: Docker with Compose v2, `python3`, `curl`. This builds everything from source.
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
-bash scripts/quickstart.sh   # PostgreSQL + Cognivex + Studio, seeds a demo tenant
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+bash scripts/quickstart.sh   # PostgreSQL + Persistora + Studio, seeds a demo tenant
 ```
 
 Open Studio at `http://127.0.0.1:3000` and sign in with the printed admin key.
 CI runs this script from a clean checkout on every change. [Full quickstart →](quickstart/)
 
-## What Cognivex does not claim
+## What Persistora does not claim
 
 - It is not a new storage engine, a distributed database or a general-purpose database.
 - It has no published benchmark results: only CI smoke runs, which are
@@ -136,7 +136,7 @@ CI runs this script from a clean checkout on every change. [Full quickstart →]
 - It has had no external security audit, and it has no users, customers or design partners to cite yet.
 
 <CardGrid>
-  <LinkCard title="Why Cognivex" description="The problem, the approach and the trade-offs." href="why/" />
+  <LinkCard title="Why Persistora" description="The problem, the approach and the trade-offs." href="why/" />
   <LinkCard title="Comparisons" description="Sourced, dated, including where others are stronger." href="comparisons/" />
   <LinkCard title="Security model" description="Identity, isolation, audit and residual risks." href="security/" />
   <LinkCard title="Design partner program" description="A proposal: no partners today." href="design-partners/" />

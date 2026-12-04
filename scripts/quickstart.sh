@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Five-minute quickstart: generate secrets, start PostgreSQL + Cognivex + Studio with
+# Five-minute quickstart: generate secrets, start PostgreSQL + Persistora + Studio with
 # Docker Compose, wait until ready, and seed a demo tenant.
 #
 #   bash scripts/quickstart.sh            # first run creates .env with random secrets
@@ -25,7 +25,7 @@ if [[ ! -f .env ]]; then
   python3 - <<'PY'
 import re, secrets
 text = open(".env.example", encoding="utf-8").read()
-for key in ("POSTGRES_PASSWORD", "COGNIVEX_DB_PASSWORD", "COGNIVEX_OWNER_DB_PASSWORD", "COGNIVEX_ADMIN_TOKEN"):
+for key in ("POSTGRES_PASSWORD", "PERSISTORA_DB_PASSWORD", "PERSISTORA_OWNER_DB_PASSWORD", "PERSISTORA_ADMIN_TOKEN"):
     text = re.sub(rf"^{key}=.*$", f"{key}={secrets.token_urlsafe(32)}", text, flags=re.M)
 with open(".env", "w", encoding="utf-8") as f:
     f.write(text)
@@ -36,11 +36,18 @@ else
 fi
 
 # Read only what we need from .env, without executing it.
-env_value() { sed -n "s/^$1=//p" .env | tail -1; }
-api_port=$(env_value COGNIVEX_PORT); api_port=${api_port:-8080}
-studio_port=$(env_value COGNIVEX_STUDIO_PORT); studio_port=${studio_port:-3000}
+# A .env from before the rebrand uses COGNIVEX_* names; they still work (docs/REBRANDING.md).
+env_value() {
+  local v
+  v=$(sed -n "s/^$1=//p" .env | tail -1)
+  [[ -n "$v" || "$1" != PERSISTORA_* ]] || v=$(sed -n "s/^COGNIVEX_${1#PERSISTORA_}=//p" .env | tail -1)
+  printf '%s
+' "$v"
+}
+api_port=$(env_value PERSISTORA_PORT); api_port=${api_port:-8080}
+studio_port=$(env_value PERSISTORA_STUDIO_PORT); studio_port=${studio_port:-3000}
 
-say "Building and starting PostgreSQL, Cognivex and Studio (first build takes a few minutes)"
+say "Building and starting PostgreSQL, Persistora and Studio (first build takes a few minutes)"
 docker compose up -d --build
 
 say "Waiting for the API to be ready"
@@ -57,7 +64,7 @@ curl -fsS "http://127.0.0.1:${studio_port}/ready" >/dev/null || { docker compose
 
 if (( seed )); then
   say "Seeding a demo tenant"
-  COGNIVEX_URL="http://127.0.0.1:${api_port}" COGNIVEX_ADMIN_TOKEN="$(env_value COGNIVEX_ADMIN_TOKEN)" python3 scripts/seed-demo.py
+  PERSISTORA_URL="http://127.0.0.1:${api_port}" PERSISTORA_ADMIN_TOKEN="$(env_value PERSISTORA_ADMIN_TOKEN)" python3 scripts/seed-demo.py
 fi
 
 say "Ready in $(( $(date +%s) - start ))s"

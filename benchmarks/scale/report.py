@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Markdown summary of scale-benchmark JSON files (scale_cognivex.py, compare_pgvector.py,
+"""Markdown summary of scale-benchmark JSON files (scale_persistora.py, compare_pgvector.py,
 scale_qdrant.py): means over repeats with [min-max] and coefficient of variation.
 
   python benchmarks/scale/report.py scale-*.json > summary.md
@@ -8,7 +8,7 @@ scale_qdrant.py): means over repeats with [min-max] and coefficient of variation
 import json
 import sys
 
-ORDER = {"cognivex": 0, "pgvector": 1, "qdrant": 2}
+ORDER = {"persistora": 0, "pgvector": 1, "qdrant": 2}
 MIB = 1024 * 1024
 
 
@@ -65,11 +65,11 @@ def main(paths):
     rn = first.get("runner", {})
     cpu = rn.get("lscpu", {})
     out = print
-    out(f"# Scale benchmark: Cognivex vs plain pgvector vs Qdrant ({first['params']['records']:,} records, "
+    out(f"# Scale benchmark: Persistora vs plain pgvector vs Qdrant ({first['params']['records']:,} records, "
         f"dim {first['params']['dim']}, k {first['params']['k']})")
     out()
     out(f"**Conditions: {first.get('conditions')}.** Label `{first.get('label')}`. One runner; the "
-        "client, Cognivex, both PostgreSQL containers and Qdrant share its CPUs and disk, and run one "
+        "client, Persistora, both PostgreSQL containers and Qdrant share its CPUs and disk, and run one "
         "system at a time. Means over repeats, `[min–max]` and coefficient of variation (CV = sample "
         "stdev / mean). Not a ranking of the engines on dedicated hardware.")
     out()
@@ -80,13 +80,13 @@ def main(paths):
         f"image {get(rn, 'runner', 'ImageOS')} {get(rn, 'runner', 'ImageVersion')}; kernel {rn.get('kernel')}")
     for r in runs:
         si = r.get("system_info", {})
-        if r["system"] in ("cognivex", "pgvector") and si.get("postgres"):
+        if r["system"] in ("persistora", "pgvector") and si.get("postgres"):
             out(f"- {r['system']} ({r['params']['distribution']}): {si['postgres'].split(' on ')[0]}, "
                 f"pgvector {si.get('pgvector')}, settings {json.dumps(si.get('settings'))}")
         if r["system"] == "qdrant":
             out(f"- qdrant ({r['params']['distribution']}): {json.dumps(si.get('qdrant'))}, {json.dumps(si.get('hnsw'))}")
-        if r["system"] == "cognivex":
-            out(f"- cognivex server: {json.dumps(si.get('server'))}, env {json.dumps(si.get('server_env'))}")
+        if r["system"] == "persistora":
+            out(f"- persistora server: {json.dumps(si.get('server'))}, env {json.dumps(si.get('server_env'))}")
     p = first["params"]
     out(f"- Data: run_bench.py dataset, seed {p['seed']}, {p['queries']} queries + {p['warmup']} warm-up per "
         f"workload/strategy, {p['agents']} agents (filtered = agent 0's records), load "
@@ -118,7 +118,7 @@ def main(paths):
         out()
         out("### Sequential vector top-k (one client connection)")
         out()
-        out("| Workload (rows) | System | Strategy | p50 ms | p95 ms | p99 ms | Recall@k mean / min | Path (Cognivex) |")
+        out("| Workload (rows) | System | Strategy | p50 ms | p95 ms | p99 ms | Recall@k mean / min | Path (Persistora) |")
         out("|---|---|---|---|---|---|---|---|")
         for w in rs[0]["workload_rows"]:
             for r in rs:
@@ -174,7 +174,7 @@ def main(paths):
             out("|---|---|---|---|---|---|")
             for r in ups:
                 u = r["updates"]
-                if r["system"] == "cognivex":
+                if r["system"] == "persistora":
                     g = (f"memory_versions {u['memory_versions_bytes_per_update']:.0f} B "
                          f"({u['memory_versions_rows_per_update']} rows), memories {u['memories_bytes_per_update']:.0f} B, "
                          f"audit {u['audit_bytes_per_update']:.0f} B, total {u['total_bytes_per_update']:.0f} B")
@@ -184,12 +184,12 @@ def main(paths):
                     f"| {u['latency_ms']['p50']} / {u['latency_ms']['p99']} | {g} | {u['kind']} |")
             out()
         by = {r["system"]: r for r in rs}
-        if "cognivex" in by and len(by) > 1:
-            out("### Ratios (Cognivex / other, means; > 1 means Cognivex is slower or larger)")
+        if "persistora" in by and len(by) > 1:
+            out("### Ratios (Persistora / other, means; > 1 means Persistora is slower or larger)")
             out()
             out("| Metric | vs pgvector | vs Qdrant |")
             out("|---|---|---|")
-            c = by["cognivex"]
+            c = by["persistora"]
 
             def ratio(other, fn, invert=False):
                 if other not in by:

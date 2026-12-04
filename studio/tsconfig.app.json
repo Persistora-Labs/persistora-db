@@ -17,7 +17,7 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "types": ["vite/client"],
-    "paths": { "@cognivex/sdk": ["../sdk/typescript/src/index.ts"] }
+    "paths": { "@persistora-labs/sdk": ["../sdk/typescript/src/index.ts"] }
   },
   "include": ["src"]
 }

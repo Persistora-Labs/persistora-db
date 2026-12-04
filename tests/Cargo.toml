@@ -1,6 +1,6 @@
 [package]
-name = "cognivex-tests"
-description = "Database-backed integration, security and correctness tests for Cognivex DB"
+name = "persistora-tests"
+description = "Database-backed integration, security and correctness tests for Persistora DB"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -82,11 +82,11 @@ path = "security/adversarial.rs"
 anyhow.workspace = true
 axum.workspace = true
 chrono.workspace = true
-cognivex-auth.workspace = true
-cognivex-client.workspace = true
-cognivex-core.workspace = true
-cognivex-server.workspace = true
-cognivex-storage.workspace = true
+persistora-auth.workspace = true
+persistora-client.workspace = true
+persistora-core.workspace = true
+persistora-server.workspace = true
+persistora-storage.workspace = true
 jsonwebtoken.workspace = true
 reqwest.workspace = true
 serde.workspace = true

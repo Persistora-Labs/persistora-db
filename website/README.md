@@ -1,4 +1,4 @@
-# Cognivex website and documentation portal
+# Persistora website and documentation portal
 
 Static site built with [Astro](https://astro.build) and
 [Starlight](https://starlight.astro.build). Output is plain HTML/CSS with a little
@@ -28,17 +28,17 @@ Requires Node.js ≥ 22.23.4 (CI uses Node 24).
 ```bash
 cd website
 npm ci
-npm run dev                         # http://localhost:4321/COGNIVEX/ with live reload
+npm run dev                         # http://localhost:4321/persistora-db/ with live reload
 npm run build && npm run preview    # production build (with checks), served from dist/
 ```
 
-Every route ends in `/` (`trailingSlash: "always"`), e.g. `http://localhost:4321/COGNIVEX/quickstart/`.
+Every route ends in `/` (`trailingSlash: "always"`), e.g. `http://localhost:4321/persistora-db/quickstart/`.
 
 The site URL and base path default to the GitHub Pages project site
-`https://vsakati6691.github.io/COGNIVEX/`. For another host, set both at build time:
+`https://persistora-labs.github.io/persistora-db/`. For another host, set both at build time:
 
 ```bash
-COGNIVEX_SITE=https://docs.example.org COGNIVEX_BASE=/ npm run build
+PERSISTORA_SITE=https://docs.example.org PERSISTORA_BASE=/ npm run build
 ```
 
 ## Deployment (maintainer only)

@@ -5,10 +5,10 @@
 //! under concurrent writers, expire with retention (410 `cursor_expired`), and stream
 //! over SSE with resume and revocation. Database-backed (PostgreSQL + pgvector).
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::{MemoryType, RelationType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::{MemoryType, RelationType, Role, Visibility};
+use persistora_tests::*;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -69,7 +69,7 @@ fn of(evs: &[MemoryEvent], id: Uuid) -> Vec<&str> {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn every_mutation_emits_one_content_free_event() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -141,13 +141,13 @@ async fn every_mutation_emits_one_content_free_event() {
     assert_eq!(ids.len(), evs.len());
     let positions: Vec<_> = evs
         .iter()
-        .map(|e| cognivex_core::events::EventPosition::decode(&e.cursor).unwrap())
+        .map(|e| persistora_core::events::EventPosition::decode(&e.cursor).unwrap())
         .collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]));
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn events_are_authorized_per_event_like_reads() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -246,7 +246,7 @@ async fn events_are_authorized_per_event_like_reads() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn a_late_commit_is_never_skipped_and_a_rollback_is_never_seen() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -335,7 +335,7 @@ async fn a_late_commit_is_never_skipped_and_a_rollback_is_never_seen() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_writers_are_delivered_exactly_once_in_cursor_order() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -398,13 +398,13 @@ async fn concurrent_writers_are_delivered_exactly_once_in_cursor_order() {
     assert_eq!(got, written, "every committed change delivered");
     let positions: Vec<_> = seen
         .iter()
-        .map(|e| cognivex_core::events::EventPosition::decode(&e.cursor).unwrap())
+        .map(|e| persistora_core::events::EventPosition::decode(&e.cursor).unwrap())
         .collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]));
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn retention_prunes_a_prefix_and_old_cursors_get_410() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -512,7 +512,7 @@ async fn read_sse(
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn stream_delivers_resumes_and_ends_when_the_agent_is_disabled() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;

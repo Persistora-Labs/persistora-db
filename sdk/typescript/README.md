@@ -1,6 +1,6 @@
-# Cognivex TypeScript SDK
+# Persistora TypeScript SDK
 
-Typed client for [Cognivex](https://github.com/vsakati6691/COGNIVEX), open-source memory
+Typed client for [Persistora](https://github.com/persistora-labs/persistora-db), open-source memory
 infrastructure for autonomous AI agents (PostgreSQL + pgvector underneath). Version
 `0.3.0-alpha.1`: pre-release, not production-ready.
 
@@ -14,22 +14,22 @@ infrastructure for autonomous AI agents (PostgreSQL + pgvector underneath). Vers
 - Credentials live in private class fields: not enumerable, not serialized
   (`JSON.stringify(client)` shows only `hasApiKey`), never logged by the SDK.
 
-**Not published yet.** The proposed npm name is `@cognivex/sdk` (unregistered and the
-`cognivex` npm scope did not exist when checked on 2026-12-02; the maintainer must create
+**Not published yet.** The proposed npm name is `@persistora-labs/sdk` (unregistered and the
+`persistora` npm scope did not exist when checked on 2026-12-02; the maintainer must create
 the scope). `package.json` is `"private": true` so nothing can be published by accident.
 Until then, build from source:
 
 ```bash
 cd sdk/typescript && npm ci && npm run build
-npm pack            # -> cognivex-sdk-0.3.0-alpha.1.tgz, install it in your project
+npm pack            # -> persistora-sdk-0.3.0-alpha.1.tgz, install it in your project
 ```
 
 ## Quick start
 
 ```ts
-import { CognivexClient, CognivexApiError } from "@cognivex/sdk";
+import { PersistoraClient, PersistoraApiError } from "@persistora-labs/sdk";
 
-const cvx = new CognivexClient({ baseUrl: "http://127.0.0.1:8080", apiKey: process.env.COGNIVEX_API_KEY });
+const cvx = new PersistoraClient({ baseUrl: "http://127.0.0.1:8080", apiKey: process.env.PERSISTORA_API_KEY });
 
 const { memory } = await cvx.memories.create({
   memory_type: "semantic",
@@ -45,7 +45,7 @@ console.log(ctx.context); // ready to paste into a prompt; counts are approximat
 try {
   await cvx.memories.get("00000000-0000-0000-0000-000000000000");
 } catch (e) {
-  if (e instanceof CognivexApiError && e.isNotFound) {
+  if (e instanceof PersistoraApiError && e.isNotFound) {
     // missing OR not readable by this agent (the server never distinguishes)
   }
 }
@@ -63,14 +63,14 @@ try {
 
 Every method takes an optional last argument `{ signal?: AbortSignal, timeoutMs?: number }`.
 
-Errors: `CognivexApiError` (`status`, `code` such as `not_found`, `version_conflict`,
+Errors: `PersistoraApiError` (`status`, `code` such as `not_found`, `version_conflict`,
 `already_superseded`, `superseded_validity`, `rate_limited`; `requestId`),
-`CognivexTimeoutError`, `CognivexAbortError`, `CognivexNetworkError`; all extend
-`CognivexError`.
+`PersistoraTimeoutError`, `PersistoraAbortError`, `PersistoraNetworkError`; all extend
+`PersistoraError`.
 
 ## Browsers
 
-The SDK works in browsers. Cognivex Studio uses it with an in-memory key and same-origin
+The SDK works in browsers. Persistora Studio uses it with an in-memory key and same-origin
 requests (`baseUrl: ""`). Do not put API keys in bundles, `localStorage`, `sessionStorage`
 or URLs; see docs/STUDIO.md for the threat model.
 
@@ -80,9 +80,9 @@ or URLs; see docs/STUDIO.md for the threat model.
 npm ci
 npm run generate         # after the server's OpenAPI changes
 npm run lint && npm run typecheck && npm test
-COGNIVEX_TEST_URL=http://127.0.0.1:8080 COGNIVEX_TEST_ADMIN_TOKEN=... npm run test:live
+PERSISTORA_TEST_URL=http://127.0.0.1:8080 PERSISTORA_TEST_ADMIN_TOKEN=... npm run test:live
 npm run pack:check       # build, publint, install the tarball in a scratch project
-COGNIVEX_ADMIN_TOKEN=... node examples/agents-that-remember.mjs
+PERSISTORA_ADMIN_TOKEN=... node examples/agents-that-remember.mjs
 ```
 
 License: Apache-2.0.

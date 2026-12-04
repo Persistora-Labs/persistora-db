@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Evidence-retrieval evaluation on public long-term-memory datasets (no LLM).
 
-Measures whether Cognivex retrieves the evidence a question needs; it does NOT answer
+Measures whether Persistora retrieves the evidence a question needs; it does NOT answer
 questions or judge answers, so the numbers are not comparable with published
 end-to-end QA scores (which use an LLM reader and an LLM or F1 judge).
 
@@ -24,8 +24,8 @@ LongMemEval: question-id hash parity), so that a strategy chosen on dev is confi
 data it was not tuned on.
 
 Usage:
-  COGNIVEX_URL=... COGNIVEX_ADMIN_TOKEN=... python benchmarks/evaluations/public_retrieval.py \\
-      locomo --data-dir ~/.cache/cognivex-evals --out locomo.json
+  PERSISTORA_URL=... PERSISTORA_ADMIN_TOKEN=... python benchmarks/evaluations/public_retrieval.py \\
+      locomo --data-dir ~/.cache/persistora-evals --out locomo.json
 """
 
 import argparse
@@ -41,7 +41,7 @@ from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "sdk", "python"))
-from cognivex import Cognivex  # noqa: E402
+from persistora import Persistora  # noqa: E402
 
 SOURCES = {
     "locomo": {
@@ -49,7 +49,7 @@ SOURCES = {
                "cbfbc1dba6bc53d00625212a0f22d55ffee7c1fc/data/locomo10.json",
         "file": "locomo10.json",
         "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
-        "license": "CC BY-NC 4.0 (non-commercial use only; not redistributed by Cognivex)",
+        "license": "CC BY-NC 4.0 (non-commercial use only; not redistributed by Persistora)",
     },
     "longmemeval": {
         "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/"
@@ -91,9 +91,9 @@ def clip(text):
 
 def tenant(url, op):
     t = op.create_tenant(f"pubeval-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(url, api_key=t["api_key"], timeout=120)
+    admin = Persistora(url, api_key=t["api_key"], timeout=120)
     a = admin.agents.create("pubeval", role="writer", rate_limit_per_minute=1_000_000, query_timeout_ms=60000)
-    return Cognivex(url, api_key=a["api_key"], timeout=120)
+    return Persistora(url, api_key=a["api_key"], timeout=120)
 
 
 # Retrieval strategies compared on the same ingested data. "default" is the server
@@ -301,7 +301,7 @@ def summarize_configs(rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset", choices=sorted(SOURCES))
-    ap.add_argument("--data-dir", default=os.path.join(os.path.expanduser("~"), ".cache", "cognivex-evals"))
+    ap.add_argument("--data-dir", default=os.path.join(os.path.expanduser("~"), ".cache", "persistora-evals"))
     ap.add_argument("--limit", type=int, default=0, help="conversations (locomo) / questions (longmemeval); 0 = all")
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--deep-k", type=int, default=20, help="also report recall at this depth (0 = off)")
@@ -318,7 +318,7 @@ def main():
     ap.add_argument("--min-recall", type=float, default=None,
                     help="fail if the default configuration's recall@k is below this (regression gate)")
     ap.add_argument("--embedding-provider", default="hash",
-                    help="the server's COGNIVEX_EMBEDDING_PROVIDER/model, recorded in the output "
+                    help="the server's PERSISTORA_EMBEDDING_PROVIDER/model, recorded in the output "
                          "(the server does not report it)")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
@@ -341,8 +341,8 @@ def main():
         [c for c in args.context_configs if c not in CONTEXT_CONFIGS]
     if unknown or not args.search_configs:
         sys.exit(f"unknown or empty configurations: {unknown}")
-    url = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-    op = Cognivex(url, admin_token=os.environ["COGNIVEX_ADMIN_TOKEN"], timeout=120)
+    url = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+    op = Persistora(url, admin_token=os.environ["PERSISTORA_ADMIN_TOKEN"], timeout=120)
     data, digest = fetch(args.dataset, args.data_dir)
     rows = (run_locomo if args.dataset == "locomo" else run_longmemeval)(data, url, op, args)
     result = {"label": "retrieval-only (no LLM)", "dataset": args.dataset, "source": SOURCES[args.dataset]["url"],

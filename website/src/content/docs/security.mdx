@@ -1,31 +1,31 @@
 ---
 title: Security
-description: Cognivex's security model — principals and API keys, authorization rules, row-level security, abuse controls, audit, supply chain, residual risks and how to report a vulnerability.
+description: Persistora's security model — principals and API keys, authorization rules, row-level security, abuse controls, audit, supply chain, residual risks and how to report a vulnerability.
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
 <Aside type="tip" title="Report a vulnerability privately">
 Please **do not** open public issues for security problems. Report through
-[GitHub Security Advisories](https://github.com/vsakati6691/COGNIVEX/security/advisories/new)
+[GitHub Security Advisories](https://github.com/persistora-labs/persistora-db/security/advisories/new)
 with the affected version or commit, a description, reproduction steps and impact. The
-project aims to acknowledge reports within 5 business days. Cognivex is pre-release
+project aims to acknowledge reports within 5 business days. Persistora is pre-release
 (0.3.0-alpha.1, unreleased): only the latest `main` receives fixes.
-[Security policy](https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md).
+[Security policy](https://github.com/persistora-labs/persistora-db/blob/main/SECURITY.md).
 </Aside>
 
-Cognivex has had **no external security audit**. Everything below is the design as
+Persistora has had **no external security audit**. Everything below is the design as
 implemented and the tests that check it; the residual risks are listed at the end.
 
 ## Principals
 
 | Principal | Credential | Can do |
 |---|---|---|
-| Operator | `COGNIVEX_ADMIN_TOKEN` (≥32 chars; the admin API is disabled if unset) | `POST /v1/admin/tenants` only |
+| Operator | `PERSISTORA_ADMIN_TOKEN` (≥32 chars; the admin API is disabled if unset) | `POST /v1/admin/tenants` only |
 | Agent, role `admin` | API key | Everything in its tenant: create agents, read and modify any memory, purge |
 | Agent, role `writer` | API key | Create memories; read its own and `tenant` memories; modify or delete its own |
 | Agent, role `reader` | API key | Read its own and `tenant` memories; search; no writes |
-| Metrics scraper | `COGNIVEX_METRICS_TOKEN` (optional) | `GET /metrics` |
+| Metrics scraper | `PERSISTORA_METRICS_TOKEN` (optional) | `GET /metrics` |
 
 Disabled agents and revoked keys are rejected on the next request on every replica (no caching).
 
@@ -66,7 +66,7 @@ runtime role has DML only and cannot alter tables, policies or the audit trigger
 - A **pre-authentication limiter** counts failed authentications per client IP and
   rejects further attempts before any key lookup or body parsing.
 - Forwarded client addresses are trusted only from configured proxies
-  (`COGNIVEX_TRUSTED_PROXIES`).
+  (`PERSISTORA_TRUSTED_PROXIES`).
 - **All limits are per replica.** With N replicas an agent can use up to N × its rate
   limit; put a gateway with global limits in front of internet-facing deployments.
 
@@ -100,7 +100,7 @@ bypass or alter row-level security. The synthetic, hand-labelled access-control
 evaluation (5 callers, 77 checks over every read surface and vector strategy, plus
 another tenant) found 0 leaks; like every evaluation here it measures the rules on curated
 cases, not real-world deployments.
-Evidence: [development status](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md).
+Evidence: [development status](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md).
 
 ## Residual risks
 
@@ -115,10 +115,10 @@ Evidence: [development status](https://github.com/vsakati6691/COGNIVEX/blob/main
 - **Per-replica limits**, as above.
 </Aside>
 
-**Not provided:** SSO/OIDC, mTLS, encryption at rest managed by Cognivex (use disk- or
+**Not provided:** SSO/OIDC, mTLS, encryption at rest managed by Persistora (use disk- or
 PostgreSQL-level encryption), field-level encryption, fine-grained ACLs beyond
 private/tenant, external audit sinks, globally shared rate limiting.
 
-Sources: [SECURITY_MODEL.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/SECURITY_MODEL.md) ·
-[THREAT_MODEL.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/THREAT_MODEL.md) ·
+Sources: [SECURITY_MODEL.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/SECURITY_MODEL.md) ·
+[THREAT_MODEL.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/THREAT_MODEL.md) ·
 [Studio threat model](../studio/#threat-model-in-short).

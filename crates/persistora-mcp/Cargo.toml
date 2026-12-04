@@ -1,0 +1,35 @@
+[package]
+name = "persistora-mcp"
+description = "Model Context Protocol (MCP) server exposing Persistora DB agent memory tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "persistora-mcp"
+path = "src/main.rs"
+
+[features]
+default = []
+tls = ["persistora-client/tls"]
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+chrono.workspace = true
+persistora-client.workspace = true
+persistora-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+
+[lints]
+workspace = true

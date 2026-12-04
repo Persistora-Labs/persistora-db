@@ -1,7 +1,7 @@
 name: Release
 
-# Publishes two images, ghcr.io/vsakati6691/cognivex and ghcr.io/vsakati6691/cognivex-studio
-# (each linux/amd64 + linux/arm64), and the Helm chart oci://ghcr.io/vsakati6691/charts/cognivex
+# Publishes two images, ghcr.io/persistora-labs/persistora-db and ghcr.io/persistora-labs/persistora-studio
+# (each linux/amd64 + linux/arm64), and the Helm chart oci://ghcr.io/persistora-labs/charts/persistora-db
 # with BOTH image digests pinned. Runs ONLY when a maintainer pushes a version tag
 # (vX.Y.Z or vX.Y.Z-alpha.N / -beta.N / -rc.N); never from pull requests or branches.
 # Creating the tag is the release approval (docs/RELEASE_PROCESS.md), and the publishing
@@ -29,14 +29,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/vsakati6691/cognivex
-  STUDIO_IMAGE: ghcr.io/vsakati6691/cognivex-studio
-  CHART_REPO: oci://ghcr.io/vsakati6691/charts
+  IMAGE: ghcr.io/persistora-labs/persistora-db
+  STUDIO_IMAGE: ghcr.io/persistora-labs/persistora-studio
+  CHART_REPO: oci://ghcr.io/persistora-labs/charts
 
 jobs:
   meta:
     name: version checks
-    if: github.repository == 'vsakati6691/COGNIVEX'
+    if: github.repository == 'persistora-labs/persistora-db'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -78,10 +78,10 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
           - component: server
-            image: ghcr.io/vsakati6691/cognivex
+            image: ghcr.io/persistora-labs/persistora-db
             dockerfile: Dockerfile
           - component: studio
-            image: ghcr.io/vsakati6691/cognivex-studio
+            image: ghcr.io/persistora-labs/persistora-studio
             dockerfile: studio/Dockerfile
     runs-on: ${{ matrix.runner }}
     environment: release
@@ -106,7 +106,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/${{ matrix.arch }}
           build-args: |
-            COGNIVEX_GIT_COMMIT=${{ github.sha }}
+            PERSISTORA_GIT_COMMIT=${{ github.sha }}
             VERSION=${{ needs.meta.outputs.version }}
             BUILD_DATE=${{ steps.date.outputs.created }}
           # Untagged, by digest; tags are added only after every arch passes the scan.
@@ -121,7 +121,7 @@ jobs:
           set -eux
           ref="${{ matrix.image }}@${{ steps.build.outputs.digest }}"
           docker pull "$ref"
-          docker run --rm --read-only --cap-drop ALL --entrypoint cognivex-server "$ref" --version | grep -q "${{ github.sha }}"
+          docker run --rm --read-only --cap-drop ALL --entrypoint persistora-server "$ref" --version | grep -q "${{ github.sha }}"
       - name: Smoke-test the pushed Studio digest (uid 101, read-only, no credentials, no source maps)
         if: matrix.component == 'studio'
         env:
@@ -154,11 +154,11 @@ jobs:
       matrix:
         include:
           - component: server
-            image: ghcr.io/vsakati6691/cognivex
-            sbom: cognivex
+            image: ghcr.io/persistora-labs/persistora-db
+            sbom: persistora
           - component: studio
-            image: ghcr.io/vsakati6691/cognivex-studio
-            sbom: cognivex-studio
+            image: ghcr.io/persistora-labs/persistora-studio
+            sbom: persistora-studio
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -272,23 +272,23 @@ jobs:
       - name: Install pinned helm
         run: bash scripts/ci/install-k8s-tools.sh
       - name: Pin both released image digests in the chart defaults
-        run: bash scripts/ci/pin-chart-digests.sh charts/cognivex/values.yaml "${{ needs.digests.outputs.server }}" "${{ needs.digests.outputs.studio }}"
+        run: bash scripts/ci/pin-chart-digests.sh charts/persistora-db/values.yaml "${{ needs.digests.outputs.server }}" "${{ needs.digests.outputs.studio }}"
       - name: Lint, package, push
         id: push
         run: |
           set -eu
-          helm lint --strict charts/cognivex -f charts/cognivex/examples/values-local.yaml
-          helm package charts/cognivex -d dist
+          helm lint --strict charts/persistora-db -f charts/persistora-db/examples/values-local.yaml
+          helm package charts/persistora-db -d dist
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push "dist/cognivex-${{ needs.meta.outputs.version }}.tgz" "$CHART_REPO" 2>&1 | tee push.log
+          helm push "dist/persistora-db-${{ needs.meta.outputs.version }}.tgz" "$CHART_REPO" 2>&1 | tee push.log
           echo "digest=$(sed -n 's/^Digest: *//p' push.log)" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the chart (keyless)
-        run: cosign sign --yes "ghcr.io/vsakati6691/charts/cognivex@${{ steps.push.outputs.digest }}"
+        run: cosign sign --yes "ghcr.io/persistora-labs/charts/persistora-db@${{ steps.push.outputs.digest }}"
       # Provenance for the exact .tgz that was pushed (`helm pull` returns the same bytes).
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/cognivex-${{ needs.meta.outputs.version }}.tgz
+          subject-path: dist/persistora-db-${{ needs.meta.outputs.version }}.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chart
@@ -322,12 +322,12 @@ jobs:
             done
             test "$(docker buildx imagetools inspect "${repo}:${v}" --format '{{json .Manifest}}' | jq -r .digest)" = "$digest"
           done
-          helm pull "${CHART_REPO}/cognivex" --version "$v" -d pulled
+          helm pull "${CHART_REPO}/persistora-db" --version "$v" -d pulled
           # The published chart defaults to exactly these two digests.
-          helm show values "pulled/cognivex-${v}.tgz" > values.yaml
+          helm show values "pulled/persistora-db-${v}.tgz" > values.yaml
           grep -q "digest: \"${SERVER_DIGEST}\"" values.yaml
           grep -q "digest: \"${STUDIO_DIGEST}\"" values.yaml
-          helm template t "pulled/cognivex-${v}.tgz" -f charts/cognivex/examples/values-local.yaml --set studio.enabled=true > rendered.yaml
+          helm template t "pulled/persistora-db-${v}.tgz" -f charts/persistora-db/examples/values-local.yaml --set studio.enabled=true > rendered.yaml
           grep -q "${IMAGE}:${v}@${SERVER_DIGEST}" rendered.yaml
           grep -q "${STUDIO_IMAGE}:${v}@${STUDIO_DIGEST}" rendered.yaml
       - name: Verify signatures
@@ -336,10 +336,10 @@ jobs:
           STUDIO_DIGEST: ${{ needs.digests.outputs.studio }}
         run: |
           set -eux
-          id='^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v'
+          id='^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
           iss=https://token.actions.githubusercontent.com
           for ref in "${IMAGE}@${SERVER_DIGEST}" "${STUDIO_IMAGE}@${STUDIO_DIGEST}" \
-                     "ghcr.io/vsakati6691/charts/cognivex@${{ needs.publish-chart.outputs.digest }}"; do
+                     "ghcr.io/persistora-labs/charts/persistora-db@${{ needs.publish-chart.outputs.digest }}"; do
             cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$iss" "$ref" > /dev/null
           done
           echo "signatures verified"
@@ -351,10 +351,10 @@ jobs:
         run: |
           set -eux
           v="${{ needs.meta.outputs.version }}"
-          wf=vsakati6691/COGNIVEX/.github/workflows/release.yml
+          wf=persistora-labs/persistora-db/.github/workflows/release.yml
           gh attestation verify "oci://${IMAGE}@${SERVER_DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
           gh attestation verify "oci://${STUDIO_IMAGE}@${STUDIO_DIGEST}" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
-          gh attestation verify "pulled/cognivex-${v}.tgz" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
+          gh attestation verify "pulled/persistora-db-${v}.tgz" --repo "$GITHUB_REPOSITORY" --signer-workflow "$wf"
           echo "attestations verified"
 
   github-release:
@@ -389,17 +389,17 @@ jobs:
           - \`${IMAGE}:${V}\` (\`${IMAGE}@${DIGEST}\`)
           - \`${STUDIO_IMAGE}:${V}\` (\`${STUDIO_IMAGE}@${STUDIO_DIGEST}\`)
 
-          Chart (both digests pinned): \`helm install cognivex ${CHART_REPO}/cognivex --version ${V}\` (digest \`${CHART_DIGEST}\`); Studio with \`--set studio.enabled=true\`.
+          Chart (both digests pinned): \`helm install persistora-db ${CHART_REPO}/persistora-db --version ${V}\` (digest \`${CHART_DIGEST}\`); Studio with \`--set studio.enabled=true\`.
 
           Verify:
           \`\`\`
-          id='^https://github.com/vsakati6691/COGNIVEX/\.github/workflows/release\.yml@refs/tags/v'
+          id='^https://github.com/persistora-labs/persistora-db/\.github/workflows/release\.yml@refs/tags/v'
           cosign verify ${IMAGE}@${DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           cosign verify ${STUDIO_IMAGE}@${STUDIO_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          cosign verify ghcr.io/vsakati6691/charts/cognivex@${CHART_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          gh attestation verify oci://${IMAGE}@${DIGEST} --repo vsakati6691/COGNIVEX
-          gh attestation verify oci://${STUDIO_IMAGE}@${STUDIO_DIGEST} --repo vsakati6691/COGNIVEX
-          helm pull ${CHART_REPO}/cognivex --version ${V} && gh attestation verify cognivex-${V}.tgz --repo vsakati6691/COGNIVEX
+          cosign verify ghcr.io/persistora-labs/charts/persistora-db@${CHART_DIGEST} --certificate-identity-regexp "\$id" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          gh attestation verify oci://${IMAGE}@${DIGEST} --repo persistora-labs/persistora-db
+          gh attestation verify oci://${STUDIO_IMAGE}@${STUDIO_DIGEST} --repo persistora-labs/persistora-db
+          helm pull ${CHART_REPO}/persistora-db --version ${V} && gh attestation verify persistora-db-${V}.tgz --repo persistora-labs/persistora-db
           \`\`\`
           See CHANGELOG.md for changes and docs/DEVELOPMENT_STATUS.md for verified evidence and limitations.
           EOF

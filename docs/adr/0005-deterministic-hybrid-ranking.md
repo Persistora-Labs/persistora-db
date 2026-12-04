@@ -13,7 +13,7 @@ flaky.
 
 - Generate candidates per channel in PostgreSQL (keyword via `ts_rank_cd`, vector via
   cosine distance, filter-only newest), `k = clamp(limit×4, 50, 400)`.
-- Rank in pure Rust (`cognivex_core::ranking`): signals normalized to [0,1]; weighted sum
+- Rank in pure Rust (`persistora_core::ranking`): signals normalized to [0,1]; weighted sum
   over active signals (defaults kw .35, vec .45, recency .10, importance .07, confidence
   .03) or RRF (k=60) for the retrieval channels; recency half-life default 168 h.
 - Return a per-hit `breakdown`; total order score desc → created_at desc → id asc.

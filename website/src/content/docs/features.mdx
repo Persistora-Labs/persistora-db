@@ -1,13 +1,13 @@
 ---
 title: Features
-description: Every Cognivex capability with its status — implemented and tested in CI, implemented but not yet published or not fully verified, or planned.
+description: Every Persistora capability with its status — implemented and tested in CI, implemented but not yet published or not fully verified, or planned.
 ---
 
 import Status from "../../components/Status.astro";
 
 Status is taken from the repository's
-[development status](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md)
-and [roadmap](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/ROADMAP.md), which
+[development status](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md)
+and [roadmap](https://github.com/persistora-labs/persistora-db/blob/main/docs/ROADMAP.md), which
 link the CI runs that prove each claim.
 
 - <Status kind="implemented" /> code is on `main` and exercised by tests in CI.
@@ -67,8 +67,8 @@ link the CI runs that prove each claim.
 | Capability | Status |
 |---|---|
 | REST API `/v1` + OpenAPI 3.1 ([API reference](../api/)) | <Status kind="implemented" /> |
-| CLI (`cognivex`) and Rust client | <Status kind="implemented" /> |
-| MCP stdio server (`cognivex-mcp`) | <Status kind="implemented" /> |
+| CLI (`persistora`) and Rust client | <Status kind="implemented" /> |
+| MCP stdio server (`persistora-mcp`) | <Status kind="implemented" /> |
 | Python SDK (standard library only) | <Status kind="partial" label="Implemented, not on PyPI" /> |
 | TypeScript SDK (generated types, safe retries) | <Status kind="partial" label="Implemented, not on npm" /> |
 | Studio browser console | <Status kind="partial" label="Implemented, image not published" /> |
@@ -80,7 +80,7 @@ link the CI runs that prove each claim.
 | Capability | Status |
 |---|---|
 | `/health`, `/ready` (database + schema + drain), Prometheus `/metrics` (optionally on a separate listener), graceful drain | <Status kind="implemented" /> |
-| Container image `ghcr.io/vsakati6691/cognivex` (amd64 + arm64, distroless, non-root, signed by the release workflow) | <Status kind="partial" label="Published only when a maintainer tags a release" /> |
+| Container image `ghcr.io/persistora-labs/persistora-db` (amd64 + arm64, distroless, non-root, signed by the release workflow) | <Status kind="partial" label="Published only when a maintainer tags a release" /> |
 | Helm chart (migration Job, restricted Pod Security, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule), Kind end-to-end test in CI | <Status kind="partial" label="Chart not published yet" /> |
 | Release drills: upgrade from v0.2, mixed versions, two replicas, HTTPS, backup/restore, PostgreSQL TLS | <Status kind="implemented" /> |
 | Grafana dashboard, EKS guide, backup / upgrade / scaling runbooks | <Status kind="partial" label="Docs; EKS guide not executed on AWS" /> |
@@ -98,4 +98,4 @@ link the CI runs that prove each claim.
   externally if you need tamper evidence.
 - Single PostgreSQL primary; distributed mode is design-only.
 
-Full list: [development status §3](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md#3-known-limitations).
+Full list: [development status §3](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md#3-known-limitations).

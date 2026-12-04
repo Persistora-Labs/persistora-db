@@ -7,7 +7,7 @@ import type {
   LifecyclePolicy,
   LifecyclePreviewResponse,
   MemoryType,
-} from "@cognivex/sdk";
+} from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";

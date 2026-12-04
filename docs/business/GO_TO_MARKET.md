@@ -12,13 +12,13 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 
 ## 1. Motion
 
-1. **Developer-led open source first.** People try Cognivex from the README and the five-minute quickstart, with no sales contact.
+1. **Developer-led open source first.** People try Persistora from the README and the five-minute quickstart, with no sales contact.
 2. **Design partners.** A small number of teams run it on their own (synthetic or anonymized) workloads and tell us what blocks adoption ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)).
 3. **Commercial offers, if validated.** Only after the business-model hypotheses pass their tests ([BUSINESS_MODEL.md](BUSINESS_MODEL.md)).
 
 ## 2. Ideal customer profile (hypotheses)
 
-| Segment | Qualifying signals | Why Cognivex may fit | Why it may not |
+| Segment | Qualifying signals | Why Persistora may fit | Why it may not |
 |---|---|---|---|
 | **S1. Multi-agent product teams** | Several agents share facts about the same entities (customers, tickets, accounts); facts change over time | R1 (conflicts decided and resolved explicitly), R2 (history) | They may prefer LLM extraction (Mem0, Graphiti) to writing structured facts |
 | **S2. Platform / security teams in regulated or data-sensitive organizations** | Agent data cannot leave their infrastructure; they need per-agent access and an audit trail | R3 (self-hosted governance), works offline | Alpha status; no external audit; no OIDC/SSO yet |
@@ -48,7 +48,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 | Launch post | [LAUNCH_ANNOUNCEMENT.md](LAUNCH_ANNOUNCEMENT.md) | The tag and the published artifacts |
 | 3-minute demo video | [DEMO_SCRIPT.md](DEMO_SCRIPT.md), track A or B | Rehearsed on the tagged build |
 | Technical posts | (1) deterministic conflict rules and their limits; (2) bitemporal memory on PostgreSQL; (3) per-agent RLS and 404-not-403; (4) honest benchmark post | (1)–(3): the docs in this repository. (4): **only after** real runs with published hardware ([BENCHMARKS.md](../BENCHMARKS.md)) |
-| MCP hosts | Setup recipe for `cognivex-mcp` | [INTEGRATIONS.md](../INTEGRATIONS.md); the MCP path is e2e-tested |
+| MCP hosts | Setup recipe for `persistora-mcp` | [INTEGRATIONS.md](../INTEGRATIONS.md); the MCP path is e2e-tested |
 | Agent frameworks | LangGraph, OpenAI-compatible, Ollama recipes | Recipes are **not** CI-tested yet; make them CI-tested before promoting them |
 | PostgreSQL community | Talks or posts on RLS and bitemporal modelling for agents | Same docs; no performance claims |
 

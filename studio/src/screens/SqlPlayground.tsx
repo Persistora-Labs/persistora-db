@@ -1,4 +1,4 @@
-import { CognivexApiError, type QueryResponse } from "@cognivex/sdk";
+import { PersistoraApiError, type QueryResponse } from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorNotice, Field, Mono, PageHeader, ScrollRegion, Select, Textarea } from "../components/ui";
@@ -45,7 +45,7 @@ export function SqlPlayground() {
   const run = useMutation({
     mutationFn: (v: { sql: string; params: string[] }) => client.query.run(v.sql, v.params),
     onSettled: (data, error, v) => {
-      const outcome = data ? `${data.row_count} row${data.row_count === 1 ? "" : "s"}` : error instanceof CognivexApiError ? error.code : "error";
+      const outcome = data ? `${data.row_count} row${data.row_count === 1 ? "" : "s"}` : error instanceof PersistoraApiError ? error.code : "error";
       qc.setQueryData<HistoryEntry[]>(HISTORY_KEY, (old = []) => [{ sql: v.sql, params: v.params, at: new Date().toISOString(), outcome }, ...old].slice(0, 25));
     },
   });
@@ -131,7 +131,7 @@ export function SqlPlayground() {
 /** The server's error, plus a caret under the position it reports. */
 function QueryErrorNotice({ error, sql }: { error: unknown; sql: string }) {
   if (!error) return null;
-  const m = error instanceof CognivexApiError ? /\(at byte (\d+)\)$/.exec(error.message) : null;
+  const m = error instanceof PersistoraApiError ? /\(at byte (\d+)\)$/.exec(error.message) : null;
   const pos = m ? Number(m[1]) : null;
   let context: { line: string; col: number } | null = null;
   if (pos !== null) {

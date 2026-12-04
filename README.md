@@ -1,8 +1,14 @@
-# Cognivex DB
+# Persistora DB
 
-**Open-source, governed memory infrastructure for autonomous AI agents.**
+**The database for autonomous intelligence.** Open-source, governed memory
+infrastructure for autonomous AI agents, by Persistora Labs.
 
-Cognivex DB is open-source (Apache-2.0) memory infrastructure for autonomous AI agents.
+> Persistora DB was called **Cognivex DB** until December 2026. The repository moved to
+> [`persistora-labs/persistora-db`](https://github.com/persistora-labs/persistora-db);
+> old links redirect, and old `COGNIVEX_*` settings and the `cognivex` Python import
+> still work. See [docs/REBRANDING.md](docs/REBRANDING.md).
+
+Persistora DB is open-source (Apache-2.0) memory infrastructure for autonomous AI agents.
 It is a **persistent agent-memory service** written in Rust and built on top of
 PostgreSQL + pgvector: stateless API replicas in front of one PostgreSQL database. It gives every agent an authenticated identity,
 stores its memories with full bitemporal version history, and retrieves them with
@@ -13,9 +19,9 @@ a CLI, an MCP server and **Studio**, a browser console for operators.
 > production-ready: a working Kubernetes install is not a production-readiness claim.
 > See [Verification status](#verification-status) for exactly what has and has not been tested.
 
-## What Cognivex is — and is not
+## What Persistora is — and is not
 
-| Cognivex **is** | Cognivex is **not** (yet) |
+| Persistora **is** | Persistora is **not** (yet) |
 |---|---|
 | A memory service for AI agents on PostgreSQL + pgvector | A new storage engine (that is a v0.5 research goal) |
 | One PostgreSQL primary + any number of stateless API replicas; durability and crash recovery are PostgreSQL's | Distributed, replicated or sharded itself (planned v0.7) |
@@ -42,16 +48,16 @@ a CLI, an MCP server and **Studio**, a browser console for operators.
 | Append-only audit log (no memory content) | Implemented |
 | REST API `/v1` + OpenAPI 3.1 (`/openapi.json`, [docs/api/openapi.json](docs/api/openapi.json)) | Implemented |
 | `/health`, `/ready` (DB + schema + drain), Prometheus `/metrics` (optionally on a separate listener), graceful drain | Implemented |
-| CLI (`cognivex`), Rust client, Python SDK (stdlib only) | Implemented |
-| MCP stdio server (`cognivex-mcp`) | Implemented |
+| CLI (`persistora`), Rust client, Python SDK (stdlib only) | Implemented |
+| MCP stdio server (`persistora-mcp`) | Implemented |
 | **v0.3 (unreleased):** structured facts + deterministic conflict detection (`POST /v1/memories/conflicts`) | Implemented on branch; DB-tested in CI |
 | **v0.3:** transactional, authorized supersession with history (`POST /v1/memories/{id}/supersede`) | Implemented on branch; DB-tested in CI (incl. concurrency) |
 | **v0.3:** typed memory relationships with bounded, per-hop authorized traversal | Implemented on branch; DB-tested in CI |
 | **v0.3:** context compilation into an approximate token budget (`POST /v1/context/compile`) | Implemented on branch; DB-tested in CI |
 | Optional server-side embeddings: `hash` (offline, lexical) or any OpenAI-compatible endpoint (e.g. Ollama) | Implemented |
 | Native TLS (`--features tls`, enabled in the image) | Implemented; built/linted/unit-tested in CI, HTTPS serving not covered end to end |
-| Container image `ghcr.io/vsakati6691/cognivex` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
-| Helm chart `oci://ghcr.io/vsakati6691/charts/cognivex` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
+| Container image `ghcr.io/persistora-labs/persistora-db` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
+| Helm chart `oci://ghcr.io/persistora-labs/charts/persistora-db` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
 | Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented (docs; EKS guide not executed on AWS) |
 | Read-only listing, statistics and audit (`GET /v1/memories`, `/v1/stats`, `/v1/audit`): keyset-paginated, one snapshot, never count what the caller cannot read | Implemented on branch; DB-tested in CI |
 | TypeScript SDK (`sdk/typescript`, generated types, safe retries, credentials never logged) | Implemented on branch; unit + live tests in CI; not published |
@@ -63,13 +69,13 @@ a CLI, an MCP server and **Studio**, a browser console for operators.
 
 ```
  agents / apps ──► Python SDK · Rust client · CLI ─┐
- MCP hosts ─────► cognivex-mcp (stdio, 1 agent key) ┤ HTTP /v1 (Bearer cvx_…)
+ MCP hosts ─────► persistora-mcp (stdio, 1 agent key) ┤ HTTP /v1 (Bearer cvx_…)
                                                     ▼
-                    cognivex-server (Axum/Tokio)
+                    persistora-server (Axum/Tokio)
       observe (request id, deadline, metrics) → authenticate (key → principal, rate limit)
-      → validate (cognivex-core) → optional embedder → storage
+      → validate (persistora-core) → optional embedder → storage
                                                     ▼
-                    cognivex-storage (sqlx)
+                    persistora-storage (sqlx)
       per-request tx: SET LOCAL cognivex.tenant_id + statement_timeout
       memories ─ memory_versions ─ audit_events ─ agents ─ api_keys
                                                     ▼
@@ -81,21 +87,21 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Kubernetes
 
 ```bash
-helm install cognivex oci://ghcr.io/vsakati6691/charts/cognivex --version 0.3.0-alpha.1 \
-  -n cognivex --create-namespace -f charts/cognivex/examples/values-external-postgres.yaml
+helm install persistora-db oci://ghcr.io/persistora-labs/charts/persistora-db --version 0.3.0-alpha.1 \
+  -n persistora --create-namespace -f charts/persistora-db/examples/values-external-postgres.yaml
 ```
 
 The chart deploys the API tier; PostgreSQL comes from a managed service, CloudNativePG,
 or (demos only) `deploy/kubernetes/postgres-demo.yaml`. Credentials are always
 pre-created Secrets. Guides: [Kubernetes](docs/deployment/KUBERNETES.md) ·
 [EKS](docs/deployment/EKS.md) · [Docker](docs/deployment/DOCKER.md) ·
-[chart README](charts/cognivex/README.md). Until the first release is tagged, build the
+[chart README](charts/persistora-db/README.md). Until the first release is tagged, build the
 image yourself and install the chart from the repository.
 
 ## Quickstart (Docker Compose, about five minutes)
 
 ```bash
-bash scripts/quickstart.sh    # generates .env secrets, starts PostgreSQL + Cognivex + Studio,
+bash scripts/quickstart.sh    # generates .env secrets, starts PostgreSQL + Persistora + Studio,
                               # seeds a demo tenant and prints its agent keys once
 ```
 
@@ -108,11 +114,11 @@ Manual steps instead of the script:
 ```bash
 cp .env.example .env          # then replace every value with a generated secret
 docker compose up -d --build
-docker compose ps             # wait for cognivex to be healthy
+docker compose ps             # wait for persistora to be healthy
 
 # Create a tenant; the admin API key is printed exactly once.
 curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
-  -H "Authorization: Bearer $COGNIVEX_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $PERSISTORA_ADMIN_TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"acme"}'
 ```
 
@@ -124,20 +130,20 @@ Full walk-through: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 ### CLI
 
 ```bash
-export COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_API_KEY=cvx_...
-cognivex agent create --name support-bot --role writer      # admin key required
-cognivex memory add --type semantic "The user prefers dark mode" --importance 0.8
-cognivex memory search "what theme does the user like?" --limit 5
-cognivex memory update <id> --content "The user prefers light mode" --reason "corrected"
-cognivex memory history <id>
-cognivex memory get <id> --as-of 2026-12-01T00:00:00Z
+export PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_API_KEY=cvx_...
+persistora agent create --name support-bot --role writer      # admin key required
+persistora memory add --type semantic "The user prefers dark mode" --importance 0.8
+persistora memory search "what theme does the user like?" --limit 5
+persistora memory update <id> --content "The user prefers light mode" --reason "corrected"
+persistora memory history <id>
+persistora memory get <id> --as-of 2026-12-01T00:00:00Z
 ```
 
 ### Python
 
 ```python
-from cognivex import Cognivex
-db = Cognivex("http://127.0.0.1:8080", api_key="cvx_...")
+from persistora import Persistora
+db = Persistora("http://127.0.0.1:8080", api_key="cvx_...")
 m = db.memories.create("semantic", "Alice's team runs PostgreSQL 18", user_id="alice")
 db.memories.update(m["memory"]["id"], content="Alice's team runs PostgreSQL 17",
                    change_reason="user corrected", expected_version=1)
@@ -147,16 +153,16 @@ hits = db.memories.search("which PostgreSQL version?", user_id="alice")["results
 ### MCP
 
 ```json
-{ "mcpServers": { "cognivex": {
-    "command": "cognivex-mcp",
-    "env": { "COGNIVEX_URL": "http://127.0.0.1:8080", "COGNIVEX_API_KEY": "cvx_..." } } } }
+{ "mcpServers": { "persistora": {
+    "command": "persistora-mcp",
+    "env": { "PERSISTORA_URL": "http://127.0.0.1:8080", "PERSISTORA_API_KEY": "cvx_..." } } } }
 ```
 
 Tools: `memory_store`, `memory_search`, `memory_get`, `memory_update`, `memory_history`,
 `memory_context`, `memory_conflicts`, `memory_supersede`, plus batch, segments, the
 read-only SQL subset, change feed, consolidation, lifecycle (dry run unless the operator
 allows apply) and snapshot tools; `memory_delete` only with
-`COGNIVEX_MCP_ALLOW_DELETE=true`. Full list: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#mcp-tools).
+`PERSISTORA_MCP_ALLOW_DELETE=true`. Full list: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#mcp-tools).
 No raw SQL, purge or admin operations are exposed to models.
 
 ### Studio
@@ -170,7 +176,7 @@ model and screens: [docs/STUDIO.md](docs/STUDIO.md).
 ### Demo
 
 **AI agents that remember correctly** ([docs/DEMO.md](docs/DEMO.md)): two agents record
-contradictory facts; Cognivex flags the conflict instead of guessing, an operator
+contradictory facts; Persistora flags the conflict instead of guessing, an operator
 supersedes in Studio, and timelines, as-of reads, context, graph and audit all reflect
 it, while a reader agent cannot see another agent's private note. It is an automated
 Playwright test in CI with a screenshot per step.
@@ -185,14 +191,14 @@ the correction?" (`seed` → restart → `recall`). `scripts/e2e.sh` runs it in 
 |---|---|
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | Passed locally (Windows) and in CI (Linux) |
 | `cargo test --workspace`: 42 unit + property tests | Passed locally and in CI |
-| 42 database-backed integration / security / concurrency / governance / P1-regression tests (PostgreSQL 18 + pgvector 0.8.7, separate owner and runtime roles) | Passed in CI ([run 46922781068](https://github.com/vsakati6691/COGNIVEX/actions/runs/46922781068)) |
+| 42 database-backed integration / security / concurrency / governance / P1-regression tests (PostgreSQL 18 + pgvector 0.8.7, separate owner and runtime roles) | Passed in CI ([run 46922781068](https://github.com/persistora-labs/persistora-db/actions/runs/46922781068)) |
 | Python SDK tests (mocked + live) | Passed in CI |
 | End-to-end restart demo, CLI and MCP smoke tests | Passed in CI |
 | Container build, SBOM, vulnerability scan, cargo-deny, gitleaks | Passed in CI |
-| Helm lint / unittest / kubeconform, Kind end-to-end (install → outage → NetworkPolicy → rollback → reinstall), TLS feature tests, arm64 image | Passed in CI ([run 46934938827](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934938827)); details in [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) |
+| Helm lint / unittest / kubeconform, Kind end-to-end (install → outage → NetworkPolicy → rollback → reinstall), TLS feature tests, arm64 image | Passed in CI ([run 46934938827](https://github.com/persistora-labs/persistora-db/actions/runs/46934938827)); details in [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) |
 | Benchmarks | CI smoke runs only, **not comparable** — see [BENCHMARKS.md](docs/BENCHMARKS.md); 10K representative-workload recall@10 = 1.0 in CI; no performance claims are made |
 
-Cognivex makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL
+Persistora makes no ACID, durability or zero-data-loss claims beyond what PostgreSQL
 provides and what the test suite verifies.
 
 ## Documentation

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two Cognivex scale results (baseline vs candidate) from the same runner.
+"""Compare two Persistora scale results (baseline vs candidate) from the same runner.
 
     compare_runs.py BASELINE.json CANDIDATE.json [--label-a main --label-b branch]
 

@@ -1,8 +1,8 @@
 //! Concurrency and transactional-correctness tests.
 
-use cognivex_core::api::*;
-use cognivex_core::{ChangeKind, MemoryType};
-use cognivex_tests::*;
+use persistora_core::api::*;
+use persistora_core::{ChangeKind, MemoryType};
+use persistora_tests::*;
 use std::collections::HashSet;
 
 fn mem(content: &str) -> CreateMemoryRequest {
@@ -14,7 +14,7 @@ fn mem(content: &str) -> CreateMemoryRequest {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_idempotent_creates_yield_exactly_one_memory() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -41,7 +41,7 @@ async fn concurrent_idempotent_creates_yield_exactly_one_memory() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_dedup_creates_one_row() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -61,7 +61,9 @@ async fn concurrent_dedup_creates_one_row() {
 }
 
 async fn futures_join(
-    tasks: Vec<tokio::task::JoinHandle<Result<CreateMemoryResponse, cognivex_client::ClientError>>>,
+    tasks: Vec<
+        tokio::task::JoinHandle<Result<CreateMemoryResponse, persistora_client::ClientError>>,
+    >,
 ) -> Vec<CreateMemoryResponse> {
     let mut out = Vec::new();
     for t in tasks {
@@ -71,7 +73,7 @@ async fn futures_join(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn optimistic_concurrency_allows_one_winner() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -105,7 +107,7 @@ async fn optimistic_concurrency_allows_one_winner() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_updates_produce_linear_history() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -157,7 +159,7 @@ async fn concurrent_updates_produce_linear_history() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn failed_write_leaves_no_partial_state() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -195,7 +197,7 @@ async fn failed_write_leaves_no_partial_state() {
 /// per-statement snapshots, a row could match in the keyword channel and then be loaded
 /// in its newer "beta" form).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn search_channels_and_rows_share_one_snapshot() {
     // Keyword channel only (no server embedder), so every hit must match "alpha".
     let ts = start_with(Options {
@@ -280,7 +282,7 @@ async fn search_channels_and_rows_share_one_snapshot() {
 /// Expired memories disappear from reads at expiry (before the reaper runs), and
 /// concurrent reapers (e.g. several replicas) expire each memory exactly once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn expiry_is_immediate_for_reads_and_exactly_once_under_concurrent_reapers() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -347,7 +349,7 @@ async fn expiry_is_immediate_for_reads_and_exactly_once_under_concurrent_reapers
 /// Hard delete racing with updates: either the update wins first (and is then purged)
 /// or it reports 404; nothing is left behind and no update resurrects the memory.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn purge_racing_updates_leaves_nothing_behind() {
     let ts = start().await;
     let c = new_tenant(&ts).await;

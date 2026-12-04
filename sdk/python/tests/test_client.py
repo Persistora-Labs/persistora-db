@@ -1,6 +1,6 @@
 """Unit tests against a local mock server, plus optional live tests.
 
-Live tests run when COGNIVEX_TEST_URL and COGNIVEX_TEST_ADMIN_TOKEN are set.
+Live tests run when PERSISTORA_TEST_URL and PERSISTORA_TEST_ADMIN_TOKEN are set.
 """
 
 import json
@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -123,10 +123,10 @@ class MockTests(unittest.TestCase):
 
     def setUp(self):
         _Handler.calls.clear()
-        self.db = Cognivex(self.url, api_key="cvx_test")
+        self.db = Persistora(self.url, api_key="cvx_test")
 
     def test_health_needs_no_auth(self):
-        self.assertEqual(Cognivex(self.url).health()["status"], "ok")
+        self.assertEqual(Persistora(self.url).health()["status"], "ok")
 
     def test_create_sends_idempotency_header_and_omits_nulls(self):
         self.db.memories.create("semantic", "hello", importance=0.5, idempotency_key="k1",
@@ -156,7 +156,7 @@ class MockTests(unittest.TestCase):
         self.assertFalse(r["committed"])
         self.assertEqual(r["results"][0]["error"]["code"], "validation_error")
         # Other errors still raise.
-        with self.assertRaises(CognivexError) as ctx:
+        with self.assertRaises(PersistoraError) as ctx:
             self.db.memories.create_batch([{"memory_type": "semantic", "content": "oversized"}])
         self.assertEqual(ctx.exception.code, "bad_request")
         self.assertEqual(ctx.exception.body["error"]["code"], "bad_request")
@@ -186,8 +186,8 @@ class MockTests(unittest.TestCase):
         self.assertTrue(self.db.memories.delete("m1", purge=True)["purged"])
 
     def test_api_error_is_raised(self):
-        with self.assertRaises(CognivexError) as cm:
-            Cognivex(self.url, api_key="cvx_wrong").memories.get("m1")
+        with self.assertRaises(PersistoraError) as cm:
+            Persistora(self.url, api_key="cvx_wrong").memories.get("m1")
         self.assertEqual(cm.exception.status, 401)
         self.assertEqual(cm.exception.code, "unauthorized")
         self.assertEqual(cm.exception.request_id, "r1")
@@ -302,7 +302,7 @@ class MockTests(unittest.TestCase):
 
     def test_event_stream_resumes_with_last_event_id(self):
         got = []
-        with self.assertRaises(CognivexError) as cm:
+        with self.assertRaises(PersistoraError) as cm:
             for ev in self.db.events.stream(after="now"):
                 got.append(ev["memory_id"])
         self.assertEqual(cm.exception.code, "cursor_expired")
@@ -381,25 +381,25 @@ class MockTests(unittest.TestCase):
 
     def test_redirects_are_not_followed(self):
         # The key must never be re-sent to a redirect target (same or another host).
-        with self.assertRaises(CognivexError) as cm:
+        with self.assertRaises(PersistoraError) as cm:
             self.db.memories.get("redirect")
         self.assertEqual(cm.exception.status, 302)
         self.assertFalse(any(path == "/elsewhere" for _, path, _, _ in _Handler.calls))
 
     def test_transport_error(self):
-        with self.assertRaises(CognivexError) as cm:
-            Cognivex("http://127.0.0.1:1", api_key="cvx_x", timeout=2).memories.get("m1")
+        with self.assertRaises(PersistoraError) as cm:
+            Persistora("http://127.0.0.1:1", api_key="cvx_x", timeout=2).memories.get("m1")
         self.assertIsNone(cm.exception.status)
 
 
-@unittest.skipUnless(os.environ.get("COGNIVEX_TEST_URL") and os.environ.get("COGNIVEX_TEST_ADMIN_TOKEN"),
+@unittest.skipUnless(os.environ.get("PERSISTORA_TEST_URL") and os.environ.get("PERSISTORA_TEST_ADMIN_TOKEN"),
                      "live server not configured")
 class LiveTests(unittest.TestCase):
     def setUp(self):
-        url = os.environ["COGNIVEX_TEST_URL"]
-        op = Cognivex(url, admin_token=os.environ["COGNIVEX_TEST_ADMIN_TOKEN"])
+        url = os.environ["PERSISTORA_TEST_URL"]
+        op = Persistora(url, admin_token=os.environ["PERSISTORA_TEST_ADMIN_TOKEN"])
         t = op.create_tenant(f"py-{uuid.uuid4().hex[:12]}")
-        self.db = Cognivex(url, api_key=t["api_key"])
+        self.db = Persistora(url, api_key=t["api_key"])
 
     def test_round_trip(self):
         r = self.db.memories.create("semantic", "Python SDK live test fact", importance=0.7)
@@ -411,33 +411,33 @@ class LiveTests(unittest.TestCase):
         self.assertEqual([v["version"] for v in versions], [1, 2])
         hits = self.db.memories.search("live test fact")["results"]
         self.assertEqual(hits[0]["memory"]["id"], mid)
-        with self.assertRaises(CognivexError) as cm:
+        with self.assertRaises(PersistoraError) as cm:
             self.db.memories.update(mid, importance=0.1, expected_version=1)
         self.assertEqual(cm.exception.code, "version_conflict")
         self.db.memories.delete(mid)
-        with self.assertRaises(CognivexError) as cm:
+        with self.assertRaises(PersistoraError) as cm:
             self.db.memories.get(mid)
         self.assertEqual(cm.exception.status, 404)
 
     def test_agent_key_rotation_live(self):
-        url = os.environ["COGNIVEX_TEST_URL"]
+        url = os.environ["PERSISTORA_TEST_URL"]
         created = self.db.agents.create(f"py-agent-{uuid.uuid4().hex[:8]}", "writer")
         agent_id, old_key = created["agent"]["id"], created["api_key"]
         rotated = self.db.agents.rotate_key(agent_id)
         self.assertEqual(rotated["revoked_keys"], 1)
-        with self.assertRaises(CognivexError) as cm:
-            Cognivex(url, api_key=old_key).agents.me()
+        with self.assertRaises(PersistoraError) as cm:
+            Persistora(url, api_key=old_key).agents.me()
         self.assertEqual(cm.exception.status, 401)
-        self.assertEqual(Cognivex(url, api_key=rotated["api_key"]).agents.me()["id"], agent_id)
+        self.assertEqual(Persistora(url, api_key=rotated["api_key"]).agents.me()["id"], agent_id)
         self.db.agents.disable(agent_id)
-        with self.assertRaises(CognivexError):
-            Cognivex(url, api_key=rotated["api_key"]).agents.me()
+        with self.assertRaises(PersistoraError):
+            Persistora(url, api_key=rotated["api_key"]).agents.me()
         self.assertIn(agent_id, [a["id"] for a in self.db.agents.iter_all(page_size=1)])
         keys = self.db.agents.keys(agent_id)
         self.assertTrue(all("api_key" not in k and "key_hash" not in k for k in keys))
 
     def test_listing_stats_and_audit_live(self):
-        url = os.environ["COGNIVEX_TEST_URL"]
+        url = os.environ["PERSISTORA_TEST_URL"]
         fact = {"entity": "customer:py", "attribute": "plan", "value": "monthly"}
         ids = [self.db.memories.create("semantic", f"Python listing {i}", deduplicate=False,
                                        fact=fact if i == 0 else None)["memory"]["id"] for i in range(3)]
@@ -446,7 +446,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual([m["id"] for m in self.db.memories.iter_all(has_fact=True)], [ids[0]])
         # A reader cannot see the admin's private memory, in the list or in the counts.
         reader = self.db.agents.create(f"py-reader-{uuid.uuid4().hex[:8]}", "reader")
-        rdb = Cognivex(url, api_key=reader["api_key"])
+        rdb = Persistora(url, api_key=reader["api_key"])
         secret = self.db.memories.create("episodic", "private note")["memory"]["id"]  # private by default
         self.assertNotIn(secret, [m["id"] for m in rdb.memories.iter_all()])
         self.assertEqual(rdb.stats()["memories"]["private"], 0)

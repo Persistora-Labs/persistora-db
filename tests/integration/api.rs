@@ -1,12 +1,12 @@
 //! End-to-end API tests against a real PostgreSQL + pgvector database.
 
 use chrono::{Duration, Utc};
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::embedding::hash_embed;
-use cognivex_core::ranking::Fusion;
-use cognivex_core::{ChangeKind, MemoryType, Role};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::embedding::hash_embed;
+use persistora_core::ranking::Fusion;
+use persistora_core::{ChangeKind, MemoryType, Role};
+use persistora_tests::*;
 use serde_json::json;
 
 fn mem(t: MemoryType, content: &str) -> CreateMemoryRequest {
@@ -18,7 +18,7 @@ fn mem(t: MemoryType, content: &str) -> CreateMemoryRequest {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn health_ready_metrics_openapi() {
     let ts = start().await;
     let c = Client::new(&ts.base).unwrap();
@@ -32,7 +32,7 @@ async fn health_ready_metrics_openapi() {
         .unwrap();
     assert_eq!(m.status(), 200);
     let body = m.text().await.unwrap();
-    assert!(body.contains("cognivex_http_requests_total"), "{body}");
+    assert!(body.contains("persistora_http_requests_total"), "{body}");
     let spec: serde_json::Value = http
         .get(format!("{}/openapi.json", ts.base))
         .send()
@@ -51,7 +51,7 @@ async fn health_ready_metrics_openapi() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn readiness_fails_while_draining_but_liveness_holds() {
     let ts = start().await;
     let http = reqwest::Client::new();
@@ -69,11 +69,11 @@ async fn readiness_fails_while_draining_but_liveness_holds() {
     assert_eq!(get("/health").await.unwrap().status(), 200);
     // Schema is still complete: the metric reflects the schema, not the drain.
     let m = get("/metrics").await.unwrap().text().await.unwrap();
-    assert!(m.contains("cognivex_schema_ready 1"), "{m}");
+    assert!(m.contains("persistora_schema_ready 1"), "{m}");
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn memory_crud_and_versioning() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -202,7 +202,7 @@ async fn memory_crud_and_versioning() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn version_pagination() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -240,7 +240,7 @@ async fn version_pagination() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn idempotency_and_dedup() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -284,7 +284,7 @@ async fn idempotency_and_dedup() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn hybrid_keyword_vector_and_filters() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -438,7 +438,7 @@ async fn hybrid_keyword_vector_and_filters() {
 /// Vectors from different embedding spaces (model, version) are never compared, even
 /// when their dimensions match.
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn embedding_spaces_are_never_mixed() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -541,7 +541,7 @@ async fn embedding_spaces_are_never_mixed() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn search_as_of_and_valid_time() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -614,7 +614,7 @@ async fn search_as_of_and_valid_time() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn expiration_and_reaper() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -667,7 +667,7 @@ async fn expiration_and_reaper() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn state_persists_across_server_restart() {
     let (id, key) = {
         let ts = start().await;
@@ -708,7 +708,7 @@ async fn inspect_pool(ts: &TestServer) -> std::sync::Arc<sqlx::PgPool> {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn audit_log_records_writes_without_content() {
     let ts = start().await;
     let c = new_tenant(&ts).await;

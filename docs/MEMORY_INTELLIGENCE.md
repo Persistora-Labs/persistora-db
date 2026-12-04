@@ -1,12 +1,12 @@
 # Memory intelligence: facts, conflicts and supersession
 
-Status: v0.3.0-alpha (unreleased). Code: `crates/cognivex-core/src/intelligence.rs`
-(pure rules), `crates/cognivex-storage/src/intelligence.rs` (transactions),
-`crates/cognivex-server/src/routes/intelligence.rs` (HTTP). Tests:
+Status: v0.3.0-alpha (unreleased). Code: `crates/persistora-core/src/intelligence.rs`
+(pure rules), `crates/persistora-storage/src/intelligence.rs` (transactions),
+`crates/persistora-server/src/routes/intelligence.rs` (HTTP). Tests:
 `tests/intelligence/memory_intelligence.rs` (PostgreSQL-backed) plus unit tests in the
 core module.
 
-Cognivex decides when two memories disagree **deterministically, from structured
+Persistora decides when two memories disagree **deterministically, from structured
 facts**. A language model can *propose* a fact (see [AI_PROVIDER_MODEL.md](AI_PROVIDER_MODEL.md)),
 but no model output makes the decision, and no model output can bypass authorization.
 
@@ -23,18 +23,18 @@ A memory can carry an optional fact: `{"entity", "attribute", "value"}`.
 | Storage | `memories.fact_entity/fact_attribute/fact_value`. All three are set or none is (`memories_fact_complete` check). History rows copy them. |
 | Canonical form | Surrounding whitespace is trimmed and internal whitespace runs collapse to one space. Case is kept. |
 | Comparison | Case-insensitive (`lower()`), on the canonical form. `"Annual"` equals `"annual "`. |
-| Limits | Entity and attribute are 1–256 characters, value is 1–1024 characters, and no field may contain NUL. Validation is in `cognivex-core::validation::validate_fact`. |
+| Limits | Entity and attribute are 1–256 characters, value is 1–1024 characters, and no field may contain NUL. Validation is in `persistora-core::validation::validate_fact`. |
 | Index | `memories_fact_key (tenant_id, lower(fact_entity), lower(fact_attribute))` on live rows. |
 | Search | `filters.entity` / `filters.attribute` (exact, case-insensitive). |
 
-A fact is **not** extracted from content by Cognivex. The writer supplies it: an
+A fact is **not** extracted from content by Persistora. The writer supplies it: an
 agent, an application, or a reviewed model proposal. Memories without a fact are never
 reported as conflicting. This is a deliberate trade-off, covered in §6.
 
 ## 2. Conflict detection — `POST /v1/memories/conflicts`
 
 Input is either a **proposed** fact (with optional validity period and confidence) or
-the id of a **stored** memory to check against the others. Cognivex compares it with
+the id of a **stored** memory to check against the others. Persistora compares it with
 the caller's *readable*, live (not deleted, not expired) memories about the same
 entity and attribute, in one REPEATABLE READ snapshot, using the
 `(tenant_id, lower(fact_entity), lower(fact_attribute))` index. Candidates are generated
@@ -171,7 +171,7 @@ proposals, truncated.
 
 | Quantity | Where | Meaning |
 |---|---|---|
-| Source confidence | `memory.confidence` (0–1) | What the writer asserted about its source. Stored, never changed by Cognivex. |
+| Source confidence | `memory.confidence` (0–1) | What the writer asserted about its source. Stored, never changed by Persistora. |
 | Relevance | `score` / `relevance` in search and context | Ranking score for one query (ADR 0005). Comparable only within one response. |
 | Conflict score | `ConflictAssessment.score` | Heuristic in §2, for ordering conflicts. |
 | Validity | `valid_from` / `valid_to` | When the fact holds in the world. Ending validity is not lowering confidence. |

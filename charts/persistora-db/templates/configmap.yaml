@@ -1,0 +1,54 @@
+{{- $c := .Values.config -}}
+{{- if and .Values.metrics.enabled (eq (int .Values.metrics.port) 8080) }}
+{{- fail "metrics.port must differ from the API port 8080" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "persistora.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "persistora.labels" . | nindent 4 }}
+# Non-secret settings only. Credentials are injected from Secrets in the Deployment.
+data:
+  PERSISTORA_BIND: "0.0.0.0:8080"
+  {{- if .Values.metrics.enabled }}
+  PERSISTORA_METRICS_BIND: {{ printf "0.0.0.0:%v" .Values.metrics.port | quote }}
+  {{- end }}
+  PERSISTORA_LOG: {{ $c.logLevel | quote }}
+  PERSISTORA_LOG_FORMAT: {{ $c.logFormat | quote }}
+  # Migrations run in the migration Job with the owner role, never from server pods.
+  PERSISTORA_AUTO_MIGRATE: "false"
+  PERSISTORA_DB_MAX_CONNECTIONS: {{ .Values.database.maxConnections | quote }}
+  PERSISTORA_DB_ACQUIRE_TIMEOUT_MS: {{ .Values.database.acquireTimeoutMs | quote }}
+  PERSISTORA_DB_CONNECT_RETRY_SECS: {{ .Values.database.connectRetrySecs | quote }}
+  PERSISTORA_REQUEST_TIMEOUT_MS: {{ $c.requestTimeoutMs | quote }}
+  PERSISTORA_MAX_BODY_BYTES: {{ $c.maxBodyBytes | int64 | quote }}
+  PERSISTORA_WORKING_MEMORY_TTL_SECS: {{ $c.workingMemoryTtlSecs | int64 | quote }}
+  PERSISTORA_REAPER_INTERVAL_SECS: {{ $c.reaperIntervalSecs | quote }}
+  PERSISTORA_AUDIT_READS: {{ $c.auditReads | quote }}
+  PERSISTORA_READ_AUDIT_ASYNC_COMMIT: {{ $c.readAuditAsyncCommit | default false | quote }}
+  PERSISTORA_HNSW_EF_SEARCH: {{ $c.hnswEfSearch | quote }}
+  PERSISTORA_EXACT_SEARCH_MAX_ROWS: {{ $c.exactSearchMaxRows | int64 | quote }}
+  PERSISTORA_AUTH_FAILURES_PER_MINUTE: {{ $c.authFailuresPerMinute | quote }}
+  {{- if $c.clientIpHeader }}
+  {{- if not $c.trustedProxies }}
+  {{- fail "config.clientIpHeader requires config.trustedProxies (the proxies' CIDRs); otherwise clients could spoof their address" }}
+  {{- end }}
+  PERSISTORA_CLIENT_IP_HEADER: {{ $c.clientIpHeader | quote }}
+  PERSISTORA_TRUSTED_PROXIES: {{ join "," $c.trustedProxies | quote }}
+  {{- end }}
+  PERSISTORA_SHUTDOWN_DELAY_SECS: {{ $c.shutdownDelaySecs | quote }}
+  PERSISTORA_EMBEDDING_PROVIDER: {{ $c.embedding.provider | quote }}
+  {{- with $c.embedding.url }}
+  PERSISTORA_EMBEDDING_URL: {{ . | quote }}
+  {{- end }}
+  {{- with $c.embedding.model }}
+  PERSISTORA_EMBEDDING_MODEL: {{ . | quote }}
+  {{- end }}
+  {{- with $c.embedding.modelVersion }}
+  PERSISTORA_EMBEDDING_MODEL_VERSION: {{ . | quote }}
+  {{- end }}
+  {{- with $c.embedding.dim }}
+  PERSISTORA_EMBEDDING_DIM: {{ . | quote }}
+  {{- end }}

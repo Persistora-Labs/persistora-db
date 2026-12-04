@@ -20,7 +20,7 @@ copy-on-write overlays on a snapshot with an explicit three-way merge, are docum
 | **Purge wins** | Items cascade from `memories` and `memory_versions`. Purging a memory removes it from every snapshot. The creator and admins see `purged_count`; the purged ids are not reported. |
 | **Tenant-closed** | A composite FK `(tenant_id, memory_id) → memories (tenant_id, id)` makes a cross-tenant item impossible, plus FORCE RLS and explicit tenant filters. |
 | **Immutable record** | The runtime role has no `UPDATE` on snapshots and no `UPDATE`/`DELETE`/`TRUNCATE` on items (tested with production roles). |
-| **Bounded** | `COGNIVEX_MAX_SNAPSHOTS_PER_TENANT` (default 100) and `COGNIVEX_MAX_SNAPSHOT_ITEMS` (default 10,000). Creates are serialized per tenant, so the quota holds under concurrency (tested with 8 concurrent creates). |
+| **Bounded** | `PERSISTORA_MAX_SNAPSHOTS_PER_TENANT` (default 100) and `PERSISTORA_MAX_SNAPSHOT_ITEMS` (default 10,000). Creates are serialized per tenant, so the quota holds under concurrency (tested with 8 concurrent creates). |
 | **Audited** | `snapshot.create` and `snapshot.delete` always. Reads (`snapshot.read`, `snapshot.list_memories`, `snapshot.get_memory`, `snapshot.diff`, and searches with `snapshot_id`) are audited with read auditing on. Audit records hold ids and counts only. |
 
 ## Who can do what

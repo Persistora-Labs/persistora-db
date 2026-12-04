@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Query-plan diagnostics for the filtered `auto` search path (scale benchmark data).
 
-Run after benchmarks/scale/scale_cognivex.py has loaded the clustered dataset (its last
+Run after benchmarks/scale/scale_persistora.py has loaded the clustered dataset (its last
 repeat stays in the database). For the benchmark tenant's `filtered` workload (admin
 reader, filters.agent_ids = [agent scale-0]) it runs the two statements of the
-filtered `auto` exact path exactly as crates/cognivex-storage/src/search.rs builds them:
+filtered `auto` exact path exactly as crates/persistora-storage/src/search.rs builds them:
 
   E  the bounded candidate estimate  SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)
   X  the exact vector query          WITH c AS MATERIALIZED (... ORDER BY dist, id LIMIT 50)
@@ -20,7 +20,7 @@ With --stat-statements it instead prints the top statements from pg_stat_stateme
 (needs shared_preload_libraries = pg_stat_statements and the extension in the
 database); --reset clears them.
 
-Environment: COGNIVEX_MAINT_DATABASE_URL (a superuser, CI only; read-only use here).
+Environment: PERSISTORA_MAINT_DATABASE_URL (a superuser, CI only; read-only use here).
 """
 
 import argparse
@@ -52,7 +52,7 @@ def plans(conn, runs, threshold):
         "ORDER BY a.created_at DESC LIMIT 1", (MODEL,))
     row = cur.fetchone()
     if row is None:
-        sys.exit(f"no benchmark tenant with model {MODEL}: run scale_cognivex.py first")
+        sys.exit(f"no benchmark tenant with model {MODEL}: run scale_persistora.py first")
     tenant, agent = row
     cur.execute("SELECT count(*), count(*) FILTER (WHERE agent_id = %s) FROM memories "
                 "WHERE tenant_id = %s AND deleted_at IS NULL", (agent, tenant))
@@ -134,7 +134,7 @@ def main():
     ap.add_argument("--reset", action="store_true")
     ap.add_argument("--top", type=int, default=15)
     args = ap.parse_args()
-    with psycopg.connect(os.environ["COGNIVEX_MAINT_DATABASE_URL"], autocommit=True) as conn:
+    with psycopg.connect(os.environ["PERSISTORA_MAINT_DATABASE_URL"], autocommit=True) as conn:
         if args.stat_statements:
             stat_statements(conn, args.reset, args.top)
         else:

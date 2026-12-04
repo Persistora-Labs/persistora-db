@@ -5,7 +5,7 @@ virtual, authorized tables. It is **not** PostgreSQL and not a PostgreSQL wire-p
 endpoint: it is an HTTP API that accepts familiar SQL text.
 
 ```bash
-cognivex query "SELECT content, confidence, valid_from FROM memories
+persistora query "SELECT content, confidence, valid_from FROM memories
                 WHERE entity = \$1 AND attribute = 'billing_preference'
                 ORDER BY valid_from DESC LIMIT 10" -p customer-123
 ```
@@ -22,8 +22,8 @@ Design and alternatives: [ADR 0012](adr/0012-sql-read-interface.md). Studio has 
 
 ## How it is safe
 
-The query text is **never executed**. Cognivex tokenizes and parses it
-(`cognivex-core::query`), checks every table, column, operator and value against an
+The query text is **never executed**. Persistora tokenizes and parses it
+(`persistora-core::query`), checks every table, column, operator and value against an
 allowlist and the column types, and builds a typed plan. Storage then generates its own
 SQL from compile-time constant fragments, binds every value as a parameter and adds the
 table's authorization predicates. There is no syntax for joins, subqueries, CTEs,

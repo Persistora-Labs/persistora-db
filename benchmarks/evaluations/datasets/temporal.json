@@ -1,6 +1,6 @@
 {
   "description": "Value chains over valid time. Each statement is stored with its validity; `queries` ask for the value valid at a day offset. `supersede: true` chains are stored open-ended and then superseded through the API (which closes the older statement). Synthetic data only.",
-  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "license": "Apache-2.0 (part of the Persistora repository)",
   "chains": [
     {"id": "t01", "entity": "user:sam", "attribute": "city", "supersede": false,
      "values": [["Lisbon", -400, -200], ["Porto", -200, -30], ["Berlin", -30, null]],

@@ -73,9 +73,9 @@ There is no automatic merge, merge-all or background apply (invariants 22 and 26
 | **Purge wins** | Override and hide rows reference the snapshot item (`ON DELETE CASCADE`), which references the memory and version. Purging a memory removes every change derived from it, so purged content cannot come back through a branch (tested). |
 | **Snapshot stays** | A snapshot with branches cannot be deleted (`409 snapshot_has_branches`). Delete the branches first. |
 | **Tenant-closed** | All keys are composite with `tenant_id`. FORCE RLS plus explicit tenant filters. A cross-tenant change row cannot exist (tested). |
-| **Bounded** | `COGNIVEX_MAX_BRANCHES_PER_TENANT` (default 100), `COGNIVEX_MAX_BRANCH_CHANGES` (default 1,000 per branch), `COGNIVEX_MAX_BRANCH_BYTES` (default 8 MiB per branch: content, metadata, fact and embedding bytes). Writes are serialized per branch and creates per tenant, so quotas hold under concurrency. `409 branch_quota_exceeded`. |
+| **Bounded** | `PERSISTORA_MAX_BRANCHES_PER_TENANT` (default 100), `PERSISTORA_MAX_BRANCH_CHANGES` (default 1,000 per branch), `PERSISTORA_MAX_BRANCH_BYTES` (default 8 MiB per branch: content, metadata, fact and embedding bytes). Writes are serialized per branch and creates per tenant, so quotas hold under concurrency. `409 branch_quota_exceeded`. |
 | **Audited** | `branch.create`, `branch.delete`, `branch.change`, `branch.revert` and `branch.merge` always. Reads (`branch.list_changes`, `branch.list_memories`, `branch.compare`, and searches with `branch_id`) are audited when read auditing is on. Audit records hold ids, kinds and counts only. |
-| **Deterministic** | Comparison and tokens are pure functions in `cognivex-core::branches` (property-tested: a merge never overwrites a concurrent change to a field the branch did not change, and never applies a conflicting field). |
+| **Deterministic** | Comparison and tokens are pure functions in `persistora-core::branches` (property-tested: a merge never overwrites a concurrent change to a field the branch did not change, and never applies a conflicting field). |
 
 ## Who can do what
 
@@ -109,21 +109,21 @@ Clients:
 - Rust: `Client::create_branch`, `write_branch_change`, `compare_branch`, `merge_branch`, …
 - Python: `db.branches.create/add/override/hide/compare/merge/…`
 - TypeScript: `client.branches.*`. A merge is never retried automatically.
-- CLI: `cognivex branch create|list|get|delete|changes|add|override|hide|revert|memories|search|context|compare|merge`.
+- CLI: `persistora branch create|list|get|delete|changes|add|override|hide|revert|memories|search|context|compare|merge`.
   A merge needs `--item CHANGE_ID:TOKEN` from `compare`.
 - MCP: `branch_create`, `branch_list`, `branch_changes`, `branch_add`, `branch_override`,
   `branch_hide`, `branch_revert`, `branch_search`, `branch_context`, `branch_compare`,
   `branch_merge`. `branch_merge` is refused unless the operator sets
-  `COGNIVEX_MCP_ALLOW_BRANCH_MERGE=true`. Branch delete is not exposed over MCP.
+  `PERSISTORA_MCP_ALLOW_BRANCH_MERGE=true`. Branch delete is not exposed over MCP.
 
 ```bash
 SNAP=$(curl -sX POST "$CVX/v1/snapshots" -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' -d '{"name":"before-pricing"}' | jq -r .id)
-BR=$(cognivex branch create --snapshot "$SNAP" --name pricing-trial | jq -r .id)
-cognivex branch override "$BR" "$MEMORY_ID" --content "Acme now pays annually"
-cognivex branch context "$BR" "acme billing" --max-tokens 400 --text
-cognivex branch compare "$BR"        # state + token per change
-cognivex branch merge "$BR" --item "$CHANGE_ID:$TOKEN" --reason "pricing approved"
+BR=$(persistora branch create --snapshot "$SNAP" --name pricing-trial | jq -r .id)
+persistora branch override "$BR" "$MEMORY_ID" --content "Acme now pays annually"
+persistora branch context "$BR" "acme billing" --max-tokens 400 --text
+persistora branch compare "$BR"        # state + token per change
+persistora branch merge "$BR" --item "$CHANGE_ID:$TOKEN" --reason "pricing approved"
 ```
 
 ## Limitations

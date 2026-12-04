@@ -1,4 +1,4 @@
-import type { ConflictAssessment, Memory } from "@cognivex/sdk";
+import type { ConflictAssessment, Memory } from "@persistora-labs/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { Link } from "react-router";

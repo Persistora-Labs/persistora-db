@@ -1,0 +1,38 @@
+suite: install notes
+templates:
+  - templates/NOTES.txt
+release:
+  name: persistora-db
+  namespace: cvx
+set:
+  database.host: db.internal
+  database.passwordSecret.name: db-runtime
+  migration.database.passwordSecret.name: db-owner
+tests:
+  - it: says nothing about Studio when it is disabled
+    asserts:
+      - notMatchRegexRaw: { pattern: "Studio" }
+
+  - it: warns that Studio users share one pre-auth budget unless the API trusts x-forwarded-for
+    set:
+      studio.enabled: true
+    asserts:
+      - matchRegexRaw: { pattern: "port-forward svc/persistora-db-studio 3000:8080" }
+      - matchRegexRaw: { pattern: "WARNING: Studio proxies browser requests to the API" }
+      - matchRegexRaw: { pattern: "config.clientIpHeader=x-forwarded-for" }
+
+  - it: does not warn once the forwarding header and trusted proxies are set
+    set:
+      studio.enabled: true
+      config.clientIpHeader: x-forwarded-for
+      config.trustedProxies: ["10.244.0.0/16"]
+    asserts:
+      - matchRegexRaw: { pattern: "port-forward svc/persistora-db-studio" }
+      - notMatchRegexRaw: { pattern: "WARNING: Studio" }
+
+  - it: does not warn when the pre-auth limiter is off
+    set:
+      studio.enabled: true
+      config.authFailuresPerMinute: 0
+    asserts:
+      - notMatchRegexRaw: { pattern: "WARNING: Studio" }

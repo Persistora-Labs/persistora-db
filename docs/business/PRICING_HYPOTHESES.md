@@ -22,7 +22,7 @@ Pricing applies only to the optional offers in [BUSINESS_MODEL.md](BUSINESS_MODE
 
 What a paid offer would be priced on. Each is judged against three criteria:
 - it tracks the value the customer gets;
-- it can be measured **without telemetry** (Cognivex has none);
+- it can be measured **without telemetry** (Persistora has none);
 - it is predictable for the buyer.
 
 | Metric | Tracks value? | Measurable without telemetry? | Predictable? | Notes |
@@ -51,7 +51,7 @@ This is a starting point for tests, not a decision.
 |---|---|---|
 | Is the value metric right? | Ask partners how they budget for comparable infrastructure (per cluster, per seat, per environment) | Their stated budgeting unit, recorded verbatim |
 | Is there willingness to pay for support at all? | Present a written support scope with no price; record accepted / rejected / modified | Written responses, not compliments |
-| What range is acceptable? | Price-sensitivity questions (too cheap, cheap, expensive, too expensive) **only after** a partner has evaluated Cognivex on their own workload | Answers from evaluating partners only; report the sample size with any result |
+| What range is acceptable? | Price-sensitivity questions (too cheap, cheap, expensive, too expensive) **only after** a partner has evaluated Persistora on their own workload | Answers from evaluating partners only; report the sample size with any result |
 | Which add-on matters? | Rank the H2 candidates as adoption blockers | Two or more independent partners naming the same blocker |
 
 Rules for using results:

@@ -17,85 +17,85 @@ Common acceptance criteria for every issue (from [AGENTS.md](../../AGENTS.md)):
 
 ---
 
-### CLI: add `cognivex audit` to list audit events
+### CLI: add `persistora audit` to list audit events
 
 **Area:** `cli` · **Size:** small
 
 The server exposes `GET /v1/audit` and the Rust client already has
-`Client::list_audit` (`crates/cognivex-client/src/lib.rs`), but the CLI has no audit
+`Client::list_audit` (`crates/persistora-client/src/lib.rs`), but the CLI has no audit
 command. The demo script has to fall back to `curl` for this
 (`docs/business/DEMO_SCRIPT.md`, track B, "The audit call uses curl").
 
-**Where:** `crates/cognivex-cli/src/main.rs` (`enum Cmd`, `run()`);
-`ListAuditParams` in `crates/cognivex-core/src/api.rs`.
+**Where:** `crates/persistora-cli/src/main.rs` (`enum Cmd`, `run()`);
+`ListAuditParams` in `crates/persistora-core/src/api.rs`.
 
 **Acceptance criteria**
-- `cognivex audit [--action A] [--outcome O] [--actor UUID] [--resource-id UUID] [--limit N] [--before-id N]` prints the JSON response.
+- `persistora audit [--action A] [--outcome O] [--actor UUID] [--resource-id UUID] [--limit N] [--before-id N]` prints the JSON response.
 - Flags map one to one onto `ListAuditParams`; invalid UUIDs fail in argument parsing.
 - A parse test using `Cli::try_parse_from` (or equivalent) covers the flags.
-- `scripts/e2e.sh` runs `cognivex audit --action memory.create --limit 1` and checks the output is valid JSON.
+- `scripts/e2e.sh` runs `persistora audit --action memory.create --limit 1` and checks the output is valid JSON.
 - The audit call in `docs/business/DEMO_SCRIPT.md` track B is replaced by the new command.
 
 ---
 
-### CLI: add `cognivex stats`
+### CLI: add `persistora stats`
 
 **Area:** `cli` · **Size:** small
 
 `GET /v1/stats` and `Client::stats` exist; the CLI does not expose them.
 
-**Where:** `crates/cognivex-cli/src/main.rs`; `StatsResponse` in `crates/cognivex-core/src/api.rs`.
+**Where:** `crates/persistora-cli/src/main.rs`; `StatsResponse` in `crates/persistora-core/src/api.rs`.
 
 **Acceptance criteria**
-- `cognivex stats` prints the JSON response for the calling agent.
+- `persistora stats` prints the JSON response for the calling agent.
 - `scripts/e2e.sh` runs it once and checks it is valid JSON.
 - `docs/api/README.md` or the CLI section of the README mentions the command (coordinate the README change with the maintainer).
 
 ---
 
-### CLI: add `cognivex memory list` with keyset pagination
+### CLI: add `persistora memory list` with keyset pagination
 
 **Area:** `cli` · **Size:** small
 
 `GET /v1/memories` (`Client::list_memories`, `ListMemoriesParams`) supports
 `limit`, `cursor`, `memory_type`, `owner`, `has_fact`, `fact_entity`, `fact_attribute`.
 
-**Where:** `crates/cognivex-cli/src/main.rs` (`enum MemoryCmd`).
+**Where:** `crates/persistora-cli/src/main.rs` (`enum MemoryCmd`).
 
 **Acceptance criteria**
-- `cognivex memory list [--limit N] [--cursor C] [--type T] [--owner UUID] [--has-fact true|false] [--entity E] [--attribute A]`.
+- `persistora memory list [--limit N] [--cursor C] [--type T] [--owner UUID] [--has-fact true|false] [--entity E] [--attribute A]`.
 - Output includes `next_cursor` so a script can page; an `--all` flag is optional and must stop when `next_cursor` is absent.
 - Parse test plus one `scripts/e2e.sh` call.
 
 ---
 
-### CLI: add `--entity` and `--attribute` filters to `cognivex memory search`
+### CLI: add `--entity` and `--attribute` filters to `persistora memory search`
 
 **Area:** `cli` · **Size:** small
 
-`SearchFilters` in `crates/cognivex-core/src/api.rs` has `entity` and `attribute`
-(fact filters), but `MemoryCmd::Search` in `crates/cognivex-cli/src/main.rs` only
+`SearchFilters` in `crates/persistora-core/src/api.rs` has `entity` and `attribute`
+(fact filters), but `MemoryCmd::Search` in `crates/persistora-cli/src/main.rs` only
 exposes `--type`, `--metadata`, `--as-of` and `--valid-at`.
 
 **Acceptance criteria**
-- `cognivex memory search "…" --entity customer:acme --attribute billing_plan` sends both filters.
+- `persistora memory search "…" --entity customer:acme --attribute billing_plan` sends both filters.
 - Without the flags the request body is unchanged (no empty strings sent).
 - Parse test; the CLI section of `docs/INTEGRATIONS.md` or `docs/QUICKSTART.md` shows one example.
 
 ---
 
-### CLI: add `cognivex memory consolidation` (read-only proposals)
+### CLI: add `persistora memory consolidation` (read-only proposals)
 
 **Area:** `cli`, `intelligence` · **Size:** small
 
 `POST /v1/memories/consolidation` returns read-only duplicate proposals
 (`Client::consolidation`, `ConsolidationRequest { entity, attribute, limit }`).
 
-**Where:** `crates/cognivex-cli/src/main.rs`; background in `docs/MEMORY_INTELLIGENCE.md`.
+**Where:** `crates/persistora-cli/src/main.rs`; background in `docs/MEMORY_INTELLIGENCE.md`.
 
 **Acceptance criteria**
-- `cognivex memory consolidation [--entity E] [--attribute A] [--limit N]` prints the proposals, including `can_apply`.
-- The command never applies anything (invariant 22: intelligence proposes, agents decide); the help text says how to apply a proposal (`cognivex memory relate SOURCE TARGET --type duplicate_of`).
+- `persistora memory consolidation [--entity E] [--attribute A] [--limit N]` prints the proposals, including `can_apply`.
+- The command never applies anything (invariant 22: intelligence proposes, agents decide); the help text says how to apply a proposal (`persistora memory relate SOURCE TARGET --type duplicate_of`).
 - Parse test plus one `scripts/e2e.sh` call on data that has a duplicate.
 
 ---
@@ -107,11 +107,11 @@ exposes `--type`, `--metadata`, `--as-of` and `--valid-at`.
 The governance API exists (`GET /v1/agents`, `PATCH /v1/agents/{id}`; `Client::list_agents`,
 `Client::update_agent`), but the CLI only has `agent whoami` and `agent create`.
 
-**Where:** `crates/cognivex-cli/src/main.rs` (`enum AgentCmd`); rules in
+**Where:** `crates/persistora-cli/src/main.rs` (`enum AgentCmd`); rules in
 `docs/SECURITY_MODEL.md` §2.
 
 **Acceptance criteria**
-- `cognivex agent list [--limit N] [--after UUID]`, `cognivex agent disable ID`, `cognivex agent enable ID`.
+- `persistora agent list [--limit N] [--after UUID]`, `persistora agent disable ID`, `persistora agent enable ID`.
 - Server errors such as `409 last_admin` and `409 self_lockout` are printed as `API error <status> <code>` and exit non-zero.
 - Key rotation and revocation are **out of scope** (they print a new key and need a separate design for safe output).
 - Parse tests; one `scripts/e2e.sh` step disables and re-enables a throwaway agent and checks that its key gets 401 while disabled.
@@ -125,7 +125,7 @@ The governance API exists (`GET /v1/agents`, `PATCH /v1/agents/{id}`; `Client::l
 The roadmap lists "consolidation in Studio and MCP" (`docs/ROADMAP.md`, Phase 5 next).
 The MCP server exposes conflicts, supersede and context, but not consolidation proposals.
 
-**Where:** `crates/cognivex-mcp/src/lib.rs`: `tool_definitions`, `parse_tool`,
+**Where:** `crates/persistora-mcp/src/lib.rs`: `tool_definitions`, `parse_tool`,
 `HttpBackend::call`, and the unit tests at the bottom of the file;
 `tests/e2e/mcp_smoke.py`.
 
@@ -180,27 +180,27 @@ SDK as Planned, and has no row for Studio or the v0.3 memory-intelligence layer
 Responses are plain dicts; DEVELOPMENT_STATUS lists "typed Python response models" as
 not done. The SDK is stdlib-only and must stay that way.
 
-**Where:** `sdk/python/cognivex/client.py` (already ships `py.typed`);
+**Where:** `sdk/python/persistora/client.py` (already ships `py.typed`);
 `sdk/python/tests/`; wire shapes in `docs/api/openapi.json`.
 
 **Acceptance criteria**
-- `TypedDict` definitions for at least `Memory`, `SearchHit`, `SearchResponse`, `ConflictAssessment` and the context-compile response, in a new `cognivex/types.py`, exported from `cognivex/__init__.py`.
+- `TypedDict` definitions for at least `Memory`, `SearchHit`, `SearchResponse`, `ConflictAssessment` and the context-compile response, in a new `persistora/types.py`, exported from `persistora/__init__.py`.
 - Method return annotations use them; runtime behaviour is unchanged (still dicts).
 - No new runtime dependency; `python -m unittest discover -s sdk/python/tests -v` passes; the `python sdk package` CI job passes.
 
 ---
 
-### Docs: run `cognivex-mcp` from the container image in MCP hosts
+### Docs: run `persistora-mcp` from the container image in MCP hosts
 
 **Area:** `docs`, `mcp` · **Size:** small
 
-The image `ghcr.io/vsakati6691/cognivex` contains `cognivex-mcp`, but its entrypoint is
-`cognivex-server`. MCP hosts can still run it with Docker, which avoids building Rust
+The image `ghcr.io/persistora-labs/persistora-db` contains `persistora-mcp`, but its entrypoint is
+`persistora-server`. MCP hosts can still run it with Docker, which avoids building Rust
 locally. This is also the basis for an MCP Registry listing (`docs/launch/REGISTRIES.md`).
 
 **Where:** `docs/INTEGRATIONS.md` (MCP section).
 
 **Acceptance criteria**
-- A host configuration using `docker run -i --rm --entrypoint cognivex-mcp -e COGNIVEX_URL -e COGNIVEX_API_KEY <image>:<tag>`, with the key passed through the environment, never as an argument.
+- A host configuration using `docker run -i --rm --entrypoint persistora-mcp -e PERSISTORA_URL -e PERSISTORA_API_KEY <image>:<tag>`, with the key passed through the environment, never as an argument.
 - Explains that `127.0.0.1` inside the container is not the host: use `host.docker.internal` (Docker Desktop) or `--network host` (Linux), and that the image exists only after a tagged release.
 - Tested by hand against the quickstart stack (`tools/list` returns the eight tools); the PR says how it was tested.

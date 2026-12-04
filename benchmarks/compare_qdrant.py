@@ -2,18 +2,18 @@
 """Same-host comparison baseline: the run_bench.py dataset in Qdrant (standard library only).
 
 Loads exactly the seeded corpus and queries of benchmarks/run_bench.py (same arguments
-=> same vectors) into a Qdrant collection configured like Cognivex's pgvector index
+=> same vectors) into a Qdrant collection configured like Persistora's pgvector index
 (HNSW m=16, ef_construct=64, cosine) and measures, over Qdrant's REST API:
 
   * upsert throughput (batches of --batch points, wait=true),
   * vector query latency p50/p95/p99 and recall@k versus brute force, for
-      approximate  params.hnsw_ef = --ef (default 100, Cognivex's default ef_search)
+      approximate  params.hnsw_ef = --ef (default 100, Persistora's default ef_search)
       exact        params.exact = true
     on the workloads `all` and, with --agents > 1, `filtered` (payload `agent` = 0, a
     keyword index with is_tenant=true, Qdrant's documented multitenancy setup).
 
-What differs from Cognivex and must be stated with any result: Qdrant here runs
-without API keys, TLS, audit logging or ranking; Cognivex's numbers include
+What differs from Persistora and must be stated with any result: Qdrant here runs
+without API keys, TLS, audit logging or ranking; Persistora's numbers include
 authentication, row-level security, an audit write per search, hybrid ranking and JSON
 of full memories. This measures the cost of those features as much as the engines.
 Runs on shared CI runners are smoke tests (docs/BENCHMARKS.md rule 4).
@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from run_bench import add_dataset_args, dataset, exact_top_k, pct  # noqa: E402
 
-COLLECTION = "cognivex_bench"
+COLLECTION = "persistora_bench"
 
 
 def call(base, method, path, body=None, timeout=300):
@@ -68,7 +68,7 @@ def main():
     # Qdrant searches small segments by full scan (hnsw_config.full_scan_threshold, and
     # no HNSW below optimizers_config.indexing_threshold, both 10 000 KB by default); a
     # 10K x 384-d collection would then never use HNSW. Lower both so "approximate"
-    # really measures HNSW, as on the Cognivex side. Reported in the output.
+    # really measures HNSW, as on the Persistora side. Reported in the output.
     call(base, "PUT", f"/collections/{COLLECTION}", {
         "vectors": {"size": args.dim, "distance": "Cosine"},
         "hnsw_config": {"m": 16, "ef_construct": 64, "full_scan_threshold": args.full_scan_kb},
@@ -106,7 +106,7 @@ def main():
     for name, subset, flt in workloads:
         exact_sets = [set(exact_top_k(q, corpus, subset, args.k)) for q in queries]
         for strategy, params in (("approximate", {"hnsw_ef": args.ef}), ("exact", {"exact": True})):
-            for q in warm:  # untimed, as on the Cognivex side
+            for q in warm:  # untimed, as on the Persistora side
                 body = {"query": q, "limit": args.k, "params": params, "with_payload": False}
                 if flt:
                     body["filter"] = flt
@@ -142,7 +142,7 @@ def main():
                   "throughput_per_s": round(len(corpus) / upsert_secs, 1), "index_wait_s": round(index_wait, 3)},
         "workload_rows": {name: len(subset) for name, subset, _ in workloads},
         "search_vector": vector, "raw": raw,
-        "notes": "Qdrant REST, no auth/TLS/audit/ranking, batched upserts; Cognivex numbers include auth, "
+        "notes": "Qdrant REST, no auth/TLS/audit/ranking, batched upserts; Persistora numbers include auth, "
                  "RLS, audit and ranking, with one HTTP request per memory written.",
     }
     print(json.dumps({k: v for k, v in result.items() if k != "raw"}, indent=2))

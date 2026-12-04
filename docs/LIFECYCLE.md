@@ -7,10 +7,10 @@ re-checks every item under the caller's own rights. Design and alternatives:
 [ADR 0014](adr/0014-memory-lifecycle.md).
 
 ```bash
-cognivex lifecycle create-policy policy.json      # admin
-cognivex lifecycle preview > preview.json         # anyone; never changes anything
-cognivex lifecycle apply --from-preview preview.json            # dry run
-cognivex lifecycle apply --from-preview preview.json --execute  # apply
+persistora lifecycle create-policy policy.json      # admin
+persistora lifecycle preview > preview.json         # anyone; never changes anything
+persistora lifecycle apply --from-preview preview.json            # dry run
+persistora lifecycle apply --from-preview preview.json --execute  # apply
 ```
 
 ```python
@@ -75,7 +75,7 @@ Body: `policy_ids` (optional; they must exist and be enabled, else 404 / 400
 - **Authorized:** only live memories the caller may read (own, tenant-visible, or all
   for admins). `can_apply` is true only where the caller may modify the memory (owner
   writer or admin). Readers may preview.
-- **Deterministic and explainable:** a pure function (`cognivex-core::lifecycle`) of the
+- **Deterministic and explainable:** a pure function (`persistora-core::lifecycle`) of the
   policy, the memory's structured fields and the reference time; one reason per
   criterion with the values compared, e.g. `importance 0.1 <= 0.2 (max_importance)`.
   Order: policy (name, id), then memory (`updated_at`, id). Recommendation ids
@@ -106,8 +106,8 @@ Applies are never retried automatically by the SDKs.
 
 ## Metrics, audit, limits
 
-- `cognivex_lifecycle_items_total{action,outcome}`; previews count as
-  `cognivex_memory_reads_total{op="lifecycle_preview"}`.
+- `persistora_lifecycle_items_total{action,outcome}`; previews count as
+  `persistora_memory_reads_total{op="lifecycle_preview"}`.
 - Audit actions: `lifecycle.policy.create|update|delete`, `lifecycle.preview` (when
   read auditing is on), `lifecycle.apply`, and the per-memory `memory.update` /
   `memory.delete` rows. Denied policy changes are audited with outcome `denied`.
@@ -117,7 +117,7 @@ Applies are never retried automatically by the SDKs.
 
 ## Limitations
 
-- No `last_accessed_at` (Cognivex does not track reads per memory), so "unused" means
+- No `last_accessed_at` (Persistora does not track reads per memory), so "unused" means
   "unchanged" here.
 - Criteria are a fixed, documented set (no expression language).
 - Preview pages by `limit` only (no cursor); apply at most 100 items per call (the CLI

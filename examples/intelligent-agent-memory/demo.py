@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Cognivex intelligent agent memory demo: two agents, one changing fact.
+"""Persistora intelligent agent memory demo: two agents, one changing fact.
 
 Fully offline and deterministic: no model, no paid API. Uses only the Python SDK
 (stdlib). Every step is checked; the script exits non-zero on the first failure.
 
   python examples/intelligent-agent-memory/demo.py setup    # steps 1-9
-  (restart the Cognivex server)
+  (restart the Persistora server)
   python examples/intelligent-agent-memory/demo.py verify   # step 10: persistence
   python examples/intelligent-agent-memory/demo.py all      # setup + verify, no restart
 
 Environment:
-  COGNIVEX_URL                 server URL (default http://127.0.0.1:8080)
-  COGNIVEX_ADMIN_TOKEN         operator token, used once to create the demo tenant
-  COGNIVEX_INTEL_DEMO_STATE    where agent keys and ids are kept between phases
-                               (default ./.cognivex-intel-demo.json; contains API keys,
+  PERSISTORA_URL                 server URL (default http://127.0.0.1:8080)
+  PERSISTORA_ADMIN_TOKEN         operator token, used once to create the demo tenant
+  PERSISTORA_INTEL_DEMO_STATE    where agent keys and ids are kept between phases
+                               (default ./.persistora-intel-demo.json; contains API keys,
                                delete it afterwards)
 
 Scenario (synthetic data; "Acme Corp" is fictional):
   1. intake-agent records that Acme Corp prefers monthly billing (shared).
   2. billing-agent retrieves the preference.
   3. intake-agent hears that Acme now wants annual billing and checks for conflicts.
-  4. Cognivex reports a contradiction and recommends superseding the old memory.
+  4. Persistora reports a contradiction and recommends superseding the old memory.
   5. billing-agent may not approve it (not the owner); intake-agent does.
   6. billing-agent now retrieves only the current preference.
   7. A historical query still returns the old preference, with its version history.
@@ -37,10 +37,10 @@ import uuid
 from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "sdk", "python"))
-from cognivex import Cognivex, CognivexError  # noqa: E402
+from persistora import Persistora, PersistoraError  # noqa: E402
 
-URL = os.environ.get("COGNIVEX_URL", "http://127.0.0.1:8080")
-STATE = os.environ.get("COGNIVEX_INTEL_DEMO_STATE", ".cognivex-intel-demo.json")
+URL = os.environ.get("PERSISTORA_URL", "http://127.0.0.1:8080")
+STATE = os.environ.get("PERSISTORA_INTEL_DEMO_STATE", ".persistora-intel-demo.json")
 ENTITY = "customer:acme-corp"
 ATTRIBUTE = "billing_preference"
 
@@ -85,22 +85,22 @@ def current_values(db):
 
 
 def setup():
-    token = os.environ.get("COGNIVEX_ADMIN_TOKEN")
+    token = os.environ.get("PERSISTORA_ADMIN_TOKEN")
     if not token:
-        sys.exit("COGNIVEX_ADMIN_TOKEN is required for the setup phase")
-    op = Cognivex(URL, admin_token=token)
+        sys.exit("PERSISTORA_ADMIN_TOKEN is required for the setup phase")
+    op = Persistora(URL, admin_token=token)
     wait_ready(op)
 
-    print("== Cognivex intelligent agent memory demo (offline, deterministic)")
+    print("== Persistora intelligent agent memory demo (offline, deterministic)")
     tenant = op.create_tenant(f"acme-support-{uuid.uuid4().hex[:8]}")
-    admin = Cognivex(URL, api_key=tenant["api_key"])
+    admin = Persistora(URL, api_key=tenant["api_key"])
     keys = {}
     for name, role in (("intake-agent", "writer"), ("billing-agent", "writer"),
                        ("analytics-bot", "reader")):
         keys[name] = admin.agents.create(f"{name}-{uuid.uuid4().hex[:6]}", role)["api_key"]
-    intake = Cognivex(URL, api_key=keys["intake-agent"])
-    billing = Cognivex(URL, api_key=keys["billing-agent"])
-    outsider = Cognivex(URL, api_key=keys["analytics-bot"])
+    intake = Persistora(URL, api_key=keys["intake-agent"])
+    billing = Persistora(URL, api_key=keys["billing-agent"])
+    outsider = Persistora(URL, api_key=keys["analytics-bot"])
     say("tenant created with intake-agent (writer), billing-agent (writer), analytics-bot (reader)")
 
     step(1, "intake-agent records Acme's billing preference")
@@ -131,7 +131,7 @@ def setup():
     for c in conflicts["conflicts"]:
         say(f"{c['conflict_type']}: {c['explanation']} (score {c['score']}, basis {c['basis']})")
 
-    step(4, "Cognivex flags the contradiction and recommends supersession")
+    step(4, "Persistora flags the contradiction and recommends supersession")
     first = conflicts["conflicts"][0] if conflicts["conflicts"] else {}
     check(first.get("conflict_type") == "contradiction", "contradiction detected")
     check(first.get("existing_memory_id") == old["id"], "points at the stored monthly preference")
@@ -148,7 +148,7 @@ def setup():
     try:
         billing.memories.supersede(old["id"], new["id"])
         check(False, "billing-agent must not supersede intake-agent's memory")
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == 403, f"billing-agent refused ({e.status} {e.code})")
     r = intake.memories.supersede(old["id"], new["id"], reason="customer confirmed by email")
     check(r["status"] == "superseded", "intake-agent (owner) approved the supersession")
@@ -172,7 +172,7 @@ def setup():
     try:
         outsider.memories.get(note["id"])
         check(False, "analytics-bot must not read the private note")
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == 404, f"analytics-bot gets {e.status} (existence not revealed)")
     ctx = outsider.compile_context(1000, "Acme churn risk budget")
     check(all(i["memory_id"] != note["id"] for i in ctx["items"]),
@@ -200,8 +200,8 @@ def setup():
 def verify():
     with open(STATE) as f:
         st = json.load(f)
-    billing = Cognivex(URL, api_key=st["keys"]["billing-agent"])
-    outsider = Cognivex(URL, api_key=st["keys"]["analytics-bot"])
+    billing = Persistora(URL, api_key=st["keys"]["billing-agent"])
+    outsider = Persistora(URL, api_key=st["keys"]["analytics-bot"])
     wait_ready(billing)
     step(10, "after restart: everything persisted")
     values, _ = current_values(billing)
@@ -216,7 +216,7 @@ def verify():
     try:
         outsider.memories.get(st["note"])
         check(False, "private note leaked after restart")
-    except CognivexError as e:
+    except PersistoraError as e:
         check(e.status == 404, "private note still hidden from analytics-bot")
     print("\ndemo verified.")
 

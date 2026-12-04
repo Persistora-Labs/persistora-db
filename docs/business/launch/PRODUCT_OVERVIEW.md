@@ -1,8 +1,8 @@
-# Cognivex: product overview
+# Persistora: product overview
 
 **Open-source, governed memory infrastructure for autonomous AI agents.**
 `v0.3.0-alpha.1` · public alpha, **not production-ready** · Apache-2.0 ·
-<https://github.com/vsakati6691/COGNIVEX>
+<https://github.com/persistora-labs/persistora-db>
 
 ## The problem
 
@@ -11,7 +11,7 @@ agents share those facts, but not every agent should see everything. When two ag
 disagree, most memory stacks keep both silently or let a model pick, and nobody can
 later answer "what did the agent believe on date X, and who told it?"
 
-## What Cognivex is
+## What Persistora is
 
 A memory **service** for AI agents, built on PostgreSQL and pgvector. Stateless API
 replicas sit in front of one PostgreSQL database; durability, backups and replication
@@ -31,7 +31,7 @@ are PostgreSQL's.
 | Offline | Works with no AI provider (`embedding_provider=none` or the offline `hash` embedder); local embedding servers optional |
 
 **Ways in:** REST `/v1` with OpenAPI 3.1 · Python and TypeScript SDKs · Rust client ·
-`cognivex` CLI · `cognivex-mcp` MCP server · **Studio**, a browser console for
+`persistora` CLI · `persistora-mcp` MCP server · **Studio**, a browser console for
 operators (explorer, timelines, conflict resolution, context playground, graph, audit).
 
 **Ways to run it:** Docker Compose five-minute quickstart (CI-tested) · Helm chart
@@ -60,7 +60,7 @@ Every claim here has a CI run behind it ([DEVELOPMENT_STATUS.md](../../DEVELOPME
 ## What it is not (yet)
 
 - **Not production-ready**, no external security audit, no SLA, no managed service.
-- **No extraction:** Cognivex does not turn conversations into facts; your agent, app
+- **No extraction:** Persistora does not turn conversations into facts; your agent, app
   or a reviewed model proposal supplies them. Free-text contradictions are invisible
   to the rules.
 - **No QA benchmark score.** LoCoMo retrieval-only recall@10 is 0.588 with a lexical
@@ -73,8 +73,8 @@ Every claim here has a CI run behind it ([DEVELOPMENT_STATUS.md](../../DEVELOPME
 ## Try it
 
 ```bash
-git clone https://github.com/vsakati6691/COGNIVEX && cd COGNIVEX
-bash scripts/quickstart.sh   # PostgreSQL + Cognivex + Studio, seeded with a demo conflict
+git clone https://github.com/persistora-labs/persistora-db && cd PERSISTORA
+bash scripts/quickstart.sh   # PostgreSQL + Persistora + Studio, seeded with a demo conflict
 ```
 
 Then follow [DEMO.md](../../DEMO.md). Questions, bugs and ideas: GitHub issues.

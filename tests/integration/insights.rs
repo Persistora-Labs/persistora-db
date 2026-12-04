@@ -2,9 +2,9 @@
 //! `/v1/audit`): pagination, visibility, cross-tenant isolation and the rule that no
 //! count reveals an unreadable memory. Database-backed (PostgreSQL + pgvector).
 
-use cognivex_core::api::*;
-use cognivex_core::{Fact, MemoryType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_core::api::*;
+use persistora_core::{Fact, MemoryType, Role, Visibility};
+use persistora_tests::*;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -23,12 +23,12 @@ fn mem(content: &str, vis: Visibility, fact: Option<(&str, &str, &str)>) -> Crea
     }
 }
 
-fn status(e: &cognivex_client::ClientError) -> Option<u16> {
+fn status(e: &persistora_client::ClientError) -> Option<u16> {
     e.status()
 }
 
 /// Every page of `GET /v1/memories` for `params`, following `next_cursor`.
-async fn list_all(c: &cognivex_client::Client, mut params: ListMemoriesParams) -> Vec<Uuid> {
+async fn list_all(c: &persistora_client::Client, mut params: ListMemoriesParams) -> Vec<Uuid> {
     let mut ids = Vec::new();
     let mut last_key = None;
     loop {
@@ -52,7 +52,7 @@ async fn list_all(c: &cognivex_client::Client, mut params: ListMemoriesParams) -
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn memory_listing_paginates_within_what_the_caller_can_read() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -183,7 +183,7 @@ async fn memory_listing_paginates_within_what_the_caller_can_read() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn stats_never_count_what_the_caller_cannot_read() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -288,7 +288,7 @@ async fn stats_never_count_what_the_caller_cannot_read() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn audit_listing_is_tenant_and_agent_scoped_and_content_free() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;

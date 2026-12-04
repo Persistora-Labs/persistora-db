@@ -51,7 +51,7 @@ Remaining:
 
 ## Phase 4 — Studio and developer experience (PRs #6, #7; unreleased)
 
-Done (CI evidence in DEVELOPMENT_STATUS): TypeScript SDK; Cognivex Studio with
+Done (CI evidence in DEVELOPMENT_STATUS): TypeScript SDK; Persistora Studio with
 Playwright security/accessibility/demo tests against its container; optional Helm
 component; five-minute Compose quickstart; Python SDK listing/stats/audit and packaging
 checks; offline agent integration; positioning and demo script.
@@ -109,7 +109,7 @@ Done:
   It reached 2.9×–7.3× the single-record API on a shared runner (smoke).
 - **Memory segmentation:** sentence, paragraph and turn segments that inherit parent
   access and lifecycle; segment retrieval and excerpt context.
-- **MCP Streamable HTTP:** `cognivex-mcp --http`, with a per-request agent key.
+- **MCP Streamable HTTP:** `persistora-mcp --http`, with a per-request agent key.
 - **Semantic evaluation workflow:** a local open-weights model next to the no-provider
   profile. LoCoMo recall@10 0.655 and context coverage 0.693 with the model (goal 0.75);
   LongMemEval-S context coverage above 0 with segments.

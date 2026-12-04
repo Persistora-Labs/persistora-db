@@ -45,16 +45,16 @@ the status.
 
    Increase the terminal font size. Clear the screen.
 6. Rehearse once end to end, then re-seed (`python3 scripts/seed-demo.py` with
-   `COGNIVEX_URL` and `COGNIVEX_ADMIN_TOKEN` set, as in `scripts/quickstart.sh`) so the
+   `PERSISTORA_URL` and `PERSISTORA_ADMIN_TOKEN` set, as in `scripts/quickstart.sh`) so the
    conflict is unresolved again. Re-load the keys and ids from the new output.
 
 ## The script (3:00)
 
 | Time | Screen | Say | Do (exact labels) |
 |---|---|---|---|
-| 0:00 | Studio: **Dashboard** | "Cognivex is open-source, governed memory infrastructure for AI agents. Every agent has its own key. This console sees exactly what my key may read." | Point at the live counts. |
+| 0:00 | Studio: **Dashboard** | "Persistora is open-source, governed memory infrastructure for AI agents. Every agent has its own key. This console sees exactly what my key may read." | Point at the live counts. |
 | 0:15 | Studio: **Memory Explorer** | "Our support agent heard that Acme is on the monthly plan. Weeks later the billing agent saw a signed renewal: annual. Both are structured facts, with source and confidence." | Click "Memory Explorer" in the main navigation. Point at "monthly billing plan" and "annual billing plan". |
-| 0:35 | Studio: **Context Playground** | "An agent asks the obvious question. Cognivex does not pick one: it flags the conflict." | Click "Context Playground". Query: `Which billing plan is Acme on?`. "Fact entity (optional)": `customer:acme`. Click "Compile context". Point at "Unresolved conflicts in this context". |
+| 0:35 | Studio: **Context Playground** | "An agent asks the obvious question. Persistora does not pick one: it flags the conflict." | Click "Context Playground". Query: `Which billing plan is Acme on?`. "Fact entity (optional)": `customer:acme`. Click "Compile context". Point at "Unresolved conflicts in this context". |
 | 0:55 | Terminal | "Can the billing agent just overwrite the support agent's memory? It can read it, but not modify it." | `cvx billing memory supersede "$MONTHLY" --by "$ANNUAL"` → `API error 403 forbidden` |
 | 1:10 | Studio: **Conflict Resolution** | "The assessment is deterministic: same entity and attribute, different values, overlapping validity, newer and at least as confident. No model decides." | Click "Conflict Resolution". Open the `billing_plan` group. Read "contradiction" and "Supersede the existing statement". |
 | 1:30 | Studio: confirmation dialog | "Resolution needs modify rights. It is one transaction, and nothing is deleted." | Click the button "Supersede …xxxxxxxx with …yyyyyyyy". The dialog says "Nothing is deleted". Click "Supersede". |

@@ -1,7 +1,7 @@
 # REST API v1
 
 The machine-readable contract is [`openapi.json`](openapi.json) (OpenAPI 3.1, generated
-from the code with `cognivex-server openapi`; CI fails if it is out of date). A running
+from the code with `persistora-server openapi`; CI fails if it is out of date). A running
 server also serves it at `GET /openapi.json`.
 
 ## Conventions
@@ -21,7 +21,7 @@ server also serves it at `GET /openapi.json`.
 | `POST /v1/agents` | admin | Create agent (`name`, `role`, optional `rate_limit_per_minute`, `query_timeout_ms`); returns `api_key` once |
 | `GET /v1/agents/me` | any | Authenticated agent |
 | `POST /v1/memories` | writer, admin | Create. `Idempotency-Key` header (or body `idempotency_key`). 201 `created`; 200 `idempotent_replay` / `deduplicated` |
-| `POST /v1/memories/batch` | writer, admin | Up to `COGNIVEX_MAX_BATCH_ITEMS` (500) creates in one request and one transaction; each item has the semantics of `POST /v1/memories` (put `idempotency_key` in the item; the header is rejected). `atomic` (default `true`): any invalid item → 400 `batch_rejected`, any idempotency conflict → 409 `idempotency_conflict`, nothing written, per-item `results`. `atomic: false`: valid items written, failures per item (200). 201 when every item was created. Charges one rate-limit token per item. See [Batch create](#batch-create) |
+| `POST /v1/memories/batch` | writer, admin | Up to `PERSISTORA_MAX_BATCH_ITEMS` (500) creates in one request and one transaction; each item has the semantics of `POST /v1/memories` (put `idempotency_key` in the item; the header is rejected). `atomic` (default `true`): any invalid item → 400 `batch_rejected`, any idempotency conflict → 409 `idempotency_conflict`, nothing written, per-item `results`. `atomic: false`: valid items written, failures per item (200). 201 when every item was created. Charges one rate-limit token per item. See [Batch create](#batch-create) |
 | `GET /v1/memories/{id}` | reader+ | Current state, or `?as_of=` past transaction time; `?include_embedding=true` |
 | `PATCH /v1/memories/{id}` | owner or admin | New version; optional `expected_version`, `change_reason` |
 | `DELETE /v1/memories/{id}` | owner or admin | Soft delete; `?purge=true` (admin) erases memory + history |
@@ -85,8 +85,8 @@ server also serves it at `GET /openapi.json`.
   `results[]` in request order: `index`, `status`, `id`, `error`. Memories are not
   echoed back; fetch them by id.
 - **Limits:**
-  - 1..`COGNIVEX_MAX_BATCH_ITEMS` items (default 500, at most 1000).
-  - Body ≤ `COGNIVEX_MAX_BATCH_BODY_BYTES` (16 MiB default; this route only).
+  - 1..`PERSISTORA_MAX_BATCH_ITEMS` items (default 500, at most 1000).
+  - Body ≤ `PERSISTORA_MAX_BATCH_BODY_BYTES` (16 MiB default; this route only).
   - One rate-limit token per item, all or nothing. A batch larger than the agent's
     per-minute quota is always refused.
   - Server-side embeddings for items without one are computed one at a time within the
@@ -96,7 +96,7 @@ server also serves it at `GET /openapi.json`.
   - Rust `create_memories_batch`
   - Python `memories.create_batch`
   - TypeScript `memories.createBatch`
-  - CLI `cognivex memory import FILE.jsonl --batch-size N [--partial]`
+  - CLI `persistora memory import FILE.jsonl --batch-size N [--partial]`
 
   Each client returns a rejected atomic batch as a result with `committed: false`.
 
@@ -138,11 +138,11 @@ Opt-in per memory: `POST /v1/memories` (and batch items) with
 
 Content ≤64 KiB; metadata/provenance ≤16 KiB and depth ≤16; embedding dimension
 1..4096, finite, non-zero; search `limit` ≤100; `query` ≤1024 chars; TTL ≤ ~10 years;
-request body ≤`COGNIVEX_MAX_BODY_BYTES` (1 MiB default; the batch route has its own
-`COGNIVEX_MAX_BATCH_BODY_BYTES`, 16 MiB); NUL bytes rejected.
+request body ≤`PERSISTORA_MAX_BODY_BYTES` (1 MiB default; the batch route has its own
+`PERSISTORA_MAX_BATCH_BODY_BYTES`, 16 MiB); NUL bytes rejected.
 
 ## Versioning
 
 `/v1` is the v0.x API and may change in minor releases until 1.0; changes are listed in
-[CHANGELOG.md](../../CHANGELOG.md). Clients: Rust (`cognivex-client`), Python
+[CHANGELOG.md](../../CHANGELOG.md). Clients: Rust (`persistora-client`), Python
 (`sdk/python`), CLI, MCP.

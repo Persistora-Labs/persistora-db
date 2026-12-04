@@ -1,4 +1,4 @@
-import type { BatchCreateMemoriesResponse } from "@cognivex/sdk";
+import type { BatchCreateMemoriesResponse } from "@persistora-labs/sdk";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useMemo, useState } from "react";
 import { Link } from "react-router";

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Cognivex behaves incorrectly
+description: Something in Persistora behaves incorrectly
 labels: ["bug"]
 body:
   - type: markdown
@@ -8,12 +8,12 @@ body:
         Thanks for reporting. Before you start:
 
         - **Security vulnerabilities must not be reported here.** Use the private process in
-          [SECURITY.md](https://github.com/vsakati6691/COGNIVEX/blob/main/SECURITY.md)
+          [SECURITY.md](https://github.com/persistora-labs/persistora-db/blob/main/SECURITY.md)
           (GitHub private vulnerability reporting).
         - **Never paste API keys (`cvx_…`), admin or metrics tokens, database URLs with
           passwords, or real memory content.** Use synthetic data. Request ids are fine:
           they contain no content.
-        - Cognivex is an alpha. Check [DEVELOPMENT_STATUS.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/DEVELOPMENT_STATUS.md)
+        - Persistora is an alpha. Check [DEVELOPMENT_STATUS.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/DEVELOPMENT_STATUS.md)
           for known limitations first.
   - type: textarea
     id: what-happened
@@ -35,7 +35,7 @@ body:
       description: Minimal steps, commands or requests, with synthetic data. Replace keys with `$KEY`.
       placeholder: |
         1. bash scripts/quickstart.sh
-        2. cognivex memory add ...
+        2. persistora memory add ...
         3. ...
     validations:
       required: true
@@ -46,8 +46,8 @@ body:
       multiple: true
       options:
         - Server / REST API
-        - CLI (cognivex)
-        - MCP server (cognivex-mcp)
+        - CLI (persistora)
+        - MCP server (persistora-mcp)
         - Python SDK
         - TypeScript SDK
         - Rust client
@@ -62,8 +62,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Cognivex version or commit
-      description: Output of `cognivex-server --version`, the image tag, or the git commit.
+      label: Persistora version or commit
+      description: Output of `persistora-server --version`, the image tag, or the git commit.
       placeholder: 0.3.0-alpha.1 or a commit SHA
     validations:
       required: true

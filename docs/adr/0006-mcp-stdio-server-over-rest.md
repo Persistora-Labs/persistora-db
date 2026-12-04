@@ -10,11 +10,11 @@ would duplicate auth, rate limiting and audit paths.
 
 ## Decision
 
-`cognivex-mcp` is a separate binary speaking JSON-RPC 2.0 over stdio (protocol versions
+`persistora-mcp` is a separate binary speaking JSON-RPC 2.0 over stdio (protocol versions
 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05) that calls the REST API with one agent's
-key (`COGNIVEX_API_KEY`). Tools: `memory_store`, `memory_search`, `memory_get`,
+key (`PERSISTORA_API_KEY`). Tools: `memory_store`, `memory_search`, `memory_get`,
 `memory_update`, `memory_history`; `memory_delete` only with
-`COGNIVEX_MCP_ALLOW_DELETE=true`. Tool results are wrapped with a notice that stored
+`PERSISTORA_MCP_ALLOW_DELETE=true`. Tool results are wrapped with a notice that stored
 content is untrusted data. Input lines are capped at 4 MiB.
 
 ## Alternatives considered

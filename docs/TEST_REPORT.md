@@ -1,7 +1,7 @@
 # Test report — regression and stabilization before v0.3.0-alpha.1
 
 Date: 2026-12-03 · Branch `fix/full-regression-stabilization` · PR
-[#13](https://github.com/vsakati6691/COGNIVEX/pull/13).
+[#13](https://github.com/persistora-labs/persistora-db/pull/13).
 
 - **Start:** `main` at `68b7671`.
 - **Code under test:** `824bd42`.
@@ -13,14 +13,14 @@ dedicated benchmark host. Shared-runner performance figures are **smoke** result
 
 | Run | Commit | Result |
 |---|---|---|
-| [47028940164](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028940164) | `main` `68b7671` (push) | 16/16 jobs pass. **This workflow had no evaluation or Qdrant-comparison job, because PRs #10 and #12 were not on `main`** (finding F1) |
-| [47027209694](https://github.com/vsakati6691/COGNIVEX/actions/runs/47027209694) | `bba0dff`, keyword length normalization | Evaluations failed with `context packed outdated or duplicate memories`. Root cause: F2 (the re-import was packed, the original dropped as its duplicate) |
-| [47028718557](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028718557) | `fdee89d` | 18/18 pass, but only because the context metric there had been changed to count by content. That commit was **not** taken into PR #13. LoCoMo recall@10 fell to 0.386 with length normalization (F4) |
-| [47028576137](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028576137) | `0ac86bb`, consolidation (#12 head) | 18/18 pass |
-| [47030713991](https://github.com/vsakati6691/COGNIVEX/actions/runs/47030713991) | `2fe3324` (PR #13) | 17/18; Kind e2e failed in step 13 (F3) |
-| [47032073242](https://github.com/vsakati6691/COGNIVEX/actions/runs/47032073242) | `824bd42` (PR #13) | **18/18 pass** |
-| [47030305649](https://github.com/vsakati6691/COGNIVEX/actions/runs/47030305649) | `b894571`, release dry run | 7/7 pass: both images on amd64 and arm64, smoke tests, SBOMs and CVE gates, digest pins, `helm package`, and the Kind e2e of the packaged chart with the Studio browser suite |
-| [47032073079](https://github.com/vsakati6691/COGNIVEX/actions/runs/47032073079) | `824bd42`, release dry run | **7/7 pass** |
+| [47028940164](https://github.com/persistora-labs/persistora-db/actions/runs/47028940164) | `main` `68b7671` (push) | 16/16 jobs pass. **This workflow had no evaluation or Qdrant-comparison job, because PRs #10 and #12 were not on `main`** (finding F1) |
+| [47027209694](https://github.com/persistora-labs/persistora-db/actions/runs/47027209694) | `bba0dff`, keyword length normalization | Evaluations failed with `context packed outdated or duplicate memories`. Root cause: F2 (the re-import was packed, the original dropped as its duplicate) |
+| [47028718557](https://github.com/persistora-labs/persistora-db/actions/runs/47028718557) | `fdee89d` | 18/18 pass, but only because the context metric there had been changed to count by content. That commit was **not** taken into PR #13. LoCoMo recall@10 fell to 0.386 with length normalization (F4) |
+| [47028576137](https://github.com/persistora-labs/persistora-db/actions/runs/47028576137) | `0ac86bb`, consolidation (#12 head) | 18/18 pass |
+| [47030713991](https://github.com/persistora-labs/persistora-db/actions/runs/47030713991) | `2fe3324` (PR #13) | 17/18; Kind e2e failed in step 13 (F3) |
+| [47032073242](https://github.com/persistora-labs/persistora-db/actions/runs/47032073242) | `824bd42` (PR #13) | **18/18 pass** |
+| [47030305649](https://github.com/persistora-labs/persistora-db/actions/runs/47030305649) | `b894571`, release dry run | 7/7 pass: both images on amd64 and arm64, smoke tests, SBOMs and CVE gates, digest pins, `helm package`, and the Kind e2e of the packaged chart with the Studio browser suite |
+| [47032073079](https://github.com/persistora-labs/persistora-db/actions/runs/47032073079) | `824bd42`, release dry run | **7/7 pass** |
 
 Documentation commits after `824bd42` run the same CI; the PR shows the final state.
 
@@ -85,7 +85,7 @@ The baseline is run 47013000215 (BENCHMARKS.md §5); the final run is 4703207324
 | clustered/all `approximate` | 2.78 | 3.47 |
 | clustered/all `exact` | 12.78 | 11.46 |
 | uniform/all `auto`, recall@10 | 5.61, 0.388 | 7.28, 0.381 |
-| Writes/s, Cognivex clustered / uniform | 884.7 / 657.3 | 514.5 / 325.7 |
+| Writes/s, Persistora clustered / uniform | 884.7 / 657.3 | 514.5 / 325.7 |
 | Writes/s, Qdrant clustered / uniform (same runner) | 4878 / 4651 | 4134 / 2632 |
 
 - **Read latency and recall:** the code under test does not change the write or search
@@ -154,20 +154,20 @@ lacks PRs #10 and #12.
 ## 10. Phase 6 addendum (2026-12-03, draft PRs #14–#20)
 
 Baseline `main` `d2bd008` (PR #13 merged). `main` CI
-[47034643128](https://github.com/vsakati6691/COGNIVEX/actions/runs/47034643128): pass.
+[47034643128](https://github.com/persistora-labs/persistora-db/actions/runs/47034643128): pass.
 All merged PR heads #1–#13 are ancestors of `main`.
 
 ### CI runs at each PR head
 
 | PR | Head | CI | Other runs |
 |---|---|---|---|
-| #14 release readiness | `9c3d480` | [47036788208](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788208) 18/18 | Release dry run [47036788177](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036788177) 7/7; SDK publish dry run [47036800509](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036800509) |
-| #15 demos | `b652248` | [47039067184](https://github.com/vsakati6691/COGNIVEX/actions/runs/47039067184) 18/18 | Demos run in `live clients` with a server restart |
-| #16 retrieval | `1f36369` | [47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000) 18/18 | Earlier head: [47036931004](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036931004) 18/18 (BM25 latency defect) |
-| #17 launch kit | `671865b` | [47038163286](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038163286) 18/18 | — |
-| #18 website | `5318f50` | [47038284287](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038284287) 18/18 | Website build [47038284412](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038284412) |
-| #19 scale benchmarks | `c991f66` | [47044379135](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044379135) 18/18 | Scale run [47038585451](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038585451) |
-| #20 security tests | `56daf68` | [47042496119](https://github.com/vsakati6691/COGNIVEX/actions/runs/47042496119) 18/18 | 81 DB tests; 12/12 Playwright |
+| #14 release readiness | `9c3d480` | [47036788208](https://github.com/persistora-labs/persistora-db/actions/runs/47036788208) 18/18 | Release dry run [47036788177](https://github.com/persistora-labs/persistora-db/actions/runs/47036788177) 7/7; SDK publish dry run [47036800509](https://github.com/persistora-labs/persistora-db/actions/runs/47036800509) |
+| #15 demos | `b652248` | [47039067184](https://github.com/persistora-labs/persistora-db/actions/runs/47039067184) 18/18 | Demos run in `live clients` with a server restart |
+| #16 retrieval | `1f36369` | [47044268000](https://github.com/persistora-labs/persistora-db/actions/runs/47044268000) 18/18 | Earlier head: [47036931004](https://github.com/persistora-labs/persistora-db/actions/runs/47036931004) 18/18 (BM25 latency defect) |
+| #17 launch kit | `671865b` | [47038163286](https://github.com/persistora-labs/persistora-db/actions/runs/47038163286) 18/18 | — |
+| #18 website | `5318f50` | [47038284287](https://github.com/persistora-labs/persistora-db/actions/runs/47038284287) 18/18 | Website build [47038284412](https://github.com/persistora-labs/persistora-db/actions/runs/47038284412) |
+| #19 scale benchmarks | `c991f66` | [47044379135](https://github.com/persistora-labs/persistora-db/actions/runs/47044379135) 18/18 | Scale run [47038585451](https://github.com/persistora-labs/persistora-db/actions/runs/47038585451) |
+| #20 security tests | `56daf68` | [47042496119](https://github.com/persistora-labs/persistora-db/actions/runs/47042496119) 18/18 | 81 DB tests; 12/12 Playwright |
 
 The PRs were tested separately. Their combination has not been run on one commit yet. Re-run CI on `main` after the merges.
 
@@ -210,7 +210,7 @@ No code blocker is known.
 ## 11. Phase 7 addendum (2026-12-03, one combined PR)
 
 The baseline is `main` `6c22a22` (CI
-[47117851672](https://github.com/vsakati6691/COGNIVEX/actions/runs/47117851672): pass).
+[47117851672](https://github.com/persistora-labs/persistora-db/actions/runs/47117851672): pass).
 Phase 7 is delivered as one PR from `phase7/combined`. The per-piece draft PRs #23–#28
 were each run through CI.
 
@@ -219,11 +219,11 @@ were each run through CI.
 | Piece | CI | Notes |
 |---|---|---|
 | #23 search fix | 18/18 | DB test `search_statements_are_always_planned_for_their_parameters` |
-| #24 batch | [47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245) 18/18 | 5 DB tests in `tests/integration/batch.rs`: history and audit, idempotency, dedup, tenant isolation and roles, size and rate limits |
-| #25 segmentation | [47127794151](https://github.com/vsakati6691/COGNIVEX/actions/runs/47127794151) 18/18 | 97 DB tests passed, including 7 segment tests |
-| #26 reads | [47132666894](https://github.com/vsakati6691/COGNIVEX/actions/runs/47132666894) pass | `async_read_audit_keeps_reads_audited_and_writes_synchronous` |
-| #27 evaluations | [47133016516](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016516) pass | Semantic workflow [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318) pass (results below) |
-| #28 MCP HTTP | [47134569889](https://github.com/vsakati6691/COGNIVEX/actions/runs/47134569889) pass | 3 router tests; HTTP leg in `tests/e2e/mcp_smoke.py` |
+| #24 batch | [47123111245](https://github.com/persistora-labs/persistora-db/actions/runs/47123111245) 18/18 | 5 DB tests in `tests/integration/batch.rs`: history and audit, idempotency, dedup, tenant isolation and roles, size and rate limits |
+| #25 segmentation | [47127794151](https://github.com/persistora-labs/persistora-db/actions/runs/47127794151) 18/18 | 97 DB tests passed, including 7 segment tests |
+| #26 reads | [47132666894](https://github.com/persistora-labs/persistora-db/actions/runs/47132666894) pass | `async_read_audit_keeps_reads_audited_and_writes_synchronous` |
+| #27 evaluations | [47133016516](https://github.com/persistora-labs/persistora-db/actions/runs/47133016516) pass | Semantic workflow [47133016318](https://github.com/persistora-labs/persistora-db/actions/runs/47133016318) pass (results below) |
+| #28 MCP HTTP | [47134569889](https://github.com/persistora-labs/persistora-db/actions/runs/47134569889) pass | 3 router tests; HTTP leg in `tests/e2e/mcp_smoke.py` |
 
 On the combined branch, run locally on Windows:
 
@@ -241,13 +241,13 @@ The combined PR's CI is the run of record.
 |---|---|---|---|
 | H1 | P2 | The scale workflow's baseline-vs-candidate mode measured the baseline binary twice: the candidate build was a no-op in a shared target dir. The gate's exit status was also lost in a pipe | Fixed in the combined PR. Earlier Phase 7 comparisons are A/A runs (DEVELOPMENT_STATUS.md, Phase 7) |
 | H2 | P3 | CI evaluation figures were labelled "hash embedder", but the job sets no embedding provider | Labels corrected |
-| G4 | P2 | Filtered `auto` latency (open since Phase 6) | Fixed. Cause measured with auto_explain. The cross-run excess fell from 53.5 ms to 1.0 ms. On PR #29's own scale run ([47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245)), the same-binary gate passed: 11.26 vs 10.34 ms |
+| G4 | P2 | Filtered `auto` latency (open since Phase 6) | Fixed. Cause measured with auto_explain. The cross-run excess fell from 53.5 ms to 1.0 ms. On PR #29's own scale run ([47143912245](https://github.com/persistora-labs/persistora-db/actions/runs/47143912245)), the same-binary gate passed: 11.26 vs 10.34 ms |
 | H3 | P3 | The scale reset failed once `memory_segments` existed (FK to `memories`); found on PR #29 | Fixed: the reset truncates the table when present |
 | H4 | P3 | `context_keeps_the_original_copy_of_identical_content` failed when its two calls straddled a second boundary (CI 47143079959) | Fixed: the test pins `valid_at` |
 
 No threshold was lowered, and no test, label or fixture was removed.
 
-### Evaluations: no provider vs local embedding model ([47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318), `7d929db`)
+### Evaluations: no provider vs local embedding model ([47133016318](https://github.com/persistora-labs/persistora-db/actions/runs/47133016318), `7d929db`)
 
 | Metric (retrieval only, no LLM) | No provider | `nomic-embed-text:v1.5` |
 |---|---|---|
@@ -262,22 +262,22 @@ No threshold was lowered, and no test, label or fixture was removed.
 
 The LoCoMo target of 0.75 is not met (best 0.675 recall@10, 0.693 context coverage).
 LongMemEval-S coverage is above 0 with segments only. Details: BENCHMARKS.md §5.
-Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/persistora-labs/persistora-db/actions/runs/47154381712)): every recall and coverage figure is
 identical; MRR@10 and mean context tokens differ in the fourth decimal.
 
 ## 12. Phase 8 addendum (2026-12-03, one combined PR)
 
 Baseline: `main` at `79906f0`, CI
-[47199393798](https://github.com/vsakati6691/COGNIVEX/actions/runs/47199393798) pass.
+[47199393798](https://github.com/persistora-labs/persistora-db/actions/runs/47199393798) pass.
 
 | Run | Commit | Result |
 |---|---|---|
-| [47200905756](https://github.com/vsakati6691/COGNIVEX/actions/runs/47200905756) | `94350ff` Studio Phase 7 (#30) | 18/18 |
-| [47207490169](https://github.com/vsakati6691/COGNIVEX/actions/runs/47207490169) | SQL interface (#31) after the segment-fixture fix | integration pass (the earlier failure was the test fixture, P3) |
-| [47208937406](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937406) | `385f149` SQL interface (#31) | 18/18; 105 DB tests incl. 6 query tests |
-| [47208937303](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937303) | `385f149`, release dry run | 7/7 |
-| [47208860037](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860037) | `1374559` change feed (#32) | 18/18; 105 DB tests incl. 6 event tests; Playwright 13 passed incl. `events.spec`; `event_feed_two_agents.py` passed |
-| [47208860200](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860200) | `1374559`, release dry run | 7/7 |
+| [47200905756](https://github.com/persistora-labs/persistora-db/actions/runs/47200905756) | `94350ff` Studio Phase 7 (#30) | 18/18 |
+| [47207490169](https://github.com/persistora-labs/persistora-db/actions/runs/47207490169) | SQL interface (#31) after the segment-fixture fix | integration pass (the earlier failure was the test fixture, P3) |
+| [47208937406](https://github.com/persistora-labs/persistora-db/actions/runs/47208937406) | `385f149` SQL interface (#31) | 18/18; 105 DB tests incl. 6 query tests |
+| [47208937303](https://github.com/persistora-labs/persistora-db/actions/runs/47208937303) | `385f149`, release dry run | 7/7 |
+| [47208860037](https://github.com/persistora-labs/persistora-db/actions/runs/47208860037) | `1374559` change feed (#32) | 18/18; 105 DB tests incl. 6 event tests; Playwright 13 passed incl. `events.spec`; `event_feed_two_agents.py` passed |
+| [47208860200](https://github.com/persistora-labs/persistora-db/actions/runs/47208860200) | `1374559`, release dry run | 7/7 |
 
 ### Security-relevant tests added in Phase 8 (all DB-backed unless noted)
 

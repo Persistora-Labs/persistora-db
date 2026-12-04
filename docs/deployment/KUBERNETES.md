@@ -1,7 +1,7 @@
 # Kubernetes deployment
 
-The Helm chart is in [charts/cognivex](../../charts/cognivex) and is published as
-`oci://ghcr.io/vsakati6691/charts/cognivex`. Its README lists every option; this page
+The Helm chart is in [charts/persistora-db](../../charts/persistora-db) and is published as
+`oci://ghcr.io/persistora-labs/charts/persistora-db`. Its README lists every option; this page
 covers architecture and decisions.
 
 ## Architecture
@@ -9,12 +9,12 @@ covers architecture and decisions.
 ```
             Ingress (optional, /v1 /health /openapi.json only)
                  │
-          Service cognivex (ClusterIP :8080)          Service cognivex-metrics (ClusterIP :9090)
+          Service persistora (ClusterIP :8080)          Service persistora-metrics (ClusterIP :9090)
                  │                                            │  ServiceMonitor (optional)
      ┌───────────┴───────────┐                                │
-  Pod cognivex (stateless)  Pod cognivex ... ◄────────────────┘
+  Pod persistora (stateless)  Pod persistora ... ◄────────────────┘
    init: wait-for-schema (runtime role, read-only)
-   main: cognivex-server serve (runtime role: DML only, RLS)
+   main: persistora-server serve (runtime role: DML only, RLS)
                  │  TLS (verify-full recommended)
            PostgreSQL ≥ 15 + pgvector  ◄── Job migrate (owner role, Helm hook or GitOps Job)
 ```

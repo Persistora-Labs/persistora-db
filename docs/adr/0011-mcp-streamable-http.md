@@ -6,13 +6,13 @@
 
 ## Context
 
-ADR 0006 shipped `cognivex-mcp` over stdio with one agent key per process. It deferred
+ADR 0006 shipped `persistora-mcp` over stdio with one agent key per process. It deferred
 Streamable HTTP "once auth for remote MCP is designed". MCP clients increasingly connect
 to a URL. Identity must still come only from credentials (AGENTS.md invariant 1).
 
 ## Decision
 
-`cognivex-mcp --http ADDR` serves the MCP Streamable HTTP transport at `POST /mcp`:
+`persistora-mcp --http ADDR` serves the MCP Streamable HTTP transport at `POST /mcp`:
 
 - **Per-request identity.** Every request carries the caller's own agent key as
   `Authorization: Bearer cvx_...`. The process holds no key and builds the REST client
@@ -24,10 +24,10 @@ to a URL. Identity must still come only from credentials (AGENTS.md invariant 1)
   (2025-06-18 and later). Bodies are capped at 4 MiB, as stdio lines are.
 - **Protocol version.** An `MCP-Protocol-Version` header outside the supported list gets `400`.
 - **DNS rebinding.** A request with `Origin` is served only if the origin is in
-  `COGNIVEX_MCP_ALLOWED_ORIGINS` (none by default).
-- **Network.** Loopback bind only, unless `COGNIVEX_MCP_ALLOW_NON_LOOPBACK=true`.
+  `PERSISTORA_MCP_ALLOWED_ORIGINS` (none by default).
+- **Network.** Loopback bind only, unless `PERSISTORA_MCP_ALLOW_NON_LOOPBACK=true`.
   Plain HTTP; TLS belongs to a proxy in front.
-- The transport sits in the MCP binary, not in `cognivex-server`. Auth, rate limiting and
+- The transport sits in the MCP binary, not in `persistora-server`. Auth, rate limiting and
   audit stay on the one REST path (ADR 0006's reasoning holds).
 
 ## Alternatives considered
@@ -35,9 +35,9 @@ to a URL. Identity must still come only from credentials (AGENTS.md invariant 1)
 - **One server-side key for all HTTP callers.** Every caller would act as that agent,
   so identity would not come from the caller's credentials. Rejected.
 - **MCP OAuth authorization (protected resource metadata, token exchange).** This is the
-  standard for remote MCP, but it needs an authorization server that Cognivex does not
+  standard for remote MCP, but it needs an authorization server that Persistora does not
   have. Bearer agent keys come first; OAuth stays on the roadmap.
-- **Sessions with SSE streams.** Cognivex tools are request/response and the server
+- **Sessions with SSE streams.** Persistora tools are request/response and the server
   sends no requests or notifications, so sessions would add state without a use.
 
 ## Consequences

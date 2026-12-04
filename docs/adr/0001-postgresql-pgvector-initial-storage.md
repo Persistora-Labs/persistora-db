@@ -5,7 +5,7 @@
 
 ## Context
 
-Cognivex needs durable, transactional storage with full-text search, JSON filtering,
+Persistora needs durable, transactional storage with full-text search, JSON filtering,
 vector similarity, row-level isolation and point-in-time history. Building a correct
 storage engine (WAL, MVCC, recovery, compaction, vector indexes) is a multi-year effort,
 and v0.1's value is the agent-memory model, not the engine.
@@ -13,7 +13,7 @@ and v0.1's value is the agent-memory model, not the engine.
 ## Decision
 
 Use PostgreSQL (≥15; 18 in Compose/CI) with pgvector (≥0.8; 0.8.7 in Compose/CI) for all
-state. Keep all database access inside `cognivex-storage` behind the `Store` type so a
+state. Keep all database access inside `persistora-storage` behind the `Store` type so a
 different engine can be evaluated later. Use an untyped `vector` column with partial HNSW
 indexes per common dimension (384/768/1024/1536).
 

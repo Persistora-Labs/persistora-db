@@ -10,7 +10,7 @@ produced, are reproducible and honestly comparable.
 in-repo SDK) runs against a live server:
 
 ```bash
-COGNIVEX_URL=http://127.0.0.1:8080 COGNIVEX_ADMIN_TOKEN=... \
+PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_ADMIN_TOKEN=... \
   python benchmarks/run_bench.py --records 10000 --dim 384 --queries 200 --k 10 \
   --concurrency 8 --seed 42 --out benchmarks/results/<date>-<host>.json
 ```
@@ -51,12 +51,12 @@ recalls for every workload and strategy.
 ## 2. Rules for publishing results
 
 1. Record hardware (CPU, RAM, disk), OS, PostgreSQL and pgvector versions and settings
-   (`shared_buffers`, `maintenance_work_mem`, `max_parallel_workers`), Cognivex commit.
+   (`shared_buffers`, `maintenance_work_mem`, `max_parallel_workers`), Persistora commit.
 2. Client and server on the same host must be stated; latencies include HTTP and JSON.
 3. Report warm-up policy and run at least 3 times; report the median run and spread.
    The harness runs `--warmup` untimed queries (default 20, drawn from the same
    distribution but not the measured ones) for every workload and strategy, on both
-   Cognivex and Qdrant. CI runs `ANALYZE memories` after loading (`--after-load`,
+   Persistora and Qdrant. CI runs `ANALYZE memories` after loading (`--after-load`,
    recorded as `after_load` in the JSON), so plans do not race autovacuum.
 4. **CI numbers are not comparable**: shared GitHub runners are noisy. CI may run the
    harness as a smoke test only.
@@ -68,7 +68,7 @@ recalls for every workload and strategy.
 
 | Comparison | Question |
 |---|---|
-| Cognivex vs. raw pgvector SQL | Overhead of the API, ranking and audit layer |
+| Persistora vs. raw pgvector SQL | Overhead of the API, ranking and audit layer |
 | Filtered recall (1 agent among N) | Problem P1 in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md): does iterative scan keep recall? |
 | `as_of` search vs. current search | Cost of unindexed history scans as history grows |
 | hash vs. external embeddings | Retrieval quality on a labeled agent-memory dataset (dataset TBD) |
@@ -92,10 +92,10 @@ artifact: `bench.json`, `bench-uniform.json`, `explain.txt`).
 ## 3b. Recall tuning
 
 Vector search uses pgvector HNSW with iterative scans (`relaxed_order`) and
-`hnsw.ef_search = max(COGNIVEX_HNSW_EF_SEARCH, candidate_k)`; `candidate_k =
+`hnsw.ef_search = max(PERSISTORA_HNSW_EF_SEARCH, candidate_k)`; `candidate_k =
 clamp(4 × limit, 50, 400)`. Because `relaxed_order` may return candidates slightly out
 of order, the candidates are materialized and re-sorted by exact distance (then id)
-before ranking — the pattern pgvector documents. Default `COGNIVEX_HNSW_EF_SEARCH` = 100 (pgvector's own
+before ranking — the pattern pgvector documents. Default `PERSISTORA_HNSW_EF_SEARCH` = 100 (pgvector's own
 default is 40). Measure recall@k against the exact baseline with your embeddings before
 lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 
@@ -117,13 +117,13 @@ lowering it; raise it (≤ 1000) if recall matters more than database CPU.
 | System | Status | Why |
 |---|---|---|
 | Qdrant (vector DB) | Smoke harness (§3c) | Same vectors, run in CI; measures engine + API overhead, not memory semantics |
-| pgvector (raw SQL) | SQL-level only (R1) | Cognivex is built on it; the difference is the API, auth, RLS, audit and ranking layer |
+| pgvector (raw SQL) | SQL-level only (R1) | Persistora is built on it; the difference is the API, auth, RLS, audit and ranking layer |
 | Mem0 OSS | Not run | Requires an LLM for every add (README: "Mem0 requires an LLM to function"; `infer=False` stores raw text). An LLM-free comparison would measure only its vector store (Qdrant by default), and an LLM run is not reproducible offline |
 | Zep | Not run | Community Edition discontinued 2025-04-02; Zep Cloud is a hosted service (cannot be run on the same hardware) |
 | Graphiti | Not run | Needs Neo4j / FalkorDB / Neptune plus an LLM for extraction; a fair run needs the same LLM and a labelled task |
 
 The comparable axis across memory systems is task quality on public datasets. Those vendors publish
-end-to-end QA scores with an LLM reader and judge (LoCoMo, LongMemEval); Cognivex
+end-to-end QA scores with an LLM reader and judge (LoCoMo, LongMemEval); Persistora
 publishes none. `benchmarks/evaluations/public_retrieval.py` measures only evidence
 retrieval, which is a necessary input to QA and not comparable with those scores.
 
@@ -141,13 +141,13 @@ retrieval, which is a necessary input to QA and not comparable with those scores
 Phase 8 added interfaces (SQL subset, change feed, lifecycle), not performance work.
 **No performance improvement is claimed**, and the brief's ≥30% target was not
 attempted. The `benchmark smoke (release build)` CI job passed on the per-piece heads
-(#31 [47208937406](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208937406),
-#32 [47208860037](https://github.com/vsakati6691/COGNIVEX/actions/runs/47208860037)).
+(#31 [47208937406](https://github.com/persistora-labs/persistora-db/actions/runs/47208937406),
+#32 [47208860037](https://github.com/persistora-labs/persistora-db/actions/runs/47208860037)).
 It is a smoke run on a shared runner, so its numbers are not recorded as results.
 
 Costs the new features add (by design, not measured):
 - Every memory mutation inserts one `memory_events` row from a trigger.
-- Each open SSE stream runs one indexed poll per `COGNIVEX_EVENTS_POLL_MS` while idle.
+- Each open SSE stream runs one indexed poll per `PERSISTORA_EVENTS_POLL_MS` while idle.
 - Lifecycle preview runs one bounded query per policy.
 
 Measure these before making capacity claims.
@@ -162,15 +162,15 @@ Phase 7.)
 
 | Run | Baseline → candidate | Concurrent QPS | filtered `exact` p50 | filtered `auto` p50 |
 |---|---|---|---|---|
-| [47143912245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143912245) | candidate only, `d985829` (PR merge) | 482.9 | 10.34 | 11.26 |
-| [47143894806](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143894806) | `27447ec` → `fd8b06c` | 453.0 → 471.9 (+4.2%) | 11.33 → 10.74 | 12.51 → 11.90 |
-| [47143910042](https://github.com/vsakati6691/COGNIVEX/actions/runs/47143910042) | `27447ec` → `fd8b06c` with `COGNIVEX_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (+8.9%) | 7.10 → 6.62 | 8.36 → 7.89 |
+| [47143912245](https://github.com/persistora-labs/persistora-db/actions/runs/47143912245) | candidate only, `d985829` (PR merge) | 482.9 | 10.34 | 11.26 |
+| [47143894806](https://github.com/persistora-labs/persistora-db/actions/runs/47143894806) | `27447ec` → `fd8b06c` | 453.0 → 471.9 (+4.2%) | 11.33 → 10.74 | 12.51 → 11.90 |
+| [47143910042](https://github.com/persistora-labs/persistora-db/actions/runs/47143910042) | `27447ec` → `fd8b06c` with `PERSISTORA_READ_AUDIT_ASYNC_COMMIT=true` | 669.4 → 729.1 (+8.9%) | 7.10 → 6.62 | 8.36 → 7.89 |
 
 - Recall@k for every filtered strategy is 1.0 in all three runs.
 - Absolute numbers differ by about 1.5× between runners. Only same-run ratios are
   comparable.
 
-### CI — 2026-12-03, LoCoMo + LongMemEval-S: no provider vs a local embedding model (PR #27, [47133016318](https://github.com/vsakati6691/COGNIVEX/actions/runs/47133016318), commit `7d929db`)
+### CI — 2026-12-03, LoCoMo + LongMemEval-S: no provider vs a local embedding model (PR #27, [47133016318](https://github.com/persistora-labs/persistora-db/actions/runs/47133016318), commit `7d929db`)
 
 Workflow `semantic-evals.yml`, one shared runner, both profiles on the same data:
 - no provider: keyword + filters, the CI profile;
@@ -199,10 +199,10 @@ tokens.
   truncates a memory. Segments make coverage non-zero.
 - The model lowers segment context coverage on LongMemEval-S while raising answer-turn
   coverage. With 30 questions this is a small sample.
-- Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/vsakati6691/COGNIVEX/actions/runs/47154381712)): every recall and coverage figure is
+- Reproduced on this PR's head `6639cd2` ([47154381712](https://github.com/persistora-labs/persistora-db/actions/runs/47154381712)): every recall and coverage figure is
   identical; MRR@10 and mean context tokens differ in the fourth decimal.
 
-### CI smoke — 2026-12-03, ingestion: single-record API vs `POST /v1/memories/batch` (PR #24, [run 47123111245](https://github.com/vsakati6691/COGNIVEX/actions/runs/47123111245), commit `e8db4dd`)
+### CI smoke — 2026-12-03, ingestion: single-record API vs `POST /v1/memories/batch` (PR #24, [run 47123111245](https://github.com/persistora-labs/persistora-db/actions/runs/47123111245), commit `e8db4dd`)
 
 Job "benchmark smoke (release build)", `benchmarks/batch_ingest.py`:
 - 20,000 records per mode, 384-d client-supplied embeddings, 8 client threads with one keep-alive connection each;
@@ -224,7 +224,7 @@ Every mode has the same per-record guarantees: one `memories` row, one `memory_v
 - Bytes per record (three tables with all indexes, measured growth) were 5.3–6.5 KB. The breakdown is in STORAGE_EFFICIENCY.md.
 
 
-### CI — 2026-12-03, 100K scale: Cognivex vs plain pgvector vs Qdrant (PR #19, [run 47038585451](https://github.com/vsakati6691/COGNIVEX/actions/runs/47038585451))
+### CI — 2026-12-03, 100K scale: Persistora vs plain pgvector vs Qdrant (PR #19, [run 47038585451](https://github.com/persistora-labs/persistora-db/actions/runs/47038585451))
 
 The full method, resources, disk and history growth are in `docs/benchmarks/SCALE_RESULTS.md`, and the raw JSON is in `benchmarks/results/2026-12-03-scale-100k/`. Both land with PR #19.
 
@@ -234,7 +234,7 @@ Conditions:
 - Means over 3 repeats; uniform data ran once.
 - HNSW m 16, ef_construction 64, ef_search 100 on all three systems.
 
-| Metric | Cognivex (HTTP) | Plain pgvector (SQL) | Qdrant (REST) |
+| Metric | Persistora (HTTP) | Plain pgvector (SQL) | Qdrant (REST) |
 |---|---|---|---|
 | Writes/s, one record per request, 8 clients | 582 (CV 6.9%) | 1297 (6.4%) | 1328 (2.1%) |
 | Approximate top-10, `all`, p50 / p99 ms | 4.27 / 9.55 | 1.37 / 1.65 | 1.15 / 1.30 |
@@ -245,14 +245,14 @@ Conditions:
 | Disk after load | 726 MiB | 394 MiB | 330–933 MiB |
 | History growth per update | 5,317 B (version + audit + MVCC) | 911 B (no history) | — |
 
-Repeat run [47044379391](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044379391) used a different CPU (EPYC 7763 instead of 9V74). Absolute numbers moved by up to ~45%, but no comparison changed direction. Cognivex: 573 writes/s, approximate p50 5.49 ms, 484 QPS.
+Repeat run [47044379391](https://github.com/persistora-labs/persistora-db/actions/runs/47044379391) used a different CPU (EPYC 7763 instead of 9V74). Absolute numbers moved by up to ~45%, but no comparison changed direction. Persistora: 573 writes/s, approximate p50 5.49 ms, 484 QPS.
 
 Unfavorable results, published as rule 2 requires:
-- Cognivex is slower and larger on every throughput, latency and disk metric here. The one exception is approximate filtered search on uniform data (see SCALE_RESULTS.md).
+- Persistora is slower and larger on every throughput, latency and disk metric here. The one exception is approximate filtered search on uniform data (see SCALE_RESULTS.md).
 - Filtered `auto` chose the exact path and took **58 ms** p50 (39.8 ms in the repeat), against 4.3 ms (6.3 ms) when `exact` is requested.
-- Cognivex p99 spikes of 60–150 ms (CV up to 108%); cause not investigated. This is not yet explained and is tracked in DEVELOPMENT_STATUS.md.
+- Persistora p99 spikes of 60–150 ms (CV up to 108%); cause not investigated. This is not yet explained and is tracked in DEVELOPMENT_STATUS.md.
 
-### CI — 2026-12-03, retrieval and context strategies A/B (PR #16, [run 47044268000](https://github.com/vsakati6691/COGNIVEX/actions/runs/47044268000), commit `1f36369`)
+### CI — 2026-12-03, retrieval and context strategies A/B (PR #16, [run 47044268000](https://github.com/persistora-labs/persistora-db/actions/runs/47044268000), commit `1f36369`)
 
 This run measures retrieval only (no LLM reader or judge), with no embedding provider (the CI `evaluations` job sets none, so retrieval is keyword and filters only; earlier revisions of this page said "offline hash embedder", which was wrong), labelled `smoke`.
 
@@ -286,7 +286,7 @@ Splits:
 
 Observations:
 - The gains hold on both splits.
-- The first BM25 implementation (run [47036931004](https://github.com/vsakati6691/COGNIVEX/actions/runs/47036931004)) had the same recall, but p50 was 216 ms and p95 699 ms.
+- The first BM25 implementation (run [47036931004](https://github.com/persistora-labs/persistora-db/actions/runs/47036931004)) had the same recall, but p50 was 216 ms and p95 699 ms.
 - The **0.75 recall@10 target is not reached.**
 - The defaults stay unchanged until there is an evaluation with a real embedding model.
 
@@ -297,15 +297,15 @@ Same data, embedder (`hash`) and harness as run 47016302750 below; the only chan
 
 | Run | Keyword rank | Recall@10 | Hit@10 | Context evidence coverage |
 |---|---|---|---|---|
-| [47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750) | `ts_rank_cd` (as on `main`) | 0.588 | 0.644 | 0.603 |
-| [47028718557](https://github.com/vsakati6691/COGNIVEX/actions/runs/47028718557) | `ts_rank_cd`, flag 2 | **0.386** | **0.428** | **0.451** |
-| [47030713991](https://github.com/vsakati6691/COGNIVEX/actions/runs/47030713991) | reverted | 0.588 | 0.644 | 0.603 |
+| [47016302750](https://github.com/persistora-labs/persistora-db/actions/runs/47016302750) | `ts_rank_cd` (as on `main`) | 0.588 | 0.644 | 0.603 |
+| [47028718557](https://github.com/persistora-labs/persistora-db/actions/runs/47028718557) | `ts_rank_cd`, flag 2 | **0.386** | **0.428** | **0.451** |
+| [47030713991](https://github.com/persistora-labs/persistora-db/actions/runs/47030713991) | reverted | 0.588 | 0.644 | 0.603 |
 
 Very short dialogue turns that share one word with a question outranked the evidence.
 The change made the synthetic context fixture pack all three required facts, but the
 regression on real conversations is larger, so it was reverted.
 
-### CI — 2026-12-03, commit `fbd5331` ([run 47016302750](https://github.com/vsakati6691/COGNIVEX/actions/runs/47016302750)) — LoCoMo, retrieval only
+### CI — 2026-12-03, commit `fbd5331` ([run 47016302750](https://github.com/persistora-labs/persistora-db/actions/runs/47016302750)) — LoCoMo, retrieval only
 
 This run measures retrieval only. There is no LLM reader or judge, so the numbers are
 **not comparable** with published LoCoMo QA scores (COMPETITIVE_ANALYSIS.md §9.3).
@@ -338,30 +338,30 @@ Reading:
 - LongMemEval is not run in the per-PR CI (its 277 MB download); it runs in
   `semantic-evals.yml` (entry above).
 
-### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/vsakati6691/COGNIVEX/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
+### CI smoke — 2026-12-03, commit `b62357d` ([run 47013000215](https://github.com/persistora-labs/persistora-db/actions/runs/47013000215), job "benchmark comparison smoke") — with warm-up and ANALYZE
 
 This is the same setup as the run below (10,000 records, 384-d, k = 10, seed 42, one
-shared runner, Cognivex `exact_threshold` 2000, Qdrant HNSW m 16, ef_construct 64,
+shared runner, Persistora `exact_threshold` 2000, Qdrant HNSW m 16, ef_construct 64,
 `hnsw_ef` 100). Two steps were added:
 - 20 untimed warm-up queries per workload and strategy, for both systems;
-- `ANALYZE memories` after each Cognivex load (`after_load` in the JSON).
+- `ANALYZE memories` after each Persistora load (`after_load` in the JSON).
 
 Smoke numbers, not a benchmark (rule 4).
 
 | Dataset / workload (rows) | System, strategy (path) | p50 ms | p95 ms | Recall@10 mean / min |
 |---|---|---|---|---|
-| clustered / all (10000) | Cognivex auto (approximate, large set) | 2.90 | 3.30 | 1.0 / 1.0 |
-| clustered / all (10000) | Cognivex approximate | 2.78 | 3.44 | 1.0 / 1.0 |
-| clustered / all (10000) | Cognivex exact | 12.78 | 14.82 | 1.0 / 1.0 |
+| clustered / all (10000) | Persistora auto (approximate, large set) | 2.90 | 3.30 | 1.0 / 1.0 |
+| clustered / all (10000) | Persistora approximate | 2.78 | 3.44 | 1.0 / 1.0 |
+| clustered / all (10000) | Persistora exact | 12.78 | 14.82 | 1.0 / 1.0 |
 | clustered / all (10000) | Qdrant approximate / exact | 0.86 / 1.33 | 0.94 / 1.43 | 1.0 / 1.0 |
-| clustered / own 200 among 10000 (writer) | Cognivex auto (exact, small set) / approximate / exact | 4.10 / 4.69 / 3.95 | 7.17 / 6.75 / 7.00 | 1.0 / 1.0 |
-| clustered / one agent's 200 (admin filter) | Cognivex auto (exact, small set) / approximate / exact | 2.60 / 2.81 / 2.66 | 3.19 / 3.14 / 2.90 | 1.0 / 1.0 |
+| clustered / own 200 among 10000 (writer) | Persistora auto (exact, small set) / approximate / exact | 4.10 / 4.69 / 3.95 | 7.17 / 6.75 / 7.00 | 1.0 / 1.0 |
+| clustered / one agent's 200 (admin filter) | Persistora auto (exact, small set) / approximate / exact | 2.60 / 2.81 / 2.66 | 3.19 / 3.14 / 2.90 | 1.0 / 1.0 |
 | clustered / one agent's 200 (filter) | Qdrant approximate / exact | 0.76 / 0.73 | 0.82 / 0.79 | 1.0 / 1.0 |
-| uniform / all (10000) | Cognivex auto (approximate, large set) | 5.61 | 6.80 | **0.388 / 0.1** |
-| uniform / all (10000) | Cognivex approximate / exact | 5.60 / 14.41 | 6.91 / 17.65 | 0.388 / 0.1 and 1.0 / 1.0 |
+| uniform / all (10000) | Persistora auto (approximate, large set) | 5.61 | 6.80 | **0.388 / 0.1** |
+| uniform / all (10000) | Persistora approximate / exact | 5.60 / 14.41 | 6.91 / 17.65 | 0.388 / 0.1 and 1.0 / 1.0 |
 | uniform / all (10000) | Qdrant approximate / exact | 0.94 / 1.00 | 1.02 / 1.08 | 0.568 / 0.2 and 1.0 / 1.0 |
 
-Client-observed writes per second: Cognivex 884.7 (clustered) and 657.3 (uniform), one
+Client-observed writes per second: Persistora 884.7 (clustered) and 657.3 (uniform), one
 memory per request, 8 concurrent. Qdrant 4878.4 and 4651.5, batched upserts of 256.
 These do not measure the same operation.
 
@@ -373,11 +373,11 @@ What this run settles:
 - **Exact versus HNSW at 10,000 rows:** exact is about 4.6× slower on clustered data
   (12.8 vs 2.8 ms) at equal recall. This supports keeping the threshold at 2000, not
   10,000.
-- **Unfavorable for Cognivex:**
+- **Unfavorable for Persistora:**
   - Qdrant was faster at p50 on every workload here: 3.2–6.0× for approximate search
     and 3.6–14× for exact search.
   - On uniform random data, `auto` returns HNSW results with recall@10 0.388 (Qdrant:
-    0.568 at `hnsw_ef` 100). Cognivex used its default `ef_search`, so the two systems
+    0.568 at `hnsw_ef` 100). Persistora used its default `ef_search`, so the two systems
     are not at equal effort. Pass `vector_strategy: "exact"` or a higher `ef_search`
     when recall matters more than latency.
   - Uniform 384-d data is a worst case for HNSW; the clustered data is closer to real
@@ -385,34 +385,34 @@ What this run settles:
 - These are smoke figures from one shared runner, not a ranking of the engines.
 
 
-### CI smoke — 2026-12-03, merge `ca71f64` ([run 47010965927](https://github.com/vsakati6691/COGNIVEX/actions/runs/47010965927), job "benchmark comparison smoke") — Cognivex vs Qdrant, same runner
+### CI smoke — 2026-12-03, merge `ca71f64` ([run 47010965927](https://github.com/persistora-labs/persistora-db/actions/runs/47010965927), job "benchmark comparison smoke") — Persistora vs Qdrant, same runner
 
 These are smoke numbers, not a benchmark (rule 4). The setup was 10,000 records,
-384-d, k = 10, seed 42, one shared runner, run one after the other. Cognivex ran with
+384-d, k = 10, seed 42, one shared runner, run one after the other. Persistora ran with
 `exact_threshold` 2000. Qdrant v1.20.3 ran with HNSW m 16 and ef_construct 64,
 `hnsw_ef` 100, and full-scan and indexing thresholds of 1000 KB. This run predates
 the warm-up and ANALYZE steps (rule 3): see the caveats.
 
 | Dataset / workload (rows) | System, strategy | p50 ms | p95 ms | Recall@10 mean / min |
 |---|---|---|---|---|
-| clustered / all (10000) | Cognivex auto (path: approximate) | 19.10 | 22.14 | 1.0 / 1.0 |
-| clustered / all (10000) | Cognivex approximate | 4.43 | 5.16 | 1.0 / 1.0 |
-| clustered / all (10000) | Cognivex exact | 13.47 | 14.59 | 1.0 / 1.0 |
+| clustered / all (10000) | Persistora auto (path: approximate) | 19.10 | 22.14 | 1.0 / 1.0 |
+| clustered / all (10000) | Persistora approximate | 4.43 | 5.16 | 1.0 / 1.0 |
+| clustered / all (10000) | Persistora exact | 13.47 | 14.59 | 1.0 / 1.0 |
 | clustered / all (10000) | Qdrant approximate | 1.19 | 1.31 | 1.0 / 1.0 |
 | clustered / all (10000) | Qdrant exact | 1.75 | 2.00 | 1.0 / 1.0 |
-| clustered / one agent's 200 (filter) | Cognivex auto / approximate / exact | 4.65 / 4.17 / 3.78 | 5.63 / 4.90 / 4.13 | 1.0 / 1.0 |
+| clustered / one agent's 200 (filter) | Persistora auto / approximate / exact | 4.65 / 4.17 / 3.78 | 5.63 / 4.90 / 4.13 | 1.0 / 1.0 |
 | clustered / one agent's 200 (filter) | Qdrant approximate / exact | 1.14 / 1.13 | 1.21 / 1.21 | 1.0 / 1.0 |
-| uniform / all (10000) | Cognivex auto / approximate / exact | 17.23 / 18.54 / 15.86 | 19.85 / 20.76 / 19.76 | 1.0 / 1.0 |
+| uniform / all (10000) | Persistora auto / approximate / exact | 17.23 / 18.54 / 15.86 | 19.85 / 20.76 / 19.76 | 1.0 / 1.0 |
 | uniform / all (10000) | Qdrant approximate | 1.51 | 1.70 | 0.59 / 0.10 |
 | uniform / all (10000) | Qdrant exact | 1.76 | 2.04 | 1.0 / 1.0 |
 
-Writes per second (client-observed, 8 concurrent): Cognivex 627.5 (clustered) and
+Writes per second (client-observed, 8 concurrent): Persistora 627.5 (clustered) and
 384.7 (uniform); Qdrant 3650.3 and 3219.9 (batched upserts of 256, so the two
 figures do not measure the same thing).
 
 What it shows, and what it does not:
-- On this runner Qdrant answered vector queries about 3.7–16× faster (p50) than Cognivex's HTTP API.
-  Cognivex does authentication, RLS, readability predicates, ranking, audit and JSON
+- On this runner Qdrant answered vector queries about 3.7–16× faster (p50) than Persistora's HTTP API.
+  Persistora does authentication, RLS, readability predicates, ranking, audit and JSON
   memory objects on every query. The smoke does not separate those costs from
   PostgreSQL's. It does not show which engine is faster on dedicated hardware.
 - **Anomaly: `auto` cost about 4× `approximate` on the same path** (clustered/all, both
@@ -420,7 +420,7 @@ What it shows, and what it does not:
   bulk load, with no warm-up and before any explicit ANALYZE. **Resolved:** the run
   above, with warm-up and ANALYZE, shows no gap, so this was a harness artifact.
 - **The uniform run shares the database with the clustered tenant** (20,000 rows in one
-  global HNSW index; the tenant predicate filters during the iterative scan). Cognivex
+  global HNSW index; the tenant predicate filters during the iterative scan). Persistora
   `approximate` then reached recall 1.0 at 18.5 ms, an exact-scan profile. With
   warm-up and ANALYZE (run above, same shared database) it was 0.388 at 5.6 ms, which
   matches the single-tenant run 47007386550 (0.356 at 6.7 ms). The likely cause is
@@ -428,7 +428,7 @@ What it shows, and what it does not:
   uniform data, while its exact search gave 1.0.
 
 
-### CI smoke — 2026-12-03, commit `5cf34ee` ([run 47007386550](https://github.com/vsakati6691/COGNIVEX/actions/runs/47007386550)) — adaptive retrieval
+### CI smoke — 2026-12-03, commit `5cf34ee` ([run 47007386550](https://github.com/persistora-labs/persistora-db/actions/runs/47007386550)) — adaptive retrieval
 
 **Not a benchmark result** (rule 4): one run on a shared GitHub runner, client and
 server on the same host, PostgreSQL 18 + pgvector 0.8.7 service container, 10,000
@@ -460,7 +460,7 @@ Reading:
 - Expected effect, not yet measured: `auto` at 10 000 rows now matches `approximate`. The next run records it.
 
 
-### CI smoke — 2026-12-02, commit `cc10389` ([run 46934544664](https://github.com/vsakati6691/COGNIVEX/actions/runs/46934544664))
+### CI smoke — 2026-12-02, commit `cc10389` ([run 46934544664](https://github.com/persistora-labs/persistora-db/actions/runs/46934544664))
 
 **Not a benchmark result** (rule 4). Same setup as the `539b92f` run below, with the
 server forcing custom plans for search (`plan_cache_mode = force_custom_plan`).
@@ -482,7 +482,7 @@ this before/after change from that one setting. On the representative workload,
 recall@10 meets the ≥ 0.95 target at the default `ef_search` 100, measured both over
 HTTP and in SQL. Single CI run on a shared runner; not comparable, no throughput claim.
 
-### CI smoke — 2026-12-02, commit `539b92f` ([run 46933221800](https://github.com/vsakati6691/COGNIVEX/actions/runs/46933221800))
+### CI smoke — 2026-12-02, commit `539b92f` ([run 46933221800](https://github.com/persistora-labs/persistora-db/actions/runs/46933221800))
 
 **Not a benchmark result** (rule 4). 10,000 records per dataset (two tenants, 20,000
 rows in total), dim 384, k = 10, concurrency 8, seed 42, `ef_search` 100, PostgreSQL
@@ -516,7 +516,7 @@ Analysis:
   custom plan (V4) of the prepared statement. To be re-measured.
 - `uniform` remains a worst case: no index setting tested reaches useful recall there.
 
-### CI smoke — 2026-12-02, commit `45608dd` ([run 46928864379](https://github.com/vsakati6691/COGNIVEX/actions/runs/46928864379))
+### CI smoke — 2026-12-02, commit `45608dd` ([run 46928864379](https://github.com/persistora-labs/persistora-db/actions/runs/46928864379))
 
 **Not a benchmark result** (rule 4). 10,000 records, dim 384, **`uniform` random
 vectors** (the only distribution the harness had then), 200 queries, k = 10,
@@ -541,7 +541,7 @@ drawn from the data distribution. This run did **not** show whether recall meets
 `clustered` workload, an exact re-sort of `relaxed_order` candidates, and the SQL recall
 sweep across `ef_search`. Results are recorded here once CI has run them.
 
-### CI smoke — 2026-12-02, commit `cde11c4` ([run 46922781068](https://github.com/vsakati6691/COGNIVEX/actions/runs/46922781068))
+### CI smoke — 2026-12-02, commit `cde11c4` ([run 46922781068](https://github.com/persistora-labs/persistora-db/actions/runs/46922781068))
 
 **Not a benchmark result** (rule 4). Same environment and parameters as the run below
 (2,000 records, dim 384, 100 queries, k = 10, concurrency 8, seed 42).
@@ -558,7 +558,7 @@ that the planner can now use the HNSW index, with `ef_search` = 50 at this limit
 previously scanned exactly. Mitigation: configurable `ef_search`, default 100 (§3b); the
 10,000-record CI run with EXPLAIN capture is meant to confirm the plan and the new recall.
 
-### CI smoke — 2026-12-02, commit `92ea00e` ([run 46830943082](https://github.com/vsakati6691/COGNIVEX/actions/runs/46830943082))
+### CI smoke — 2026-12-02, commit `92ea00e` ([run 46830943082](https://github.com/persistora-labs/persistora-db/actions/runs/46830943082))
 
 **Not a benchmark result** (rule 4). Shared GitHub-hosted `ubuntu-latest` x86_64 runner,
 client and server on the same host, PostgreSQL 18 + pgvector 0.8.7 service container

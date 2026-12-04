@@ -38,7 +38,7 @@ characters each). Twenty, in priority order:
 Apply (maintainer):
 
 ```bash
-gh repo edit vsakati6691/COGNIVEX \
+gh repo edit persistora-labs/persistora-db \
   --description "Open-source, governed memory infrastructure for AI agents: per-agent access control, bitemporal facts, deterministic conflict resolution and audit on PostgreSQL + pgvector. Alpha." \
   --add-topic ai-agents,agent-memory,llm-memory,memory,postgresql,pgvector,rust,mcp,model-context-protocol,mcp-server \
   --add-topic bitemporal,temporal-data,row-level-security,multi-tenant,audit-log,ai-governance,hybrid-search,vector-search,kubernetes,helm-chart
@@ -62,7 +62,7 @@ self-contained change with the proposed text; apply them in one PR after the tag
 | Features table, read-only listing/stats/audit row | "Implemented on branch; DB-tested in CI" | "Implemented; DB-tested in CI" |
 | Features table, TypeScript SDK and Studio rows | "Implemented on branch; …" | "Implemented; …" (keep "not published" / "image not published until the tag") |
 | Features table, "Consolidation proposals … Planned" | Planned | Split: "Consolidation proposals (read-only, `POST /v1/memories/consolidation`) — Implemented; DB-tested in CI"; keep confidence decay, branching, time-series, SQL interface as Planned |
-| Verification status table | 42 unit tests, 42 DB tests, run 46922781068 | Final stabilization run [47032073242](https://github.com/vsakati6691/COGNIVEX/actions/runs/47032073242): 78 Rust unit/property tests, 73 PostgreSQL-backed tests, 258 tests in total, 0 failed; release dry run 47032073079 7/7 ([TEST_REPORT.md](https://github.com/vsakati6691/COGNIVEX/blob/main/docs/TEST_REPORT.md)) |
+| Verification status table | 42 unit tests, 42 DB tests, run 46922781068 | Final stabilization run [47032073242](https://github.com/persistora-labs/persistora-db/actions/runs/47032073242): 78 Rust unit/property tests, 73 PostgreSQL-backed tests, 258 tests in total, 0 failed; release dry run 47032073079 7/7 ([TEST_REPORT.md](https://github.com/persistora-labs/persistora-db/blob/main/docs/TEST_REPORT.md)) |
 | Verification status, Benchmarks row | "10K representative-workload recall@10 = 1.0 in CI" | Keep, and add: "LoCoMo retrieval-only recall@10 0.588 (no LLM; not comparable with QA scores); synthetic evaluations in DEVELOPMENT_STATUS" |
 | Architecture diagram | No TypeScript SDK, no Studio | Add `TypeScript SDK` to the client line and a line `operators ──► Studio (browser, same-origin /v1)` |
 
@@ -71,15 +71,15 @@ self-contained change with the proposed text; apply them in one PR after the tag
 Replace the first two paragraphs under the title with:
 
 ```markdown
-# Cognivex DB
+# Persistora DB
 
 **Open-source, governed memory infrastructure for autonomous AI agents.**
 
-[![CI](https://github.com/vsakati6691/COGNIVEX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vsakati6691/COGNIVEX/actions/workflows/ci.yml)
+[![CI](https://github.com/persistora-labs/persistora-db/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/persistora-labs/persistora-db/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Agents that run for weeks accumulate facts that change, conflict and expire, and they
-share them with agents that should not see everything. Cognivex is a memory service on
+share them with agents that should not see everything. Persistora is a memory service on
 PostgreSQL + pgvector that:
 
 - gives **every agent its own identity**, with access enforced by the server and by
@@ -104,10 +104,10 @@ The CI badge shows the state of `main`; use no star, download or "users" badges.
 ```markdown
 ## Community
 
-- **Questions and bugs:** [GitHub issues](https://github.com/vsakati6691/COGNIVEX/issues/new/choose).
+- **Questions and bugs:** [GitHub issues](https://github.com/persistora-labs/persistora-db/issues/new/choose).
   Never paste API keys, tokens or real memory content.
 - **First contribution:** issues labelled
-  [`good first issue`](https://github.com/vsakati6691/COGNIVEX/labels/good%20first%20issue);
+  [`good first issue`](https://github.com/persistora-labs/persistora-db/labels/good%20first%20issue);
   read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) first.
 - **Security:** report privately, as described in [SECURITY.md](SECURITY.md).
 - **How it compares:** [a fair comparison](docs/business/launch/COMPARISON.md), including
@@ -119,8 +119,8 @@ The CI badge shows the state of `main`; use no star, download or "users" badges.
 - Change the status line from "unreleased until a maintainer tags it" to the release
   link, and keep "alpha, not production-ready".
 - In "Kubernetes", drop "Until the first release is tagged, build the image yourself".
-- In "MCP", add the Docker-based host configuration once a `cognivex-mcp` image exists
-  ([REGISTRIES.md §2](REGISTRIES.md#2-mcp-registry-submission-for-cognivex-mcp)).
+- In "MCP", add the Docker-based host configuration once a `persistora-mcp` image exists
+  ([REGISTRIES.md §2](REGISTRIES.md#2-mcp-registry-submission-for-persistora-mcp)).
 - Add the Artifact Hub badge only after the listing exists
   ([REGISTRIES.md §1](REGISTRIES.md#1-artifact-hub-listing-for-the-helm-chart)).
 
@@ -144,9 +144,9 @@ From [Show HN guidelines](https://news.ycombinator.com/showhn.html) and
 
 ### 3.2 Title options (pick one, edit freely)
 
-- `Show HN: Cognivex – memory for AI agents with per-agent access control (alpha)`
-- `Show HN: Cognivex – bitemporal, audited agent memory on PostgreSQL`
-- `Show HN: Cognivex – agent memory that flags conflicting facts instead of guessing`
+- `Show HN: Persistora – memory for AI agents with per-agent access control (alpha)`
+- `Show HN: Persistora – bitemporal, audited agent memory on PostgreSQL`
+- `Show HN: Persistora – agent memory that flags conflicting facts instead of guessing`
 
 URL: the repository. Text: the author's own words, built from the outline below.
 
@@ -180,14 +180,14 @@ different from Mem0/Zep/Graphiti?" ([COMPARISON.md](../business/launch/COMPARISO
 LinkedIn has no rule against drafted text, but the maintainer should still edit it into
 their own voice. About 1,000 characters:
 
-> Today I'm sharing the first public alpha of **Cognivex** (`v0.3.0-alpha.1`), an
+> Today I'm sharing the first public alpha of **Persistora** (`v0.3.0-alpha.1`), an
 > open-source (Apache-2.0) memory service for AI agents, built on PostgreSQL and pgvector.
 >
 > The problem I kept running into: agents that run for weeks accumulate facts that change
 > and conflict, several agents share them, and afterwards nobody can say what an agent
 > believed on a given day, or who told it.
 >
-> Cognivex gives every agent its own identity and permissions (enforced by PostgreSQL
+> Persistora gives every agent its own identity and permissions (enforced by PostgreSQL
 > row-level security), keeps facts with full history, flags contradictions with explicit
 > rules instead of letting a model pick, and audits every change. It works offline and
 > ships with SDKs, a CLI, an MCP server, a browser console and a Helm chart.
@@ -196,7 +196,7 @@ their own voice. About 1,000 characters:
 > yet. Everything that is tested is listed in the repository, including what doesn't
 > work well yet.
 >
-> If you run multi-agent systems, I'd value your critique: https://github.com/vsakati6691/COGNIVEX
+> If you run multi-agent systems, I'd value your critique: https://github.com/persistora-labs/persistora-db
 >
 > #AIagents #PostgreSQL #OpenSource #MCP
 
@@ -281,5 +281,5 @@ See [LAUNCH_ANNOUNCEMENT.md](../business/LAUNCH_ANNOUNCEMENT.md#short-version-ab
 | 5 | Create the labels (§7), then the good first issues ([GOOD_FIRST_ISSUES.md](GOOD_FIRST_ISSUES.md)) after re-checking them against `main` | Contributor on-ramp |
 | 6 | Apply the README patch (§2) in a reviewed PR | First impression |
 | 7 | Artifact Hub listing ([REGISTRIES.md §1](REGISTRIES.md#1-artifact-hub-listing-for-the-helm-chart)) | Chart discoverability |
-| 8 | MCP Registry listing after a `cognivex-mcp` image exists ([REGISTRIES.md §2](REGISTRIES.md#2-mcp-registry-submission-for-cognivex-mcp)) | MCP discoverability |
+| 8 | MCP Registry listing after a `persistora-mcp` image exists ([REGISTRIES.md §2](REGISTRIES.md#2-mcp-registry-submission-for-persistora-mcp)) | MCP discoverability |
 | 9 | Publish the announcement, then (days apart) Show HN, LinkedIn, Reddit, each in your own words and after re-reading the community rules | Launch |

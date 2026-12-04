@@ -1,12 +1,12 @@
 //! `POST /v1/memories/batch`: per-item semantics of single creates (validation,
 //! idempotency, deduplication, history, audit), atomic and partial modes, tenant
 //! isolation, role and rate limits, and concurrent identical batches.
-//! Requires PostgreSQL + pgvector (`COGNIVEX_TEST_DATABASE_URL`).
+//! Requires PostgreSQL + pgvector (`PERSISTORA_TEST_DATABASE_URL`).
 
-use cognivex_client::Client;
-use cognivex_core::api::*;
-use cognivex_core::{MemoryType, Role, Visibility};
-use cognivex_tests::*;
+use persistora_client::Client;
+use persistora_core::api::*;
+use persistora_core::{MemoryType, Role, Visibility};
+use persistora_tests::*;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -58,7 +58,7 @@ fn ids(r: &BatchCreateMemoriesResponse) -> Vec<Uuid> {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn batch_creates_memories_with_history_and_audit() {
     let ts = start().await;
     let admin = new_tenant(&ts).await;
@@ -133,7 +133,7 @@ async fn batch_creates_memories_with_history_and_audit() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn atomic_batch_with_an_invalid_item_writes_nothing() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -157,7 +157,7 @@ async fn atomic_batch_with_an_invalid_item_writes_nothing() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn partial_batch_writes_valid_items_and_reports_failures() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -187,7 +187,7 @@ async fn partial_batch_writes_valid_items_and_reports_failures() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn batch_idempotency_replays_and_conflicts() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -241,7 +241,7 @@ async fn batch_idempotency_replays_and_conflicts() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn batch_deduplicates_against_stored_and_within_the_batch() {
     let ts = start().await;
     let c = new_tenant(&ts).await;
@@ -281,7 +281,7 @@ async fn batch_deduplicates_against_stored_and_within_the_batch() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn batch_is_tenant_isolated_and_role_checked() {
     let ts = start().await;
     let a = new_tenant(&ts).await;
@@ -342,7 +342,7 @@ async fn batch_is_tenant_isolated_and_role_checked() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn batch_size_header_and_rate_limits() {
     let ts = start().await;
     let (admin, key) = new_tenant_with_key(&ts).await;
@@ -401,7 +401,7 @@ async fn batch_size_header_and_rate_limits() {
 /// exactly one copy of each memory exists afterwards and no request fails (the advisory
 /// locks are taken in lock-id order, so batches cannot deadlock each other).
 #[tokio::test]
-#[ignore = "requires PostgreSQL+pgvector (COGNIVEX_TEST_DATABASE_URL)"]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
 async fn concurrent_identical_batches_write_each_memory_once() {
     let ts = start().await;
     let c = new_tenant(&ts).await;

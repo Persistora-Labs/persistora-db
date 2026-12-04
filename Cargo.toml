@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/cognivex-core",
-    "crates/cognivex-auth",
-    "crates/cognivex-storage",
-    "crates/cognivex-server",
-    "crates/cognivex-client",
-    "crates/cognivex-cli",
-    "crates/cognivex-mcp",
+    "crates/persistora-core",
+    "crates/persistora-auth",
+    "crates/persistora-storage",
+    "crates/persistora-server",
+    "crates/persistora-client",
+    "crates/persistora-cli",
+    "crates/persistora-mcp",
     "tests",
 ]
 
@@ -16,15 +16,15 @@ version = "0.3.0-alpha.1"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
-repository = "https://github.com/vsakati6691/COGNIVEX"
-authors = ["Cognivex DB contributors"]
+repository = "https://github.com/persistora-labs/persistora-db"
+authors = ["Persistora DB contributors"]
 
 [workspace.dependencies]
-cognivex-core = { path = "crates/cognivex-core", version = "0.3.0-alpha.1" }
-cognivex-auth = { path = "crates/cognivex-auth", version = "0.3.0-alpha.1" }
-cognivex-storage = { path = "crates/cognivex-storage", version = "0.3.0-alpha.1" }
-cognivex-server = { path = "crates/cognivex-server", version = "0.3.0-alpha.1" }
-cognivex-client = { path = "crates/cognivex-client", version = "0.3.0-alpha.1" }
+persistora-core = { path = "crates/persistora-core", version = "0.3.0-alpha.1" }
+persistora-auth = { path = "crates/persistora-auth", version = "0.3.0-alpha.1" }
+persistora-storage = { path = "crates/persistora-storage", version = "0.3.0-alpha.1" }
+persistora-server = { path = "crates/persistora-server", version = "0.3.0-alpha.1" }
+persistora-client = { path = "crates/persistora-client", version = "0.3.0-alpha.1" }
 
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "original-uri"] }

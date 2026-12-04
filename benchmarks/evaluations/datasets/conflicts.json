@@ -1,6 +1,6 @@
 {
-  "description": "Hand-labelled conflict cases. `truth` is the semantic ground truth a careful human reviewer would assign (contradiction | duplicate | temporal_change | none), NOT what Cognivex's rules produce, so the cases tagged `limitation` measure known gaps. Times are days relative to the run; null = open-ended. Synthetic data only.",
-  "license": "Apache-2.0 (part of the Cognivex repository)",
+  "description": "Hand-labelled conflict cases. `truth` is the semantic ground truth a careful human reviewer would assign (contradiction | duplicate | temporal_change | none), NOT what Persistora's rules produce, so the cases tagged `limitation` measure known gaps. Times are days relative to the run; null = open-ended. Synthetic data only.",
+  "license": "Apache-2.0 (part of the Persistora repository)",
   "cases": [
     {"id": "c01", "tags": ["contradiction"], "existing": [{"fact": ["customer:acme", "billing_preference", "monthly"], "from": -90, "to": null}], "proposed": {"fact": ["customer:acme", "billing_preference", "annual"], "from": 0, "to": null}, "truth": "contradiction"},
     {"id": "c02", "tags": ["duplicate", "case"], "existing": [{"fact": ["customer:acme", "billing_preference", "Monthly"], "from": -90, "to": null}], "proposed": {"fact": ["Customer:ACME", "billing_preference", "  monthly "], "from": 0, "to": null}, "truth": "duplicate"},

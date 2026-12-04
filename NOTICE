@@ -1,11 +1,11 @@
-Cognivex DB
-Copyright 2026 The Cognivex DB contributors
+Persistora DB
+Copyright 2026 The Persistora DB contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product depends on third-party open-source software, including PostgreSQL
 (PostgreSQL License) and pgvector (PostgreSQL License), which are used as external
-services and are not distributed with the Cognivex source code, and Rust crates
+services and are not distributed with the Persistora source code, and Rust crates
 distributed under permissive licenses (Apache-2.0, MIT, BSD, ISC and similar; the
 allowed set is enforced by deny.toml). A software bill of materials for container
 images is generated in CI.

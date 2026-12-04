@@ -8,7 +8,7 @@ more stateless API processes against a single PostgreSQL primary.
 - Horizontal scaling of the API tier: processes share no state except PostgreSQL.
   Caveat: rate limits are per process.
 - High availability and replication via standard PostgreSQL tooling (streaming
-  replication, Patroni, managed services). Cognivex has no replica-aware routing; all
+  replication, Patroni, managed services). Persistora has no replica-aware routing; all
   queries go to the configured URL.
 - Backups/PITR via PostgreSQL (see the [runbook](operations/RUNBOOK.md)).
 
