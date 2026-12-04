@@ -109,6 +109,70 @@ enum Cmd {
         #[command(subcommand)]
         cmd: LifecycleCmd,
     },
+    /// Memory snapshots (experimental): durable, read-only sets of memory versions.
+    /// Every read is authorized now; see docs/SNAPSHOTS.md.
+    Snapshot {
+        #[command(subcommand)]
+        cmd: SnapshotCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum SnapshotCmd {
+    /// Capture the live memories you can read now (writer or admin).
+    Create {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        description: Option<String>,
+        /// Let every agent of the tenant open it (items are still checked per agent).
+        #[arg(long)]
+        shared: bool,
+        /// Only memories whose fact is about this entity.
+        #[arg(long)]
+        entity: Option<String>,
+        #[arg(long = "type", value_parser = parse_type)]
+        memory_types: Vec<MemoryType>,
+    },
+    /// Snapshots you can open, newest first.
+    List,
+    /// Inspect one snapshot.
+    Get { id: Uuid },
+    /// Captured memories you may read now (one page; pass `--cursor` for the next).
+    Memories {
+        id: Uuid,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<Uuid>,
+    },
+    /// Hybrid search over the captured versions.
+    Search {
+        id: Uuid,
+        query: String,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Compile context from the snapshot (`valid_at` defaults to the capture time).
+    Context {
+        id: Uuid,
+        query: Option<String>,
+        #[arg(long)]
+        max_tokens: u32,
+        #[arg(long)]
+        entity: Option<String>,
+        /// Print only the compiled context text.
+        #[arg(long)]
+        text: bool,
+    },
+    /// Content-free differences between the snapshot and live memory.
+    Diff {
+        id: Uuid,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Delete the snapshot (creator or admin). Memories are never touched.
+    Delete { id: Uuid },
 }
 
 #[derive(Subcommand)]
@@ -856,6 +920,85 @@ async fn run() -> Result<()> {
                 }
             }
         }
+        Cmd::Snapshot { cmd } => match cmd {
+            SnapshotCmd::Create {
+                name,
+                description,
+                shared,
+                entity,
+                memory_types,
+            } => {
+                let filters = SnapshotFilters {
+                    entity,
+                    memory_types: (!memory_types.is_empty()).then_some(memory_types),
+                    ..Default::default()
+                };
+                print(
+                    &client
+                        .create_snapshot(&CreateSnapshotRequest {
+                            name,
+                            description,
+                            visibility: shared.then_some(Visibility::Tenant),
+                            filters: (filters != SnapshotFilters::default()).then_some(filters),
+                        })
+                        .await?,
+                )
+            }
+            SnapshotCmd::List => print(&client.list_snapshots().await?),
+            SnapshotCmd::Get { id } => print(&client.get_snapshot(id).await?),
+            SnapshotCmd::Memories { id, limit, cursor } => print(
+                &client
+                    .snapshot_memories(id, &ListSnapshotMemoriesParams { limit, cursor })
+                    .await?,
+            ),
+            SnapshotCmd::Search { id, query, limit } => print(
+                &client
+                    .search_snapshot(
+                        id,
+                        &SearchRequest {
+                            query: Some(query),
+                            limit,
+                            ..Default::default()
+                        },
+                    )
+                    .await?,
+            ),
+            SnapshotCmd::Context {
+                id,
+                query,
+                max_tokens,
+                entity,
+                text,
+            } => {
+                let r = client
+                    .snapshot_context(
+                        id,
+                        &CompileContextRequest {
+                            query,
+                            max_tokens,
+                            entity,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                if text {
+                    println!("{}", r.context);
+                    Ok(())
+                } else {
+                    print(&r)
+                }
+            }
+            SnapshotCmd::Diff { id, limit } => print(
+                &client
+                    .snapshot_diff(id, &SnapshotDiffParams { limit })
+                    .await?,
+            ),
+            SnapshotCmd::Delete { id } => {
+                client.delete_snapshot(id).await?;
+                eprintln!("deleted snapshot {id}");
+                Ok(())
+            }
+        },
         Cmd::Lifecycle { cmd } => match cmd {
             LifecycleCmd::Policies => print(&client.lifecycle_policies().await?),
             LifecycleCmd::CreatePolicy { file } => {

@@ -79,6 +79,13 @@ assert norm(sys.argv[1]) == norm(sys.argv[2]), "re-export differs from the origi
 PY
 echo "export/import round trip: ok ($N memories)"
 
+# CLI snapshots: capture, read from the snapshot, empty diff right after capture, delete.
+SNAP="$(COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot create --name "e2e-$$" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot context "$SNAP" "PostgreSQL version production" --max-tokens 2000 --text | grep -q "version 17 in production"
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot diff "$SNAP" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["entries"] == [], d'
+COGNIVEX_API_KEY="$KEY" "$BIN/cognivex" snapshot delete "$SNAP"
+echo "cli snapshots: ok"
+
 # Python SDK live tests (creates its own tenant)
 COGNIVEX_TEST_URL="$COGNIVEX_URL" COGNIVEX_TEST_ADMIN_TOKEN="$COGNIVEX_ADMIN_TOKEN"   python3 -m unittest discover -s sdk/python/tests -v
 
