@@ -35,6 +35,8 @@ const OTHER = "01a238cf-b975-71b4-89a6-000000000002";
 const TENANT = "01a238cf-b975-71b4-89a6-0000000000aa";
 const M1 = "01a238cf-b975-71b4-89a6-0000000000b1";
 const M2 = "01a238cf-b975-71b4-89a6-0000000000b2";
+const BR = "01a238cf-b975-71b4-89a6-0000000000c1";
+const SNAP = "01a238cf-b975-71b4-89a6-0000000000c2";
 const NOW = new Date().toISOString();
 // The only estimator the API offers (an enum value, not a credential).
 const APPROX = "approx_chars_div_4" as const;
@@ -219,6 +221,48 @@ function route(method: string, path: string, body: unknown): unknown {
       audit_24h: { scope: "tenant", success: 1, denied: 0, error: 0 },
     };
   }
+  if (method === "GET" && path === `/v1/branches/${BR}`) {
+    return { id: BR, name: "trial", snapshot_id: SNAP, created_by: AGENT, created_at: PAST, updated_at: NOW, stored_bytes: 2048, changes: { added: 1, overridden: 1, hidden: 0, applied: 0 } };
+  }
+  if (method === "GET" && path === `/v1/branches/${BR}/memories`) {
+    return {
+      branch_id: BR,
+      next_cursor: null,
+      items: [
+        { memory: { ...MEM1, content: `override ${ALL}` }, origin: "overridden", change_id: OTHER },
+        { memory: { ...MEM2, id: OTHER, content: `added ${ALL}` }, origin: "added", change_id: OTHER },
+      ],
+    };
+  }
+  if (method === "GET" && path === `/v1/branches/${BR}/changes`) {
+    return { branch_id: BR, changes: [{ id: OTHER, kind: "override", memory_id: M1, base_version: 1, revision: 2, created_at: PAST, updated_at: NOW, memory: MEM1, applied: null }] };
+  }
+  if (method === "GET" && path === `/v1/branches/${BR}/compare`) {
+    return {
+      branch_id: BR,
+      snapshot_id: SNAP,
+      reference_time: NOW,
+      entries: [
+        {
+          change_id: OTHER,
+          kind: "override",
+          action: "update",
+          memory_id: M1,
+          base_version: 1,
+          current_version: 2,
+          state: "conflict",
+          fields: [
+            { field: "content", base: CONTENT2, branch: `branch ${ALL}`, current: `current ${P.iframe} ${P.img}`, status: "conflict" },
+            { field: "fact", base: FACT1, branch: FACT2, current: FACT1, status: "branch_only" },
+            { field: "metadata", base: {}, branch: { html: P.script }, current: {}, status: "branch_only" },
+          ],
+          authoritative_changed: ["content"],
+          fact_conflicts: [M2],
+          token: null,
+        },
+      ],
+    };
+  }
   if (method === "GET" && path === "/health") return { status: "ok", version: "test" };
   if (method === "GET" && path === "/ready") return { status: "ready" };
   throw new Error(`unexpected request ${method} ${path}`);
@@ -391,6 +435,24 @@ describe("stored XSS: hostile stored data is rendered as text on every screen", 
     const events = await screen.findByTestId("audit-table");
     expect(events.textContent).toContain(JSON.stringify(audit.details));
     expect(events.textContent).toContain(`req ${P.img}`);
+    assertInert();
+  });
+
+  it("branch: view, changes and three-way comparison", async () => {
+    await renderAt(`/branches/${BR}`);
+    const view = await screen.findByTestId("branch-memories");
+    expect(view.textContent).toContain(`override ${ALL}`);
+    expect(view.textContent).toContain(`added ${ALL}`);
+    await screen.findByTestId("branch-changes");
+    assertInert();
+    fireEvent.click(screen.getByRole("button", { name: "Compare with memory" }));
+    const cmp = await screen.findByTestId("compare-list");
+    expect(cmp.textContent).toContain(`branch ${ALL}`);
+    expect(cmp.textContent).toContain(`current ${P.iframe} ${P.img}`);
+    expect(cmp.textContent).toContain(FACT2.value);
+    expect(cmp.textContent).toContain(JSON.stringify({ html: P.script }));
+    // A conflict has no token, so it cannot be approved.
+    expect(screen.queryByRole("checkbox", { name: /Approve/ })).toBeNull();
     assertInert();
   });
 
