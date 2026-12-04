@@ -139,7 +139,7 @@ def main() -> None:
                for res in batch["results"]}
     call = intake.memories.create("episodic", transcript, source="support-call", shared=True,
                                   occurred_at=crm_date + timedelta(days=20),
-                                  segmentation={"strategy": "turn"})["memory"]
+                                  segmentation={"strategy": "turn", "max_tokens": 32})["memory"]
     segs = intake.memories.segments(call["id"])["segments"]
     report["intake"] = {"batch_created": batch["created"],
                         "transcript_segmented": len(segs) >= 2
