@@ -42,6 +42,12 @@ jobs:
         run: |
           set -eu
           if [ "$PUBLISH" = "true" ]; then
+            # Publishing only ever happens from the canonical repository: forks and the
+            # pre-transfer name fail closed here (the trusted publishers name it too).
+            if [ "$GITHUB_REPOSITORY" != "persistora-labs/persistora-db" ]; then
+              echo "refusing to publish from $GITHUB_REPOSITORY (expected persistora-labs/persistora-db)" >&2
+              exit 1
+            fi
             bash scripts/ci/release-preflight.sh "$GITHUB_SHA" pypi npm
           else
             bash scripts/ci/release-preflight.sh --report "$GITHUB_SHA" pypi npm
