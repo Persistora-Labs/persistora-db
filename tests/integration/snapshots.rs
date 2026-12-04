@@ -140,21 +140,22 @@ async fn snapshot_returns_captured_versions_whatever_happens_later() {
         "not captured"
     );
 
-    // Search and context see the captured content, not the current content.
+    // Search and context see the captured content, not the current content. Retrieval is
+    // hybrid, so the vector channel may also rank other captured items; the keyword
+    // match ranks first, and nothing outside the snapshot ever appears.
     let hits = w.search_snapshot(s.id, &search("monthly")).await.unwrap();
-    assert_eq!(
-        hits.results.iter().map(|h| h.memory.id).collect::<Vec<_>>(),
-        vec![a]
-    );
+    assert_eq!(hits.results[0].memory.id, a);
     assert_eq!(hits.results[0].memory.content, "billing cadence is monthly");
-    assert!(
-        w.search_snapshot(s.id, &search("annual EUR"))
-            .await
-            .unwrap()
-            .results
-            .is_empty(),
-        "later content is invisible inside the snapshot"
-    );
+    for q in ["monthly", "annual EUR"] {
+        let hits = w.search_snapshot(s.id, &search(q)).await.unwrap();
+        for h in &hits.results {
+            assert!(h.memory.id == a || h.memory.id == b, "only captured items");
+            assert!(
+                !h.memory.content.contains("annual") && !h.memory.content.contains("EUR"),
+                "later content is invisible inside the snapshot"
+            );
+        }
+    }
     let ctx = w
         .snapshot_context(
             s.id,
@@ -504,12 +505,15 @@ async fn purge_wins_over_snapshots() {
         .map(|i| i.memory.id)
         .collect();
     assert_eq!(ids, vec![keep]);
+    let hits = w
+        .search_snapshot(s.id, &search("personal erase"))
+        .await
+        .unwrap();
     assert!(
-        w.search_snapshot(s.id, &search("personal erase"))
-            .await
-            .unwrap()
-            .results
-            .is_empty()
+        hits.results
+            .iter()
+            .all(|h| h.memory.id == keep && !h.memory.content.contains("personal")),
+        "a purged memory is gone from snapshot search"
     );
 }
 
