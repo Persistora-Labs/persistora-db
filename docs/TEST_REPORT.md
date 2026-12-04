@@ -360,6 +360,10 @@ browser tests ran in CI only.
 | CI on `main` `2db1b0b` (merge of #41) | CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) | **18/18** |
 | Release dry run on `main` `2db1b0b` | [47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801) | **7/7** |
 | CLI demo B end to end (`scripts/demo-cli.sh`, `embedding_provider=none`, restart) | CI [47413272572](https://github.com/Persistora-Labs/persistora-db/actions/runs/47413272572), job `quickstart`, on `c5913c8` | Every beat asserted; `demo-cli: all beats passed` |
+| CI on the release candidate `168b6ce` (merge of #42) | CI [47415355545](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415355545) | **18/18** |
+| Release dry run on `168b6ce` | [47415892210](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415892210) | **7/7** |
+| Release pre-flight on `168b6ce` (local; a minimal stand-in for the two `jq -e` filters) | `scripts/ci/release-preflight.sh` | On `main`, CI and dry run OK; **4 environment failures** (`release`, `github-pages` without reviewers; `pypi`, `npm` missing) |
+| Website from `168b6ce` | Website [47415863576](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415863576) | 9 paths → 200; shows `0.4.0-alpha.1` |
 
-Not run anywhere yet: CI and the release dry run on the release candidate (the merge
-commit of the launch-materials PR), and anything after a tag.
+Not run anywhere yet: anything after a tag (publishing, anonymous pulls, signature
+verification of real artifacts, installs of published packages).

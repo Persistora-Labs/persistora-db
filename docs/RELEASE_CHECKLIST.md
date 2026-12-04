@@ -35,12 +35,23 @@ The version bump and the post-transfer fixes are on `main`
 `2db1b0bc79b060880bca8b641db118957526915c`; PR head `6dbcb77`: CI 18/18, release dry run
 7/7). Release candidate: the **merge commit of the launch-materials PR**
 (`docs/v0.4-alpha-launch-materials`: README, website, screenshots, launch kit, handover;
-no code), so that the tagged tree describes `0.4.0-alpha.1`. Then, with `SHA` set to that
-merge commit:
+no code), so that the tagged tree describes `0.4.0-alpha.1`.
+
+**Release candidate recorded (2026-12-04):** PR [#42](https://github.com/Persistora-Labs/persistora-db/pull/42)
+merged as **`168b6ce984654fea58bfd3fc2d6c406f2621d08e`** (`168b6ce`). On exactly that commit:
+push CI [47415355545](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415355545) **18/18**, release dry run
+[47415892210](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415892210) **7/7**, `scripts/check-versions.sh` → `0.4.0-alpha.1`,
+website deployed from it (Website run [47415863576](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415863576)). The pre-flight passes
+its commit, CI and dry-run checks and fails only on the environments (§1). Use the
+explicit SHA from here on, not `origin/main`: later docs-only merges move `main`, and the
+pre-flight accepts a commit that is an ancestor of `main`, but the CI and dry-run
+evidence belongs to `168b6ce` only.
+
+The commands used, with `SHA` set to that merge commit:
 
 ```bash
 git fetch origin
-SHA=$(git rev-parse origin/main)                      # the merge commit of the launch-materials PR
+SHA=168b6ce984654fea58bfd3fc2d6c406f2621d08e   # merge commit of #42 (recorded above)
 gh workflow run ci.yml --ref main                     # the push run also counts if it succeeds
 gh workflow run release-dry-run.yml --ref main        # pull_request dry runs ran on the PR head only
 gh run list --commit "$SHA" --json workflowName,databaseId,status,conclusion
@@ -52,7 +63,7 @@ needed again on the new commit. Agents do not merge, tag or publish.
 
 - [ ] Approve `v0.4.0-alpha.1` (path B), or choose path A instead.
 - [x] Merge PR #41 (merge commit `2db1b0b`).
-- [ ] Merge the launch-materials PR (merge commit) after its CI is green.
+- [x] Merge the launch-materials PR (#42, merge commit `168b6ce`).
 - [ ] Read DEVELOPMENT_STATUS.md for what is measured and what is still pending.
 
 Experimental in `v0.4.0-alpha.1` (say so in the release notes): the SQL query interface,
@@ -140,13 +151,14 @@ or it expires. Provenance is automatic for a public package published this way.
 
 ## 2. Pre-flight on the exact commit (maintainer verifies)
 
-All gates are checked on **one commit**, the one you will tag. A merge after the dry run
-moves `main` and the pre-flight will reject the old commit.
+All gates are checked on **one commit**, the one you will tag. A later merge moves `main`;
+the pre-flight still accepts the old commit (an ancestor of `main`), but CI and the dry
+run must have succeeded on exactly the commit you tag.
 
 ```bash
 git fetch origin
-SHA=$(git rev-parse origin/main)
-echo "$SHA"
+SHA=168b6ce984654fea58bfd3fc2d6c406f2621d08e   # v0.4.0-alpha.1 candidate (§0)
+git merge-base --is-ancestor "$SHA" origin/main && echo "on main"
 ```
 
 - [ ] The release PRs are merged by a human; nothing merged is stranded on another branch.

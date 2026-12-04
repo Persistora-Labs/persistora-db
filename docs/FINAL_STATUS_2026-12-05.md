@@ -1,4 +1,4 @@
-# Final status for the Persistora DB public alpha (updated 2026-12-04 ~21:30 UTC, for 2026-12-05)
+# Final status for the Persistora DB public alpha (updated 2026-12-04 ~21:00 UTC, for 2026-12-05)
 
 Everything below was checked through the GitHub API, over HTTP, or run locally on
 2026-12-04 after the repository transfer. Nothing was tagged, published or reconfigured by
@@ -17,21 +17,21 @@ that was checked anonymously.
 | 1 | Repository migration | **PASS** | Repository id `1480315911` unchanged; `bash scripts/verify-transfer.sh` passes every repository, redirect, branch, PR and ruleset check (§2). It now also fails on the environment gaps of row 6, as intended | — |
 | 2 | Branding | **PASS** | Canonical `Persistora-Labs` URLs; lower-case GHCR and Pages; legacy identifiers and the Compose volume guard kept (REBRANDING.md §3); description, homepage and 12 topics set 2026-12-04 (§4) | Optional: add the topics `model-context-protocol` and `vector-search` (§4) |
 | 3 | Version synchronization | **PASS** | `bash scripts/check-versions.sh` → `0.4.0-alpha.1` on `2db1b0b` (Cargo, Cargo.lock, chart, Python `0.4.0a1`, TypeScript SDK, Studio, website, OpenAPI) | — |
-| 4 | Final CI | **PASS on `main` `2db1b0b`; candidate pending** | Push CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) on `2db1b0b`: **18/18 success**. PR #42 head: CI [47412564255](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412564255) (see §3). The candidate is #42's merge commit, and only its own push CI counts | Merge #42, then wait for push CI on the merge SHA |
-| 5 | Exact-SHA release dry run | **PASS on `main` `2db1b0b`; candidate pending** | [47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801) on `2db1b0b` (dispatched on `main`): **7/7 success**, including the Kind e2e of the packaged chart. Earlier: 7/7 on `6dbcb77` ([47406211687](https://github.com/Persistora-Labs/persistora-db/actions/runs/47406211687)) and on `915f342` ([47404126518](https://github.com/Persistora-Labs/persistora-db/actions/runs/47404126518)). PR-head results are not a substitute, so the merge SHA of #42 needs its own run | After merging #42: `gh workflow run release-dry-run.yml --ref main` on the merge SHA |
+| 4 | Final CI | **PASS on the release candidate** | Candidate `168b6ce` (merge of #42): push CI [47415355545](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415355545) **18/18 success** on exactly `168b6ce984654fea58bfd3fc2d6c406f2621d08e`. Before that: `main` `2db1b0b` CI [47409897288](https://github.com/Persistora-Labs/persistora-db/actions/runs/47409897288) 18/18 | — |
+| 5 | Exact-SHA release dry run | **PASS on the release candidate** | [47415892210](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415892210) on exactly `168b6ce` (`workflow_dispatch` on `main`): **7/7 success**, including the Kind e2e of the packaged chart. Pre-flight on `168b6ce`: on `main`, CI and dry run succeeded; it fails only on row 6. Earlier: 7/7 on `2db1b0b` ([47412976801](https://github.com/Persistora-Labs/persistora-db/actions/runs/47412976801)) | — |
 | 6 | Protected environments | **FAIL (maintainer action required)** | Re-checked 2026-12-04: `release` has tag rule `v*` and **no required reviewer**. `github-pages` has branch rule `main` and **no required reviewer**. `pypi` and `npm` are **missing**. `release-preflight.sh` fails closed on all of these | §7 step 1 |
 | 7 | Public GitHub release | **BLOCKED** | No tags, no releases (`gh release list` is empty). Release notes drafted: [RELEASE_NOTES_v0.4.0-alpha.1.md](launch/RELEASE_NOTES_v0.4.0-alpha.1.md) (prerelease; six experimental features labelled) | §7 steps 6–8 |
 | 8 | Docker images | **BLOCKED** (build PASS) | Build: CI jobs `container build / SBOM / scan`, `container build (linux/arm64, native)` and `studio container` pass on `2db1b0b`. Published: `ghcr.io/v2/persistora-labs/persistora-db/tags/list` → 401 (no public package) | §7 steps 6–7 |
 | 9 | Helm chart | **BLOCKED** (build PASS) | Build: `helm lint / template / kubeconform / unittest` and `kubernetes e2e (kind)` pass on `2db1b0b`. Published: no chart in `ghcr.io/persistora-labs/charts` | §7 steps 6–7 |
 | 10 | SDK packages | **BLOCKED, may be deferred** (build PASS) | Build: `python sdk package` and `typescript sdk` jobs pass. Published: PyPI `persistora` → 404, npm `@persistora-labs/sdk` → 404. Until publication, install from source (§7 step 10) | §7 step 10 |
-| 11 | Website deployment | **PASS (deployed), content outdated** | `https://persistora-labs.github.io/persistora-db/` → HTTP 200, deployed from `915f342` (run [47405288289](https://github.com/Persistora-Labs/persistora-db/actions/runs/47405288289)). It still says 0.3.0-alpha.1. #42 updates it (Website build passes on its head) | §7 step 5: redeploy from `main` after #42 |
+| 11 | Website deployment | **PASS** | Redeployed from `168b6ce` (Website run [47415863576](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415863576), `github-pages` deployment 20:10:48Z). `https://persistora-labs.github.io/persistora-db/` and `quickstart/`, `features/`, `api/`, `studio/`, `roadmap/`, `sitemap-index.xml`, `robots.txt`, `images/studio/12-branch-compare.png` → HTTP 200. The home page says `0.4.0-alpha.1` and no longer `0.3.0-alpha.1` | — |
 | 12 | Clean installation | **BLOCKED** for published artifacts; **PASS** from source | Source: the CI `quickstart` job runs `scripts/quickstart.sh` from a clean checkout with generated secrets, seed and the Studio proxy. Artifacts: nothing to install yet. RELEASE_CHECKLIST.md §5 scripts the anonymous pull, signature, `helm install` and restart checks | §7 step 9 |
 | 13 | Live demo | **PASS (CLI demo B run end to end in CI; Studio demo A as Playwright specs)** | CI [47413272572](https://github.com/Persistora-Labs/persistora-db/actions/runs/47413272572) on PR #42 head `c5913c8`, job `quickstart`, step "Live demo B": [`scripts/demo-cli.sh`](../scripts/demo-cli.sh) ran every beat against the Compose stack with `embedding_provider=none` (403, 403, 404 as expected; supersession and `as_of`; SQL subset; change feed without the private note; snapshot; branch compare and token-checked merge; lifecycle dry run; audit; history intact after `docker compose restart persistora`) and printed `demo-cli: all beats passed`. Demo A: [LIVE_DEMO_3MIN.md](business/launch/LIVE_DEMO_3MIN.md), its beats run as Playwright specs in `live clients` | Rehearse on the machine you present from |
 | 14 | Presentation | **PASS** | [DECK.md](business/launch/DECK.md): 12 slides, rendered to HTML and PDF with Marp (not committed); real CI screenshots; figures traced to BENCHMARKS.md, including the unfavorable ones | — |
 | 15 | Handover | **PASS** | AGENTS.md (invariant 31), README, REBRANDING, RELEASE_CHECKLIST, RELEASE_PROCESS, DEVELOPMENT_STATUS, TEST_REPORT §14, HANDOVER, ROADMAP (priorities, branch audit), CHANGELOG, launch drafts ([LAUNCH_DRAFTS.md](launch/LAUNCH_DRAFTS.md)), org profile ([ORG_PROFILE_README.md](launch/ORG_PROFILE_README.md)), this file | — |
 
-**Recommendation: GO for `v0.4.0-alpha.1` on 2026-12-05 once the maintainer finishes §7
-steps 1–6.** No P0 or P1 code issue is open. Every remaining gate is a maintainer action,
+**Recommendation: GO for `v0.4.0-alpha.1` from `168b6ce` on 2026-12-05 once the maintainer
+finishes §7 step 1 (environments) and tags (step 6).** No P0 or P1 code issue is open. Every remaining gate is a maintainer action,
 each followed by an existing workflow that fails closed. Row 6 is the only FAIL, and it
 is a settings change only the maintainer may make.
 
@@ -73,7 +73,7 @@ Found and fixed after the transfer (PR [#41](https://github.com/Persistora-Labs/
 | PR #41 head (version bump + transfer fixes) | `6dbcb771a1d1cce8a181901b9f3c97b7aac619da` |
 | `main` now (merge of #41) | `2db1b0bc79b060880bca8b641db118957526915c` |
 | Launch-materials PR (docs, screenshots, website, deck, demo, handover) | [#42](https://github.com/Persistora-Labs/persistora-db/pull/42), branch `docs/v0.4-alpha-launch-materials`; it changes no code |
-| **Release candidate** | **the merge commit of the launch-materials PR** (record it in RELEASE_CHECKLIST.md §0 when merged). If the maintainer prefers to tag `2db1b0b`, its README, website and screenshots still describe 0.3.0-alpha.1 |
+| **Release candidate** | **`168b6ce984654fea58bfd3fc2d6c406f2621d08e`**: the merge commit of #42 (2026-12-04 20:07Z). CI 18/18 and dry run 7/7 on exactly this commit. Tag this SHA explicitly; later docs-only merges (such as the PR recording this evidence) move `main` but not the candidate |
 | Unmerged work, preserved | `phase10/unmerged-local-commits` at `4968658` (ADR 0017 `fdc590c`, flagship branch what-if `4968658`); not merged for the deadline |
 
 Version consistency on `2db1b0b`: `bash scripts/check-versions.sh` → `0.4.0-alpha.1`
@@ -129,8 +129,9 @@ gh api repos/Persistora-Labs/persistora-db --jq '.topics | length'   # 14
 
 ## 6. Website
 
-Live at `https://persistora-labs.github.io/persistora-db/` (HTTP 200), deployed from
-`915f342`. The launch-materials PR updates it to 0.4.0-alpha.1 (local build: 21 pages,
+Live at `https://persistora-labs.github.io/persistora-db/` (HTTP 200), redeployed from
+`168b6ce` on 2026-12-04 20:10Z and verified with the commands below (row 11). Before that
+it was deployed from `915f342`. #42 updated it to 0.4.0-alpha.1 (local build: 21 pages,
 links and anchors checked, canonical URLs, sitemap, robots, favicon, absolute Open Graph
 image, Pagefind index, viewport and `lang` on every page, alt text on all 38 images).
 After that PR is merged: Actions → **Website** → Run workflow → `main`, approve the
@@ -180,13 +181,12 @@ curl -s https://persistora-labs.github.io/persistora-db/ | grep -c '0.4.0-alpha.
    `release`, `pypi` and `npm` show `tag v*`, and `github-pages` shows `branch main`.
    Then `bash scripts/verify-transfer.sh` passes again.
 2. ~~Set the description and topics (§4).~~ Done 2026-12-04.
-3. Review and merge the launch-materials PR (merge commit). Record its merge commit as
-   `SHA`.
-4. `gh workflow run release-dry-run.yml --ref main`; wait for it and for the push CI on
-   `SHA`; both must succeed on exactly `SHA`. Then
-   `GITHUB_REPOSITORY=Persistora-Labs/persistora-db bash scripts/ci/release-preflight.sh "$SHA" release`
-   → `release pre-flight passed`.
-5. Redeploy the website (§6) and verify it.
+3. ~~Merge the launch-materials PR.~~ Done: `SHA=168b6ce984654fea58bfd3fc2d6c406f2621d08e`.
+4. ~~CI and the release dry run on exactly `SHA`.~~ Done: 18/18 and 7/7 (rows 4 and 5).
+   After step 1, re-run the pre-flight:
+   `GITHUB_REPOSITORY=Persistora-Labs/persistora-db bash scripts/ci/release-preflight.sh "$SHA" release pypi npm github-pages`
+   → `release pre-flight passed` (it now fails only on the environments).
+5. ~~Redeploy the website.~~ Done from `168b6ce` and verified (row 11).
 6. Tag and push (RELEASE_CHECKLIST.md §3):
    `git tag -s v0.4.0-alpha.1 "$SHA" -m "Persistora DB v0.4.0-alpha.1 (public alpha; experimental features labelled)"`,
    `git tag -v v0.4.0-alpha.1`, `git push origin v0.4.0-alpha.1`; approve the `release`
