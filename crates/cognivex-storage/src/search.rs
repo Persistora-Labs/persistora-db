@@ -9,7 +9,7 @@
 
 use crate::audit::{self, AuditEvent};
 use crate::rows::{MEM_COLS, VER_COLS, memory_from_row, strip_embedding};
-use crate::{Ctx, Result, Store, with_retry};
+use crate::{Ctx, Result, Store, StoreError, with_retry};
 use chrono::{DateTime, Utc};
 use cognivex_core::api::{
     KeywordRanking, RetrievalDiagnostics, RetrievalReason, SearchFilters, SearchHit, VectorPath,
@@ -135,6 +135,9 @@ pub struct SearchSpec {
     /// Per-request `hnsw.ef_search` (validated 1..=1000); `None` = server setting.
     pub ef_search: Option<u32>,
     pub keyword_ranking: KeywordRanking,
+    /// Search inside this memory snapshot (ADR 0015): the captured versions the caller
+    /// may read now, ranked with the capture time as reference time. Excludes `as_of`.
+    pub snapshot: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -150,6 +153,11 @@ impl SearchSpec {
     pub(crate) fn candidate_k(&self) -> i64 {
         i64::from(self.limit.saturating_mul(4)).clamp(50, 400)
     }
+
+    /// Whether this search reads `memory_versions` (history or a snapshot).
+    pub(crate) fn reads_history(&self) -> bool {
+        self.as_of.is_some() || self.snapshot.is_some()
+    }
 }
 
 /// Appends `WHERE ...` with tenant, liveness, visibility and user filters. The table alias
@@ -162,8 +170,16 @@ pub(crate) fn push_filters(
     now: DateTime<Utc>,
 ) {
     qb.push(" WHERE m.tenant_id = ").push_bind(p.tenant_id);
-    match s.as_of {
-        Some(t) => {
+    match (s.snapshot, s.as_of) {
+        (Some(id), _) => {
+            // Exactly the captured versions (immutable rows; tenant-closed by FKs).
+            qb.push(
+                " AND EXISTS (SELECT 1 FROM memory_snapshot_items si                  WHERE si.tenant_id = m.tenant_id AND si.snapshot_id = ",
+            )
+            .push_bind(id)
+            .push(" AND si.memory_id = m.memory_id AND si.version = m.version)");
+        }
+        (None, Some(t)) => {
             qb.push(" AND m.recorded_at <= ").push_bind(t);
             qb.push(" AND (m.superseded_at IS NULL OR m.superseded_at > ")
                 .push_bind(t)
@@ -173,7 +189,7 @@ pub(crate) fn push_filters(
                 .push_bind(t)
                 .push(")");
         }
-        None => {
+        (None, None) => {
             qb.push(" AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ")
                 .push_bind(now)
                 .push(")");
@@ -183,7 +199,7 @@ pub(crate) fn push_filters(
         qb.push(" AND (m.agent_id = ")
             .push_bind(p.agent_id)
             .push(" OR (m.visibility = 'tenant'");
-        if s.as_of.is_some() {
+        if s.reads_history() {
             // Historical rows: the version must have been tenant-visible AND the memory
             // must be tenant-visible now (see `Principal::can_read_version`).
             qb.push(
@@ -249,9 +265,10 @@ pub(crate) fn push_filters(
 }
 
 fn table(s: &SearchSpec) -> (&'static str, &'static str) {
-    match s.as_of {
-        Some(_) => ("memory_versions m", "m.memory_id"),
-        None => ("memories m", "m.id"),
+    if s.reads_history() {
+        ("memory_versions m", "m.memory_id")
+    } else {
+        ("memories m", "m.id")
     }
 }
 
@@ -275,7 +292,7 @@ async fn keyword_channel(
         return keyword_channel_bm25(conn, p, s, now, q).await;
     }
     let (tbl, id) = table(s);
-    let tsv = if s.as_of.is_some() {
+    let tsv = if s.reads_history() {
         "to_tsvector('english', m.content)"
     } else {
         "m.search_tsv"
@@ -328,7 +345,7 @@ async fn keyword_channel_bm25(
     }
     // Custom plans: set for the whole search transaction (`Store::search_once`).
     let (tbl, id) = table(s);
-    let tsv = if s.as_of.is_some() {
+    let tsv = if s.reads_history() {
         "to_tsvector('english', m.content)"
     } else {
         "m.search_tsv"
@@ -482,8 +499,8 @@ async fn vector_channel(
     let exact = VectorMode::Exact;
     let index = VectorMode::Index(ef);
 
-    if s.as_of.is_some() || !INDEXED_DIMS.contains(&dim) {
-        d.reason = if s.as_of.is_some() {
+    if s.reads_history() || !INDEXED_DIMS.contains(&dim) {
+        d.reason = if s.reads_history() {
             RetrievalReason::History
         } else {
             RetrievalReason::UnindexedDimension
@@ -600,11 +617,10 @@ async fn load(
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let mut qb = match s.as_of {
-        Some(_) => {
-            QueryBuilder::<Postgres>::new(format!("SELECT {VER_COLS} FROM memory_versions m"))
-        }
-        None => QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS} FROM memories m")),
+    let mut qb = if s.reads_history() {
+        QueryBuilder::<Postgres>::new(format!("SELECT {VER_COLS} FROM memory_versions m"))
+    } else {
+        QueryBuilder::<Postgres>::new(format!("SELECT {MEM_COLS} FROM memories m"))
     };
     push_filters(&mut qb, p, s, now);
     let (_, id) = table(s);
@@ -643,7 +659,22 @@ impl Store {
         // by benchmarks/scale/diagnose_plans.py). Transaction-local; set in the same
         // round trip as the tenant and `now()`.
         let (mut tx, db_now) = self.begin_read(p, true).await?;
-        let now = s.as_of.unwrap_or(db_now);
+        let now = match s.snapshot {
+            // Inside a snapshot (404 unless the caller may open it): the capture time is
+            // the reference time, so rankings are reproducible.
+            Some(id) => {
+                if s.as_of.is_some() {
+                    return Err(StoreError::BadRequest {
+                        code: "invalid_request",
+                        message: "as_of is not supported inside a snapshot".into(),
+                    });
+                }
+                crate::snapshots::open_snapshot(&mut tx, p, id)
+                    .await?
+                    .created_at
+            }
+            None => s.as_of.unwrap_or(db_now),
+        };
 
         let kw = match &s.query {
             Some(q) => keyword_channel(&mut tx, p, s, now, q).await?,
@@ -733,6 +764,7 @@ impl Store {
                     "vector": s.embedding.is_some(),
                     "vector_path": retrieval.vector_path,
                     "as_of": s.as_of,
+                    "snapshot_id": s.snapshot,
                 })),
             )
             .await?;

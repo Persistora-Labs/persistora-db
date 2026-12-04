@@ -36,6 +36,8 @@ pub struct Settings {
     pub max_batch_items: usize,
     /// Body limit of the batch create route only.
     pub max_batch_body_bytes: usize,
+    /// Snapshot quotas (per tenant; items per snapshot).
+    pub snapshot_quotas: cognivex_storage::SnapshotQuotas,
     pub limits: Limits,
     /// Failed authentication attempts allowed per client IP per minute before the
     /// client is rejected without a credential lookup (0 = disabled). Per replica.
@@ -68,6 +70,7 @@ impl Settings {
             request_timeout: Duration::from_secs(30),
             max_body_bytes: 1024 * 1024,
             max_batch_items: 500,
+            snapshot_quotas: cognivex_storage::SnapshotQuotas::default(),
             max_batch_body_bytes: 16 * 1024 * 1024,
             limits: Limits::default(),
             auth_failures_per_minute: 0,

@@ -3,9 +3,10 @@
 
 use crate::api::{
     CompileContextRequest, ConsolidationRequest, CreateAgentRequest, CreateLifecyclePolicyRequest,
-    CreateMemoryRequest, CreateRelationRequest, CreateTenantRequest, DetectConflictsRequest,
-    Granularity, KeywordRanking, LifecycleAction, LifecycleApplyRequest, LifecyclePreviewRequest,
-    ListAuditParams, ListMemoriesParams, RelationshipsParams, SearchFilters, SearchRequest,
+    CreateMemoryRequest, CreateRelationRequest, CreateSnapshotRequest, CreateTenantRequest,
+    DetectConflictsRequest, Granularity, KeywordRanking, LifecycleAction, LifecycleApplyRequest,
+    LifecyclePreviewRequest, ListAuditParams, ListMemoriesParams, ListSnapshotMemoriesParams,
+    RelationshipsParams, SearchFilters, SearchRequest, SnapshotDiffParams, SnapshotFilters,
     SupersedeRequest, UpdateAgentRequest, UpdateMemoryRequest, decode_memory_cursor,
 };
 use crate::error::ValidationError;
@@ -888,9 +889,154 @@ pub fn validate_lifecycle_apply(r: &LifecycleApplyRequest) -> VResult {
     Ok(())
 }
 
+/// Snapshot creation: name, description and capture filters (structured fields only).
+pub fn validate_create_snapshot(r: &CreateSnapshotRequest, limits: &Limits) -> VResult {
+    validate_name("name", &r.name)?;
+    opt_text("description", r.description.as_deref(), 1024)?;
+    if let Some(f) = &r.filters {
+        validate_snapshot_filters(f, limits)?;
+    }
+    Ok(())
+}
+
+fn validate_snapshot_filters(f: &SnapshotFilters, limits: &Limits) -> VResult {
+    if let Some(ts) = &f.memory_types
+        && (ts.is_empty() || ts.len() > MemoryType::ALL.len())
+    {
+        return Err(err("filters.memory_types", "must list 1..=4 types"));
+    }
+    if let Some(a) = &f.agent_ids
+        && (a.is_empty() || a.len() > limits.max_filter_list_len)
+    {
+        return Err(err(
+            "filters.agent_ids",
+            format!("must list 1..={} ids", limits.max_filter_list_len),
+        ));
+    }
+    opt_text("filters.user_id", f.user_id.as_deref(), 256)?;
+    if let Some(m) = &f.metadata {
+        validate_json_object("filters.metadata", m, limits)?;
+    }
+    opt_text("filters.entity", f.entity.as_deref(), 256)?;
+    Ok(())
+}
+
+/// Page size of snapshot item listing: 1..=200, default 50.
+pub fn snapshot_page_limit(q: &ListSnapshotMemoriesParams) -> Result<u32, ValidationError> {
+    match q.limit {
+        None => Ok(50),
+        Some(n) if (1..=200).contains(&n) => Ok(n),
+        Some(_) => Err(err("limit", "must be 1..=200")),
+    }
+}
+
+/// Snapshot diff size: 1..=1000, default 200.
+pub fn snapshot_diff_limit(q: &SnapshotDiffParams) -> Result<u32, ValidationError> {
+    match q.limit {
+        None => Ok(200),
+        Some(n) if (1..=1000).contains(&n) => Ok(n),
+        Some(_) => Err(err("limit", "must be 1..=1000")),
+    }
+}
+
+/// Search inside a snapshot: the normal search rules, plus no `as_of` (a snapshot is
+/// already a point in history) and memory granularity only (segments index live
+/// memories).
+pub fn validate_snapshot_search(r: &SearchRequest, limits: &Limits) -> VResult {
+    if r.as_of.is_some() {
+        return Err(err("as_of", "is not supported inside a snapshot"));
+    }
+    if r.granularity == Some(Granularity::Segment) {
+        return Err(err(
+            "granularity",
+            "segment granularity is not supported inside a snapshot",
+        ));
+    }
+    validate_search(r, limits)
+}
+
+/// Context compilation inside a snapshot (memory granularity only).
+pub fn validate_snapshot_context(r: &CompileContextRequest, limits: &Limits) -> VResult {
+    if r.granularity == Some(Granularity::Segment) {
+        return Err(err(
+            "granularity",
+            "segment granularity is not supported inside a snapshot",
+        ));
+    }
+    validate_compile_context(r, limits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_rules() {
+        let l = Limits::default();
+        let ok = CreateSnapshotRequest {
+            name: "before-migration".into(),
+            description: Some("baseline".into()),
+            visibility: None,
+            filters: Some(SnapshotFilters {
+                memory_types: Some(vec![MemoryType::Semantic]),
+                entity: Some("customer:acme".into()),
+                ..Default::default()
+            }),
+        };
+        assert!(validate_create_snapshot(&ok, &l).is_ok());
+        let bad_name = CreateSnapshotRequest {
+            name: "has space".into(),
+            ..ok.clone()
+        };
+        assert!(validate_create_snapshot(&bad_name, &l).is_err());
+        let empty_desc = CreateSnapshotRequest {
+            description: Some(String::new()),
+            ..ok.clone()
+        };
+        assert!(validate_create_snapshot(&empty_desc, &l).is_err());
+        let empty_types = CreateSnapshotRequest {
+            filters: Some(SnapshotFilters {
+                memory_types: Some(vec![]),
+                ..Default::default()
+            }),
+            ..ok.clone()
+        };
+        assert!(validate_create_snapshot(&empty_types, &l).is_err());
+        let array_md = CreateSnapshotRequest {
+            filters: Some(SnapshotFilters {
+                metadata: Some(serde_json::json!([1])),
+                ..Default::default()
+            }),
+            ..ok
+        };
+        assert!(validate_create_snapshot(&array_md, &l).is_err());
+
+        let s = SearchRequest {
+            query: Some("billing".into()),
+            ..Default::default()
+        };
+        assert!(validate_snapshot_search(&s, &l).is_ok());
+        let as_of = SearchRequest {
+            as_of: Some(Utc::now()),
+            ..s.clone()
+        };
+        assert!(validate_snapshot_search(&as_of, &l).is_err());
+        let seg = SearchRequest {
+            granularity: Some(Granularity::Segment),
+            ..s
+        };
+        assert!(validate_snapshot_search(&seg, &l).is_err());
+
+        assert_eq!(snapshot_page_limit(&Default::default()).unwrap(), 50);
+        assert!(
+            snapshot_page_limit(&ListSnapshotMemoriesParams {
+                limit: Some(0),
+                cursor: None
+            })
+            .is_err()
+        );
+        assert!(snapshot_diff_limit(&SnapshotDiffParams { limit: Some(1001) }).is_err());
+    }
 
     #[test]
     fn lifecycle_policy_rules() {

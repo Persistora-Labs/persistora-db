@@ -63,6 +63,10 @@ name = "lifecycle"
 path = "integration/lifecycle.rs"
 
 [[test]]
+name = "snapshots"
+path = "integration/snapshots.rs"
+
+[[test]]
 name = "adversarial"
 path = "security/adversarial.rs"
 

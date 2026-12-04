@@ -144,6 +144,26 @@ describe("requests", () => {
     expect(m.calls[1]!.init.method).toBe("DELETE");
   });
 
+  it("reads snapshots with escaped ids and deletes them", async () => {
+    const snap = { id: "s", name: "n", description: null, visibility: "private", created_by: "a", created_at: "2026-12-03T00:00:00Z", filters: {}, captured_count: 1, purged_count: 0, readable_count: 1 };
+    const m = mockFetch(
+      json(201, snap),
+      json(200, { snapshot_id: "s", items: [], next_cursor: null }),
+      json(200, { results: [], keyword_candidates: 0, vector_candidates: 0, filter_candidates: 0, took_ms: 1 }),
+      new Response(null, { status: 204 }),
+    );
+    const c = client(m.fn);
+    const s = await c.snapshots.create({ name: "n", filters: { memory_types: ["semantic"] } });
+    expect(s.captured_count).toBe(1);
+    expect(m.calls[0]!.url).toBe("http://cvx.test/v1/snapshots");
+    await c.snapshots.memories("a/b", { limit: 5 });
+    expect(m.calls[1]!.url).toBe("http://cvx.test/v1/snapshots/a%2Fb/memories?limit=5");
+    await c.snapshots.search("s", { query: "billing" });
+    expect(m.calls[2]!.url).toBe("http://cvx.test/v1/snapshots/s/search");
+    await expect(c.snapshots.delete("s")).resolves.toBeUndefined();
+    expect(m.calls[3]!.init.method).toBe("DELETE");
+  });
+
   it("uses the operator token only for admin calls", async () => {
     const m = mockFetch(json(201, { tenant_id: "t", api_key: "k" }));
     const c = new CognivexClient({ baseUrl: "http://cvx.test", adminToken: "op-token-0123456789abcdef0123456789", fetch: m.fn });

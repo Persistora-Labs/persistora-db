@@ -2753,6 +2753,595 @@
         ]
       }
     },
+    "/v1/snapshots": {
+      "get": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Snapshots the caller may open (own, tenant-visible; admins: all), newest first.",
+        "operationId": "list_snapshots",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSnapshotsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Capture the caller's readable live memories (optionally filtered) as a snapshot.\nWriters and admins. Experimental.",
+        "operationId": "create_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid request or snapshot_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "snapshot_name_taken or snapshot_quota_exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/snapshots/{id}": {
+      "get": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Inspect a snapshot, including how many captured items the caller may read now.",
+        "operationId": "get_snapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Delete a snapshot (creator or admin). Memories are never touched.",
+        "operationId": "delete_snapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/snapshots/{id}/context": {
+      "post": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Compile context from the snapshot's captured versions the caller may read now.\n`valid_at` defaults to the capture time.",
+        "operationId": "snapshot_context",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompileContextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompileContextResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/snapshots/{id}/diff": {
+      "get": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "How authoritative memory differs from the snapshot, for what the caller may read:\nremoved and changed captured memories, then readable live memories matching the\ncapture filters that the snapshot does not contain. Content-free.",
+        "operationId": "snapshot_diff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum entries, 1..=1000 (default 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotDiffResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/snapshots/{id}/memories": {
+      "get": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Captured memories the caller may read now, as captured, with their current status.",
+        "operationId": "list_snapshot_memories",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1..=200, default 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page (a memory id; keyset by memory id).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSnapshotMemoriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/snapshots/{id}/memories/{memory_id}": {
+      "get": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "One memory as captured by the snapshot (404 if not captured or not readable now).",
+        "operationId": "get_snapshot_memory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "memory_id",
+            "in": "path",
+            "description": "Memory id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotMemory"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/snapshots/{id}/search": {
+      "post": {
+        "tags": [
+          "snapshots"
+        ],
+        "summary": "Hybrid search over the snapshot's captured versions the caller may read now. The\ncapture time is the ranking reference time. `as_of` and `granularity: segment` are\nrejected.",
+        "operationId": "search_snapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Snapshot id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/stats": {
       "get": {
         "tags": [
@@ -4160,6 +4749,47 @@
           }
         }
       },
+      "CreateSnapshotRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free text, 1..=1024 bytes."
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique per creating agent: 1..=128 of `[A-Za-z0-9_.-]`."
+          },
+          "visibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Visibility",
+                "description": "Who may open the snapshot: `private` (default; creator and admins) or `tenant`.\nOpening a snapshot never grants access to an item: each item is still filtered\nby the reader's current rights."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateTenantRequest": {
         "type": "object",
         "required": [
@@ -4980,6 +5610,47 @@
             "items": {
               "$ref": "#/components/schemas/MemorySegment"
             }
+          }
+        }
+      },
+      "ListSnapshotMemoriesResponse": {
+        "type": "object",
+        "required": [
+          "snapshot_id",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotMemory"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ListSnapshotsResponse": {
+        "type": "object",
+        "required": [
+          "snapshots"
+        ],
+        "properties": {
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            },
+            "description": "Snapshots the caller may open, newest first."
           }
         }
       },
@@ -6421,6 +7092,228 @@
           "turn"
         ]
       },
+      "Snapshot": {
+        "type": "object",
+        "description": "A snapshot as seen by the caller.",
+        "required": [
+          "id",
+          "name",
+          "visibility",
+          "created_by",
+          "created_at",
+          "filters"
+        ],
+        "properties": {
+          "captured_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Items captured. Creator and admins only (`null` for others).",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Capture time (start of the capture statement). Membership is the capture\nstatement's MVCC snapshot: a write committed after capture is never included,\nwhatever its timestamp. Also the reference time of snapshot search ranking."
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filters": {
+            "$ref": "#/components/schemas/SnapshotFilters"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purged_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Captured items erased by purge since capture. Creator and admins only.",
+            "minimum": 0
+          },
+          "readable_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Items the caller may read now (per-item authorization at read time). Filled by\ninspect (`GET /v1/snapshots/{id}`); `null` in lists.",
+            "minimum": 0
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility"
+          }
+        }
+      },
+      "SnapshotDiffEntry": {
+        "type": "object",
+        "required": [
+          "memory_id",
+          "kind",
+          "current_version"
+        ],
+        "properties": {
+          "current_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current version."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SnapshotDiffKind"
+          },
+          "memory_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The captured version (`null` for `added`)."
+          }
+        }
+      },
+      "SnapshotDiffKind": {
+        "type": "string",
+        "description": "How authoritative memory differs from a snapshot (content-free).",
+        "enum": [
+          "added",
+          "changed",
+          "removed"
+        ]
+      },
+      "SnapshotDiffResponse": {
+        "type": "object",
+        "required": [
+          "snapshot_id",
+          "captured_at",
+          "reference_time",
+          "entries",
+          "truncated"
+        ],
+        "properties": {
+          "captured_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotDiffEntry"
+            },
+            "description": "Order: kind (`removed`, `changed`, `added`), then memory id."
+          },
+          "reference_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The single time \"now\" was evaluated at."
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SnapshotFilters": {
+        "type": "object",
+        "description": "Which readable live memories a snapshot captures (all given criteria must hold).\nStructured fields only.",
+        "properties": {
+          "agent_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only memories owned by these agents (still subject to visibility rules)."
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only memories whose fact has this entity (case-insensitive)."
+          },
+          "memory_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MemoryType"
+            }
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "JSON containment filter (`metadata @> filter`)."
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnapshotItemStatus": {
+        "type": "string",
+        "description": "State of a captured memory relative to authoritative memory now.",
+        "enum": [
+          "unchanged",
+          "changed",
+          "deleted",
+          "expired"
+        ]
+      },
+      "SnapshotMemory": {
+        "type": "object",
+        "required": [
+          "memory",
+          "status",
+          "current_version"
+        ],
+        "properties": {
+          "current_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The memory's current version number."
+          },
+          "memory": {
+            "$ref": "#/components/schemas/Memory",
+            "description": "The memory as captured (embedding omitted)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SnapshotItemStatus"
+          }
+        }
+      },
       "StatsResponse": {
         "type": "object",
         "description": "Counts computed in one database snapshot at `generated_at`, restricted to what the\ncaller may read. Nothing here reveals the existence of unreadable memories.",
@@ -6807,6 +7700,10 @@
     {
       "name": "lifecycle",
       "description": "Lifecycle policies, read-only preview and explicit, audited apply (dry run by default)"
+    },
+    {
+      "name": "snapshots",
+      "description": "Experimental: durable snapshots of memory (references to immutable versions), authorized per item at read time"
     },
     {
       "name": "admin",

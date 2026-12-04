@@ -417,10 +417,13 @@ impl Client {
 
     /// Delete a lifecycle policy (admin role).
     pub async fn delete_lifecycle_policy(&self, id: Uuid) -> Result<()> {
-        let resp = self
-            .req(Method::DELETE, &format!("/v1/lifecycle/policies/{id}"))?
-            .send()
-            .await?;
+        self.delete_no_content(&format!("/v1/lifecycle/policies/{id}"))
+            .await
+    }
+
+    /// `DELETE` returning 204 No Content.
+    async fn delete_no_content(&self, path: &str) -> Result<()> {
+        let resp = self.req(Method::DELETE, path)?.send().await?;
         let status = resp.status();
         if status.is_success() {
             return Ok(());
@@ -479,6 +482,79 @@ impl Client {
         Self::send(
             self.req(Method::GET, &format!("/v1/memories/{id}/versions"))?
                 .query(&q),
+        )
+        .await
+    }
+
+    // ---------------------------------------------------------------- snapshots (experimental)
+
+    /// Capture the caller's readable live memories as a snapshot (writer or admin).
+    pub async fn create_snapshot(&self, req: &CreateSnapshotRequest) -> Result<Snapshot> {
+        self.json(Method::POST, "/v1/snapshots", req).await
+    }
+
+    /// Snapshots the caller may open, newest first.
+    pub async fn list_snapshots(&self) -> Result<ListSnapshotsResponse> {
+        Self::send(self.req(Method::GET, "/v1/snapshots")?).await
+    }
+
+    /// Inspect a snapshot (with the number of items readable now).
+    pub async fn get_snapshot(&self, id: Uuid) -> Result<Snapshot> {
+        Self::send(self.req(Method::GET, &format!("/v1/snapshots/{id}"))?).await
+    }
+
+    /// Delete a snapshot (creator or admin). Memories are untouched.
+    pub async fn delete_snapshot(&self, id: Uuid) -> Result<()> {
+        self.delete_no_content(&format!("/v1/snapshots/{id}")).await
+    }
+
+    /// One page of captured memories readable now.
+    pub async fn snapshot_memories(
+        &self,
+        id: Uuid,
+        params: &ListSnapshotMemoriesParams,
+    ) -> Result<ListSnapshotMemoriesResponse> {
+        Self::send(
+            self.req(Method::GET, &format!("/v1/snapshots/{id}/memories"))?
+                .query(params),
+        )
+        .await
+    }
+
+    /// One memory as captured by the snapshot.
+    pub async fn snapshot_memory(&self, id: Uuid, memory_id: Uuid) -> Result<SnapshotMemory> {
+        Self::send(self.req(
+            Method::GET,
+            &format!("/v1/snapshots/{id}/memories/{memory_id}"),
+        )?)
+        .await
+    }
+
+    /// Hybrid search inside a snapshot.
+    pub async fn search_snapshot(&self, id: Uuid, req: &SearchRequest) -> Result<SearchResponse> {
+        self.json(Method::POST, &format!("/v1/snapshots/{id}/search"), req)
+            .await
+    }
+
+    /// Compile context from a snapshot (`valid_at` defaults to the capture time).
+    pub async fn snapshot_context(
+        &self,
+        id: Uuid,
+        req: &CompileContextRequest,
+    ) -> Result<CompileContextResponse> {
+        self.json(Method::POST, &format!("/v1/snapshots/{id}/context"), req)
+            .await
+    }
+
+    /// How authoritative memory differs from a snapshot (content-free).
+    pub async fn snapshot_diff(
+        &self,
+        id: Uuid,
+        params: &SnapshotDiffParams,
+    ) -> Result<SnapshotDiffResponse> {
+        Self::send(
+            self.req(Method::GET, &format!("/v1/snapshots/{id}/diff"))?
+                .query(params),
         )
         .await
     }

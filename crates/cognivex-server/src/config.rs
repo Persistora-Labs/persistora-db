@@ -138,6 +138,15 @@ pub struct ServeArgs {
     /// Body limit of `POST /v1/memories/batch` only (other routes keep max_body_bytes).
     #[arg(long, env = "COGNIVEX_MAX_BATCH_BODY_BYTES", default_value_t = 16 * 1024 * 1024)]
     pub max_batch_body_bytes: usize,
+    /// Most memory snapshots per tenant (experimental snapshots, ADR 0015).
+    #[arg(long, env = "COGNIVEX_MAX_SNAPSHOTS_PER_TENANT", default_value_t = cognivex_storage::DEFAULT_MAX_SNAPSHOTS_PER_TENANT,
+          value_parser = clap::value_parser!(u32).range(0..=10_000))]
+    pub max_snapshots_per_tenant: u32,
+    /// Most memories captured by one snapshot; larger captures fail (narrow them with
+    /// filters).
+    #[arg(long, env = "COGNIVEX_MAX_SNAPSHOT_ITEMS", default_value_t = cognivex_storage::DEFAULT_MAX_SNAPSHOT_ITEMS,
+          value_parser = clap::value_parser!(u32).range(1..=1_000_000))]
+    pub max_snapshot_items: u32,
     #[arg(long, env = "COGNIVEX_AUTO_MIGRATE", default_value_t = true, action = clap::ArgAction::Set)]
     pub auto_migrate: bool,
     #[arg(long, env = "COGNIVEX_AUDIT_READS", default_value_t = true, action = clap::ArgAction::Set)]

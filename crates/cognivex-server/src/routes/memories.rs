@@ -492,10 +492,21 @@ pub async fn search_memories(
     Extension(ctx): Extension<Ctx>,
     ApiJson(req): ApiJson<SearchRequest>,
 ) -> ApiResult<Json<SearchResponse>> {
-    let started = Instant::now();
     validate_search(&req, &st.settings.limits)?;
+    run_search(&st, &ctx, &req, None).await.map(Json)
+}
+
+/// The search pipeline shared by `/v1/memories/search` and snapshot search. `req` is
+/// validated by the caller.
+pub(crate) async fn run_search(
+    st: &AppState,
+    ctx: &Ctx,
+    req: &SearchRequest,
+    snapshot: Option<Uuid>,
+) -> ApiResult<SearchResponse> {
+    let started = Instant::now();
     let (embedding, embedding_model, embedding_model_version) = resolve_query_embedding(
-        &st,
+        st,
         req.query.as_deref(),
         req.embedding.clone(),
         req.embedding_model.clone(),
@@ -519,10 +530,11 @@ pub async fn search_memories(
         vector_strategy: req.vector_strategy.unwrap_or_default(),
         ef_search: req.ef_search,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
+        snapshot,
     };
     let out = match req.granularity.unwrap_or_default() {
-        Granularity::Memory => st.store.search(&ctx, &spec).await?,
-        Granularity::Segment => st.store.search_segments(&ctx, &spec).await?,
+        Granularity::Memory => st.store.search(ctx, &spec).await?,
+        Granularity::Segment => st.store.search_segments(ctx, &spec).await?,
     };
     let mode = match (spec.query.is_some(), spec.embedding.is_some()) {
         (true, true) => "hybrid",
@@ -558,7 +570,7 @@ pub async fn search_memories(
             ])
             .inc();
     }
-    Ok(Json(SearchResponse {
+    Ok(SearchResponse {
         results: out.hits,
         keyword_candidates: out.keyword_candidates,
         vector_candidates: out.vector_candidates,
@@ -566,7 +578,7 @@ pub async fn search_memories(
         as_of: spec.as_of,
         took_ms: started.elapsed().as_millis() as u64,
         retrieval: Some(out.retrieval),
-    }))
+    })
 }
 
 /// Query embedding for vector retrieval: the client's, or the server provider's when

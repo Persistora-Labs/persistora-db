@@ -1,5 +1,5 @@
 use crate::routes::{
-    admin, agents, events, health, insights, intelligence, lifecycle, memories, query,
+    admin, agents, events, health, insights, intelligence, lifecycle, memories, query, snapshots,
 };
 use cognivex_core::api::*;
 use cognivex_core::ranking::{Fusion, RankWeights, ScoreBreakdown};
@@ -63,6 +63,10 @@ impl Modify for SecurityAddon {
         events::list_events, events::stream_events,
         lifecycle::list_policies, lifecycle::create_policy, lifecycle::update_policy,
         lifecycle::delete_policy, lifecycle::preview, lifecycle::apply,
+        snapshots::create_snapshot, snapshots::list_snapshots, snapshots::get_snapshot,
+        snapshots::delete_snapshot, snapshots::list_snapshot_memories,
+        snapshots::get_snapshot_memory, snapshots::search_snapshot, snapshots::snapshot_context,
+        snapshots::snapshot_diff,
     ),
     components(schemas(
         Agent, Role, Memory, MemoryType, MemoryVersion, ChangeKind, Visibility,
@@ -92,6 +96,9 @@ impl Modify for SecurityAddon {
         LifecyclePreviewRequest, LifecycleChange, LifecycleRecommendation,
         LifecyclePreviewResponse, LifecycleApplyItem, LifecycleApplyRequest,
         LifecycleApplyResult, LifecycleApplyResponse,
+        SnapshotFilters, CreateSnapshotRequest, Snapshot, ListSnapshotsResponse,
+        SnapshotItemStatus, SnapshotMemory, ListSnapshotMemoriesResponse, SnapshotDiffKind,
+        SnapshotDiffEntry, SnapshotDiffResponse,
     )),
     modifiers(&SecurityAddon),
     tags(
@@ -100,6 +107,7 @@ impl Modify for SecurityAddon {
         (name = "agents", description = "Agent identities, permissions, budgets and API keys"),
         (name = "events", description = "Change feed: committed, content-free memory and relationship events (pages and Server-Sent Events)"),
         (name = "lifecycle", description = "Lifecycle policies, read-only preview and explicit, audited apply (dry run by default)"),
+        (name = "snapshots", description = "Experimental: durable snapshots of memory (references to immutable versions), authorized per item at read time"),
         (name = "admin", description = "Operator endpoints"),
         (name = "operations", description = "Health, readiness and metrics"),
         (name = "query", description = "Read-only SQL subset over authorized virtual tables"),

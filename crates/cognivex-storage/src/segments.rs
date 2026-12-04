@@ -413,9 +413,9 @@ impl Store {
     /// READ` snapshot and one reference time, as [`Store::search`]. `s.as_of` must be
     /// `None` (validated).
     pub async fn search_segments(&self, ctx: &Ctx, s: &SearchSpec) -> Result<SearchOutcome> {
-        if s.as_of.is_some() {
+        if s.reads_history() {
             return Err(StoreError::Invalid(
-                "as_of is not supported with granularity=segment".into(),
+                "as_of and snapshots are not supported with granularity=segment".into(),
             ));
         }
         with_retry(|| self.search_segments_once(ctx, s)).await

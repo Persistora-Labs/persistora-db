@@ -268,6 +268,10 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
     settings.request_timeout = Duration::from_millis(args.request_timeout_ms);
     settings.max_body_bytes = args.max_body_bytes;
     settings.max_batch_items = args.max_batch_items as usize;
+    settings.snapshot_quotas = cognivex_storage::SnapshotQuotas {
+        max_per_tenant: args.max_snapshots_per_tenant,
+        max_items: args.max_snapshot_items,
+    };
     settings.max_batch_body_bytes = args.max_batch_body_bytes;
     settings.auth_failures_per_minute = args.auth_failures_per_minute;
     settings.client_ip_header = args

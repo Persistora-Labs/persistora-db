@@ -229,10 +229,22 @@ pub async fn compile_context(
     Extension(ctx): Extension<Ctx>,
     ApiJson(req): ApiJson<CompileContextRequest>,
 ) -> ApiResult<Json<CompileContextResponse>> {
-    let started = Instant::now();
     validate_compile_context(&req, &st.settings.limits)?;
+    compile(&st, &ctx, &req, None).await.map(Json)
+}
+
+/// The context pipeline shared by `/v1/context/compile` and snapshot context. `req` is
+/// validated by the caller. With a snapshot `(id, captured_at)`, candidates are the
+/// snapshot's readable captured versions and `valid_at` defaults to the capture time.
+pub(crate) async fn compile(
+    st: &AppState,
+    ctx: &Ctx,
+    req: &CompileContextRequest,
+    snapshot: Option<(Uuid, chrono::DateTime<Utc>)>,
+) -> ApiResult<CompileContextResponse> {
+    let started = Instant::now();
     let (embedding, embedding_model, embedding_model_version) = resolve_query_embedding(
-        &st,
+        st,
         req.query.as_deref(),
         req.embedding.clone(),
         req.embedding_model.clone(),
@@ -240,7 +252,10 @@ pub async fn compile_context(
     )
     .await;
     // Reference time for validity: explicit, or the request's arrival time.
-    let valid_at = req.valid_at.unwrap_or_else(Utc::now);
+    let valid_at = req
+        .valid_at
+        .or(snapshot.map(|(_, at)| at))
+        .unwrap_or_else(Utc::now);
     let spec = SearchSpec {
         query: req.query.clone(),
         embedding,
@@ -265,12 +280,13 @@ pub async fn compile_context(
         vector_strategy: Default::default(),
         ef_search: None,
         keyword_ranking: req.keyword_ranking.unwrap_or_default(),
+        snapshot: snapshot.map(|(id, _)| id),
     };
     let (candidates, excerpts): (Vec<PackCandidate>, Vec<Option<ContextExcerpt>>) =
         match req.granularity.unwrap_or_default() {
             Granularity::Memory => st
                 .store
-                .search(&ctx, &spec)
+                .search(ctx, &spec)
                 .await?
                 .hits
                 .into_iter()
@@ -286,7 +302,7 @@ pub async fn compile_context(
                 })
                 .unzip(),
             Granularity::Segment => {
-                let out = st.store.search_segments(&ctx, &spec).await?;
+                let out = st.store.search_segments(ctx, &spec).await?;
                 segment_excerpts(&out.hits)
                     .into_iter()
                     .map(|(c, e)| (c, Some(e)))
@@ -317,7 +333,7 @@ pub async fn compile_context(
         .memory_reads
         .with_label_values(&["context_compile"])
         .inc();
-    Ok(Json(CompileContextResponse {
+    Ok(CompileContextResponse {
         context: packed.context,
         format: req.format.unwrap_or_default(),
         messages: packed.messages,
@@ -331,5 +347,5 @@ pub async fn compile_context(
         valid_at,
         candidates_considered: candidates.len() as u32,
         took_ms: started.elapsed().as_millis() as u64,
-    }))
+    })
 }

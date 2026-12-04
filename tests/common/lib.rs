@@ -84,6 +84,8 @@ pub struct Options {
     /// Use this store instead of a fresh one (e.g. a pool with a tagged
     /// `application_name` or a single connection).
     pub store: Option<Store>,
+    /// Snapshot quotas (default: the server defaults).
+    pub snapshot_quotas: Option<cognivex_storage::SnapshotQuotas>,
 }
 
 impl Default for Options {
@@ -96,6 +98,7 @@ impl Default for Options {
             trusted_proxies: &[],
             metrics_on_main_listener: true,
             store: None,
+            snapshot_quotas: None,
         }
     }
 }
@@ -155,6 +158,9 @@ pub async fn start_with(opts: Options) -> TestServer {
         .map(|n| n.parse().expect("trusted proxy CIDR"))
         .collect();
     settings.metrics_on_main_listener = opts.metrics_on_main_listener;
+    if let Some(q) = opts.snapshot_quotas {
+        settings.snapshot_quotas = q;
+    }
     let state = AppState::new(store.clone(), opts.embedder, settings).expect("state");
     let app = router(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

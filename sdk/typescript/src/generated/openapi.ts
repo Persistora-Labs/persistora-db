@@ -550,6 +550,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Snapshots the caller may open (own, tenant-visible; admins: all), newest first. */
+        get: operations["list_snapshots"];
+        put?: never;
+        /**
+         * Capture the caller's readable live memories (optionally filtered) as a snapshot.
+         *     Writers and admins. Experimental.
+         */
+        post: operations["create_snapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/snapshots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a snapshot, including how many captured items the caller may read now. */
+        get: operations["get_snapshot"];
+        put?: never;
+        post?: never;
+        /** Delete a snapshot (creator or admin). Memories are never touched. */
+        delete: operations["delete_snapshot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/snapshots/{id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compile context from the snapshot's captured versions the caller may read now.
+         *     `valid_at` defaults to the capture time.
+         */
+        post: operations["snapshot_context"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/snapshots/{id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How authoritative memory differs from the snapshot, for what the caller may read:
+         *     removed and changed captured memories, then readable live memories matching the
+         *     capture filters that the snapshot does not contain. Content-free.
+         */
+        get: operations["snapshot_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/snapshots/{id}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Captured memories the caller may read now, as captured, with their current status. */
+        get: operations["list_snapshot_memories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/snapshots/{id}/memories/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One memory as captured by the snapshot (404 if not captured or not readable now). */
+        get: operations["get_snapshot_memory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/snapshots/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hybrid search over the snapshot's captured versions the caller may read now. The
+         *     capture time is the ranking reference time. `as_of` and `granularity: segment` are
+         *     rejected.
+         */
+        post: operations["search_snapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats": {
         parameters: {
             query?: never;
@@ -1073,6 +1208,14 @@ export interface components {
             created: boolean;
             relation: components["schemas"]["MemoryRelation"];
         };
+        CreateSnapshotRequest: {
+            /** @description Free text, 1..=1024 bytes. */
+            description?: string | null;
+            filters?: components["schemas"]["SnapshotFilters"] | null;
+            /** @description Unique per creating agent: 1..=128 of `[A-Za-z0-9_.-]`. */
+            name: string;
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
         CreateTenantRequest: {
             /** @description Name of the initial admin agent (default `admin`). */
             admin_agent_name?: string | null;
@@ -1419,6 +1562,17 @@ export interface components {
             memory_id: string;
             segmentation?: components["schemas"]["SegmentationConfig"] | null;
             segments: components["schemas"]["MemorySegment"][];
+        };
+        ListSnapshotMemoriesResponse: {
+            items: components["schemas"]["SnapshotMemory"][];
+            /** Format: uuid */
+            next_cursor?: string | null;
+            /** Format: uuid */
+            snapshot_id: string;
+        };
+        ListSnapshotsResponse: {
+            /** @description Snapshots the caller may open, newest first. */
+            snapshots: components["schemas"]["Snapshot"][];
         };
         ListVersionsResponse: {
             /**
@@ -2009,6 +2163,103 @@ export interface components {
          * @enum {string}
          */
         SegmentationStrategy: "sentence" | "paragraph" | "turn";
+        /** @description A snapshot as seen by the caller. */
+        Snapshot: {
+            /**
+             * Format: int32
+             * @description Items captured. Creator and admins only (`null` for others).
+             */
+            captured_count?: number | null;
+            /**
+             * Format: date-time
+             * @description Capture time (start of the capture statement). Membership is the capture
+             *     statement's MVCC snapshot: a write committed after capture is never included,
+             *     whatever its timestamp. Also the reference time of snapshot search ranking.
+             */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            description?: string | null;
+            filters: components["schemas"]["SnapshotFilters"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int32
+             * @description Captured items erased by purge since capture. Creator and admins only.
+             */
+            purged_count?: number | null;
+            /**
+             * Format: int32
+             * @description Items the caller may read now (per-item authorization at read time). Filled by
+             *     inspect (`GET /v1/snapshots/{id}`); `null` in lists.
+             */
+            readable_count?: number | null;
+            visibility: components["schemas"]["Visibility"];
+        };
+        SnapshotDiffEntry: {
+            /**
+             * Format: int32
+             * @description The current version.
+             */
+            current_version: number;
+            kind: components["schemas"]["SnapshotDiffKind"];
+            /** Format: uuid */
+            memory_id: string;
+            /**
+             * Format: int32
+             * @description The captured version (`null` for `added`).
+             */
+            snapshot_version?: number | null;
+        };
+        /**
+         * @description How authoritative memory differs from a snapshot (content-free).
+         * @enum {string}
+         */
+        SnapshotDiffKind: "added" | "changed" | "removed";
+        SnapshotDiffResponse: {
+            /** Format: date-time */
+            captured_at: string;
+            /** @description Order: kind (`removed`, `changed`, `added`), then memory id. */
+            entries: components["schemas"]["SnapshotDiffEntry"][];
+            /**
+             * Format: date-time
+             * @description The single time "now" was evaluated at.
+             */
+            reference_time: string;
+            /** Format: uuid */
+            snapshot_id: string;
+            truncated: boolean;
+        };
+        /**
+         * @description Which readable live memories a snapshot captures (all given criteria must hold).
+         *     Structured fields only.
+         */
+        SnapshotFilters: {
+            /** @description Only memories owned by these agents (still subject to visibility rules). */
+            agent_ids?: string[] | null;
+            /** @description Only memories whose fact has this entity (case-insensitive). */
+            entity?: string | null;
+            memory_types?: components["schemas"]["MemoryType"][] | null;
+            /** @description JSON containment filter (`metadata @> filter`). */
+            metadata?: Record<string, unknown> | null;
+            user_id?: string | null;
+        };
+        /**
+         * @description State of a captured memory relative to authoritative memory now.
+         * @enum {string}
+         */
+        SnapshotItemStatus: "unchanged" | "changed" | "deleted" | "expired";
+        SnapshotMemory: {
+            /**
+             * Format: int32
+             * @description The memory's current version number.
+             */
+            current_version: number;
+            /** @description The memory as captured (embedding omitted). */
+            memory: components["schemas"]["Memory"];
+            status: components["schemas"]["SnapshotItemStatus"];
+        };
         /**
          * @description Counts computed in one database snapshot at `generated_at`, restricted to what the
          *     caller may read. Nothing here reveals the existence of unreadable memories.
@@ -4008,6 +4259,413 @@ export interface operations {
                 };
             };
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_snapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSnapshotsResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSnapshotRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            /** @description invalid request or snapshot_too_large */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description snapshot_name_taken or snapshot_quota_exceeded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    snapshot_context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompileContextRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompileContextResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    snapshot_diff: {
+        parameters: {
+            query?: {
+                /** @description Maximum entries, 1..=1000 (default 200). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotDiffResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_snapshot_memories: {
+        parameters: {
+            query?: {
+                /** @description 1..=200, default 50. */
+                limit?: number;
+                /** @description `next_cursor` of the previous page (a memory id; keyset by memory id). */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSnapshotMemoriesResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_snapshot_memory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+                /** @description Memory id */
+                memory_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotMemory"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search_snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
