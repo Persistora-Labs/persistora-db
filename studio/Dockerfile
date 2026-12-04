@@ -34,8 +34,9 @@ COPY studio/deploy/studio.conf.template /etc/nginx/templates/studio.conf.templat
 COPY --chmod=0755 studio/deploy/05-persistora-env.envsh /docker-entrypoint.d/05-persistora-env.envsh
 COPY --from=build /src/studio/dist /usr/share/nginx/html
 # The rendered server block goes to /tmp so the root filesystem can be read-only.
-ENV PERSISTORA_API_UPSTREAM=http://persistora:8080 \
-    NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
+# No PERSISTORA_API_UPSTREAM default here: the .envsh above applies it after the
+# legacy name, so a pre-rebrand COGNIVEX_API_UPSTREAM is not shadowed.
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     NGINX_ENTRYPOINT_QUIET_LOGS=1
 USER 101:101
 EXPOSE 8080

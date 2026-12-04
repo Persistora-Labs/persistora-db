@@ -177,11 +177,11 @@ jobs:
           d="sha256:$(printf 'dry-run' | sha256sum | cut -d' ' -f1)"
           sd="sha256:$(printf 'dry-run-studio' | sha256sum | cut -d' ' -f1)"
           # The same script release.yml runs ("Pin both released image digests").
-          bash scripts/ci/pin-chart-digests.sh "$tmp/persistora/values.yaml" "$d" "$sd"
-          helm template t "$tmp/persistora" -f charts/persistora-db/examples/values-local.yaml --set studio.enabled=true > pinned.yaml
+          bash scripts/ci/pin-chart-digests.sh "$tmp/persistora-db/values.yaml" "$d" "$sd"
+          helm template t "$tmp/persistora-db" -f charts/persistora-db/examples/values-local.yaml --set studio.enabled=true > pinned.yaml
           grep -q "image: \"ghcr.io/persistora-labs/persistora-db:${V}@$d\"" pinned.yaml
           grep -q "image: \"ghcr.io/persistora-labs/persistora-studio:${V}@$sd\"" pinned.yaml
-          helm lint --strict "$tmp/persistora" -f charts/persistora-db/examples/values-local.yaml
+          helm lint --strict "$tmp/persistora-db" -f charts/persistora-db/examples/values-local.yaml
       - name: Lint and package (as release.yml does)
         env:
           V: ${{ needs.meta.outputs.version }}

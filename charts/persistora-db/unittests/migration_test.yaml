@@ -21,7 +21,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: PERSISTORA_DATABASE_URL
-            value: "postgres://cognivex_owner:$(COGNIVEX_DB_PASSWORD)@db.internal:5432/cognivex?sslmode=prefer"
+            value: "postgres://cognivex_owner:$(PERSISTORA_DB_PASSWORD)@db.internal:5432/cognivex?sslmode=prefer"
       - contains:
           path: spec.template.spec.containers[0].env
           content:
