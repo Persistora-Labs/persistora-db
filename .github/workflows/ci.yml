@@ -609,6 +609,13 @@ jobs:
           COGNIVEX_URL: http://127.0.0.1:8080
           COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
         run: python3 examples/integrations/offline_agent.py
+      - name: Flagship agent platform (five agents, deterministic, offline)
+        env:
+          COGNIVEX_URL: http://127.0.0.1:8080
+          COGNIVEX_ADMIN_TOKEN: ci-admin-token-not-a-secret-0123456789abcdef
+        run: |
+          python3 -m unittest discover -s examples/cognivex-agent-platform -v
+          python3 examples/cognivex-agent-platform/agent_platform.py --report "$RUNNER_TEMP/agent-platform-report.json"
       - name: Use-case demos (customer support, SRE, event feed, lifecycle, multi-agent across a server restart)
         env:
           COGNIVEX_URL: http://127.0.0.1:8080

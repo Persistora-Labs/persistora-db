@@ -1,0 +1,7 @@
+Agent: Thanks for calling Lumenfield Cloud support, this is Priya.
+Customer: Hi Priya, this is Marco from Tessellate Robotics operations.
+Customer: Since the first of the month our data residency moved to eu-central-1.
+Agent: Understood. Are you still on the enterprise plan?
+Customer: Yes, we are still on the enterprise plan.
+Customer: One more thing: our renewal owner is now Dana Whitfield.
+Agent: Thanks, I will pass that on to the account team.
