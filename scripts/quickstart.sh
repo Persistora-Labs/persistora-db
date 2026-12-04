@@ -44,6 +44,31 @@ env_value() {
   printf '%s
 ' "$v"
 }
+# Before the rebrand the Compose project was `cognivex`, so its data lives in the volume
+# `cognivex_pgdata`. The project is now `persistora` (volume `persistora_pgdata`). Starting
+# it without a decision would leave the old data behind and start on an empty database,
+# so stop and ask, unless the project name was chosen explicitly (docs/REBRANDING.md §3.1).
+project=${COMPOSE_PROJECT_NAME:-$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -1)}
+if [[ -z "$project" ]] && docker volume inspect cognivex_pgdata >/dev/null 2>&1 \
+   && ! docker volume inspect persistora_pgdata >/dev/null 2>&1; then
+  cat >&2 <<'EOF'
+Found data from a Cognivex DB install (Docker volume `cognivex_pgdata`) and no Persistora
+volume. The Compose project is now named `persistora`, so starting it would use a new,
+empty database. Nothing has been started or changed. Choose one, then run this again:
+
+  Keep using the existing data (recommended):
+    docker compose -p cognivex down --remove-orphans   # stops the old containers; keeps the volume
+    echo 'COMPOSE_PROJECT_NAME=cognivex' >> .env
+
+  Start a new, empty Persistora database and leave the old volume alone:
+    docker compose -p cognivex down --remove-orphans   # frees the ports; keeps the volume
+    echo 'COMPOSE_PROJECT_NAME=persistora' >> .env
+
+Details: docs/REBRANDING.md §3.1
+EOF
+  exit 1
+fi
+
 api_port=$(env_value PERSISTORA_PORT); api_port=${api_port:-8080}
 studio_port=$(env_value PERSISTORA_STUDIO_PORT); studio_port=${studio_port:-3000}
 

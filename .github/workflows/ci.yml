@@ -694,6 +694,20 @@ jobs:
           grep -q 'postgres://cognivex_owner:legacy-owner-pw@postgres:5432/cognivex' "$RUNNER_TEMP/legacy-config.yml"
           grep -q 'published: "18080"' "$RUNNER_TEMP/legacy-config.yml"
           test ! -f .env
+      - name: quickstart refuses to abandon a pre-rebrand data volume (cognivex_pgdata)
+        run: |
+          set -eu
+          docker volume create cognivex_pgdata > /dev/null
+          if bash scripts/quickstart.sh --no-seed > guard.log 2>&1; then
+            cat guard.log; echo 'FAIL: quickstart started next to an existing cognivex_pgdata volume'; exit 1
+          fi
+          cat guard.log
+          grep -q 'COMPOSE_PROJECT_NAME=cognivex' guard.log
+          # Nothing was started or created under the new project name.
+          test -z "$(docker ps -aq --filter label=com.docker.compose.project=persistora)"
+          if docker volume inspect persistora_pgdata > /dev/null 2>&1; then echo 'FAIL: persistora_pgdata was created'; exit 1; fi
+          docker volume rm cognivex_pgdata > /dev/null
+          rm -f .env guard.log
       - name: scripts/quickstart.sh from a clean checkout (timed)
         run: |
           set -eux
