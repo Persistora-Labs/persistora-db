@@ -62,7 +62,7 @@ Found and fixed after the transfer (PR [#41](https://github.com/Persistora-Labs/
 | `main` before this work | `915f3420f5e9139a126a075973d0f636042e8a93` (PR #40) |
 | PR #41 head (version bump + transfer fixes) | `6dbcb771a1d1cce8a181901b9f3c97b7aac619da` |
 | `main` now (merge of #41) | `2db1b0bc79b060880bca8b641db118957526915c` |
-| Launch-materials PR (docs, screenshots, website, deck, demo, handover) | branch `docs/v0.4-alpha-launch-materials`, opened after this file; it changes no code |
+| Launch-materials PR (docs, screenshots, website, deck, demo, handover) | [#42](https://github.com/Persistora-Labs/persistora-db/pull/42), branch `docs/v0.4-alpha-launch-materials`; it changes no code |
 | **Release candidate** | **the merge commit of the launch-materials PR** (record it in RELEASE_CHECKLIST.md §0 when merged). If the maintainer prefers to tag `2db1b0b`, its README, website and screenshots still describe 0.3.0-alpha.1 |
 | Unmerged work, preserved | `phase10/unmerged-local-commits` at `4968658` (ADR 0017 `fdc590c`, flagship branch what-if `4968658`); not merged for the deadline |
 
