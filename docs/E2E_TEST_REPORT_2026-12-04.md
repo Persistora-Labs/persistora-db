@@ -293,7 +293,7 @@ then applies only to the previous SHA.
 
 ## 13. PRs and links
 
-- Fix PR: see the PR opened from `fix/pre-release-e2e-validation` (linked in DEVELOPMENT_STATUS.md). Not merged.
+- Fix PR: https://github.com/Persistora-Labs/persistora-db/pull/51 (`fix/pre-release-e2e-validation`), not merged.
 - RC CI rerun: https://github.com/Persistora-Labs/persistora-db/actions/runs/47415355545 (attempt 2)
 - RC release dry run rerun: https://github.com/Persistora-Labs/persistora-db/actions/runs/47415892210 (attempt 2)
 - Semantic evaluations (pending): https://github.com/Persistora-Labs/persistora-db/actions/runs/47461143817

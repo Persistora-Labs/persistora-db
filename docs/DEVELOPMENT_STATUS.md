@@ -10,7 +10,7 @@ proves it.
 
 ## Pre-release E2E audit (2026-12-04 evening, branch `fix/pre-release-e2e-validation`)
 
-Full report: [E2E_TEST_REPORT_2026-12-04.md](E2E_TEST_REPORT_2026-12-04.md). Decision:
+Full report: [E2E_TEST_REPORT_2026-12-04.md](E2E_TEST_REPORT_2026-12-04.md), PR [#51](https://github.com/Persistora-Labs/persistora-db/pull/51). Decision:
 **CONDITIONAL GO** for `168b6ce` (no P0/P1). Evidence:
 
 | Item | Verified state |
