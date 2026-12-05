@@ -1,23 +1,29 @@
-# Handover (Phases 1–4 of the pilot readiness work, 2026-12-05)
+# Handover (Phases 1–5 of the pilot readiness work, 2026-12-05)
 
 ## Now
 
+- **Pilot decision: [PILOT_READINESS.md](PILOT_READINESS.md).** GO for a **supervised**
+  self-hosted staging pilot of candidate `420ae9c` (main CI 21/21), inside its envelope
+  (Compose on one Linux host, loopback only, one API replica, synthetic or
+  anonymized data). Not unsupervised: no independent evaluator has run the
+  onboarding yet. Before a pilot starts the maintainer names the support owner and
+  escalation path (P1) and decides P2-9 (D1); until D1, restriction R1 (one trust
+  domain per tenant) applies. Not a release, production, certification or
+  data-acceptance decision.
 - **Pilot readiness phases** (DEVELOPMENT_STATUS.md has the evidence of each):
   - Phase 1, core correctness: merged in PR #52 (`2606901`).
   - Phase 2, security review: merged in PR #54 (`f1bbe51`).
-  - Phase 3, operations: merged in PR #55 (`7e10414`; PR CI 20/20 on `948ce16`, main CI
-    20/20 on `7e10414`). It covers the Compose pilot path, crash and outage recovery,
-    logical backup and restore of every surface, the change-feed reset, and upgrade and
-    rollback evidence. **Its acceptance matrix and evidence record were never written**
-    (the PR body still says "draft, in progress"; no Phase 3 section in
-    DEVELOPMENT_STATUS.md).
-  - Phase 4, onboarding: branch `codex/phase4-onboarding` (draft PR). One canonical
-    [QUICKSTART.md](QUICKSTART.md) that CI's `onboarding` job runs verbatim from
-    `git clone`, Studio first-run fixes, no "five minutes" claims. Agent-run only: no human
-    evaluator yet; the checklist is in DEVELOPMENT_STATUS.md.
-
-  The pilot restrictions from Phase 2 still apply. Phase 3 adds none of its own beyond
-  BACKUP_RESTORE.md's change-feed note.
+  - Phase 3, operations: merged in PR #55 (`7e10414`). Its record was never written
+    in that PR; Phase 5 reconstructs it from the drill output of main CI on the
+    candidate (DEVELOPMENT_STATUS.md, Phase 5).
+  - Phase 4, onboarding: merged in PR #56 (`420ae9c`). One canonical
+    [QUICKSTART.md](QUICKSTART.md) that CI's `onboarding` job runs verbatim. Agent-run
+    only: no human evaluator yet.
+  - Phase 5, readiness review: draft PR #57 (branch `codex/phase5-pilot-readiness`).
+    Two invariant fixes (explicit tenant filters on version snapshots and snapshot
+    items, invariant 2; `delete_branch` re-opens its snapshot, invariant 28), the
+    Compose backup, restore check and pilot-exit drill in CI, and the readiness
+    record. Merging it is the maintainer's decision.
 - **`main` has moved past the release candidate.** `168b6ce` (below) predates Phases 1
   and 2. No migration was added since. Whether to tag `168b6ce` or a later `main` commit
   is the maintainer's decision (RELEASE_CHECKLIST.md).
