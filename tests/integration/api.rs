@@ -24,6 +24,15 @@ async fn health_ready_metrics_openapi() {
     let c = Client::new(&ts.base).unwrap();
     assert_eq!(c.health().await.unwrap().status, "ok");
     assert!(c.ready().await.unwrap());
+    // Readiness includes pgvector (D4): the supported database reports >= 0.8.0, with
+    // the setting HNSW search needs.
+    let pgvector = ts.store.pgvector_status().await.unwrap();
+    assert!(pgvector.is_supported(), "{pgvector:?}");
+    assert!(
+        pgvector.version().unwrap() >= persistora_storage::MIN_PGVECTOR_VERSION,
+        "{pgvector:?}"
+    );
+    assert!(ts.store.ready().await.unwrap());
     let http = reqwest::Client::new();
     let m = http
         .get(format!("{}/metrics", ts.base))
@@ -33,6 +42,9 @@ async fn health_ready_metrics_openapi() {
     assert_eq!(m.status(), 200);
     let body = m.text().await.unwrap();
     assert!(body.contains("persistora_http_requests_total"), "{body}");
+    // Set by the readiness check above.
+    assert!(body.contains("persistora_schema_ready 1"), "{body}");
+    assert!(body.contains("persistora_pgvector_supported 1"), "{body}");
     let spec: serde_json::Value = http
         .get(format!("{}/openapi.json", ts.base))
         .send()

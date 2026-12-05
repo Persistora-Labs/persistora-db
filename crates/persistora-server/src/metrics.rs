@@ -40,6 +40,7 @@ pub struct Metrics {
     pub db_pool_max: IntGauge,
     pub db_acquire_duration: Histogram,
     pub schema_ready: IntGauge,
+    pub pgvector_supported: IntGauge,
     pub embedding_failures: IntCounter,
     pub embedding_duration: Histogram,
     pub build_info: IntGaugeVec,
@@ -163,6 +164,10 @@ impl Metrics {
             "schema_ready",
             "1 if every migration this binary expects is applied (last readiness check)",
         )?;
+        let pgvector_supported = IntGauge::new(
+            "pgvector_supported",
+            "1 if pgvector is >= 0.8.0 and defines hnsw.iterative_scan (last readiness check)",
+        )?;
         let embedding_failures =
             IntCounter::new("embedding_failures_total", "Embedding provider failures")?;
         let embedding_duration = hist(
@@ -202,6 +207,7 @@ impl Metrics {
             Box::new(db_pool_max.clone()),
             Box::new(db_acquire_duration.clone()),
             Box::new(schema_ready.clone()),
+            Box::new(pgvector_supported.clone()),
             Box::new(embedding_failures.clone()),
             Box::new(embedding_duration.clone()),
             Box::new(build_info.clone()),
@@ -240,6 +246,7 @@ impl Metrics {
             db_pool_max,
             db_acquire_duration,
             schema_ready,
+            pgvector_supported,
             embedding_failures,
             embedding_duration,
             build_info,

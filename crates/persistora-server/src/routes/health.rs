@@ -18,13 +18,16 @@ pub async fn health() -> Json<HealthResponse> {
 }
 
 /// Readiness: the database is reachable, all migrations this binary expects are
-/// applied, and the server is not shutting down.
+/// applied, pgvector is at least 0.8.0, and the server is not shutting down.
 #[utoipa::path(get, path = "/ready", tag = "operations",
     responses((status = 200, body = HealthResponse), (status = 503, body = HealthResponse)))]
 pub async fn ready(State(st): State<AppState>) -> Response {
-    let schema_ok = matches!(st.store.ready().await, Ok(true));
+    let schema_ok = matches!(st.store.schema_status().await, Ok(s) if s.is_ready());
     st.metrics.schema_ready.set(i64::from(schema_ok));
-    let ok = schema_ok && !st.draining.load(std::sync::atomic::Ordering::Relaxed);
+    // An older pgvector passes the schema check, but HNSW search would fail (D4).
+    let pgvector_ok = matches!(st.store.pgvector_status().await, Ok(s) if s.is_supported());
+    st.metrics.pgvector_supported.set(i64::from(pgvector_ok));
+    let ok = schema_ok && pgvector_ok && !st.draining.load(std::sync::atomic::Ordering::Relaxed);
     let body = Json(HealthResponse {
         status: if ok { "ready" } else { "not_ready" }.into(),
         version: env!("CARGO_PKG_VERSION").into(),

@@ -55,7 +55,7 @@
         "tags": [
           "operations"
         ],
-        "summary": "Readiness: the database is reachable, all migrations this binary expects are\napplied, and the server is not shutting down.",
+        "summary": "Readiness: the database is reachable, all migrations this binary expects are\napplied, pgvector is at least 0.8.0, and the server is not shutting down.",
         "operationId": "ready",
         "responses": {
           "200": {

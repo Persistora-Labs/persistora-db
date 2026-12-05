@@ -811,6 +811,28 @@ jobs:
             ${{ runner.temp }}/drills/schema-status.json
           if-no-files-found: ignore
 
+  pgvector-compat:
+    name: pgvector compatibility (0.7.4 refused, 0.8.0 ready)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: pgvector-compat
+      - name: Readiness against unsupported and minimum pgvector (defect D4)
+        env:
+          WORK: ${{ runner.temp }}/pgvector-drill
+        run: bash scripts/drills/pgvector-compat.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pgvector-compat
+          path: ${{ runner.temp }}/pgvector-drill/
+          if-no-files-found: ignore
+
   kubernetes-e2e:
     name: kubernetes e2e (kind)
     runs-on: ubuntu-latest

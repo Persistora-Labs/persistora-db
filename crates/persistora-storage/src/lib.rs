@@ -24,6 +24,7 @@ mod insights;
 mod intelligence;
 mod lifecycle;
 mod memories;
+mod pgvector_compat;
 mod query;
 mod rows;
 mod search;
@@ -43,6 +44,7 @@ pub use intelligence::{
 };
 pub use lifecycle::LifecyclePreview;
 pub use memories::{MemoryPatch, NewMemory};
+pub use pgvector_compat::{MIN_PGVECTOR_VERSION, PgvectorStatus, PgvectorVersion};
 pub use query::QueryOutcome;
 pub use search::{DEFAULT_EXACT_SEARCH_MAX_ROWS, SearchOutcome, SearchSpec};
 pub use segments::SegmentEmbeddings;
@@ -381,11 +383,41 @@ impl Store {
     }
 
     /// Readiness: the database answers, every migration embedded in this binary is
-    /// applied successfully, and no migration is marked failed. A database with MORE
-    /// migrations (a newer release during a rolling upgrade) is still ready: schema
-    /// changes are expand-then-contract, so older binaries keep working.
+    /// applied successfully, no migration is marked failed, and the pgvector extension
+    /// is supported ([`Store::pgvector_status`]). A database with MORE migrations (a
+    /// newer release during a rolling upgrade) is still ready: schema changes are
+    /// expand-then-contract, so older binaries keep working.
     pub async fn ready(&self) -> Result<bool> {
-        Ok(self.schema_status().await?.is_ready())
+        Ok(self.schema_status().await?.is_ready() && self.pgvector_status().await?.is_supported())
+    }
+
+    /// The installed pgvector against [`MIN_PGVECTOR_VERSION`]: `extversion` parsed
+    /// numerically and, for a supported version, whether the loaded library defines
+    /// `hnsw.iterative_scan` (which HNSW search sets). Not tenant-scoped: it reads only
+    /// catalogs, with bound values.
+    pub async fn pgvector_status(&self) -> Result<PgvectorStatus> {
+        let mut conn = self.pool.acquire().await?;
+        let extversion: Option<String> =
+            sqlx::query_scalar("SELECT extversion FROM pg_extension WHERE extname = $1")
+                .bind(pgvector_compat::EXTENSION_NAME)
+                .fetch_optional(&mut *conn)
+                .await?;
+        let status = pgvector_compat::classify_version(extversion.as_deref());
+        if !status.is_supported() {
+            return Ok(status);
+        }
+        // Parsing a `vector` literal calls the type's input function, which loads the
+        // extension's library (and so registers its settings) in this session.
+        // `pg_settings` lists only settings a loaded library defined, not placeholders.
+        sqlx::query("SELECT '[1]'::vector")
+            .execute(&mut *conn)
+            .await?;
+        let defined: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_settings WHERE name = $1)")
+                .bind(pgvector_compat::ITERATIVE_SCAN_SETTING)
+                .fetch_one(&mut *conn)
+                .await?;
+        Ok(pgvector_compat::with_setting_check(status, defined))
     }
 
     /// Detailed schema state for readiness and the `schema-status` command.

@@ -9,9 +9,10 @@ Every response carries `x-request-id`; server logs include it.
 | `helm install` hangs then fails on the migration hook | Database unreachable, wrong owner credentials, pgvector missing | `kubectl logs job/<release>-migrate`. The Job keeps retrying the connection for `database.connectRetrySecs`. Fix the Secret / NetworkPolicy egress (`networkPolicy.egress.database`) / `CREATE EXTENSION vector` as superuser |
 | Migration fails with "permission denied for schema public" | Owner role lacks `CREATE` on `public` (PostgreSQL 15+ default) | Re-run `deploy/sql/roles.sql` (grants `USAGE, CREATE` to `cognivex_owner`) |
 | Pods stuck in `Init:0/1` | `wait-for-schema` waiting: migrations not applied or runtime role cannot connect | `kubectl logs <pod> -c wait-for-schema` prints JSON `{missing, failed, newer}`. Run/repair the migration Job |
+| `/ready` 503 and `schema-status` reports `"pgvector": {"status": "unsupported", ...}` (exit 1); the server logs `Persistora needs pgvector >= 0.8.0` | pgvector older than 0.8.0: approximate vector search would fail with 500 because it sets `hnsw.iterative_scan` (D4) | Install pgvector >= 0.8.0 on the PostgreSQL server, then `ALTER EXTENSION vector UPDATE;` in the database as the extension owner. `setting_missing` means the catalog says >= 0.8.0 but the loaded library is older: install a matching library. Metric `persistora_pgvector_supported` |
 | `schema-status` reports `newer` | Database has migrations this image doesn't know (rolled back the image across a contract step) | Upgrade the image, or restore the pre-upgrade backup |
 | Server exits: "refusing to start: the database role is a superuser or has BYPASSRLS" | Runtime URL uses `postgres` or a privileged role | Use the DML-only `cognivex` role; superusers bypass RLS |
-| Pods `Running` but not `Ready` | `/ready` failing: database down, pool exhausted, schema incomplete, or draining | `curl :9090/ready`; metrics `persistora_schema_ready`, `persistora_db_pool_connections{state="in_use"}` |
+| Pods `Running` but not `Ready` | `/ready` failing: database down, pool exhausted, schema incomplete, pgvector older than 0.8.0, or draining | `curl :9090/ready`; metrics `persistora_schema_ready`, `persistora_pgvector_supported`, `persistora_db_pool_connections{state="in_use"}` |
 | Pods restart repeatedly | Liveness `/health` failing — not the database (liveness never touches it); usually OOM or CPU starvation | `kubectl describe pod` (OOMKilled?), raise `resources.limits.memory` |
 | `503 timeout` responses | Request exceeded `PERSISTORA_REQUEST_TIMEOUT_MS` or the agent's statement timeout | Search filters too broad; check `persistora_search_duration_seconds`, PostgreSQL CPU; EXPLAIN (scripts/explain-plans.sh) |
 | `429 rate_limited` | Per-agent limit (per replica) | Raise `rate_limit_per_minute` via `PATCH /v1/agents/{id}` |
@@ -26,7 +27,7 @@ Every response carries `x-request-id`; server logs include it.
 
 ```bash
 kubectl -n persistora port-forward svc/persistora-db-metrics 9090:9090 &
-curl -s localhost:9090/metrics | grep -E 'persistora_(schema_ready|db_pool|reaper_last)'
+curl -s localhost:9090/metrics | grep -E 'persistora_(schema_ready|pgvector_supported|db_pool|reaper_last)'
 kubectl -n persistora run schema --rm -i --restart=Never --image=ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1 \
   --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"schema","image":"ghcr.io/persistora-labs/persistora-db:0.4.0-alpha.1","args":["schema-status"],"env":[{"name":"PERSISTORA_DATABASE_URL","valueFrom":{"secretKeyRef":{"name":"persistora-db-runtime","key":"database-url"}}}],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
 ```

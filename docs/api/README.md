@@ -127,7 +127,10 @@ Opt-in per memory: `POST /v1/memories` (and batch items) with
 - **Context.** `POST /v1/context/compile` with `granularity: "segment"` merges the
   overlapping or adjacent retrieved segments of each memory into excerpts. Each item's
   `excerpt` gives `start_char`, `end_char` and `segment_ids`. Overlapping text appears
-  once.
+  once. Segments are merged best first, and only while the excerpt would still fit
+  `max_tokens` on its own: a segment that would grow an excerpt past that is dropped if
+  it overlaps it and kept as its own excerpt otherwise. So a memory longer than the
+  budget still contributes its best segments instead of one excerpt that cannot fit.
 - **Clients.**
   - Rust: `list_segments`.
   - Python: `memories.create(..., segmentation=...)`, `memories.segments(id)`, and

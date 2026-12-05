@@ -284,6 +284,14 @@ pub(crate) async fn compile(
         snapshot: snapshot.map(|(id, _)| id),
         branch,
     };
+    let opts = PackOptions {
+        max_tokens: req.max_tokens,
+        deduplicate: req.deduplicate.unwrap_or(true),
+        include_provenance: req.include_provenance.unwrap_or(false),
+        format: req.format.unwrap_or_default(),
+        estimator: req.token_estimator.unwrap_or_default(),
+        selection: req.selection.unwrap_or_default(),
+    };
     let (candidates, excerpts): (Vec<PackCandidate>, Vec<Option<ContextExcerpt>>) =
         match req.granularity.unwrap_or_default() {
             Granularity::Memory => st
@@ -305,24 +313,13 @@ pub(crate) async fn compile(
                 .unzip(),
             Granularity::Segment => {
                 let out = st.store.search_segments(ctx, &spec).await?;
-                segment_excerpts(&out.hits)
+                segment_excerpts(&out.hits, valid_at, &opts)
                     .into_iter()
                     .map(|(c, e)| (c, Some(e)))
                     .unzip()
             }
         };
-    let mut packed = pack(
-        &candidates,
-        valid_at,
-        PackOptions {
-            max_tokens: req.max_tokens,
-            deduplicate: req.deduplicate.unwrap_or(true),
-            include_provenance: req.include_provenance.unwrap_or(false),
-            format: req.format.unwrap_or_default(),
-            estimator: req.token_estimator.unwrap_or_default(),
-            selection: req.selection.unwrap_or_default(),
-        },
-    );
+    let mut packed = pack(&candidates, valid_at, opts);
     // Items keep their candidate rank: attach each excerpt's span by rank.
     let excerpt = |rank: u32| excerpts.get(rank as usize - 1).cloned().flatten();
     for item in &mut packed.items {
