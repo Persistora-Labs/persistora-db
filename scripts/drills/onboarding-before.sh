@@ -9,7 +9,9 @@
 # as SUBSTITUTION so the friction is visible.
 #
 # Keys and the operator token are never written unredacted to the logs or the artifact.
-set -uo pipefail
+# No `set -u`: the published commands rely on a reader's shell, where an unset variable
+# expands to an empty string.
+set -o pipefail
 
 OUT=${OUT:-$PWD/rehearsal}
 WORK=${WORK:-$PWD/rehearsal-work}
@@ -135,7 +137,7 @@ for k in $(grep -oE 'cvx_[A-Za-z0-9_-]{8,}' <<<"$LAST"); do mask "$k"; done
 
 restart_warm() {
   docker compose down
-  start=$(date +%s); bash scripts/quickstart.sh --no-seed; echo "warm up --no-seed after down: $(( $(date +%s) - start ))s"
+  local t; t=$(date +%s); bash scripts/quickstart.sh --no-seed; echo "warm up --no-seed after down: $(( $(date +%s) - t ))s"
   echo "seeded tenant still readable after down/up: $(http -H "Authorization: Bearer $SUPPORT_KEY" http://127.0.0.1:8080/v1/agents/me)"
 }
 run b7-down-up "docker compose down, then quickstart.sh --no-seed (data kept)" -- restart_warm
@@ -215,11 +217,11 @@ b_cli() {
   $p admin create-tenant --name acme; echo "exit $?"
   $p agent whoami; echo "exit $?"
   $p memory add --type episodic "Ada reported a login bug on 2026-11-30" --user-id ada; echo "exit $?"
-  id=$($p memory search "login bug" --limit 5 | python3 -c 'import json,sys; print(json.load(sys.stdin)["results"][0]["memory"]["id"])')
+  mid=$($p memory search "login bug" --limit 5 | python3 -c 'import json,sys; print(json.load(sys.stdin)["results"][0]["memory"]["id"])')
   $p memory search "login bug" --limit 5 >/dev/null; echo "search exit $?"
-  $p memory update "$id" --content "Ada's login bug was fixed in 2.3.1" --reason "fixed"; echo "exit $?"
-  $p memory history "$id"; echo "exit $?"
-  $p memory get "$id" --as-of 2026-12-01T00:00:00Z; echo "exit $? (as-of example date)"
+  $p memory update "$mid" --content "Ada's login bug was fixed in 2.3.1" --reason "fixed"; echo "exit $?"
+  $p memory history "$mid"; echo "exit $?"
+  $p memory get "$mid" --as-of 2026-12-01T00:00:00Z; echo "exit $? (as-of example date)"
 }
 run c3-cli "Section B commands in order" -- b_cli
 
@@ -298,6 +300,22 @@ run f2-adapter-errors "Adapter errors: server down, invalid key, missing key" --
 
 docker compose down -v >/dev/null 2>&1
 cd "$CLONE1" && docker compose down -v >/dev/null 2>&1 || true
+
+# ---------------------------------------------------------------- stock distributions
+# The runner image adds `python`, pip and venv support; a stock distribution does not.
+stock() {
+  for img in ubuntu:24.04 ubuntu:26.04; do
+    echo "== $img (distribution python3 and pip only)"
+    docker run --rm -v "$CLONE1/sdk/python:/src:ro" "$img" bash -c '
+      apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-pip >/dev/null 2>&1
+      echo "python3: $(python3 --version 2>&1)"
+      command -v python >/dev/null && echo "python: present" || echo "python: command not found"
+      cp -r /src /tmp/sdk
+      pip install -e /tmp/sdk > /tmp/pip.log 2>&1; echo "pip install -e sdk/python (no venv): exit $?"; grep -m1 -o "externally-managed-environment" /tmp/pip.log || true
+      python3 -m venv /tmp/v > /tmp/venv.log 2>&1; echo "python3 -m venv: exit $?"; grep -m1 -oE "python3[.0-9]*-venv" /tmp/venv.log || true'
+  done
+}
+run x1-stock-distro "Stock Ubuntu: python, pip outside a venv, python3 -m venv" -- stock
 
 # ---------------------------------------------------------------- summary
 {
