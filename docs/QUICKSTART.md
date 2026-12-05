@@ -432,18 +432,22 @@ error; the server logs (`docker compose logs persistora`) include it.
 
 ## Measured times
 
-Agent-run rehearsal by CI's `onboarding` job on a GitHub-hosted runner (Ubuntu, 4 vCPU,
-16 GB RAM, Docker 29, Compose 5), following this page verbatim from `git clone`. This is
-**not** a measurement of a human evaluator, who also reads, copies keys and uses
-Studio by hand; see [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the runs.
+Agent-run rehearsal by CI's `onboarding` job, following this page verbatim from
+`git clone` (run 47541496823, 2026-12-05: GitHub-hosted runner, Ubuntu 26.04, 4 vCPU
+Intel Xeon 6975P-C, 15 GiB RAM, Docker 29.4.2, Compose 5.1.3). Times are counted from the
+start of `git clone`. This is **not** a measurement of a human evaluator: after the stack
+is ready the script types each step instantly, while a person reads, copies keys and uses
+Studio by hand. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the runs.
 
-| Milestone | Cold (no images, no build cache) | Warm (images built) |
+| Milestone | Cold (no images, no build cache) | Warm (images and build cache present) |
 |---|---|---|
-| `git clone` → API and Studio ready, demo seeded | MEASURED_COLD | MEASURED_WARM |
-| → first authenticated memory (terminal walkthrough) | MEASURED_FIRST | — |
-| → conflict resolved; current state, history and audit checked | MEASURED_WORKFLOW | — |
-| → LangGraph example passed (venv, pinned frameworks) | MEASURED_INTEGRATION | — |
+| API and Studio ready, demo seeded | 210 s | 7 s (a second clone, data reset) |
+| First authenticated memory stored and retrieved (terminal walkthrough) | 210 s | — |
+| Conflict resolved; current state, history and audit checked | 210 s | — |
+| LangGraph example passed (venv, pinned frameworks: 16 s) | 226 s | — |
+| Stopped stack (`docker compose down`) → ready again (`--no-seed`) | — | 9 s |
 
+Earlier cold builds of the same stack on a 4 vCPU AMD EPYC runner took 233 s and 271 s.
 A slower machine or network takes longer, mostly for the first build.
 
 ## Other ways to run it

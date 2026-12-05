@@ -92,12 +92,12 @@ phase does not do.
 
 | Milestone (from `git clone`) | Before, run 47538401071 | After, `onboarding` job |
 |---|---|---|
-| API and Studio ready, demo seeded (cold: no images, no build cache) | 271 s (233 s in run 47537722190) | AFTER_COLD |
-| First authenticated memory stored and retrieved | 274 s (seeded key, generic memory) | AFTER_FIRST |
-| Conflict resolved with authorization; state, history and audit checked | not documented for the terminal | AFTER_WORKFLOW |
-| LangGraph example passed | ~20 s of venv + pip + example after the stack (546 s mark, including a second stack start) | AFTER_INTEGRATION |
-| Warm: stopped → ready | 8 s (`down`, then `--no-seed`) | AFTER_WARM_RESTART |
-| Warm: second clone → ready and seeded (images and build cache present) | 3 s (rerun in the same checkout) | AFTER_WARM_CLONE |
+| API and Studio ready, demo seeded (cold: no images, no build cache) | 271 s (233 s in run 47537722190) | 210 s (run 47541496823, Intel Xeon 6975P-C runner) |
+| First authenticated memory stored and retrieved | 274 s (seeded key, generic memory) | 210 s (terminal walkthrough; the agent types instantly once ready) |
+| Conflict resolved with authorization; state, history and audit checked | not documented for the terminal | 210 s |
+| LangGraph example passed | ~20 s of venv + pip + example after the stack (546 s mark, including a second stack start) | 226 s (16 s for venv, pinned frameworks and the example) |
+| Warm: stopped → ready | 8 s (`down`, then `--no-seed`) | 9 s |
+| Warm: second clone → ready and seeded (images and build cache present) | 3 s (rerun in the same checkout) | 7 s (a second clone, data reset) |
 
 Disk after the cold build: images 101 MB (API), 114 MB (Studio), 657 MB (PostgreSQL +
 pgvector); build cache 3.6 GB.
@@ -107,18 +107,18 @@ pgvector); build cache 3.6 GB.
 | Requirement | Evidence | Result |
 |---|---|---|
 | Prerequisites and limitations understandable | QUICKSTART.md "Before you start", alpha notice, credential table | Done (docs) |
-| Install the supported self-hosted stack | `onboarding` job, step `install` | PENDING_CI |
-| Obtain credentials securely | Keys printed once; the guide keeps keys in shell variables (never printed, never in history); the harness redacts key-shaped strings from its logs and artifact; CI masks the keys it creates | PENDING_CI |
-| Sign in to Studio; invalid key | `e2e/onboarding.spec.ts`; `security.spec.ts` (bad key, lock) | PENDING_CI |
-| Reader vs writer vs admin | `e2e/onboarding.spec.ts` (reader badge, writer cannot supersede, admin can); terminal 403 | PENDING_CI |
-| Empty states | `e2e/onboarding.spec.ts` | PENDING_CI |
-| Store and retrieve a structured fact | guide steps `fact`; Studio spec | PENDING_CI |
-| Conflict review and explicit, confirmed supersession | guide steps `conflict`, `correction`; Studio spec (confirmation dialog) | PENDING_CI |
-| Current state, history, audit | guide step `state`; Studio spec (timeline, version list, audit filter) | PENDING_CI |
+| Install the supported self-hosted stack | `onboarding` job, step `install` | Pass (run 47541496823) |
+| Obtain credentials securely | Keys printed once; the guide keeps keys in shell variables (never printed, never in history); the harness redacts key-shaped strings from its logs and artifact; CI masks the keys it creates | Pass (run 47541496823) |
+| Sign in to Studio; invalid key | `e2e/onboarding.spec.ts`; `security.spec.ts` (bad key, lock) | Pass (run 47541496823) |
+| Reader vs writer vs admin | `e2e/onboarding.spec.ts` (reader badge, writer cannot supersede, admin can); terminal 403 | Pass (run 47541496823) |
+| Empty states | `e2e/onboarding.spec.ts` | Pass (run 47541496823) |
+| Store and retrieve a structured fact | guide steps `fact`; Studio spec | Pass (run 47541496823) |
+| Conflict review and explicit, confirmed supersession | guide steps `conflict`, `correction`; Studio spec (confirmation dialog) | Pass (run 47541496823) |
+| Current state, history, audit | guide step `state`; Studio spec (timeline, version list, audit filter) | Pass (run 47541496823) |
 | Loading, error, timeout, retry | `onboarding.test.tsx` (proxy 502/504, no answer, timeout); SDK retries 429/502/503/504 for safe requests (SDK tests) | Pass locally (27/27 Studio unit tests) |
 | Revoked credentials, idle lock | `security.spec.ts` (revoked key locks); `session.test.tsx` (idle lock, 401 from the event stream) | Pass locally |
 | One-time key display, self-rotation | `session.test.tsx` "self-rotation" | Pass locally |
-| One agent integration from a clean environment | guide step `integration` (venv, pinned LangGraph, example checks its own output) | PENDING_CI |
+| One agent integration from a clean environment | guide step `integration` (venv, pinned LangGraph, example checks its own output) | Pass (run 47541496823) |
 | Adapter failure codes | run 47538401071 step f2: server down → `unavailable`, bad key → `unauthenticated`, no key → `missing_credential`; messages contain no key | Pass (before run; unchanged code) |
 | Recover from common failures | Troubleshooting table; API-down message | Done (docs, unit test) |
 
