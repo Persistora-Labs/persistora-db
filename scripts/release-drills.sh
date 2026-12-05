@@ -280,10 +280,10 @@ SELECT 'table', c.relname, pg_get_userbyid(c.relowner) || ' rls=' || c.relrowsec
   FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'S', 'v', 'm')
 UNION ALL SELECT 'policy', tablename || '.' || policyname, cmd || ' ' || roles::text || ' ' || coalesce(qual, '') || ' ' || coalesce(with_check, '')
   FROM pg_policies WHERE schemaname = 'public'
-UNION ALL SELECT 'constraint', conrelid::regclass::text || '.' || conname, contype || ' ' || pg_get_constraintdef(oid)
+UNION ALL SELECT 'constraint', conrelid::regclass::text || '.' || conname, contype::text || ' ' || pg_get_constraintdef(oid)
   FROM pg_constraint WHERE connamespace = 'public'::regnamespace
 UNION ALL SELECT 'index', tablename || '.' || indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'
-UNION ALL SELECT 'trigger', tgrelid::regclass::text || '.' || tgname, tgenabled || ' ' || pg_get_triggerdef(oid)
+UNION ALL SELECT 'trigger', tgrelid::regclass::text || '.' || tgname, tgenabled::text || ' ' || pg_get_triggerdef(oid)
   FROM pg_trigger WHERE NOT tgisinternal
 UNION ALL SELECT 'function', p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', pg_get_userbyid(p.proowner) || ' secdef=' || p.prosecdef || ' ' || md5(pg_get_functiondef(p.oid))
   FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
