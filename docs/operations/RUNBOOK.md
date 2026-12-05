@@ -113,6 +113,7 @@ still contain the data until rotated.
 | `persistora_search_results{mode}` | empty-result trends |
 | `persistora_memories_expired_total` | reaper progress |
 | `persistora_db_pool_connections{state}` | pool exhaustion |
+| `persistora_schema_ready`, `persistora_pgvector_supported` | 0 = not ready: schema mismatch, or pgvector older than 0.8.0 (updated by each `/ready` check) |
 
 Also monitor PostgreSQL itself (connections, replication lag, disk, autovacuum on
 `memories`/`memory_versions`).
@@ -153,7 +154,7 @@ so the cause is inferred).
 
 | Symptom | Likely cause |
 |---|---|
-| `/ready` 503 | DB unreachable, migrations not applied, an applied migration was edited (`modified`) or a newer migration is marked breaking (`incompatible`); run `persistora-server schema-status` |
+| `/ready` 503 | DB unreachable, migrations not applied, an applied migration was edited (`modified`), a newer migration is marked breaking (`incompatible`), or pgvector is older than 0.8.0 (`pgvector.status` is `unsupported`, `missing`, `malformed` or `setting_missing`, with a `remedy`); run `persistora-server schema-status` |
 | Server exits with `refusing to start: the database role is a superuser or has BYPASSRLS` | Connect as a `NOSUPERUSER NOBYPASSRLS` role (see QUICKSTART) |
 | All memory queries return nothing | `cognivex.tenant_id` not set (code bug) or rows belong to another tenant |
 | 504 `query_timeout` | Agent `query_timeout_ms` too low, or `as_of` search over large history |

@@ -51,7 +51,7 @@ export interface paths {
         };
         /**
          * Readiness: the database is reachable, all migrations this binary expects are
-         *     applied, and the server is not shutting down.
+         *     applied, pgvector is at least 0.8.0, and the server is not shutting down.
          */
         get: operations["ready"];
         put?: never;

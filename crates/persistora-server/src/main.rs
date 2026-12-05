@@ -48,8 +48,9 @@ enum Cmd {
     },
     /// Print the OpenAPI document as JSON.
     Openapi,
-    /// Report migration state as JSON; exit 0 when the schema is ready for this
-    /// binary, 1 otherwise. With --wait-secs, poll until ready or the deadline.
+    /// Report migration state and the pgvector check as JSON; exit 0 when the schema
+    /// is ready for this binary and pgvector is supported (>= 0.8.0), 1 otherwise.
+    /// With --wait-secs, poll until ready or the deadline.
     /// Read-only: works with the DML-only runtime role (Kubernetes init container).
     SchemaStatus {
         #[command(flatten)]
@@ -136,8 +137,11 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::Migrate(db) => {
             init_tracing(LogFormat::Text);
-            connect(&db, true).await?.migrate().await?;
+            let store = connect(&db, true).await?;
+            store.migrate().await?;
             tracing::info!("migrations applied");
+            // Migrations succeed on an older pgvector, but the server will not be ready.
+            log_pgvector_status(&store).await;
             Ok(())
         }
         Cmd::CreateTenant {
@@ -168,11 +172,13 @@ async fn main() -> anyhow::Result<()> {
             let store = connect(&db, false).await?;
             loop {
                 let status = store.schema_status().await;
-                let ready = matches!(&status, Ok(s) if s.is_ready());
+                let pgvector = store.pgvector_status().await;
+                let ready = matches!(&status, Ok(s) if s.is_ready())
+                    && matches!(&pgvector, Ok(p) if p.is_supported());
                 if ready || Instant::now() >= deadline {
-                    let body = match &status {
+                    let mut body = match &status {
                         Ok(s) => serde_json::json!({
-                            "ready": s.is_ready(),
+                            "ready": ready,
                             "missing": s.missing,
                             "failed": s.failed,
                             "newer": s.newer,
@@ -181,6 +187,7 @@ async fn main() -> anyhow::Result<()> {
                         }),
                         Err(e) => serde_json::json!({ "ready": false, "error": e.to_string() }),
                     };
+                    body["pgvector"] = pgvector_json(&pgvector);
                     println!("{body}");
                     std::process::exit(if ready { 0 } else { 1 });
                 }
@@ -211,6 +218,42 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+/// The `pgvector` object of the `schema-status` JSON.
+fn pgvector_json(
+    status: &Result<persistora_storage::PgvectorStatus, persistora_storage::StoreError>,
+) -> serde_json::Value {
+    let minimum = persistora_storage::MIN_PGVECTOR_VERSION.to_string();
+    match status {
+        Ok(p) => serde_json::json!({
+            "status": p.code(),
+            "version": p.version().map(|v| v.to_string()),
+            "minimum": minimum,
+            "remedy": p.remedy(),
+        }),
+        Err(e) => serde_json::json!({
+            "status": "error",
+            "minimum": minimum,
+            "error": e.to_string(),
+        }),
+    }
+}
+
+/// Log the pgvector check with what to do about it (versions only, no connection
+/// details). Startup continues: `/ready` stays 503 until pgvector is supported.
+async fn log_pgvector_status(store: &Store) {
+    match store.pgvector_status().await {
+        Ok(p) => match (p.version(), p.remedy()) {
+            (_, Some(remedy)) => tracing::error!(
+                pgvector = p.code(),
+                "{remedy}; /ready returns 503 until this is fixed"
+            ),
+            (Some(v), None) => tracing::info!(pgvector_version = %v, "pgvector supported"),
+            (None, None) => {}
+        },
+        Err(e) => tracing::warn!(error = %e, "could not check the pgvector extension version"),
+    }
+}
+
 async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
     init_tracing(args.log_format);
     args.normalize();
@@ -232,13 +275,16 @@ async fn serve(mut args: ServeArgs) -> anyhow::Result<()> {
         );
     }
     // Only migrate when something is pending: a least-privilege runtime role cannot
-    // create objects, and should not need to once an owner role has migrated.
-    if args.auto_migrate && !store.ready().await.unwrap_or(false) {
+    // create objects, and should not need to once an owner role has migrated. (Schema
+    // state only: migrations cannot fix an unsupported pgvector.)
+    let schema_ready = matches!(store.schema_status().await, Ok(s) if s.is_ready());
+    if args.auto_migrate && !schema_ready {
         store.migrate().await.context(
             "applying migrations (with a DML-only runtime role, run \
              `persistora-server migrate` as the owner role instead)",
         )?;
     }
+    log_pgvector_status(&store).await;
     if store.role_owns_schema().await.unwrap_or(false) {
         tracing::warn!(
             "the runtime database role owns the Persistora tables and could ALTER them or \

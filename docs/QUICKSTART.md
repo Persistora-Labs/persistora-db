@@ -143,7 +143,8 @@ with `as_of`, and exits non-zero if any check fails.
 
 ## F. From source (no Docker)
 
-1. PostgreSQL ≥15 with pgvector ≥0.8 (0.8.7 used in CI).
+1. PostgreSQL ≥15 with pgvector ≥0.8 (0.8.7 used in CI). The server checks this: with an
+   older pgvector, `/ready` stays 503 and `persistora-server schema-status` names the fix.
 2. Create the database and the two least-privilege roles (neither is a superuser,
    which would bypass RLS):
    ```bash
