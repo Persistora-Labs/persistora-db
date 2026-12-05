@@ -67,11 +67,29 @@ helm rollback persistora <revision> -n persistora --wait
 - If the newer schema is incompatible (a policy violation or a failed contract step),
   restore the database to the pre-upgrade backup, then roll back.
 
-Exercised by the Kind e2e (`scripts/k8s-e2e.sh`; passed in CI run 46934938827):
-install (rev 1) → upgrade (rev 2) → upgrade (rev 3) → `helm rollback` to rev 2 →
-`helm test`. **Limitation:** those upgrades change configuration with the same image;
-a version-to-version upgrade with populated data is covered by the release drills
-(0.2 -> 0.3, below), not by the Kind e2e.
+## What is tested, and what is not
+
+Four different operations are often all called "upgrade" or "rollback". The evidence
+differs for each (run ids in DEVELOPMENT_STATUS.md):
+
+| Operation | Evidence | Limits |
+|---|---|---|
+| Configuration change, same image (`helm upgrade` with new values, `helm rollback`) | Kind e2e (`scripts/k8s-e2e.sh`): install (rev 1), two upgrades, `helm rollback` to rev 2, `helm test` | One image; no schema change |
+| Older binary to newer binary on populated data | Release drill 1: the v0.2 binary (`de75741`) migrates and is populated through its API. The current binary then migrates it (4 → all migrations) and re-verifies every memory, history and visibility rule. v0.3+ features then run on the old data | One source version (v0.2). No other release was ever tagged, so there is no other published older version to start from |
+| API-tier rollback on the newer schema | Release drill 2: v0.2 and the current binary serve one database at once. Drill 5: the v0.2 binary alone serves the current schema holding every current surface, stays ready and serves its data; the current binary then serves every surface unchanged | v0.2 cannot use or change newer surfaces (facts, snapshots, branches …). Writes it makes to memories with facts keep the fact (trigger), but it cannot set or clear one (0.2 → 0.3 notes below) |
+| Database recovery from a backup | Release drill 5 (BACKUP_RESTORE.md) | Logical backup only. PITR, physical backups and managed snapshots are not exercised |
+
+No migration was added between the release candidate `168b6ce` and `main` at
+`f1bbe51`, so an API-tier rollback between those two builds runs on an identical schema.
+Readiness compares the applied migrations with the embedded ones. Unit tests in
+`persistora-storage` (`missing_failed_and_edited_migrations_are_not_ready`,
+`newer_additive_migrations_are_tolerated_breaking_ones_are_not`) cover the cases:
+- missing, failed and edited (`modified`) migrations make readiness fail;
+- newer additive migrations are tolerated;
+- a newer migration named `_breaking_` makes older binaries report `incompatible`.
+
+Those tests evaluate the comparison only. No database test edits a checksum, and no
+breaking migration exists.
 
 ## 0.1.0 → 0.2.0-alpha.1
 

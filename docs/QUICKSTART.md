@@ -37,13 +37,24 @@ cp .env.example .env
 # Edit .env: replace every change-me value (POSTGRES_PASSWORD, PERSISTORA_DB_PASSWORD, PERSISTORA_OWNER_DB_PASSWORD,
 # PERSISTORA_ADMIN_TOKEN ≥ 32 chars). Generate values with:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
-docker compose up -d --build
+PERSISTORA_GIT_COMMIT=$(git rev-parse HEAD) docker compose up -d --build   # quickstart.sh sets it for you
 curl -s http://127.0.0.1:8080/ready
 ```
 
 Compose refuses to start if a required secret is missing. PostgreSQL is not published to
 the host; the API listens on `127.0.0.1:${PERSISTORA_PORT:-8080}`. The default embedding
-provider in Compose is `hash` (offline, lexical).
+provider in Compose is `hash` (offline, lexical). `PERSISTORA_GIT_COMMIT` labels the
+locally built images and appears in the server's startup log (`commit=`); without it they
+say `unknown`. These images are built on your machine from your checkout. They are not
+the signed images a maintainer publishes for a tagged release.
+
+This stack is the supported path for a bounded staging pilot. Its PostgreSQL 18 + pgvector
+0.8.7 image is pinned by digest. A migrate service runs as the owner role and finishes
+before the API starts; the API serves as the runtime role. CI's `quickstart` job runs
+`scripts/drills/compose-ops.sh` against it: it kills and restarts the API and
+PostgreSQL, takes PostgreSQL down, and checks that no secret reaches the logs. Back it up
+with [operations/BACKUP_RESTORE.md](operations/BACKUP_RESTORE.md); the `pgdata` volume
+alone is not a backup.
 
 ### 1. Create a tenant (operator)
 

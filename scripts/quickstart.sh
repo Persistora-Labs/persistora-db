@@ -72,7 +72,13 @@ fi
 api_port=$(env_value PERSISTORA_PORT); api_port=${api_port:-8080}
 studio_port=$(env_value PERSISTORA_STUDIO_PORT); studio_port=${studio_port:-3000}
 
-say "Building and starting PostgreSQL, Persistora and Studio (first build takes a few minutes)"
+# Build identity: the images' revision label and the server's startup log name this
+# commit ("-dirty" when tracked files differ from it) instead of "unknown".
+if [[ -z "${PERSISTORA_GIT_COMMIT:-}" ]] && git rev-parse --git-dir >/dev/null 2>&1; then
+  PERSISTORA_GIT_COMMIT=$(git describe --always --dirty --abbrev=40 --match 'no-tags^')
+  export PERSISTORA_GIT_COMMIT
+fi
+say "Building and starting PostgreSQL, Persistora and Studio from ${PERSISTORA_GIT_COMMIT:-an unknown commit} (first build takes a few minutes)"
 docker compose up -d --build
 
 say "Waiting for the API to be ready"

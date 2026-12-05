@@ -58,10 +58,10 @@ a CLI, an MCP server and **Studio**, a browser console for operators.
 | Typed memory relationships with bounded, per-hop authorized traversal | Implemented; DB-tested in CI |
 | Context compilation into an approximate token budget (`POST /v1/context/compile`) | Implemented; DB-tested in CI |
 | Optional server-side embeddings: `hash` (offline, lexical) or any OpenAI-compatible endpoint (e.g. Ollama) | Implemented |
-| Native TLS (`--features tls`, enabled in the image) | Implemented; built/linted/unit-tested in CI, HTTPS serving not covered end to end |
+| Native TLS (`--features tls`, enabled in the image) | Implemented; HTTPS serving tested end to end in the release drills (wrong CA, host mismatch and plaintext refused) |
 | Container image `ghcr.io/persistora-labs/persistora-db` (amd64 + arm64, distroless, non-root, signed) | Implemented; published only when a maintainer tags a release |
 | Helm chart `oci://ghcr.io/persistora-labs/charts/persistora-db` (migration Job, restricted PSS, NetworkPolicy, HPA/PDB, ServiceMonitor, PrometheusRule) | Implemented; Kind e2e in CI |
-| Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented (docs; EKS guide not executed on AWS) |
+| Grafana dashboard, EKS guide, backup/upgrade/scaling runbooks | Implemented. Logical backup/restore, v0.2 → current upgrade, API-tier rollback, crash and outage recovery are exercised in CI ([RUNBOOK §9](docs/operations/RUNBOOK.md)); PITR and the EKS guide are not executed |
 | Read-only listing, statistics and audit (`GET /v1/memories`, `/v1/stats`, `/v1/audit`): keyset-paginated, one snapshot, never count what the caller cannot read | Implemented; DB-tested in CI |
 | Batch ingestion (`POST /v1/memories/batch`), transcript segmentation (`/v1/memories/{id}/segments`), consolidation proposals that never merge on their own (`POST /v1/memories/consolidation`) | Implemented; DB-tested in CI |
 | TypeScript SDK (`sdk/typescript`, generated types, safe retries, credentials never logged) | Implemented; unit + live tests in CI; not published |
