@@ -126,7 +126,7 @@ export function Graph() {
           </fieldset>
         </div>
       </Card>
-      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         <Card>
           {!rootId && <Empty>Choose a root memory.</Empty>}
           <ErrorNotice error={root.error ?? graph.error} />

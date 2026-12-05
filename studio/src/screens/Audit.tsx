@@ -49,7 +49,7 @@ export function Audit() {
         title="Security & Audit"
         description="Every memory mutation, governance change and denial writes an append-only audit event in the same transaction. Events contain identifiers, counts and outcome codes only, never memory content or secrets."
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         <div className="space-y-3">
           <Card>
             <form onSubmit={submit} className="grid grid-cols-2 gap-3 md:grid-cols-5">

@@ -79,7 +79,7 @@ export function Snapshots() {
         title="Snapshots & Branches"
         description="A snapshot records which memory versions this agent could read at one moment; every read re-checks each item now, so a snapshot never restores revoked access, and purge always wins. A branch is a private workspace on a snapshot: add, change or hide memories without touching authoritative memory, then compare and merge selected changes explicitly."
       />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Snapshots">
           <ErrorNotice error={snapshots.error} />
           {snapshots.isPending && <Loading label="Loading snapshots" />}

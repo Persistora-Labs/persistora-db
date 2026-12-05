@@ -42,7 +42,7 @@ export function ContextPlayground() {
         title="Context Playground"
         description="Compile the memories this agent may read and that are valid at a given time into a prompt-ready block within a token budget. Content is never truncated: an item is a whole memory, or with segments a whole excerpt of retrieved segments. Token counts are approximate."
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card title="Request">
           <form onSubmit={submit} className="space-y-3">
             <Field label="Query">{(id) => <Textarea id={id} name="query" rows={2} placeholder="How should we bill Acme?" />}</Field>

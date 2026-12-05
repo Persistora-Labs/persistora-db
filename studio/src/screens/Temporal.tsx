@@ -98,7 +98,7 @@ export function Temporal() {
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Fact over time (valid time)">
           <form onSubmit={onFact} className="mb-4 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
             <Field label="Entity">{(id) => <Input id={id} value={entity} onChange={(e) => setEntity(e.target.value)} placeholder={activeFact?.entity ?? "customer:acme"} />}</Field>
