@@ -103,7 +103,7 @@ export function Memories() {
           )
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-3">
           <Card>
             <form onSubmit={onSearch} className="grid grid-cols-1 gap-3 sm:grid-cols-2">

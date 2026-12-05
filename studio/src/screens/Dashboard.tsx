@@ -51,7 +51,7 @@ export function Dashboard() {
             <Stat label="Structured facts" value={fmtNum(s.memories.with_fact)} testId="stat-facts" hint={`${fmtNum(s.memories.superseded)} superseded`} />
             <Stat label="With embeddings" value={fmtNum(s.memories.with_embedding)} hint="Vectors stored with the memory" />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card title="Memories by type">
               <div className="space-y-2">
                 {(["episodic", "semantic", "procedural", "working"] as const).map((t) => (
@@ -80,7 +80,7 @@ export function Dashboard() {
               </div>
             </Card>
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card title="Agents">
               {s.agents ? (
                 <dl className="grid grid-cols-[1fr_auto] gap-y-2 text-sm" data-testid="agent-counts">

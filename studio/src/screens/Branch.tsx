@@ -151,7 +151,7 @@ export function BranchScreen() {
         {!mine && " · read-only for this agent"}
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Branch view">
           <ErrorNotice error={view.error ?? write.error} />
           {view.isPending && <Loading label="Loading branch memories" />}

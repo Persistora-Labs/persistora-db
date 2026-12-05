@@ -192,7 +192,8 @@ calls only the public `/v1` API through the TypeScript SDK and never simulates a
 successful operation; destructive actions need a confirmation. Playwright needs a live
 server: `PERSISTORA_TEST_URL` and `PERSISTORA_TEST_ADMIN_TOKEN`, then `npm run e2e`.
 
-**Database tests** need PostgreSQL ≥15 with pgvector and the least-privilege roles from
+**Database tests** need PostgreSQL ≥15 with pgvector ≥0.8 (search sets `hnsw.iterative_scan`;
+older pgvector makes vector search return 500) and the least-privilege roles from
 `deploy/sql/roles.sql` (owner for migrations, DML-only runtime role; no superuser):
 
 ```bash

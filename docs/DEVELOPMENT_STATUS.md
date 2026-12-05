@@ -8,6 +8,19 @@ This file is the single source of truth for what is done and what has been verif
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
 
+## Pre-release E2E audit (2026-12-04 evening, branch `fix/pre-release-e2e-validation`)
+
+Full report: [E2E_TEST_REPORT_2026-12-04.md](E2E_TEST_REPORT_2026-12-04.md), PR [#51](https://github.com/Persistora-Labs/persistora-db/pull/51). Decision:
+**CONDITIONAL GO** for `168b6ce` (no P0/P1). Evidence:
+
+| Item | Verified state |
+|---|---|
+| RC `168b6ce` CI rerun | [47415355545](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415355545) attempt 2: **18/18**; release dry run [47415892210](https://github.com/Persistora-Labs/persistora-db/actions/runs/47415892210) attempt 2: **7/7** |
+| Local (Windows, PG 16 + pgvector 0.6.2) | unit 180/180; DB tests 121/130, the 9 failures all need pgvector ≥ 0.8 (`hnsw.iterative_scan`), which CI has; e2e.sh, MCP 3/3, Python 36, TS 39 + 7 live, demos 9/9, flagship, integrations 16 + 3 |
+| Studio Playwright (Edge, real server) | 26/26 incl. new `responsive.spec.ts` |
+| Defects fixed in the PR | D1 Studio phone layout (P2), D2 `cd PERSISTORA` in QUICKSTART and use-case README (P2), D3 website `/api/` phone layout (P3) |
+| Open | D4 no startup check for pgvector < 0.8 (P2, documented); D5 e2e.sh MCP step on Windows (P3); environments lack required reviewers; semantic evals run [47461143817](https://github.com/Persistora-Labs/persistora-db/actions/runs/47461143817) pending |
+
 ## Phase 13: post-release work (2026-12-04, branch `phase13/combined`, not merged)
 
 Handover: [POST_RELEASE_HANDOVER_2026-12.md](POST_RELEASE_HANDOVER_2026-12.md). The release

@@ -14,7 +14,7 @@ storing and recalling memories.
 Requirements: Docker with Compose v2, `python3`, `curl`.
 
 ```bash
-git clone https://github.com/Persistora-Labs/persistora-db && cd PERSISTORA
+git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
 bash scripts/quickstart.sh
 ```
 

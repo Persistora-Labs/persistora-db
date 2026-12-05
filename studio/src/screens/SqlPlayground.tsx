@@ -64,7 +64,7 @@ export function SqlPlayground() {
         title="SQL Playground"
         description="Read-only SELECTs over memories, memory_versions, memory_relationships, memory_segments, agents and audit_events. The server checks every query against an allowlist and returns only rows this agent may read; values in parameters are always bound. History stays in this tab's memory and is cleared on lock."
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         <div className="space-y-4">
           <Card>
             <form onSubmit={submit} className="space-y-3">

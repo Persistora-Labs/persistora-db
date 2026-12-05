@@ -60,7 +60,7 @@ export function Import() {
         title="Batch Import"
         description={`Import up to ${MAX_IMPORT_RECORDS} memories from JSONL (one CreateMemoryRequest per line) in one request and one transaction. Memories are created as the signed-in agent.`}
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card title="Records">
           <div className="space-y-3">
             <Field label="JSONL file">{(id) => <input id={id} type="file" accept=".jsonl,.ndjson,.json,.txt,application/x-ndjson" onChange={onFile} className="text-sm" />}</Field>

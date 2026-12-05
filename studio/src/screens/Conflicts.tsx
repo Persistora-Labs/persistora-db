@@ -79,7 +79,7 @@ export function Conflicts() {
           .
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="space-y-3">
           <Card title={`Facts with more than one current value (${open.length})`}>
             <ErrorNotice error={facts.error} />
