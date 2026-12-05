@@ -1,12 +1,119 @@
 # Development Status
 
-Last updated: 2026-12-05 (Phase 1 core correctness, PR #52 merged) · Version: **0.4.0-alpha.1**, the
+Last updated: 2026-12-05 (Phase 2 security review, draft PR) · Version: **0.4.0-alpha.1**, the
 proposed first public alpha (untagged; no release or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
+
+## Phase 2: security and data protection review (2026-12-05, branch `codex/phase2-security`, draft PR)
+
+Scope: whether the existing controls support **a bounded, self-hosted staging pilot**.
+This is an internal engineering review with executed tests, **not** an independent
+penetration test or a security certification, and not a production-readiness claim.
+Clean scanner results are not proof that no vulnerabilities exist. Base: `3438de7`
+(Phase 1 evidence, draft PR #53) on top of `main` at `2606901`.
+
+| Item | Verified state |
+|---|---|
+| Phase 1 prerequisite | PR [#52](https://github.com/Persistora-Labs/persistora-db/pull/52) merged as `2606901`; push CI on `main` [47485889056](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485889056) 20/20 success. The evidence docs are in draft PR [#53](https://github.com/Persistora-Labs/persistora-db/pull/53) (not merged; this branch contains its commit) |
+| Code commits tested | `b103541` governance re-check, `1e7fb40` Studio, `0abfdee` lifecycle policy lock, `c284167` MCP pre-check cache, `c6b52c5` JWKS ranges, `59f964d` embedding URL, `4af7d8a` negative tests, on top of `3438de7`; plus this docs commit |
+| CI on the PR head | Pending at the time of writing; recorded in the PR and in the follow-up update of this section |
+| Local (Windows 11, `stable-x86_64-pc-windows-gnu`, rustc 1.100.1, Python 3.12.10, Node 26.13.0; no PostgreSQL) | `cargo fmt --all -- --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` **193 passed, 0 failed, 135 ignored** (DB tests, 4 of them new) in 38 suites; `python -m unittest discover -s sdk/python/tests` 37 run, 0 failed, 3 skipped (live tests); TypeScript SDK lint, typecheck, 39 unit tests and `check:generated` pass; Studio lint, typecheck, 20 tests (4 new), build and bundle check pass. Red checks on the code before each fix: the Studio session tests (4/4 failed), the MCP cache test (failed), the JWKS address test (the new addresses were allowed). No route or wire type changed, so the OpenAPI document is unchanged |
+| Not run locally | DB tests (no PostgreSQL on this machine), `cargo deny`, gitleaks (not installed): CI only |
+
+### Method
+
+Read the security-relevant code of every surface (auth middleware, OIDC, storage
+authorization, SQL subset, change feed, lifecycle, snapshots, branches, MCP, Studio,
+SDKs, migrations and grants, Helm), compared it with the stated contracts (AGENTS.md
+invariants, SECURITY_MODEL.md, AUTHENTICATION.md, STUDIO.md), reused the existing
+negative tests, and added tests only for uncovered risks and confirmed defects. Every
+fixed defect has a regression test that **fails on the code before the fix** (run
+locally for the unit and Studio tests; DB tests in CI). Hostile inputs and remote
+providers were exercised with local stubs only (fetch stubs, a scripted local HTTP
+server, synthetic tenants). No third-party infrastructure was probed and no paid AI
+service was called.
+
+### Surface matrix
+
+| Surface | Identity source | Authorization rule | Data exposed | Negative tests (existing + new) | Gap found |
+|---|---|---|---|---|---|
+| `/v1` agent routes | API key hash lookup per request, or OIDC token via an admin-created binding (no cache) | Role + `can_read`/`can_modify`; unreadable 404, readable-not-modifiable 403 | Memories, versions, relations, facts | `security::authentication_required_and_validated`, `cross_tenant_isolation_via_api`, `role_and_visibility_enforcement`, `request_supplied_identity_is_rejected`; **new** `operator_and_agent_credentials_are_not_interchangeable`, `query_parameters_and_headers_never_select_identity` | Operator-token-as-agent and query-parameter identity were untested (now covered; no defect) |
+| `/v1/admin/tenants` | Operator token (constant-time compare) | Operator only | New tenant + first admin key (once) | `authentication_required_and_validated`; **new** agent key on `/v1/admin` → 401 | — |
+| Agent governance (create, update, keys, identity bindings) | API key | Tenant admin; last-admin and self-lockout rules under the admin lock | Agent metadata, key prefixes | `governance::*` (10 tests); **new** `governance_mutations_recheck_a_caller_disabled_or_demoted_after_authentication` | **P2-1** (fixed) |
+| History, `as_of`, versions | API key | `can_read_version` (tenant-visible when recorded and now, unless owner/admin) | Earlier states | `security::history_*`, `making_a_memory_private_revokes_historical_access`, `regression::visibility_round_trip_*`, `adversarial::visibility_flips_*` | **P2-9** (successor id, documented) |
+| Search, list, stats, audit | API key | Readability applied in SQL before `LIMIT`; counts per readable scope | Memories, aggregate counts, content-free audit | `security::*`, `integration::audit_log_records_writes_without_content`, `insights` suite | — |
+| Context, graph, conflicts, consolidation, segments | API key | Readable candidates only; per-hop graph checks; content escaped as data | Compiled context | `intelligence` suite, `segments` suite, workflow §18 | — |
+| SQL subset `/v1/query` | API key | Parser + allowlist, rewritten with bound values, tenant filter and REST read rules | Virtual tables | `query` suite (injection, allowlist, history rules) | — |
+| Change feed (list + SSE) | API key, re-checked every 10 s on a stream | Per-event authorization at delivery; revocation hides earlier events | Content-free events | `events` suite; **new** Studio stream-401 tests | **P2-3** (Studio, fixed); SSE page note (documented) |
+| Lifecycle | API key | Preview read-only; apply dry run unless asked; per-item re-check under row lock | Recommendations (content-free) | `lifecycle` suite; **new** `apply_waits_for_and_honours_a_concurrent_policy_disable` | **P2-4** (fixed) |
+| Snapshots, branches, merge | API key | Re-open per call; `can_read_version` now; token-checked merge | Captured versions, overlays | `snapshots`, `branches` suites | — |
+| OIDC / JWKS | Bound (issuer, subject) | Asymmetric algorithms only; operator-configured JWKS; SSRF guards | — | `oidc` suite, `persistora-auth` unit tests | **P2-6** (fixed) |
+| MCP stdio / HTTP | Caller's key or token, forwarded to the API it fronts | The API re-authorizes every tool call; opt-ins for lifecycle apply and branch merge | Tool results | `persistora-mcp` unit tests, `tests/e2e/mcp_smoke.py` | **P2-5** (fixed), **P2-8** (documented restriction) |
+| Studio | Agent key in React state only | Server-side; locks on idle and on any 401 | Whatever the agent may read | `xss.test.tsx`, **new** `session.test.tsx`, Playwright (CI) | **P2-2**, **P2-3** (fixed) |
+| Database roles | Runtime role (DML only, no superuser, no BYPASSRLS) | RLS on tenant tables + explicit filters | — | `regression::database_role_privileges_are_least_privilege`, `security::runtime_role_cannot_bypass_or_alter_rls` | RLS-free tables and history privileges undocumented (now in SECURITY_MODEL §8) |
+| Secrets, logs, manifests | — | Hash-only key storage; no secrets in audit; Secret references only | — | `governance_actions_are_audited_without_secrets`, bundle check, helm-unittest, gitleaks (CI) | **P2-7** (hardening) |
+
+### Findings
+
+Severity is for a self-hosted staging pilot. No critical or high finding was found in
+the reviewed scope.
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| P2-1 | Medium | Four governance mutations (`create_agent`, `rotate_api_key`, `create_agent_identity`, `revoke_agent_identity`) did not re-check the caller under the admin lock, contrary to SECURITY_MODEL §2. An admin key whose agent was disabled or demoted after the request authenticated could still complete them, for example create a new admin agent and keep access. Prerequisite: an admin key in flight while it is being disabled or demoted. | **Fixed**: `lock_admins` first in all four (`persistora-storage/src/identity.rs`); DB regression test in `tests/security/governance.rs` (B disabled, C demoted, six mutations each → 403, nothing changed, no success audit) |
+| P2-2 | Medium | Studio: rotating the signed-in agent's own keys revoked the session key; the follow-up refetch got 401 and locked the session, unmounting the dialog that held the only copy of the new key. A sole admin could lose every usable key for the tenant. | **Fixed**: lock at once and show the new key once on the lock screen ("Sign in with the new key"); React state only, discarded when used or dismissed (`studio/src/lib/session.tsx`, `screens/Agents.tsx`, `screens/SignIn.tsx`, `components/OneTimeKey.tsx`). Tests in `studio/src/screens/session.test.tsx`: fail on the old code (key never shown), pass now |
+| P2-3 | Low | Studio Event Monitor showed a 401 from the stream as an error instead of locking, contrary to STUDIO.md ("locks immediately on any 401"); cached data stayed on screen with a revoked key. | **Fixed** (`screens/EventMonitor.tsx`); tests for an HTTP 401 and an SSE `unauthorized` error: fail on the old code, pass now |
+| P2-4 | Low | Lifecycle apply re-checked "policy enabled" without a lock on the policy row (AGENTS.md invariant 26 says "under the row lock"): a disable committed while an item was being applied did not stop it. | **Fixed**: `FOR SHARE` on the policy row for a real apply (`persistora-storage/src/lifecycle.rs`); DB test holds an uncommitted disable and asserts the apply waits for it, then skips with `policy_disabled` |
+| P2-5 | Low | MCP OAuth mode cached a `429` from the API as an accepted credential for 30 s; the API's pre-authentication limiter answers `429` before checking the credential, so an invalid token could pass the pre-check (no `401` challenge; tool calls were still refused by the API). | **Fixed**: only a successful check is cached (`persistora-mcp/src/http.rs`); unit tests with a scripted local API: fails on the old code, passes now |
+| P2-6 | Low | The JWKS SSRF filter let through IPv4 wrapped by 6to4 (`2002::/16`) and Teredo (`2001::/32`) and some special-purpose IPv6 blocks, although it states that wrapped IPv4 is refused. Prerequisite: control over DNS of the operator-configured JWKS host and a 6to4/Teredo route. | **Fixed** (`persistora-auth/src/oidc.rs`); unit test extended with 12 refused and 2 allowed addresses |
+| P2-7 | Info | `PERSISTORA_EMBEDDING_URL` was printed by `--help` like a non-secret (an URL can carry credentials). | **Hardened**: `hide_env_values` |
+| P2-8 | Medium (availability) | MCP over HTTP: the API sees all users of one adapter as one client address, so they share the pre-authentication failure budget; one client sending invalid keys makes the API answer `429` to the others for up to a minute. Without OAuth mode, `initialize` and `tools/list` answer any bearer (no data). | **Documented pilot restriction** (AUTHENTICATION.md, INTEGRATIONS.md, SECURITY_MODEL §8): one trust domain per adapter, loopback or private network only |
+| P2-9 | Low | Supersession records `superseded by <id>`, and `409 already_superseded` names the successor: a reader of the superseded memory can learn the id (not the content) of a private successor the owner or an admin linked. | **Documented** (SECURITY_MODEL §8); changing it needs an API/format decision |
+| P2-10 | Low | A streaming client can still receive the rest of one already-authorized, content-free page after its key is revoked (the key is re-checked between pages, every 10 s). | Documented here |
+| P2-11 | Info | History is append-only by application code (the runtime role has UPDATE/DELETE on `memory_versions`); `audit_events` and `agent_identities` have no RLS. | **Documented** (SECURITY_MODEL §8) |
+| P2-12 | Info | `persistora-client` (Rust) follows same-origin redirects; reqwest 0.13.5 drops `Authorization` on any change of host, port or scheme, so no credential leak. The SDKs refuse redirects. | No change |
+| P2-13 | Info | Three statements key on globally unique ids already checked against the tenant in the same transaction, without an explicit `tenant_id` filter (`memories.rs` `snapshot()`, `rows.rs` `SNAPSHOT_SQL`, the snapshot item join); RLS applies. `delete_branch` does not re-open the snapshot (a snapshot with branches cannot be deleted). Four query structs ignore unknown parameters (new test: they never select identity). | Defense-in-depth deviations; no change in Phase 2 |
+| P2-14 | Info | Playwright traces keep request headers on failure; in CI they hold throwaway credentials of a temporary server. | Documented (STUDIO.md) |
+
+Hypotheses not confirmed (no evidence of impact, not tested further): approximate
+counts from the shared HNSW index as a cross-tenant side channel; a `LIKE` pattern
+ending in a backslash returning 500; the cost of a full pre-authentication map scan;
+browser password managers offering to save the key field (`autocomplete="off"`,
+`type=password`).
+
+### Verified without findings
+
+API keys are looked up by hash on every request (no cache); the operator token compare
+is constant-time and the metrics token is compared by hash; no request body, query parameter or header selects a
+tenant, agent or role; OIDC checks (asymmetric algorithms, issuer, audience, expiry,
+binding) and JWKS fetching (pinned addresses, no redirects or proxies, size and time
+limits, fail closed); the SQL subset (allowlist, bound values, per-table read rules);
+per-event feed authorization; snapshot and branch re-checks and merge tokens; MCP tool
+set and opt-ins; Studio keeps the key out of storage, URLs, logs and the bundle (lint,
+bundle check, Playwright); manifests reference Secrets only.
+
+Credential search: CI runs gitleaks over the full history (`fetch-depth: 0`). A local
+search of all history for API-key-shaped strings (`cvx_` + 64 hex), private-key headers
+and common cloud and GitHub token formats found one key-shaped string: a synthetic,
+low-entropy fixture in `crates/persistora-cli/tests/legacy_env.rs` and
+`crates/persistora-mcp/tests/legacy_env.rs` (used against a closed local port to prove
+secrets are never printed), not an issued key. No real credential was found.
+
+### Remaining limitations and pilot restrictions
+
+- Documented limitations, unchanged by design: per-replica rate and pre-authentication
+  limits, Studio signs in with an agent key (no SSO), coarse ACLs (private/tenant), no
+  external audit sink, RLS trusts the runtime role's session setting.
+- Pilot restrictions: MCP over HTTP only on loopback or a private network, one trust
+  domain per adapter (P2-8); a gateway with global limits in front of anything reachable
+  from untrusted networks; TLS at the ingress; least-privilege agents for routine Studio
+  use.
+- P2-9 needs a product decision (refuse a less visible successor, or redact the id).
+- DB tests ran in CI only; no local PostgreSQL run.
 
 ## Phase 1: core product correctness (2026-12-05, PR #52, merged as `2606901`)
 

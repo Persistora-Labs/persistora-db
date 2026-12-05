@@ -65,7 +65,8 @@ Assets: agent API keys; memory content; the tenant's agent and audit metadata.
 | Script injection | React escapes all rendered content; no `dangerouslySetInnerHTML`; no inline scripts. CSP: `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. |
 | Clickjacking | `X-Frame-Options: DENY`, `frame-ancestors 'none'`. |
 | Data sent to third parties | `connect-src 'self'`: the browser can only call Studio's own origin, which proxies `/v1`, `/health`, `/ready` to the configured API. No analytics, fonts or CDNs. |
-| Unattended session | Locks after 15 minutes without input and immediately on any 401 (revoked key, disabled agent); locking clears every cached response. |
+| Unattended session | Locks after 15 minutes without input and immediately on any 401 (revoked key, disabled agent), including a 401 from the live event stream; locking clears every cached response. |
+| Losing the only copy of a rotated key | Rotating the signed-in agent's own keys revokes the key the session holds. Studio locks at once, before any request can go out with the revoked key, and the lock screen shows the new key once with "Sign in with the new key". The new key is held in React state only and discarded when used or dismissed. |
 | Privilege escalation through the UI | Studio holds no privileges of its own. Authorization is enforced by the server for every request (roles, visibility, tenant isolation, per-hop graph checks). Hiding a button is convenience only; Playwright verifies a reader gets 404 for another agent's private memory. |
 | Destructive actions by mistake | Delete, supersede, contradiction, consolidation approval, batch import, agent disable, key rotate/revoke all require an explicit confirmation that states the consequence. Supersession keeps full history; delete is a soft delete. |
 | Compromised Studio container | Read-only root filesystem, uid 101, all capabilities dropped, no service-account token, NetworkPolicy allowing only DNS and the API pods. The container has no credentials to steal. |
@@ -80,6 +81,10 @@ Accepted residual risks:
 - Keys reach nginx and the API over the transport you configure. Use TLS at the Ingress
   (`studio.ingress.tls`) or Compose behind a TLS proxy for anything but localhost.
 - Idle lock and rate limits are per browser tab / per API replica respectively.
+- Playwright keeps a trace when a test fails (`trace: "retain-on-failure"`), and a trace
+  contains request headers. In CI the keys and the operator token belong to a throwaway
+  server; if you run `npm run e2e` against a real server, treat `studio/test-results/`
+  as secret (it is git-ignored).
 
 ## Kubernetes
 
@@ -130,7 +135,7 @@ binds Studio to 127.0.0.1 only, so there the shared budget is the local user's.
 
 | Layer | Where | Runs in CI |
 |---|---|---|
-| Lint (incl. storage/console bans), types, unit tests, build + bundle credential check, `npm audit` | `studio/` | `studio` job |
+| Lint (incl. storage/console bans), types, unit tests (stored XSS on every screen; session handling: self-rotation key handoff, lock on a 401 from the event stream), build + bundle credential check, `npm audit` | `studio/` | `studio` job |
 | Image: amd64 + arm64 build, read-only/no-capability smoke test, CSP and security headers, SPA fallback, proxy, no keys or source maps, SBOM, grype | `studio/Dockerfile` | `studio-container` job |
 | Playwright against the real container and a real server: credential handling, lock, disabled-agent lock, reader isolation, explorer CRUD with history, dashboard = `/v1/stats`, axe WCAG 2 A/AA on every screen in light and dark, keyboard skip link, the 11-step demo | `studio/e2e/` | `live clients` job (screenshots in the `studio-e2e` artifact) |
 | Helm: defaults off, restricted pod, image/digest, Ingress TLS, NetworkPolicy, strict mode | `charts/persistora-db/unittests/studio_test.yaml` | `helm` job |

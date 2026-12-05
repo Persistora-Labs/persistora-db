@@ -3,6 +3,38 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 2 security review (branch `codex/phase2-security`)
+
+### Security
+- **Governance mutations re-check the caller under the admin lock.** Creating an agent,
+  rotating keys and binding or revoking an OIDC identity now fail with 403 when the
+  calling admin was disabled or demoted after its request authenticated (agent updates
+  and key revocation already did). Before, such a request could still complete, for
+  example create a new admin agent.
+- **Lifecycle apply locks the policy row.** A real apply reads the policy `FOR SHARE`, so
+  a concurrent disable either waits for the item or is seen by it (`policy_disabled`).
+- **MCP OAuth pre-check caches only successful checks.** A `429` from the API (possibly
+  from its pre-authentication limiter, which answers before checking the credential) is
+  no longer cached as an accepted credential for 30 s.
+- **JWKS SSRF filter** also refuses IPv4 wrapped by 6to4 (`2002::/16`) and Teredo
+  (`2001::/32`), site-local `fec0::/10`, discard-only `100::/64`, the IPv6 benchmarking,
+  ORCHID and documentation (`3fff::/20`) blocks, and `192.88.99.0/24`.
+- `PERSISTORA_EMBEDDING_URL` is no longer printed by `--help`.
+
+### Fixed
+- **Studio: rotating your own keys no longer loses the new key.** The session locks at
+  once and the lock screen shows the new key once, with "Sign in with the new key".
+  Before, a refetch with the revoked key locked the session and discarded the dialog
+  holding the only copy (a sole admin could lose every usable key).
+- **Studio: a 401 from the live event stream locks the session**, like every other 401.
+
+### Documentation
+- SECURITY_MODEL §8: tables without RLS (`agent_identities`, `audit_events`),
+  application-enforced append-only history, the supersession successor id, MCP over
+  HTTP sharing one pre-authentication budget. AUTHENTICATION.md and INTEGRATIONS.md:
+  MCP over HTTP pilot restriction. STUDIO.md: rotation handoff, stream 401, Playwright
+  traces. DEVELOPMENT_STATUS.md: Phase 2 findings and evidence.
+
 ## [Unreleased] — Phase 1 core correctness (PR #52, merged 2026-12-05)
 
 ### Fixed

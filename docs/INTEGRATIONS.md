@@ -94,6 +94,12 @@ can serve several agents, and each request runs as the agent of its key (ADR 001
 - **Network.** The process binds only loopback addresses unless
   `PERSISTORA_MCP_ALLOW_NON_LOOPBACK=true`. Keys travel in plain HTTP, so expose it beyond the
   host only behind a TLS-terminating proxy.
+- **Shared failure budget.** The API sees every request from the adapter as coming from
+  the adapter's address, so all of its users share the API's pre-authentication failure
+  budget (`PERSISTORA_AUTH_FAILURES_PER_MINUTE`): one client sending many invalid keys can
+  make the API answer `429` to the adapter's other users for up to a minute. Serve one
+  trust domain per adapter. Without OAuth mode, `initialize` and `tools/list` answer any
+  bearer (they return no data); every tool call is authenticated by the API.
 - **Authorization.** By default this is bearer API-key authentication. With
   `PERSISTORA_MCP_RESOURCE` and `PERSISTORA_MCP_AUTHORIZATION_SERVERS` set, the endpoint is an
   OAuth protected resource for the MCP authorization flow: RFC 9728 metadata at

@@ -161,15 +161,30 @@ need tamper evidence.
   set for its own session. RLS therefore protects against application bugs that forget a
   tenant filter, not against an attacker who can run arbitrary SQL as the runtime role.
   Every statement also filters by `tenant_id` explicitly (AGENTS.md invariant 2).
-- **Identity tables** (`tenants`, `agents`, `api_keys`) are not under RLS (authentication
-  must find a key before a tenant is known); access is through application code that
-  scopes by tenant. The runtime role cannot DELETE/TRUNCATE them or UPDATE `tenants`
+- **Tables without RLS**: the identity tables (`tenants`, `agents`, `api_keys`,
+  `agent_identities`) because authentication must find a key or binding before a tenant
+  is known, and `audit_events`. Access is through application code that filters by
+  tenant. The runtime role cannot DELETE/TRUNCATE the identity tables or UPDATE `tenants`
   (migration `20261202000004_runtime_privileges.sql`, DB test
-  `database_role_privileges_are_least_privilege`).
+  `database_role_privileges_are_least_privilege`); `agent_identities` rows are revoked,
+  never deleted; `audit_events` is INSERT/SELECT only and a trigger blocks UPDATE/DELETE.
+- **History is append-only by application code.** The runtime role has UPDATE and DELETE
+  on `memory_versions` (setting `superseded_at` and admin purge need them), so the
+  append-only rule (AGENTS.md invariant 4) holds against application bugs that tests
+  cover, not against arbitrary SQL as the runtime role (the same boundary as the
+  session-variable trust above).
+- **Supersession names the successor.** The superseded memory's version row records
+  `superseded by <id>` and a second supersession attempt gets `409 already_superseded`
+  naming the current successor. If the successor is private, a reader of the superseded
+  memory learns that id (never its content: reading it is `404`). The owner or an admin
+  chose that link.
 - **Audit tamper evidence**: the owner role and superusers can alter `audit_events`;
   `persistora-server prune-audit` (owner role) deletes old events and records an
   `audit.prune` event. Ship events externally if you need tamper evidence.
 - **Per-replica limits** (§5).
+- **MCP over HTTP shares one client address.** The API sees every request relayed by
+  `persistora-mcp --http` as coming from the adapter, so the adapter's users share one
+  pre-authentication failure budget (INTEGRATIONS.md, "MCP over Streamable HTTP").
 
 ## 9. Not provided
 
