@@ -51,7 +51,10 @@ LPORT=$((PORT + 1))
 docker run -d --name "$LEGACY" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges   -e COGNIVEX_API_UPSTREAM=http://127.0.0.1:9 -p "127.0.0.1:$LPORT:8080" "$REF" >/dev/null
 for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$LPORT/healthz" >/dev/null 2>&1 && break; sleep 1; done
 lcode=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$LPORT/v1/agents/me" || true)
-docker logs "$LEGACY" 2>&1 | grep -q 'COGNIVEX_API_UPSTREAM is deprecated' || { docker rm -f "$LEGACY" >/dev/null; fail "no deprecation warning for COGNIVEX_API_UPSTREAM"; }
+# Read the logs first: with pipefail, `docker logs | grep -q` fails when grep exits on the
+# first line and docker logs then gets SIGPIPE writing the rest.
+llogs=$(docker logs "$LEGACY" 2>&1)
+grep -q 'COGNIVEX_API_UPSTREAM is deprecated' <<<"$llogs" || { docker rm -f "$LEGACY" >/dev/null; fail "no deprecation warning for COGNIVEX_API_UPSTREAM"; }
 docker rm -f "$LEGACY" >/dev/null
 [ "$lcode" = "502" ] || fail "legacy COGNIVEX_API_UPSTREAM not honored (got $lcode)"
 docker image inspect "$REF" --format 'size={{.Size}} arch={{.Architecture}}'
