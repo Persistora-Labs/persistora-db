@@ -104,7 +104,7 @@ pub struct ServeArgs {
     #[arg(long, env = "PERSISTORA_EMBEDDING_DIM")]
     pub embedding_dim: Option<usize>,
     /// Base URL of an OpenAI-compatible API, e.g. http://localhost:11434/v1 for Ollama.
-    #[arg(long, env = "PERSISTORA_EMBEDDING_URL")]
+    #[arg(long, env = "PERSISTORA_EMBEDDING_URL", hide_env_values = true)]
     pub embedding_url: Option<String>,
     #[arg(long, env = "PERSISTORA_EMBEDDING_MODEL")]
     pub embedding_model: Option<String>,
