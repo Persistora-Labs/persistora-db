@@ -315,7 +315,7 @@ psql_super drill-pg-b "$SCHEMA_SQL" >"$WORK/schema-restored.txt"
 diff -u "$WORK/inventory-source.txt" "$WORK/inventory-restored.txt" || die "restored rows differ from the source"
 diff -u "$WORK/schema-source.txt" "$WORK/schema-restored.txt" || die "restored schema objects differ from the source"
 NOBJ=$(wc -l <"$WORK/schema-restored.txt")
-for trg in audit_events_no_update_delete memory_versions_fact_guard memories_content_sha \
+for trg in audit_events_no_update_delete memory_versions_fact_guard memories_content_sha256 \
            memory_versions_emit_event memory_relations_emit_event memories_emit_purge_event; do
   grep -q "^trigger|[a-z_]*\.$trg|O " "$WORK/schema-restored.txt" || die "trigger $trg missing or disabled after restore"
 done

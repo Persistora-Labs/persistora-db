@@ -47,15 +47,17 @@ export COGNIVEX_ADMIN_TOKEN PERSISTORA_ADMIN_TOKEN
 PERSISTORA_ADMIN_TOKEN=$(env_value PERSISTORA_ADMIN_TOKEN); COGNIVEX_ADMIN_TOKEN=$PERSISTORA_ADMIN_TOKEN
 
 step "identity: commit, images, versions"
+wait_code "$API/ready" 200 60   # the demo before this restarts the API
 HEAD=$(git rev-parse HEAD)
 REV=$(docker image inspect persistora:local -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 SREV=$(docker image inspect persistora-studio:local -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 case "$REV" in "$HEAD"|"$HEAD-dirty") ;; *) die "server image revision label is '$REV', not $HEAD" ;; esac
 [ "$SREV" = "$REV" ] || die "Studio image revision label '$SREV' differs from the server's '$REV'"
-# Capture before grepping (with pipefail, `cmd | grep -q` can fail on SIGPIPE); the text log
-# colours field names, so strip ANSI codes.
+# Capture before grepping (with pipefail, `cmd | grep -q` can fail on SIGPIPE). Compose logs
+# JSON ("commit":"<sha>"); accept the text format too (commit=<sha>, field names coloured,
+# so strip ANSI codes).
 APILOG=$(docker compose logs --no-color persistora 2>&1 | sed -E 's/\x1b\[[0-9;]*m//g')
-grep -q "commit=$REV" <<<"$APILOG" || die "the server's startup log does not name commit $REV"
+grep -qE "commit=$REV|\"commit\":\"$REV\"" <<<"$APILOG" || die "the server's startup log does not name commit $REV"
 PG_DIGEST=$(docker image inspect "$(docker inspect -f '{{.Image}}' "$(cid postgres)")" -f '{{join .RepoDigests " "}}')
 grep -q "${PG_DIGEST##*@}" docker-compose.yml || die "running PostgreSQL image $PG_DIGEST is not the pinned digest"
 PGV=$(psql_pg "SHOW server_version"); VECV=$(psql_pg "SELECT extversion FROM pg_extension WHERE extname = 'vector'")
@@ -70,7 +72,7 @@ echo "/ready: $READY"
 pass "identity: images labelled $REV (logged at startup), PostgreSQL $PGV + pgvector $VECV (pinned digest), API ready, Studio ready through its proxy"
 
 step "roles, migrations and durability settings"
-[ "$(psql_pg "SELECT string_agg(rolname || ':' || rolsuper || rolbypassrls, ',' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('cognivex', 'cognivex_owner')")" = "cognivex:ff,cognivex_owner:ff" ] \
+[ "$(psql_pg "SELECT count(*) FROM pg_roles WHERE rolname IN ('cognivex', 'cognivex_owner') AND NOT rolsuper AND NOT rolbypassrls")" = 2 ] \
   || die "the runtime and owner roles must be NOSUPERUSER NOBYPASSRLS"
 [ "$(psql_pg "SELECT has_schema_privilege('cognivex', 'public', 'CREATE')")" = f ] || die "the runtime role can create objects"
 [ "$(psql_pg "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'cognivex_owner'")" = 0 ] \

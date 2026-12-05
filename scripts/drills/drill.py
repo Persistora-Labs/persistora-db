@@ -39,6 +39,7 @@ import signal
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -659,8 +660,13 @@ def retry(base, state_path):
     again = ok(base, "POST", "/v1/memories", s["key"], body)
     check(again["status"] == "idempotent_replay" and again["memory"]["id"] == first["memory"]["id"],
           f"retry with the same idempotency key: {again['status']}")
-    hits = ok(base, "POST", "/v1/memories/search", s["key"], {"query": o["idem"], "limit": 50})["results"]
-    same = [h for h in hits if h["memory"]["content"] == o["content"]]
+    same, cursor = [], None
+    while True:  # every live memory of the tenant, not a search (no tokenizer dependence)
+        page = ok(base, "GET", "/v1/memories?limit=100" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else ""), s["key"])
+        same += [x for x in page["memories"] if x["content"] == o["content"]]
+        cursor = page.get("next_cursor")
+        if not cursor:
+            break
     check(len(same) == 1, f"{len(same)} memories hold the retried content")
     vs = ok(base, "GET", f"/v1/memories/{first['memory']['id']}/versions", s["key"])["versions"]
     check([v["version"] for v in vs] == [1], f"retries changed the history: {[v['version'] for v in vs]}")
