@@ -808,6 +808,7 @@ jobs:
             ${{ runner.temp }}/drills/summary.txt
             ${{ runner.temp }}/drills/*.log
             ${{ runner.temp }}/drills/source.txt
+            ${{ runner.temp }}/drills/schema-source.txt
             ${{ runner.temp }}/drills/schema-status.json
           if-no-files-found: ignore
 
