@@ -240,7 +240,8 @@ async fn branch_counts(
     if !p.role.is_admin() {
         qb.push(
             " AND (bc.kind = 'add' OR EXISTS (SELECT 1 FROM memory_snapshot_items si \
-             JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+             JOIN memory_versions m ON m.tenant_id = si.tenant_id \
+               AND m.memory_id = si.memory_id AND m.version = si.version \
              JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id \
              WHERE si.tenant_id = bc.tenant_id AND si.snapshot_id = bc.snapshot_id \
              AND si.memory_id = bc.target_id AND (m.agent_id = ",
@@ -384,7 +385,8 @@ async fn readable_base(
     }
     let mut qb = QueryBuilder::<Postgres>::new(format!(
         "SELECT {VER_COLS} FROM memory_snapshot_items si \
-         JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+         JOIN memory_versions m ON m.tenant_id = si.tenant_id \
+           AND m.memory_id = si.memory_id AND m.version = si.version \
          JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id"
     ));
     push_items_base(&mut qb, p, snapshot);
@@ -759,7 +761,10 @@ impl Store {
     pub async fn delete_branch(&self, ctx: &Ctx, id: Uuid) -> Result<()> {
         let p = &ctx.principal;
         let mut tx = self.begin_scoped(p).await?;
-        open_branch(&mut tx, p, id).await?;
+        // Like every branch read and write, deleting re-opens the branch and its
+        // snapshot (AGENTS.md invariant 28): a creator who can no longer open the
+        // snapshot gets 404; a tenant admin can still delete the branch.
+        open_branch_checked(&mut tx, p, id).await?;
         let n: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM memory_branch_changes WHERE tenant_id = $1 AND branch_id = $2",
         )
@@ -1558,6 +1563,7 @@ async fn merge_create(
     snapshot(
         &mut *conn,
         id,
+        p.tenant_id,
         ChangeKind::Create,
         Some(p.agent_id),
         Some(reason),
@@ -1691,6 +1697,7 @@ async fn merge_update(
     snapshot(
         &mut *conn,
         id,
+        p.tenant_id,
         ChangeKind::Update,
         Some(p.agent_id),
         Some(reason),
@@ -1758,6 +1765,7 @@ async fn merge_delete(
     snapshot(
         &mut *conn,
         id,
+        p.tenant_id,
         ChangeKind::Delete,
         Some(p.agent_id),
         Some(reason),

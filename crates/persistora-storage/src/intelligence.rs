@@ -548,6 +548,7 @@ impl Store {
             snapshot(
                 &mut tx,
                 old_id,
+                p.tenant_id,
                 ChangeKind::Update,
                 Some(p.agent_id),
                 Some(&change_reason),

@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-05 (Phase 4 customer onboarding, branch `codex/phase4-onboarding`) · Version: **0.4.0-alpha.1**, the
+Last updated: 2026-12-05 (Phase 5 pilot readiness review, branch `codex/phase5-pilot-readiness`, PR #57) · Version: **0.4.0-alpha.1**, the
 proposed first public alpha (untagged; no release or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -8,7 +8,110 @@ This file is the single source of truth for what is done and what has been verif
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
 
+## Phase 5: pilot readiness review (2026-12-05, branch `codex/phase5-pilot-readiness`, PR #57)
+
+**Decision: GO — supervised self-hosted staging pilot**, for candidate `420ae9c`, inside
+the envelope and prerequisites of [PILOT_READINESS.md](PILOT_READINESS.md) (the full
+record: evidence matrix, security re-review, envelope, blockers, decisions, revalidation
+triggers). Not production readiness, a security certification, a release authorization
+or approval to accept customer data. Unsupervised: **no** (no independent evaluator).
+
+| Item | Verified state |
+|---|---|
+| Candidate | `420ae9c914a0d6242f3567dc84b4c82c3a4288f7` (`main`, merge of PR #56), tree `a87905edd1e977addfe7f384cef24fdfeea0ad36` |
+| CI on the candidate tree | `main` push CI [47562013971](https://github.com/Persistora-Labs/persistora-db/actions/runs/47562013971) on `420ae9c`: **21/21**. PR #56 CI [47543024933](https://github.com/Persistora-Labs/persistora-db/actions/runs/47543024933) on `c6ae0b7` (identical tree): **21/21**. Release dry run [47543025000](https://github.com/Persistora-Labs/persistora-db/actions/runs/47543025000) on `c6ae0b7`: **7/7** |
+| DB tests on the candidate (`integration`, PostgreSQL 18.7 + pgvector 0.8.7, runtime role) | **135 passed, 0 failed, 0 ignored** in 20 suites (run 47562013971); end-to-end step and OpenAPI diff passed |
+| Phase prerequisites | Phases 1, 2 and 4: records complete (below). Phase 3: CI evidence complete, record missing; reconstructed here from the candidate's drill output |
+| Open PRs before this review | None. Local tree clean; work on a new branch from `main` |
+
+### Phase 3 evidence, reconstructed from the candidate's CI
+
+Phase 3 (PR #55, `7e10414`) never wrote its acceptance matrix. These are the drill
+results on the candidate (`main` push CI 47562013971), job by job. The acceptance
+criteria are inferred from PR #55's description and the drills' checks.
+
+| Criterion | Drill line (verbatim summary) | Result |
+|---|---|---|
+| Upgrade on populated data | `upgrade v0.2 (de75741) -> 420ae9c: migrations 4 -> 13, 150 memories, histories, visibility, v0.3 features on old data` | Pass |
+| Mixed versions | `v0.2 stays ready on the new schema; its writes keep fact history` | Pass |
+| Replicas | `OCC, idempotency, supersession, disable/revoke visible across replicas` | Pass |
+| HTTPS | `trusted CA OK; no CA / wrong CA / host mismatch / plaintext rejected; full API verify over TLS` | Pass |
+| API crash | `every acknowledged write of the seeded state is intact after restart` | Pass |
+| Graceful drain | `/ready 503 with /health 200 and the API serving during the delay; a 500-item batch sent before SIGTERM committed` | Pass |
+| API-tier rollback | `v0.2 (de75741) ready on the 13-migration schema with current data, its data intact; the new binary then serves every surface unchanged` | Pass |
+| Change feed after a logical restore | `with deploy/sql/reset-event-feed.sql the pre-restore cursor gets 410 cursor_expired even after the target's transaction ids pass it` | Pass |
+| Backup and restore of every durable surface | `17 tables (4819 rows, database 16 MB), dump 0.2s as cognivex_backup (332K), restore 0.5s into a fresh cluster; rows of every table and 479 schema objects … equal; current-state API views and access rules re-verified` | Pass |
+| PostgreSQL TLS | `verify-full connects (2 TLS server connections, 0 plaintext); wrong CA, host mismatch and plaintext rejected` | Pass |
+| Compose build identity | images labelled `420ae9c…`, logged at startup; PostgreSQL 18.7 + pgvector 0.8.7 from the pinned digest | Pass |
+| Compose roles | runtime and owner NOSUPERUSER NOBYPASSRLS; runtime cannot CREATE; server connects as `cognivex`; 13 migrations by the one-shot service before the API started; `synchronous_commit` on | Pass |
+| Compose secrets | no placeholder, `.env` mode 600, no secret or key in any container log | Pass |
+| Compose API crash, PostgreSQL outage, PostgreSQL crash, graceful stop | 25 writes intact after SIGKILL; outage: `/ready` 503, `/health` 200, write refused, recovery without API restart, one idempotent retry; WAL crash recovery with 50 writes intact; exit 0 after draining | Pass |
+| Install time (cold, CI runner) | `quickstart`: ready in 265 s; `onboarding`: ready in 284 s; warm restart 9 s | Measured (conditions in QUICKSTART.md) |
+
+Not tested by Phase 3 or since: PITR, physical backups, managed snapshots, a full Compose
+recovery into a new volume, multi-node failover, disk full, network partition.
+
+### Security re-review (summary; details in PILOT_READINESS.md §4)
+
+| Finding | In the candidate | Class | Handling |
+|---|---|---|---|
+| P2-9 private-successor id | Present; violates invariant 6 on that path | B | Gate blocked pending owner decision D1; pilot restriction R1 (one trust domain per tenant) |
+| P2-13 tenant filters | Present (8 `memory_versions` references: 4 named in Phase 2, 4 joins found by the new guard) | C | **Fixed on PR #57** (`b9073e1`), static guard test |
+| P2-13 `delete_branch` | Present (invariant 28) | C | **Fixed on PR #57** (`215321d`), DB test |
+| P2-8 MCP HTTP shared budget | Present | B | R3; non-loopback bind refused by default |
+| P2-10 stream revocation | Present (re-check every 10 s) | C | Exit procedure states it |
+| Per-replica limits, Studio agent keys, runtime DB trust | Present (by design) | C in the envelope, B beyond | R2, R4, R5 |
+
+### Changes on this branch
+
+| Commit | Change | Regression evidence |
+|---|---|---|
+| `b9073e1` | `security(storage)`: explicit tenant filters on version snapshots and snapshot items | `tenant_filter_guard` (2 unit tests): **fails on the previous code** at 8 statements (run locally with the fix stashed), passes now |
+| `215321d` | `fix(branches)`: deleting a branch re-opens its snapshot | DB test `branches::deleting_a_branch_rechecks_its_snapshot` |
+| `3313a23` | `test(compose)`: `scripts/drills/compose-backup.sh` (backup role, dump, restore check with table and schema comparison, feed reset, `schema-status`, cleanup, `drill.py pilot-exit`) in the `quickstart` job; BACKUP_RESTORE.md "Compose pilot stack"; RUNBOOK §9 | The drill itself, in CI |
+| docs | PILOT_READINESS.md (new); this section; HANDOVER.md; SECURITY_MODEL.md §8 (P2-9 marked open against invariant 6) | — |
+
+Local (Windows 11, `stable-x86_64-pc-windows-gnu`, rustc 1.100.1; no PostgreSQL, no
+Docker): `cargo fmt --all -- --check` pass; `cargo clippy --workspace --all-targets -- -D
+warnings` pass; `cargo test --workspace` **195 passed, 0 failed, 136 ignored** (DB tests,
+one of them new) in 38 suites; `bash -n` and `python -m py_compile` on the drill scripts.
+No route or wire type changed, so the OpenAPI document is unchanged. DB tests and the
+Compose drill ran in CI only.
+
+CI on the PR head `3313a23` (the three commits above; run
+[47563727776](https://github.com/Persistora-Labs/persistora-db/actions/runs/47563727776),
+`pull_request`, completed 2026-12-05): **21/21 jobs success**. No other workflow ran on
+that head (no release dry run). From the job logs:
+
+- `integration`: **136 passed, 0 failed, 0 ignored** in 20 suites (135 on the
+  candidate plus the new `deleting_a_branch_rechecks_its_snapshot ... ok`).
+- `fmt / clippy / unit tests`: 195 passed, 0 failed, 136 ignored (the DB tests, which
+  ran in `integration`), including both `tenant_filter_guard` tests.
+- `quickstart`: every `compose-ops.sh` check passed on images labelled `f606811…` (CI's merge
+  of `3313a23` into `420ae9c`), then the new drill printed `ALL COMPOSE BACKUP AND EXIT CHECKS
+  PASSED`. Backup role refused writes; dump of 17 tables, 482 rows. The restore check
+  into a disposable database of the same cluster matched the counts and checksums of
+  all rows and 479 schema objects; feed reset; `schema-status` ready as the runtime
+  role; cleanup left the pilot database untouched. Revoked key and disabled agent got
+  401 at once; the last admin's DELETE and PATCH got `409 self_lockout`. Verbatim
+  lines: PILOT_READINESS.md §10.
+- Every other job passed, including the release drills, the onboarding run and Kind e2e.
+
+The docs-only commit that records this runs CI again; its run is linked from PR #57,
+not here (recording it here would change the commit again).
+
+### Evidence gaps
+
+- No independent first-time evaluator (unchanged from Phase 4). Blocks unsupervised use.
+- Support owner, customer contact and escalation path are not named anywhere
+  (administrative prerequisite P1).
+- Full Compose recovery into a new volume: documented, not executed (FT2).
+- Nothing in this review is independently evaluated.
+
 ## Phase 4: customer onboarding and usability (2026-12-05, branch `codex/phase4-onboarding`)
+
+> **Partly superseded by Phase 5 (above):** PR #56 merged as `420ae9c`, and Phase 3's
+> evidence record is reconstructed there. The text below is unchanged.
 
 **Status: technically verified by an agent-run rehearsal in CI; not validated by a human
 evaluator; the progression gate is not satisfied** (Phase 3's evidence record is
