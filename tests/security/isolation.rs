@@ -661,3 +661,112 @@ async fn runtime_role_cannot_bypass_or_alter_rls() {
         assert_eq!(code.as_deref(), Some("42501"), "expected permission denied");
     }
 }
+
+/// Phase 2 coverage gap: the operator token and agent keys are separate credentials. The
+/// operator token is not an agent key on `/v1` routes, and no agent key (not even a
+/// tenant admin's) is the operator token on `/v1/admin`.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
+async fn operator_and_agent_credentials_are_not_interchangeable() {
+    let ts = start().await;
+    let (_, admin_key) = new_tenant_with_key(&ts).await;
+    let http = reqwest::Client::new();
+
+    for (method, path, body) in [
+        ("GET", "/v1/agents/me", None),
+        ("GET", "/v1/memories", None),
+        ("POST", "/v1/memories/search", Some(json!({"query": "x"}))),
+        ("GET", "/v1/audit", None),
+        (
+            "POST",
+            "/v1/agents",
+            Some(json!({"name": "x", "role": "admin"})),
+        ),
+    ] {
+        let mut req = http
+            .request(method.parse().unwrap(), format!("{}{path}", ts.base))
+            .bearer_auth(ADMIN_TOKEN);
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let r = req.send().await.unwrap();
+        assert_eq!(r.status(), 401, "operator token on {method} {path}");
+    }
+
+    let r = http
+        .post(format!("{}/v1/admin/tenants", ts.base))
+        .bearer_auth(&admin_key)
+        .json(&json!({"name": unique("not-created")}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401, "a tenant admin's agent key on /v1/admin");
+}
+
+/// Phase 2 coverage gap: identity never comes from query parameters or headers. List
+/// endpoints reject unknown parameters (400); endpoints that ignore unknown parameters
+/// still answer only for the caller's tenant (another tenant's memory stays 404).
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
+async fn query_parameters_and_headers_never_select_identity() {
+    let ts = start().await;
+    let (a, a_key) = new_tenant_with_key(&ts).await;
+    let b = new_tenant(&ts).await;
+    let b_me = b.whoami().await.unwrap();
+    let a_me = a.whoami().await.unwrap();
+    let mut shared = mem("tenant B note");
+    shared.visibility = Some(Visibility::Tenant);
+    let mb = b.create_memory(&shared).await.unwrap().memory;
+    let ma = a.create_memory(&mem("tenant A note")).await.unwrap().memory;
+    let http = reqwest::Client::new();
+    let get = |path: String| {
+        http.get(format!("{}{path}", ts.base))
+            .bearer_auth(&a_key)
+            .header("x-tenant-id", b_me.tenant_id.to_string())
+            .header("x-agent-id", b_me.id.to_string())
+            .send()
+    };
+    let who = format!("tenant_id={}&agent_id={}", b_me.tenant_id, b_me.id);
+
+    // Unknown parameters are refused where the parameters are strict.
+    for path in ["/v1/memories", "/v1/audit", "/v1/events", "/v1/agents"] {
+        let r = get(format!("{path}?{who}")).await.unwrap();
+        assert_eq!(r.status(), 400, "{path} with identity parameters");
+    }
+    // Elsewhere they are ignored: B's memory stays invisible, A's is A's.
+    for path in [
+        format!("/v1/memories/{}", mb.id),
+        format!("/v1/memories/{}/versions", mb.id),
+        format!("/v1/memories/{}/relationships", mb.id),
+    ] {
+        let r = get(format!("{path}?{who}")).await.unwrap();
+        assert_eq!(r.status(), 404, "{path}");
+    }
+    let r = get(format!("/v1/memories/{}?{who}", ma.id)).await.unwrap();
+    assert_eq!(r.status(), 200);
+    let m: serde_json::Value = r.json().await.unwrap();
+    assert_eq!(m["tenant_id"], a_me.tenant_id.to_string());
+    assert_eq!(m["agent_id"], a_me.id.to_string());
+    let r = http
+        .delete(format!("{}/v1/memories/{}?{who}", ts.base, mb.id))
+        .bearer_auth(&a_key)
+        .header("x-tenant-id", b_me.tenant_id.to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
+    assert_eq!(b.get_memory(mb.id, None, false).await.unwrap().version, 1);
+
+    // Listing with headers only: A sees only A's tenant.
+    let r = get("/v1/memories".into()).await.unwrap();
+    assert_eq!(r.status(), 200);
+    let list: serde_json::Value = r.json().await.unwrap();
+    let ids: Vec<_> = list["memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].clone())
+        .collect();
+    assert!(ids.contains(&json!(ma.id)));
+    assert!(!ids.contains(&json!(mb.id)));
+}
