@@ -158,6 +158,8 @@ impl Store {
             ));
         }
         let mut tx = self.begin_scoped(p).await?;
+        // A governance mutation: re-check the caller under the admin lock.
+        lock_admins(&mut tx, p).await?;
         let agent = insert_agent_and_key(&mut tx, p.tenant_id, Some(p.agent_id), a, key).await?;
         audit::write(
             &mut tx,
@@ -296,6 +298,7 @@ impl Store {
         let p = &ctx.principal;
         require_admin(p, "binding identities")?;
         let mut tx = self.begin_scoped(p).await?;
+        lock_admins(&mut tx, p).await?;
         lock_agent(&mut tx, p, agent_id).await?;
         let row = sqlx::query(sql!(
             "INSERT INTO agent_identities (id, tenant_id, agent_id, issuer, subject, created_by) \
@@ -357,6 +360,7 @@ impl Store {
         let p = &ctx.principal;
         require_admin(p, "revoking identities")?;
         let mut tx = self.begin_scoped(p).await?;
+        lock_admins(&mut tx, p).await?;
         lock_agent(&mut tx, p, agent_id).await?;
         let row = sqlx::query(sql!(
             "UPDATE agent_identities SET revoked_at = COALESCE(revoked_at, clock_timestamp()) \
@@ -417,7 +421,9 @@ async fn lock_agent(conn: &mut sqlx::PgConnection, p: &Principal, id: Uuid) -> R
 /// Lock the tenant's enabled admins, in id order so that concurrent governance
 /// transactions serialize without deadlocks, and check that the caller is still one of
 /// them. A request authenticated just before its agent was disabled or demoted thus
-/// cannot complete a governance change afterwards.
+/// cannot complete a governance change afterwards. Every governance mutation (agent
+/// create/update, key rotate/revoke, identity bind/revoke) calls this first, before
+/// locking any target agent.
 async fn lock_admins(conn: &mut sqlx::PgConnection, p: &Principal) -> Result<()> {
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM agents WHERE tenant_id = $1 AND role = $2 AND NOT disabled          ORDER BY id FOR UPDATE",
@@ -621,6 +627,7 @@ impl Store {
         let p = &ctx.principal;
         require_admin(p, "rotating API keys")?;
         let mut tx = self.begin_scoped(p).await?;
+        lock_admins(&mut tx, p).await?;
         // Row lock on the agent serializes concurrent rotations of the same agent.
         lock_agent(&mut tx, p, agent_id).await?;
         let mut revoked = 0u32;

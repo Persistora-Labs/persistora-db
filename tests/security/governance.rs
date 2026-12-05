@@ -676,3 +676,138 @@ async fn metrics_can_be_moved_off_the_api_listener() {
     assert_eq!(r.status(), 404, "API is not served on the metrics listener");
     task.abort();
 }
+
+/// Every governance mutation re-checks its caller under the admin lock
+/// (SECURITY_MODEL.md §2): a request that authenticated as an admin just before that
+/// admin was disabled or demoted completes nothing afterwards. Phase 2 regression:
+/// creating agents, rotating keys and binding or revoking identities used to check only
+/// the role captured at authentication, so a disabled admin's in-flight request could
+/// still mint an admin agent or take over another admin's keys.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
+async fn governance_mutations_recheck_a_caller_disabled_or_demoted_after_authentication() {
+    use persistora_auth::{ApiKey, hash_key};
+    use persistora_storage::{Ctx, NewAgent, StoreError};
+
+    let ts = start().await;
+    let (a, a_key) = new_tenant_with_key(&ts).await;
+    let a_id = a.whoami().await.unwrap().id;
+    let (b_id, b_key, _) = agent_with_key(&ts, &a, Role::Admin).await;
+    let (c_id, c_key, _) = agent_with_key(&ts, &a, Role::Admin).await;
+    let (w_id, _, _) = agent_with_key(&ts, &a, Role::Writer).await;
+    // The principals the middleware resolved for requests that were already in flight.
+    let principal = |key: String| {
+        let store = ts.store.clone();
+        async move {
+            Ctx {
+                principal: store
+                    .principal_for_key_hash(&hash_key(&key))
+                    .await
+                    .unwrap()
+                    .expect("active key"),
+                request_id: None,
+            }
+        }
+    };
+    let (a_ctx, b_ctx, c_ctx) = (
+        principal(a_key.clone()).await,
+        principal(b_key).await,
+        principal(c_key).await,
+    );
+    let issuer = "https://issuer.invalid";
+    let binding = ts
+        .store
+        .create_agent_identity(&a_ctx, w_id, issuer, &unique("subject"))
+        .await
+        .unwrap();
+    let a_key_id = a.list_api_keys(a_id).await.unwrap().keys[0].id;
+
+    // A disables B and demotes C; both still hold a principal from before the change.
+    a.update_agent(
+        b_id,
+        &UpdateAgentRequest {
+            disabled: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    a.update_agent(
+        c_id,
+        &UpdateAgentRequest {
+            role: Some(Role::Writer),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    fn refused<T: std::fmt::Debug>(what: &str, r: Result<T, StoreError>) {
+        assert!(
+            matches!(r, Err(StoreError::Forbidden(_))),
+            "{what} must be refused for a stale admin, got {r:?}"
+        );
+    }
+    for ctx in [&b_ctx, &c_ctx] {
+        let new_agent = NewAgent {
+            name: unique("minted"),
+            role: Role::Admin,
+            rate_limit_per_minute: None,
+            query_timeout_ms: None,
+        };
+        let key = ApiKey::generate().unwrap();
+        refused(
+            "create_agent",
+            ts.store.create_agent(ctx, &new_agent, &key).await,
+        );
+        let key = ApiKey::generate().unwrap();
+        refused(
+            "rotate_api_key",
+            ts.store.rotate_api_key(ctx, a_id, &key, true).await,
+        );
+        refused(
+            "create_agent_identity",
+            ts.store
+                .create_agent_identity(ctx, w_id, issuer, &unique("subject"))
+                .await,
+        );
+        refused(
+            "revoke_agent_identity",
+            ts.store.revoke_agent_identity(ctx, w_id, binding.id).await,
+        );
+        let patch = UpdateAgentRequest {
+            rate_limit_per_minute: Some(1),
+            ..Default::default()
+        };
+        refused(
+            "update_agent",
+            ts.store.update_agent(ctx, a_id, &patch).await,
+        );
+        refused(
+            "revoke_api_key",
+            ts.store.revoke_api_key(ctx, a_id, a_key_id).await,
+        );
+    }
+
+    // Nothing changed: A's only key still works, no agent was minted, the binding is
+    // active, and no governance success was recorded for B or C.
+    assert_eq!(client(&ts, &a_key).whoami().await.unwrap().id, a_id);
+    let keys = a.list_api_keys(a_id).await.unwrap().keys;
+    assert_eq!(keys.len(), 1);
+    assert!(keys[0].revoked_at.is_none());
+    assert_eq!(a.list_agents(None, None).await.unwrap().agents.len(), 4);
+    let identities = a.list_agent_identities(w_id).await.unwrap().identities;
+    assert_eq!(identities.len(), 1);
+    assert!(identities[0].revoked_at.is_none());
+    let me = a.get_agent(a_id).await.unwrap();
+    assert_ne!(me.rate_limit_per_minute, 1);
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE agent_id = ANY($1) AND outcome = 'success' \
+         AND action LIKE 'agent.%'",
+    )
+    .bind(vec![b_id, c_id])
+    .fetch_one(ts.store.pool())
+    .await
+    .unwrap();
+    assert_eq!(recorded, 0);
+}
