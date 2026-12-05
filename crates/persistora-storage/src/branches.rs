@@ -761,7 +761,10 @@ impl Store {
     pub async fn delete_branch(&self, ctx: &Ctx, id: Uuid) -> Result<()> {
         let p = &ctx.principal;
         let mut tx = self.begin_scoped(p).await?;
-        open_branch(&mut tx, p, id).await?;
+        // Like every branch read and write, deleting re-opens the branch and its
+        // snapshot (AGENTS.md invariant 28): a creator who can no longer open the
+        // snapshot gets 404; a tenant admin can still delete the branch.
+        open_branch_checked(&mut tx, p, id).await?;
         let n: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM memory_branch_changes WHERE tenant_id = $1 AND branch_id = $2",
         )
