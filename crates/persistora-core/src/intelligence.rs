@@ -11,7 +11,7 @@ use crate::api::{
 };
 use crate::model::{Fact, Memory, Principal, RelationType};
 use crate::ranking::ScoreBreakdown;
-use crate::segmentation::{merge_spans, slice_chars};
+use crate::segmentation::slice_chars;
 use crate::validation::normalize_content;
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -383,6 +383,28 @@ fn frame(opts: &PackOptions, valid_at: DateTime<Utc>) -> (String, Option<String>
     }
 }
 
+/// Tokens `pack` reserves for the frame: the opening and closing lines and, for
+/// messages, the system notice and the per-message overhead.
+fn frame_tokens(opts: &PackOptions, valid_at: DateTime<Utc>) -> u32 {
+    let est = |s: &str| opts.estimator.estimate(s);
+    let (open, close) = frame(opts, valid_at);
+    // +1 for the newline after the opening line.
+    let mut used = est(&open) + 1 + close.as_deref().map_or(0, est);
+    if opts.format == ContextFormat::Messages {
+        used += est(UNTRUSTED_NOTICE) + 2 * MESSAGE_OVERHEAD_TOKENS;
+    }
+    used
+}
+
+/// One item as rendered in `opts.format` at position `n`, with the JSON separator.
+fn item_line(m: &Memory, opts: &PackOptions, n: &str) -> String {
+    let mut line = render_item(m, opts.format, n);
+    if matches!(opts.format, ContextFormat::Json | ContextFormat::Messages) {
+        line.push(','); // separator; dropped from the last item (never more tokens)
+    }
+    line
+}
+
 fn explain(rank: usize, c: &PackCandidate) -> String {
     let b = &c.breakdown;
     let mut parts = vec![format!("rank {rank}")];
@@ -609,21 +631,12 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
     let (open, close) = frame(&opts, valid_at);
     // +1 for each newline. The closing line and, for messages, the system notice and
     // per-message overhead are reserved up front.
-    let mut used = est(&open) + 1 + close.as_deref().map_or(0, est);
-    if opts.format == ContextFormat::Messages {
-        used += est(UNTRUSTED_NOTICE) + 2 * MESSAGE_OVERHEAD_TOKENS;
-    }
+    let mut used = frame_tokens(&opts, valid_at);
     let json_like = matches!(opts.format, ContextFormat::Json | ContextFormat::Messages);
     // Compact lines carry their final position, unknown before selection: budget with the
     // widest possible number (the final line is never longer).
     let widest = "0".repeat(candidates.len().max(1).to_string().len());
-    let line_of = |m: &Memory, n: &str| {
-        let mut line = render_item(m, opts.format, n);
-        if json_like {
-            line.push(','); // separator; dropped from the last item (never more tokens)
-        }
-        line
-    };
+    let line_of = |m: &Memory, n: &str| item_line(m, &opts, n);
     let tokens: Vec<u32> = candidates
         .iter()
         .map(|c| est(&line_of(&c.memory, &widest)) + 1)
@@ -719,54 +732,107 @@ pub fn pack(candidates: &[PackCandidate], valid_at: DateTime<Utc>, opts: PackOpt
     }
 }
 
-/// Context candidates from segment-granularity hits (ranked best first): for each
-/// memory, the retrieved segments' spans are merged where they overlap or touch, and
-/// each merged span becomes one excerpt candidate whose `memory.content` is that span of
-/// the memory's current content. Overlapping segment text therefore appears once, and an
-/// excerpt is never cut inside a segment. Relevance and breakdown are those of the best
-/// segment in the excerpt; excerpts are ordered by their best segment's rank (ties:
-/// memory, then offset). Deterministic.
-/// A retrieved segment span: (start, end, rank of its hit, segment id).
-type SegSpan = (usize, usize, usize, Uuid);
+/// A segment span: (start, end, segment id).
+type SegSpan = (usize, usize, Uuid);
 
-pub fn segment_excerpts(hits: &[SearchHit]) -> Vec<(PackCandidate, ContextExcerpt)> {
-    // memory id -> (memory, [(start, end, rank, segment id)])
-    let mut by_memory: BTreeMap<Uuid, (&Memory, Vec<SegSpan>)> = BTreeMap::new();
+/// An excerpt being built: a span of one memory, the rank of its best hit and the
+/// segments it merges.
+struct Excerpt {
+    start: usize,
+    end: usize,
+    best: usize,
+    members: Vec<SegSpan>,
+}
+
+/// Context candidates from segment-granularity hits (ranked best first). Each memory's
+/// retrieved segments are merged where they overlap or touch, and each merged span
+/// becomes one excerpt candidate whose `memory.content` is that span of the memory's
+/// current content. Overlapping segment text therefore appears once, and an excerpt is
+/// never cut inside a segment.
+///
+/// Segments are merged best first, and a segment joins an excerpt only while the merged
+/// excerpt would still fit an otherwise empty context of `opts` (frame included).
+/// Otherwise the segment is dropped if it overlaps that excerpt (its text would repeat)
+/// and kept as an excerpt of its own if it only touches it. Without this bound, a long
+/// memory whose segments are all retrieved became one excerpt as long as the memory,
+/// which no budget smaller than the memory can hold, so segment context returned no
+/// evidence from it. When every merge fits, the result is the plain merge of all spans.
+///
+/// Relevance and breakdown are those of the best segment in the excerpt; excerpts are
+/// ordered by their best segment's rank (ties: memory, then offset). Deterministic.
+pub fn segment_excerpts(
+    hits: &[SearchHit],
+    valid_at: DateTime<Utc>,
+    opts: &PackOptions,
+) -> Vec<(PackCandidate, ContextExcerpt)> {
+    let room = opts.max_tokens.saturating_sub(frame_tokens(opts, valid_at));
+    // As in `pack`: compact lines are budgeted with the widest position number.
+    let widest = "0".repeat(hits.len().max(1).to_string().len());
+    let fits_alone = |m: &Memory, start: usize, end: usize| {
+        let mut x = m.clone();
+        x.content = slice_chars(&m.content, start, end);
+        // `pack` charges the line plus its newline: estimate + 1 <= room.
+        opts.estimator.estimate(&item_line(&x, opts, &widest)) < room
+    };
+    // memory id -> (memory, excerpts)
+    let mut by_memory: BTreeMap<Uuid, (&Memory, Vec<Excerpt>)> = BTreeMap::new();
     for (rank, h) in hits.iter().enumerate() {
-        if let Some(g) = &h.segment {
-            by_memory
-                .entry(h.memory.id)
-                .or_insert_with(|| (&h.memory, Vec::new()))
-                .1
-                .push((g.start_char as usize, g.end_char as usize, rank, g.id));
+        let Some(g) = &h.segment else { continue };
+        let (s, e) = (g.start_char as usize, g.end_char as usize);
+        if e <= s {
+            continue;
+        }
+        let (m, excerpts) = by_memory
+            .entry(h.memory.id)
+            .or_insert_with(|| (&h.memory, Vec::new()));
+        // Excerpts this segment overlaps or touches.
+        let (near, far): (Vec<Excerpt>, Vec<Excerpt>) = std::mem::take(excerpts)
+            .into_iter()
+            .partition(|x| x.start <= e && s <= x.end);
+        *excerpts = far;
+        let start = near.iter().map(|x| x.start).fold(s, usize::min);
+        let end = near.iter().map(|x| x.end).fold(e, usize::max);
+        if near.is_empty() || fits_alone(m, start, end) {
+            let mut members: Vec<SegSpan> = near.iter().flat_map(|x| x.members.clone()).collect();
+            members.push((s, e, g.id));
+            excerpts.push(Excerpt {
+                start,
+                end,
+                best: near.iter().map(|x| x.best).fold(rank, usize::min),
+                members,
+            });
+        } else {
+            let overlaps = near.iter().any(|x| x.start < e && s < x.end);
+            excerpts.extend(near);
+            if !overlaps {
+                excerpts.push(Excerpt {
+                    start: s,
+                    end: e,
+                    best: rank,
+                    members: vec![(s, e, g.id)],
+                });
+            }
         }
     }
     let mut out: Vec<(usize, PackCandidate, ContextExcerpt)> = Vec::new();
-    for (m, segs) in by_memory.values() {
-        let spans: Vec<(usize, usize)> = segs.iter().map(|s| (s.0, s.1)).collect();
-        for (start, end) in merge_spans(&spans) {
-            let mut members: Vec<&(usize, usize, usize, Uuid)> =
-                segs.iter().filter(|s| s.0 >= start && s.1 <= end).collect();
-            members.sort_by_key(|s| (s.0, s.1, s.3));
-            let best = members
-                .iter()
-                .min_by_key(|s| s.2)
-                .map(|s| s.2)
-                .expect("a merged span has members");
-            let hit = &hits[best];
+    for (m, excerpts) in by_memory.values() {
+        for x in excerpts {
+            let mut members = x.members.clone();
+            members.sort_by_key(|s| (s.0, s.1, s.2));
+            let hit = &hits[x.best];
             let mut memory = (*m).clone();
-            memory.content = slice_chars(&m.content, start, end);
+            memory.content = slice_chars(&m.content, x.start, x.end);
             out.push((
-                best,
+                x.best,
                 PackCandidate {
                     memory,
                     relevance: hit.score,
                     breakdown: hit.breakdown,
                 },
                 ContextExcerpt {
-                    start_char: start as u32,
-                    end_char: end as u32,
-                    segment_ids: members.iter().map(|s| s.3).collect(),
+                    start_char: x.start as u32,
+                    end_char: x.end as u32,
+                    segment_ids: members.iter().map(|s| s.2).collect(),
                 },
             ));
         }
@@ -991,7 +1057,8 @@ mod tests {
             seg_hit(&a, 12, 15, 0.6),
             seg_hit(&a, 17, 20, 0.5),
         ];
-        let ex = segment_excerpts(&hits);
+        let opts = PackOptions::new(4000, true, false);
+        let ex = segment_excerpts(&hits, t(2), &opts);
         let got: Vec<(String, f64, u32, u32, usize)> = ex
             .iter()
             .map(|(c, e)| {
@@ -1018,7 +1085,7 @@ mod tests {
         // Segment ids are in offset order.
         assert_eq!(ex[0].1.segment_ids[0], hits[2].segment.as_ref().unwrap().id);
         // Deterministic and order-independent of input permutations with equal ranks.
-        assert_eq!(segment_excerpts(&hits).len(), 3);
+        assert_eq!(segment_excerpts(&hits, t(2), &opts).len(), 3);
         // Packing excerpts never duplicates overlapping text.
         let cands: Vec<PackCandidate> = ex.into_iter().map(|(c, _)| c).collect();
         let packed = pack(&cands, t(2), PackOptions::new(4000, true, false));
@@ -1033,6 +1100,123 @@ mod tests {
         }
         // Two excerpts of the same memory with a fact count once in conflicts.
         assert!(packed.conflicts.is_empty());
+    }
+
+    /// A memory far larger than the budget, all of whose segments are retrieved (the
+    /// vector channel ranks every segment of a small tenant), the evidence segment best.
+    fn long_memory_hits() -> (Memory, Vec<SearchHit>) {
+        let chunk = |i: usize| {
+            let s = if i == 7 {
+                "Note 07: the renewal deadline is the last business day of March.".to_string()
+            } else {
+                format!("Note {i:02}: routine account activity was reviewed.")
+            };
+            format!("{s:<100}")
+        };
+        let content: String = (0..20).map(chunk).collect();
+        let m = mem(&content, None, t(1), 1.0);
+        let mut hits = vec![seg_hit(&m, 700, 800, 0.9)];
+        for i in (0..20).filter(|&i| i != 7) {
+            let start = (i * 100) as u32;
+            hits.push(seg_hit(&m, start, start + 100, 0.5 - i as f64 * 0.01));
+        }
+        (m, hits)
+    }
+
+    #[test]
+    fn segment_context_of_a_memory_larger_than_the_budget_keeps_its_best_segments() {
+        let (m, hits) = long_memory_hits();
+        assert!(
+            estimate_tokens(&m.content) > 400,
+            "the memory must exceed the budget"
+        );
+        let opts = PackOptions::new(200, true, false);
+        let ex = segment_excerpts(&hits, t(2), &opts);
+        let cands: Vec<PackCandidate> = ex.iter().map(|(c, _)| c.clone()).collect();
+        let packed = pack(&cands, t(2), opts);
+        assert!(packed.estimated_tokens <= 200);
+        assert!(
+            !packed.items.is_empty(),
+            "no evidence: the retrieved segments were merged into one excerpt larger than \
+             the whole budget ({:?})",
+            packed.omitted
+        );
+        // The best segment leads, with its neighbours merged while the excerpt fits.
+        assert!(packed.items[0].content.contains("renewal deadline"));
+        assert_eq!(packed.items[0].rank, 1);
+        // Excerpts are disjoint spans of the memory, never cut inside a segment, and
+        // their text is the memory's text at their offsets.
+        let mut spans: Vec<(u32, u32)> =
+            ex.iter().map(|(_, e)| (e.start_char, e.end_char)).collect();
+        spans.sort_unstable();
+        assert!(spans.windows(2).all(|w| w[0].1 <= w[1].0), "{spans:?}");
+        for (c, e) in &ex {
+            assert_eq!((e.start_char % 100, e.end_char % 100), (0, 0));
+            assert_eq!(
+                c.memory.content,
+                slice_chars(&m.content, e.start_char as usize, e.end_char as usize)
+            );
+            assert_eq!(c.memory.id, m.id);
+        }
+        // Every excerpt fits the budget on its own; together they cover every segment.
+        for (c, _) in &ex {
+            let alone = pack(std::slice::from_ref(c), t(2), opts);
+            assert_eq!(alone.items.len(), 1, "an excerpt larger than the budget");
+        }
+        let covered: u32 = spans.iter().map(|(s, e)| e - s).sum();
+        assert_eq!(covered as usize, m.content.chars().count());
+        // Same input, same output.
+        let again: Vec<(u32, u32)> = segment_excerpts(&hits, t(2), &opts)
+            .iter()
+            .map(|(_, e)| (e.start_char, e.end_char))
+            .collect();
+        let first: Vec<(u32, u32)> = ex.iter().map(|(_, e)| (e.start_char, e.end_char)).collect();
+        assert_eq!(again, first);
+    }
+
+    #[test]
+    fn segment_excerpts_drop_overlapping_segments_that_cannot_merge() {
+        // Overlapping segments (overlap configured) over ten 50-character parts.
+        let content: String = (0..10)
+            .map(|i| format!("{:<50}", format!("Part {i}.")))
+            .collect();
+        let m = mem(&content, None, t(1), 1.0);
+        let hits = vec![
+            seg_hit(&m, 0, 150, 0.9),
+            seg_hit(&m, 100, 250, 0.8),
+            seg_hit(&m, 200, 350, 0.7),
+            seg_hit(&m, 300, 450, 0.6),
+        ];
+        // A 120-token budget holds one 150-character excerpt, not a 250-character one.
+        // [100,250) overlaps [0,150) and cannot grow it: dropped. [200,350) is separate.
+        // [300,450) overlaps [200,350) and cannot grow it: dropped.
+        let opts = PackOptions::new(120, true, false);
+        let ex = segment_excerpts(&hits, t(2), &opts);
+        let got: Vec<(u32, u32, usize)> = ex
+            .iter()
+            .map(|(_, e)| (e.start_char, e.end_char, e.segment_ids.len()))
+            .collect();
+        assert_eq!(got, vec![(0, 150, 1), (200, 350, 1)]);
+        let wider = |end: usize| {
+            let mut c = ex[0].0.clone();
+            c.memory.content = slice_chars(&m.content, 0, end);
+            pack(&[c], t(2), opts).items.len()
+        };
+        assert_eq!(
+            (wider(150), wider(250)),
+            (1, 0),
+            "the budget premise changed"
+        );
+        // No text appears twice.
+        let text: String = ex.iter().map(|(c, _)| c.memory.content.as_str()).collect();
+        for i in 0..10 {
+            assert!(text.matches(&format!("Part {i}.")).count() <= 1, "{text}");
+        }
+        // With room for everything, the same hits give the plain merge.
+        let ex = segment_excerpts(&hits, t(2), &PackOptions::new(4000, true, false));
+        assert_eq!(ex.len(), 1);
+        assert_eq!((ex[0].1.start_char, ex[0].1.end_char), (0, 450));
+        assert_eq!(ex[0].1.segment_ids.len(), 4);
     }
 
     fn proposal(v: &str, from: DateTime<Utc>, conf: f32) -> Proposal {

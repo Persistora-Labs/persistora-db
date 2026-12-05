@@ -55,6 +55,10 @@ histories) needs retrieval at turn level. The invariants still apply:
    - Context compilation with `granularity: "segment"` merges the retrieved spans of
      each memory that overlap or touch into excerpts. Overlapping text appears once.
      `items[].excerpt` gives the offsets and segment ids.
+   - Amendment (2026-12-05, Phase 1): spans are merged best first and only while the
+     excerpt would fit `max_tokens` on its own; otherwise an overlapping span is dropped
+     and a touching one stays a separate excerpt. Before, a long memory whose segments
+     were all retrieved became one excerpt as long as the memory and was always omitted.
    - This is the single documented exception to "whole memories only": an excerpt is
      a contiguous span of the current content made of whole segments.
 6. **No mandatory model.** Segment embeddings come from the server's provider. Without
