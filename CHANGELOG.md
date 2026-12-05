@@ -3,6 +3,31 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 1 core correctness (PR #52, merged 2026-12-05)
+
+### Fixed
+- **Readiness refuses pgvector older than 0.8.0 (D4).** Before, `/ready` returned 200
+  and `schema-status` reported ready on pgvector 0.7.4 while approximate and adaptive
+  vector search failed with HTTP 500 (`hnsw.iterative_scan` was added in pgvector
+  0.8.0). The server now reads the installed extension version (parsed numerically) and
+  confirms the loaded library defines `hnsw.iterative_scan`. `/ready` returns 503 until
+  it does. `schema-status` reports a `pgvector` object (`status`, `version`, `minimum`,
+  `remedy`) and exits 1, so the Helm migration-wait init container names the cause.
+  `migrate` and `serve` log the remedy (`ALTER EXTENSION vector UPDATE;`). New gauge
+  `persistora_pgvector_supported`; `persistora_schema_ready` is unchanged (schema only).
+  No migration added or changed.
+- **Segment context keeps evidence from a memory longer than the budget.** With
+  `granularity: "segment"`, a long memory whose segments were all retrieved became one
+  excerpt as long as the memory, which was always omitted. Spans now merge best first
+  and only while the excerpt fits `max_tokens` on its own. When every merge fits, the
+  output is unchanged.
+
+### Added
+- `scripts/drills/pgvector-compat.sh` and the CI job `pgvector compatibility (0.7.4
+  refused, 0.8.0 ready)`.
+- `tests/workflow/customer_conflict.rs`: the Phase 1 acceptance workflow (two agents,
+  a structured conflict, operator resolution, history, audit, restart) as one DB test.
+
 ## [0.4.0-alpha.1] — Unreleased (proposed first public alpha; not tagged)
 
 The first public alpha of Persistora DB, released from `main` (release path B,

@@ -1,12 +1,95 @@
 # Development Status
 
-Last updated: 2026-12-04 (after the repository transfer) · Version: **0.4.0-alpha.1**, the
+Last updated: 2026-12-05 (Phase 1 core correctness, PR #52 merged) · Version: **0.4.0-alpha.1**, the
 proposed first public alpha (untagged; no release or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
+
+## Phase 1: core product correctness (2026-12-05, PR #52, merged as `2606901`)
+
+Scope: one bounded workflow on the supported stack (two agents record conflicting
+structured facts about one synthetic customer; the tenant operator resolves the
+conflict), plus readiness on an unsupported pgvector (D4). This is the verified
+correctness of that workflow only, **not** a production-readiness claim. Base: `main` at
+`65b3e12`. PR: [#52](https://github.com/Persistora-Labs/persistora-db/pull/52), merged by the
+maintainer at 05:50Z as `2606901`, whose tree is identical to `04abcfe`'s.
+
+| Item | Verified state |
+|---|---|
+| Code commits tested | `76a0272` (tree `b6b35c2`): `cdea369` D4 fix, `b2f87b9` segment-context fix, `76a0272` workflow test, on top of `952d3d8` (drill); then `04abcfe8646398de5008a09e9dbe8ae0d5b2796b` (tree `206dd0c5728ad2be23e4b3f0113a135b9f93b363`) = `76a0272` + `04abcfe` (workflow test fix) |
+| D4 before the fix | CI [47482551697](https://github.com/Persistora-Labs/persistora-db/actions/runs/47482551697) on `952d3d8` (drill added, server unchanged): pgvector 0.7.4 → `migrate` exit 0, `schema-status` exit 0 with `"ready": true`, `/ready` **200**, approximate search **`[500, 500, 500]`**; 0.8.0 → `/ready` 200, search `[200, 200, 200]`. The drill job failed with 13 unmet expectations, as intended; the other 19 jobs passed |
+| D4 after the fix | CI [47484768988](https://github.com/Persistora-Labs/persistora-db/actions/runs/47484768988) on `76a0272`, job `pgvector compatibility`: **passed** (26 expectations). pgvector 0.7.4 → `migrate` exit 0 and logs the remedy, `schema-status` **exit 1** with `"ready": false` and `pgvector.status: "unsupported"`, `/health` 200, `/ready` **503**, approximate search still `[500, 500, 500]` (the failure readiness now reports); 0.8.0 → `schema-status` exit 0, `/ready` 200, search `[200, 200, 200]`; no password or token in any output. Passed again in run [47485036628](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485036628) on `04abcfe`. |
+| Segment-context defect | `segment_context_of_a_memory_larger_than_the_budget_keeps_its_best_segments` failed on the unchanged code (the memory's only item omitted, `estimated_tokens: 512` at `max_tokens: 200`) and passes after `b2f87b9` |
+| DB tests (CI `integration`, PostgreSQL 18 + pgvector 0.8.7, runtime role, no superuser) | Run [47484768988](https://github.com/Persistora-Labs/persistora-db/actions/runs/47484768988) on `76a0272`: 130 passed, **1 failed** in 20 suites. The failure was in the new workflow test (step 19 took B's refused `memory.supersede` audit row, outcome `denied`, instead of the successful one): a test bug, fixed in `04abcfe` without loosening it (exactly one successful supersede event, on m1, with `superseded_by`, `version` 3, `validity_ended`). Steps 1–18 and the per-memory audit and version counts had passed. Run [47485036628](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485036628) on `04abcfe`: **131 passed, 0 failed, 0 ignored**, including `workflow::two_agents_conflict_operator_resolves_and_history_audit_and_restart_hold`; the job's end-to-end step (demo across restart, CLI, MCP, Python SDK live) and the OpenAPI diff passed. |
+| Full CI on `04abcfe` | CI [47485036628](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485036628): **20/20 jobs success** (fmt/clippy/unit, integration + e2e + OpenAPI diff, pgvector compatibility, release readiness drills, Kind e2e, quickstart, images and scans, SDKs, Studio, benchmarks and evaluations smoke). Release dry run [47485036414](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485036414): **7/7 success** (including Kind e2e of the packaged chart) |
+| `main` after the merge | `2606901` (tree identical to `04abcfe`): push CI [47485889056](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485889056) **20/20 jobs success** |
+| Local (Windows 11, `stable-x86_64-pc-windows-gnu`, rustc 1.100.1, Python 3.12.10, Node 26.13.0; no PostgreSQL) | `cargo fmt --all -- --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` **191 passed, 0 failed, 131 ignored** (DB tests) in 38 suites; `python -m unittest discover -s sdk/python/tests` pass; TypeScript SDK lint, typecheck, 39 unit tests and `check:generated` pass; Studio lint, typecheck, 16 tests, build and bundle check pass; `cargo run -p persistora-server -- openapi` regenerated (only the `/ready` summary changed) and `src/generated/openapi.ts` regenerated. Local PostgreSQL was **unavailable** (none on this machine; installing one was not permitted in this session), so DB tests, the workflow test and the drill ran in CI only |
+
+### Acceptance matrix
+
+Evidence is the test that proves the criterion; `workflow §n` is step n of
+`tests/workflow/customer_conflict.rs` (one sequential DB test, synthetic data). Existing
+tests were reused where they already prove a criterion; the workflow test adds the
+end-to-end path and the two gaps (16, 17).
+
+| # | Criterion | Evidence | Result on `04abcfe` (CI run 47485036628) |
+|---|---|---|---|
+| 1 | A supported installation reaches readiness; pgvector < 0.8.0 does not | `integration::health_ready_metrics_openapi` (pgvector status, `Store::ready`, `persistora_schema_ready 1`, `persistora_pgvector_supported 1`); drill `pgvector-compat.sh` (0.7.4 → 503 + remedy, 0.8.0 → 200); workflow §1 | **pass** |
+| 2 | Agent A records a structured fact | workflow §2; `intelligence::conflicts_are_detected_on_structured_facts_only` | **pass** |
+| 3 | Agent B retrieves the shared fact | workflow §3; `security::role_and_visibility_enforcement` | **pass** |
+| 4 | B's conflicting value is detected on the structured fact; context reports it unresolved | workflow §4; `intelligence::conflicts_are_detected_on_structured_facts_only`, `conflict_detection_never_reveals_unreadable_memories` | **pass** |
+| 5 | Free text is never compared as proof (400 without a fact; a contradicting free-text memory stays context, no conflict) | workflow §5, §9; MEMORY_INTELLIGENCE.md §6 | **pass** |
+| 6 | The operator resolves through supersession in one transaction (version, `supersedes` edge, audit) | workflow §6; `intelligence::supersession_is_transactional_and_preserves_history` | **pass** |
+| 7 | Only the owner or an admin modifies: readable-but-not-modifiable 403, unreadable 404 | workflow §7; `intelligence::only_authorized_agents_can_supersede` | **pass** |
+| 8 | Current retrieval at valid time "now" returns only the resolved value | workflow §8; `intelligence::supersession_is_transactional_and_preserves_history` | **pass** |
+| 9 | Compiled context holds the resolved state, no conflict, superseded memory not a candidate | workflow §9; `intelligence::context_compilation_is_authorized_current_and_within_budget` | **pass** |
+| 10 | History keeps the earlier state (valid time, version list with actor and reason, transaction time) | workflow §10; `intelligence::supersession_is_transactional_and_preserves_history` | **pass** |
+| 11 | History never restores revoked visibility | workflow §11; `security::making_a_memory_private_revokes_historical_access`, `history_does_not_disclose_versions_recorded_while_private`; `regression::visibility_round_trip_controls_every_historical_read_path` | **pass** |
+| 12 | A private memory stays private to its owner (and admin) | workflow §12; `security::role_and_visibility_enforcement` | **pass** |
+| 13 | Another tenant sees nothing (404) | workflow §7/§13; `regression::cross_tenant_history_is_unreachable` | **pass** |
+| 14 | A stale `expected_version` is refused (409 `version_conflict`) and writes nothing | workflow §14; `intelligence::supersession_rejects_self_cycles_competitors_and_stale_versions` | **pass** |
+| 15 | Replays and retries are idempotent (same memory; supersede retry `already_applied`, no new rows) | workflow §2, §6, §20; `integration::idempotency_and_dedup`; `correctness::concurrent_idempotent_creates_yield_exactly_one_memory` | **pass** |
+| 16 | A memory longer than the budget is omitted with `token_budget`, never truncated | **gap before Phase 1** (core unit test `packing_respects_the_budget_and_never_truncates_content` only): workflow §16 | **pass** |
+| 17 | Segment context returns the evidence within the same approximate budget | **gap and defect**: new core unit tests `segment_context_of_a_memory_larger_than_the_budget_keeps_its_best_segments`, `segment_excerpts_drop_overlapping_segments_that_cannot_merge` (local: pass); workflow §16–17 | **pass** |
+| 18 | Content is data in every format (no forged lines, delimiter or system role) | workflow §18; `intelligence::context_formats_keep_memory_content_as_data`, `context_framing_holds_in_every_format_against_forged_structure` | **pass** |
+| 19 | Every mutation writes exactly one version and one content-free audit event; replays, retries and refusals write neither | workflow §19; `integration::audit_log_records_writes_without_content` | **pass** |
+| 20 | Committed state survives a server restart | workflow §20; `integration::state_persists_across_server_restart` | **pass** |
+
+### Defects fixed
+
+- **D4 (P2): unsupported pgvector passed readiness.** `persistora-storage::pgvector_compat`
+  reads `pg_extension.extversion` (bound SQL), parses `MAJOR.MINOR[.PATCH]` numerically
+  (ASCII digits, `u32`, fail closed; never a string comparison), and for a supported
+  version checks `pg_settings` for `hnsw.iterative_scan` after a `vector` literal loads
+  the library. `/ready` requires schema **and** pgvector; `schema-status` adds a
+  `pgvector` object and exits 1; `migrate`/`serve` log the remedy (versions only, no
+  connection details); new gauge `persistora_pgvector_supported`. Migrations, checksums,
+  the superuser refusal and `PERSISTORA_AUTO_MIGRATE` semantics are unchanged. Unit
+  tests: 9 in `pgvector_compat.rs`.
+- **Segment context dropped all evidence of a memory longer than the budget.** Spans
+  merge best first, only while the excerpt fits `max_tokens` on its own (same
+  accounting as `pack`); an overlapping span that cannot merge is dropped (no repeated
+  text), a touching one stays a separate excerpt. ADR 0010 amended; API reference
+  updated.
+
+### Remaining limitations
+
+- Search without `filters.valid_at` does not filter validity, so a plain search still
+  returns a superseded memory (with `valid_to` set). This is documented behaviour,
+  asserted as such in workflow §8; callers wanting the current state pass `valid_at`
+  or use context compilation.
+- Free-text contradictions are not detected (by design: structured facts only).
+- The pgvector check reads the catalog version, then probes the loaded library. If the library was upgraded but `ALTER EXTENSION vector UPDATE` was not run, readiness fails closed and the remedy names that command. There is no Prometheus alert on
+  `persistora_pgvector_supported` yet: pods stay unready, but `PersistoraSchemaNotReady` watches the schema gauge only.
+- DB tests, the workflow test and the drill ran in CI only; no local PostgreSQL run.
+- Compose, the Kind demo database, `scripts/test.sh` and the release drills pin pgvector
+  0.8.7. The CNPG example (`deploy/kubernetes/cnpg-cluster.yaml`, schema-checked but not
+  installed in CI) uses the pgvector bundled in CNPG's `standard` image, whose version is
+  not checked; if it is older than 0.8.0, `/ready` now stays 503 with the remedy.
+- One synthetic workflow on one tenant; no load, scale, upgrade or multi-replica claim.
 
 ## Pre-release E2E audit (2026-12-04 evening, branch `fix/pre-release-e2e-validation`)
 
@@ -19,7 +102,7 @@ Full report: [E2E_TEST_REPORT_2026-12-04.md](E2E_TEST_REPORT_2026-12-04.md), PR 
 | Local (Windows, PG 16 + pgvector 0.6.2) | unit 180/180; DB tests 121/130, the 9 failures all need pgvector ≥ 0.8 (`hnsw.iterative_scan`), which CI has; e2e.sh, MCP 3/3, Python 36, TS 39 + 7 live, demos 9/9, flagship, integrations 16 + 3 |
 | Studio Playwright (Edge, real server) | 26/26 incl. new `responsive.spec.ts` |
 | Defects fixed in the PR | D1 Studio phone layout (P2), D2 `cd PERSISTORA` in QUICKSTART and use-case README (P2), D3 website `/api/` phone layout (P3) |
-| Open | D4 no startup check for pgvector < 0.8 (P2, documented); D5 e2e.sh MCP step on Windows (P3); environments lack required reviewers; semantic evals run [47461143817](https://github.com/Persistora-Labs/persistora-db/actions/runs/47461143817) pending |
+| Open | D4 no startup check for pgvector < 0.8 (P2; fixed on `main` by PR #52, see Phase 1 above); D5 e2e.sh MCP step on Windows (P3); environments lack required reviewers; semantic evals run [47461143817](https://github.com/Persistora-Labs/persistora-db/actions/runs/47461143817) pending |
 
 ## Phase 13: post-release work (2026-12-04, branch `phase13/combined`, not merged)
 
