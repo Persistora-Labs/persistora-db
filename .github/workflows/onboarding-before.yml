@@ -1,0 +1,37 @@
+name: Onboarding rehearsal (before, temporary)
+
+# Phase 4 evidence only: follows the published quickstart literally on a fresh runner.
+# Runs on pushes to the Phase 4 branch; removed again before the PR is ready.
+on:
+  push:
+    branches: [codex/phase4-onboarding]
+    paths:
+      - ".github/workflows/onboarding-before.yml"
+      - "scripts/drills/onboarding-before.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  before:
+    name: onboarding rehearsal (published instructions, literal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      # Only for the rehearsal script itself; the rehearsal clones the published repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: harness
+      - name: Rehearsal (published instructions, literal; every substitution logged)
+        env:
+          OUT: ${{ runner.temp }}/rehearsal
+          WORK: ${{ runner.temp }}/work
+        run: bash harness/scripts/drills/onboarding-before.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onboarding-before
+          path: ${{ runner.temp }}/rehearsal/
+          if-no-files-found: ignore
+          retention-days: 30
