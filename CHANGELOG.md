@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
-## [Unreleased] — Phase 2 security review (branch `codex/phase2-security`)
+## [Unreleased] — Phase 2 security review (PR #54, branch `codex/phase2-security`; also carries the Phase 1 evidence)
 
 ### Security
 - **Governance mutations re-check the caller under the admin lock.** Creating an agent,
@@ -27,6 +27,9 @@ All notable changes to this project are documented here. Format follows
   Before, a refetch with the revoked key locked the session and discarded the dialog
   holding the only copy (a sole admin could lose every usable key).
 - **Studio: a 401 from the live event stream locks the session**, like every other 401.
+- **CI: the Studio container smoke test no longer fails depending on timing.** It piped
+  `docker logs` into `grep -q` under `pipefail`, so `docker logs` could get SIGPIPE after
+  `grep` matched; it now captures the logs before searching them.
 
 ### Documentation
 - SECURITY_MODEL §8: tables without RLS (`agent_identities`, `audit_events`),

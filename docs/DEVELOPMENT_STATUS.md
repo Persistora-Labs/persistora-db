@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-05 (Phase 2 security review, draft PR) · Version: **0.4.0-alpha.1**, the
+Last updated: 2026-12-05 (Phase 1 evidence and Phase 2 security review, PR #54) · Version: **0.4.0-alpha.1**, the
 proposed first public alpha (untagged; no release or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
@@ -8,21 +8,26 @@ This file is the single source of truth for what is done and what has been verif
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
 
-## Phase 2: security and data protection review (2026-12-05, branch `codex/phase2-security`, draft PR)
+## Phase 2: security and data protection review (2026-12-05, branch `codex/phase2-security`, PR #54)
 
 Scope: whether the existing controls support **a bounded, self-hosted staging pilot**.
 This is an internal engineering review with executed tests, **not** an independent
 penetration test or a security certification, and not a production-readiness claim.
-Clean scanner results are not proof that no vulnerabilities exist. Base: `3438de7`
-(Phase 1 evidence, draft PR #53) on top of `main` at `2606901`.
+Clean scanner results are not proof that no vulnerabilities exist. Base: `main` at
+`2606901`. The branch's first commit, `3438de7`, records the Phase 1 evidence (next
+section). It was first opened as PR #53, which was combined into
+[#54](https://github.com/Persistora-Labs/persistora-db/pull/54) so that both phases land together.
 
 | Item | Verified state |
 |---|---|
-| Phase 1 prerequisite | PR [#52](https://github.com/Persistora-Labs/persistora-db/pull/52) merged as `2606901`; push CI on `main` [47485889056](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485889056) 20/20 success. The evidence docs are in draft PR [#53](https://github.com/Persistora-Labs/persistora-db/pull/53) (not merged; this branch contains its commit) |
-| Code commits tested | `b103541` governance re-check, `1e7fb40` Studio, `0abfdee` lifecycle policy lock, `c284167` MCP pre-check cache, `c6b52c5` JWKS ranges, `59f964d` embedding URL, `4af7d8a` negative tests, on top of `3438de7`; plus this docs commit |
-| CI on the PR head | Pending at the time of writing; recorded in the PR and in the follow-up update of this section |
+| Phase 1 prerequisite | PR [#52](https://github.com/Persistora-Labs/persistora-db/pull/52) merged as `2606901`; push CI on `main` [47485889056](https://github.com/Persistora-Labs/persistora-db/actions/runs/47485889056) 20/20 success. The evidence docs (`3438de7`) are part of PR #54 (not merged) |
+| Code commits tested | `b103541` governance re-check, `1e7fb40` Studio, `0abfdee` lifecycle policy lock, `c284167` MCP pre-check cache, `c6b52c5` JWKS ranges, `59f964d` embedding URL, `4af7d8a` negative tests, on top of `3438de7`; then `0ac8745` (docs) and `2bd5d8c` (CI script: the Studio container smoke test piped `docker logs` into `grep -q` under `pipefail`, which failed depending on timing). Later commits change docs only |
+| CI on `2bd5d8c` | CI [47489584690](https://github.com/Persistora-Labs/persistora-db/actions/runs/47489584690): **20/20 jobs success**. Release dry run [47489584693](https://github.com/Persistora-Labs/persistora-db/actions/runs/47489584693): **7/7 success** (including Kind e2e of the packaged chart). The earlier runs on `0ac8745` were cancelled by the push of `2bd5d8c` |
+| DB tests (CI `integration`, PostgreSQL 18.7 + pgvector 0.8.7, runtime role, no superuser) | **135 passed, 0 failed, 0 ignored** in 20 suites (131 before Phase 2, plus the 4 new tests): `governance_mutations_recheck_a_caller_disabled_or_demoted_after_authentication`, `apply_waits_for_and_honours_a_concurrent_policy_disable`, `operator_and_agent_credentials_are_not_interchangeable` and `query_parameters_and_headers_never_select_identity` each passed. The job's end-to-end step (demo across restart, CLI, MCP, Python SDK live) and the OpenAPI diff passed |
+| Dependencies and secrets (CI `licenses / advisories / secrets`) | `cargo deny check advisories licenses bans sources --all-features` (cargo-deny 0.22.2): advisories, bans, licenses and sources **ok**; two warnings for unused license allowances (`BSD-2-Clause`, `OpenSSL`). gitleaks over the full history: 237 commits scanned, **no leaks found** |
+| Result | No unresolved critical or high finding within the reviewed scope, and executed evidence for the key boundaries (above). The controls support a bounded, self-hosted staging pilot under the restrictions at the end of this section; this is not a production-readiness claim |
 | Local (Windows 11, `stable-x86_64-pc-windows-gnu`, rustc 1.100.1, Python 3.12.10, Node 26.13.0; no PostgreSQL) | `cargo fmt --all -- --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `cargo test --workspace` **193 passed, 0 failed, 135 ignored** (DB tests, 4 of them new) in 38 suites; `python -m unittest discover -s sdk/python/tests` 37 run, 0 failed, 3 skipped (live tests); TypeScript SDK lint, typecheck, 39 unit tests and `check:generated` pass; Studio lint, typecheck, 20 tests (4 new), build and bundle check pass. Red checks on the code before each fix: the Studio session tests (4/4 failed), the MCP cache test (failed), the JWKS address test (the new addresses were allowed). No route or wire type changed, so the OpenAPI document is unchanged |
-| Not run locally | DB tests (no PostgreSQL on this machine), `cargo deny`, gitleaks (not installed): CI only |
+| Not run locally | DB tests (no PostgreSQL on this machine), `cargo deny`, gitleaks (not installed): CI only (results above) |
 
 ### Method
 
