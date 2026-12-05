@@ -265,6 +265,15 @@ const repo = "https://github.com/Persistora-Labs/persistora-db";
     text-decoration: none;
     overflow-wrap: anywhere;
   }
+  /* Paths are flex items: without min-width: 0 a long path such as
+     /v1/agents/{id}/identities/{identity_id} keeps its min-content width and makes the
+     whole page scroll sideways on a 390px phone. */
+  .cvx-op h3 code,
+  .cvx-schema h3 code,
+  .cvx-op-index a code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .cvx-meta {
     display: grid;
     grid-template-columns: max-content 1fr;
