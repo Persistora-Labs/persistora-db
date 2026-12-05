@@ -1,4 +1,4 @@
-import type { MemoryEvent } from "@persistora-labs/sdk";
+import { type MemoryEvent, PersistoraApiError } from "@persistora-labs/sdk";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -12,7 +12,7 @@ import {
   ScrollRegion,
 } from "../components/ui";
 import { fmtTime, shortId } from "../lib/format";
-import { useClient } from "../lib/session";
+import { useClient, useSession } from "../lib/session";
 
 const TYPES = [
   "memory.created",
@@ -46,6 +46,7 @@ const TONE: Record<
  */
 export function EventMonitor() {
   const { client } = useClient();
+  const { lock } = useSession();
   const [status, setStatus] = useState<Status>("paused");
   const [from, setFrom] = useState<"now" | "beginning">("now");
   const [types, setTypes] = useState<string[]>([]);
@@ -78,14 +79,19 @@ export function EventMonitor() {
         }
         if (!ctrl.signal.aborted) setStatus("ended");
       } catch (e) {
-        if (!ctrl.signal.aborted) {
-          setError(e);
-          setStatus("ended");
+        if (ctrl.signal.aborted) return;
+        // The stream re-checks the key: a 401 means it was revoked or the agent disabled,
+        // and like every other 401 it locks the session (docs/STUDIO.md).
+        if (e instanceof PersistoraApiError && e.status === 401) {
+          lock("rejected");
+          return;
         }
+        setError(e);
+        setStatus("ended");
       }
     })();
     return () => ctrl.abort();
-  }, [status, client, from, types]);
+  }, [status, client, from, types, lock]);
 
   function reset() {
     cursor.current = undefined;

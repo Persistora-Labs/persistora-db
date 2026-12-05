@@ -104,21 +104,25 @@ impl BackendFactory for ApiBackends {
                 return CredentialCheck::Valid;
             }
         }
-        let outcome = match self.client.clone().with_api_key(credential).whoami().await {
-            Ok(_) => CredentialCheck::Valid,
+        // Only a successful answer proves the credential, so only it is cached. A 429 may
+        // come from the API's pre-authentication limiter, which answers before it looks at
+        // the credential: let the request through (every tool call is still authorized by
+        // the API) but ask again next time.
+        let (outcome, confirmed) = match self.client.clone().with_api_key(credential).whoami().await
+        {
+            Ok(_) => (CredentialCheck::Valid, true),
             Err(persistora_client::ClientError::Api { status: 401, .. }) => {
-                CredentialCheck::Invalid
+                (CredentialCheck::Invalid, false)
             }
             Err(persistora_client::ClientError::Api {
                 status: 403, code, ..
-            }) if code == "insufficient_scope" => CredentialCheck::InsufficientScope,
-            // 429 and the like: the credential itself was accepted.
+            }) if code == "insufficient_scope" => (CredentialCheck::InsufficientScope, false),
             Err(persistora_client::ClientError::Api { status, .. }) if status < 500 => {
-                CredentialCheck::Valid
+                (CredentialCheck::Valid, false)
             }
-            Err(_) => CredentialCheck::Unavailable,
+            Err(_) => (CredentialCheck::Unavailable, false),
         };
-        if outcome == CredentialCheck::Valid {
+        if confirmed {
             let mut cache = self.checked.lock().expect("cache lock");
             if cache.len() >= CHECK_CACHE_MAX {
                 cache.retain(|_, t| now.duration_since(*t) < CHECK_TTL);
@@ -781,5 +785,66 @@ mod tests {
                 "{resource} {servers} {scopes}"
             );
         }
+    }
+    /// A stand-in for the API's `GET /v1/agents/me` that answers with the scripted
+    /// statuses in order (the last one repeats) and counts the requests it got.
+    async fn scripted_api(
+        statuses: &'static [u16],
+    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = hits.clone();
+        let app = axum::Router::new().route(
+            "/v1/agents/me",
+            axum::routing::get(move || {
+                let n = seen.fetch_add(1, Ordering::SeqCst);
+                let status = statuses[n.min(statuses.len() - 1)];
+                async move {
+                    let body = match status {
+                        200 => json!({
+                            "id": uuid::Uuid::nil(), "tenant_id": uuid::Uuid::nil(), "name": "stub",
+                            "role": "reader", "rate_limit_per_minute": 60,
+                            "query_timeout_ms": 1000, "disabled": false,
+                            "created_at": "2026-01-01T00:00:00Z"
+                        }),
+                        429 => json!({"error": {"code": "rate_limited", "message": "slow down"}}),
+                        _ => json!({"error": {"code": "unauthorized", "message": "no"}}),
+                    };
+                    (StatusCode::from_u16(status).unwrap(), axum::Json(body))
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits)
+    }
+
+    /// Phase 2 (F-A3): a 429 does not prove the credential (the API's pre-authentication
+    /// limiter answers before checking it), so it is never cached as accepted.
+    #[tokio::test]
+    async fn a_rate_limited_pre_check_is_not_cached() {
+        let (url, hits) = scripted_api(&[429, 401]).await;
+        let b = ApiBackends::new(persistora_client::Client::new(url).unwrap());
+        assert_eq!(b.check("cvx_not_a_real_key").await, CredentialCheck::Valid);
+        assert_eq!(
+            b.check("cvx_not_a_real_key").await,
+            CredentialCheck::Invalid,
+            "the second check must ask the API again"
+        );
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    /// A credential the API accepted is not asked about again within the TTL.
+    #[tokio::test]
+    async fn an_accepted_pre_check_is_cached() {
+        let (url, hits) = scripted_api(&[200, 401]).await;
+        let b = ApiBackends::new(persistora_client::Client::new(url).unwrap());
+        assert_eq!(b.check("cvx_not_a_real_key").await, CredentialCheck::Valid);
+        assert_eq!(b.check("cvx_not_a_real_key").await, CredentialCheck::Valid);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(b.check("cvx_other_key").await, CredentialCheck::Invalid);
     }
 }

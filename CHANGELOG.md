@@ -3,6 +3,66 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 2 security review (PR #54, branch `codex/phase2-security`; also carries the Phase 1 evidence)
+
+### Security
+- **Governance mutations re-check the caller under the admin lock.** Creating an agent,
+  rotating keys and binding or revoking an OIDC identity now fail with 403 when the
+  calling admin was disabled or demoted after its request authenticated (agent updates
+  and key revocation already did). Before, such a request could still complete, for
+  example create a new admin agent.
+- **Lifecycle apply locks the policy row.** A real apply reads the policy `FOR SHARE`, so
+  a concurrent disable either waits for the item or is seen by it (`policy_disabled`).
+- **MCP OAuth pre-check caches only successful checks.** A `429` from the API (possibly
+  from its pre-authentication limiter, which answers before checking the credential) is
+  no longer cached as an accepted credential for 30 s.
+- **JWKS SSRF filter** also refuses IPv4 wrapped by 6to4 (`2002::/16`) and Teredo
+  (`2001::/32`), site-local `fec0::/10`, discard-only `100::/64`, the IPv6 benchmarking,
+  ORCHID and documentation (`3fff::/20`) blocks, and `192.88.99.0/24`.
+- `PERSISTORA_EMBEDDING_URL` is no longer printed by `--help`.
+
+### Fixed
+- **Studio: rotating your own keys no longer loses the new key.** The session locks at
+  once and the lock screen shows the new key once, with "Sign in with the new key".
+  Before, a refetch with the revoked key locked the session and discarded the dialog
+  holding the only copy (a sole admin could lose every usable key).
+- **Studio: a 401 from the live event stream locks the session**, like every other 401.
+- **CI: the Studio container smoke test no longer fails depending on timing.** It piped
+  `docker logs` into `grep -q` under `pipefail`, so `docker logs` could get SIGPIPE after
+  `grep` matched; it now captures the logs before searching them.
+
+### Documentation
+- SECURITY_MODEL §8: tables without RLS (`agent_identities`, `audit_events`),
+  application-enforced append-only history, the supersession successor id, MCP over
+  HTTP sharing one pre-authentication budget. AUTHENTICATION.md and INTEGRATIONS.md:
+  MCP over HTTP pilot restriction. STUDIO.md: rotation handoff, stream 401, Playwright
+  traces. DEVELOPMENT_STATUS.md: Phase 2 findings and evidence.
+
+## [Unreleased] — Phase 1 core correctness (PR #52, merged 2026-12-05)
+
+### Fixed
+- **Readiness refuses pgvector older than 0.8.0 (D4).** Before, `/ready` returned 200
+  and `schema-status` reported ready on pgvector 0.7.4 while approximate and adaptive
+  vector search failed with HTTP 500 (`hnsw.iterative_scan` was added in pgvector
+  0.8.0). The server now reads the installed extension version (parsed numerically) and
+  confirms the loaded library defines `hnsw.iterative_scan`. `/ready` returns 503 until
+  it does. `schema-status` reports a `pgvector` object (`status`, `version`, `minimum`,
+  `remedy`) and exits 1, so the Helm migration-wait init container names the cause.
+  `migrate` and `serve` log the remedy (`ALTER EXTENSION vector UPDATE;`). New gauge
+  `persistora_pgvector_supported`; `persistora_schema_ready` is unchanged (schema only).
+  No migration added or changed.
+- **Segment context keeps evidence from a memory longer than the budget.** With
+  `granularity: "segment"`, a long memory whose segments were all retrieved became one
+  excerpt as long as the memory, which was always omitted. Spans now merge best first
+  and only while the excerpt fits `max_tokens` on its own. When every merge fits, the
+  output is unchanged.
+
+### Added
+- `scripts/drills/pgvector-compat.sh` and the CI job `pgvector compatibility (0.7.4
+  refused, 0.8.0 ready)`.
+- `tests/workflow/customer_conflict.rs`: the Phase 1 acceptance workflow (two agents,
+  a structured conflict, operator resolution, history, audit, restart) as one DB test.
+
 ## [0.4.0-alpha.1] — Unreleased (proposed first public alpha; not tagged)
 
 The first public alpha of Persistora DB, released from `main` (release path B,

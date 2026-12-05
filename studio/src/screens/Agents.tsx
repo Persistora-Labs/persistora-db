@@ -2,8 +2,9 @@ import type { Agent, CreateAgentRequest, Role, UpdateAgentRequest } from "@persi
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Badge, Button, Card, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loading, Mono, PageHeader, Select, ScrollRegion } from "../components/ui";
+import { OneTimeKey } from "../components/OneTimeKey";
 import { fmtTime, shortId } from "../lib/format";
-import { useClient } from "../lib/session";
+import { useClient, useSession } from "../lib/session";
 
 export function Agents() {
   const { client, isAdmin, agent: me } = useClient();
@@ -108,31 +109,6 @@ function AgentFacts({ a }: { a: Agent }) {
   );
 }
 
-/** A newly issued key, shown exactly once. */
-function OneTimeKey({ apiKey, onDone }: { apiKey: string; onDone: () => void }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="space-y-3" data-testid="one-time-key">
-      <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-        Copy this key now and hand it to the agent through your secret manager. It is not stored anywhere in Studio and cannot be shown again.
-      </p>
-      <Input readOnly value={apiKey} aria-label="New API key" className="font-mono" onFocus={(e) => e.currentTarget.select()} />
-      <div className="flex justify-end gap-2">
-        <Button
-          onClick={() => {
-            void navigator.clipboard?.writeText(apiKey).then(() => setCopied(true));
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </Button>
-        <Button variant="primary" onClick={onDone}>
-          Done
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function CreateAgent({ onClose }: { onClose: () => void }) {
   const { client } = useClient();
   const qc = useQueryClient();
@@ -189,6 +165,7 @@ function CreateAgent({ onClose }: { onClose: () => void }) {
 
 function AgentPanel({ a, isSelf }: { a: Agent; isSelf: boolean }) {
   const { client } = useClient();
+  const { lockWithNewKey } = useSession();
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState<null | { title: string; body: string; label: string; danger?: boolean; run: () => Promise<unknown> }>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
@@ -262,11 +239,15 @@ function AgentPanel({ a, isSelf }: { a: Agent; isSelf: boolean }) {
             onClick={() =>
               setConfirm({
                 title: "Rotate keys?",
-                body: "Issues a new key (shown once) and revokes the agent's other keys." + (isSelf ? " Your current Studio session uses one of them and will be locked." : ""),
+                body:
+                  "Issues a new key (shown once) and revokes the agent's other keys." +
+                  (isSelf ? " Your current Studio session uses one of them: it is locked, and the lock screen shows the new key once so you can sign in with it." : ""),
                 label: "Rotate",
                 run: async () => {
                   const r = await client.agents.rotateKey(a.id, { revoke_existing: true });
-                  setNewKey(r.api_key);
+                  // Our own key is revoked now: hand the new one to the lock screen.
+                  if (isSelf) lockWithNewKey(r.api_key);
+                  else setNewKey(r.api_key);
                 },
               })
             }

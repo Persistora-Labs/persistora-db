@@ -160,13 +160,19 @@ fn admin_only(p: &Principal) -> Result<()> {
     }
 }
 
+/// Load one policy. With `share_lock` the row is read `FOR SHARE` and stays locked until
+/// the transaction ends: an apply holds it while it changes the memory, so a concurrent
+/// disable or delete either waits for that item or is seen by it (the policy is
+/// re-checked under lock, AGENTS.md invariant 26).
 async fn load_policy(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     id: Uuid,
+    share_lock: bool,
 ) -> Result<Option<LifecyclePolicy>> {
+    let lock = if share_lock { " FOR SHARE" } else { "" };
     let row = sqlx::query(sql!(
-        "SELECT {POLICY_COLS} FROM lifecycle_policies WHERE tenant_id = $1 AND id = $2"
+        "SELECT {POLICY_COLS} FROM lifecycle_policies WHERE tenant_id = $1 AND id = $2{lock}"
     ))
     .bind(tenant_id)
     .bind(id)
@@ -472,7 +478,8 @@ impl Store {
     ) -> Result<LifecycleApplyResult> {
         let p = &ctx.principal;
         let mut tx = self.begin_scoped(p).await?;
-        let Some(policy) = load_policy(&mut tx, p.tenant_id, item.policy_id).await? else {
+        let Some(policy) = load_policy(&mut tx, p.tenant_id, item.policy_id, !dry_run).await?
+        else {
             return Ok(skipped(item, "policy_not_found", None));
         };
         if !policy.enabled {

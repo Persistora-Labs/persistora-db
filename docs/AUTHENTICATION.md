@@ -103,8 +103,9 @@ say which check failed; metrics (`persistora_auth_failures_total{reason}`) and l
 
 `jwks_uri` is fixed by the operator; tokens cannot name a URL. Fetches resolve the host
 first and refuse non-public addresses (loopback, private, link-local, CGNAT,
-documentation, multicast, unique-local and similar) unless `allow_private_networks` is
-set. The connection is pinned to the resolved addresses (no second DNS lookup), redirects
+documentation, multicast, unique-local, site-local and similar, also when an IPv4
+address is wrapped in IPv6: mapped, NAT64 `64:ff9b::/32`, 6to4 `2002::/16` and Teredo
+`2001::/32` are refused) unless `allow_private_networks` is set. The connection is pinned to the resolved addresses (no second DNS lookup), redirects
 are not followed, proxies are not used, the request times out after 5 s, and the response
 is limited to 64 KiB and 32 keys.
 
@@ -190,7 +191,9 @@ persistora-mcp --http 0.0.0.0:8765    # behind a TLS-terminating proxy
 - Each credential is checked with the API (`GET /v1/agents/me`) before the request is
   served: a rejection is `401 invalid_token`, a scope failure `403 insufficient_scope`, an
   unreachable API `503`. Acceptances are cached for 30 s as SHA-256 digests; every tool call
-  is still authorized by the API.
+  is still authorized by the API. Only a successful check is cached: a `429` is let
+  through without caching, because it can come from the API's pre-authentication
+  limiter, which answers before it looks at the credential.
 - **Audience.** Tokens for MCP name the MCP resource as their audience. Add it to the
   issuer's `audiences` in the API's `PERSISTORA_OIDC_CONFIG`
   (`["https://persistora.example.com", "https://mcp.example.com/mcp"]`). The adapter forwards
@@ -221,6 +224,11 @@ persistora-mcp --http 0.0.0.0:8765    # behind a TLS-terminating proxy
 - Studio still signs in with an agent API key.
 - The MCP adapter's credential check is cached for 30 s (only the pre-check; tool calls
   are authorized by the API on every call).
+- Behind `persistora-mcp --http` the API sees one client address, the adapter's, so all
+  MCP users of one adapter share one pre-authentication failure budget: a client that
+  sends many invalid credentials can make the API answer `429` to every user of that
+  adapter for up to a minute. Expose the adapter only to clients you trust (loopback or
+  a private network), or run one adapter per trust domain.
 - Interoperability is tested with tokens signed in the test suite (Ed25519, P-256) and a
   local JWKS server, and with the MCP smoke client in OAuth resource mode. It has not yet
   been run against a hosted IdP or against third-party MCP clients' OAuth flows in CI.
