@@ -122,39 +122,35 @@ pre-created Secrets. Guides: [Kubernetes](docs/deployment/KUBERNETES.md) ·
 [chart README](charts/persistora-db/README.md). Until the first release is tagged, build the
 image yourself and install the chart from the repository.
 
-## Quickstart (Docker Compose, about five minutes)
+## Quickstart
+
+Linux with Docker Engine and Compose v2 (tested in CI on every change); macOS with
+Docker Desktop is untested; Windows only through WSL 2 (untested). Needs `git`, `bash`,
+`curl`, `python3`, about 5 GB of disk and free ports 8080 and 3000.
 
 ```bash
-bash scripts/quickstart.sh    # generates .env secrets, starts PostgreSQL + Persistora + Studio,
-                              # seeds a demo tenant and prints its agent keys once
+git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
+bash scripts/quickstart.sh    # generates .env secrets, builds and starts PostgreSQL +
+                              # Persistora + Studio, seeds a demo tenant, prints its agent keys once
 ```
 
-Open Studio at http://127.0.0.1:3000 and sign in with the printed admin key; the seeded
-data contains a real conflict to resolve ([docs/DEMO.md](docs/DEMO.md)). CI runs this
-script from a clean checkout on every change (job `quickstart`).
+Open Studio at http://127.0.0.1:3000 and sign in with the printed `admin` key. The first
+build takes a few minutes (measured times and conditions:
+[docs/QUICKSTART.md](docs/QUICKSTART.md#measured-times)).
 
-Manual steps instead of the script:
-
-```bash
-cp .env.example .env          # then replace every value with a generated secret
-docker compose up -d --build
-docker compose ps             # wait for persistora to be healthy
-
-# Create a tenant; the admin API key is printed exactly once.
-curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
-  -H "Authorization: Bearer $PERSISTORA_ADMIN_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"acme"}'
-```
-
-The stack runs PostgreSQL 18 + pgvector 0.8.7 and the server with the offline `hash`
-embedder. A one-shot `migrate` service applies migrations as an owner role; the server
-then runs as a separate DML-only role that cannot alter tables or row-level security.
-Full walk-through: [docs/QUICKSTART.md](docs/QUICKSTART.md).
+**[docs/QUICKSTART.md](docs/QUICKSTART.md) is the one guide to follow**: prerequisites,
+which credential is which, the Studio and terminal walkthrough (store a customer fact,
+see the conflict, supersede it with authorization, inspect history and audit), connecting
+a LangGraph agent, restart and reset, and troubleshooting. CI's `onboarding` job runs it
+verbatim from `git clone` on every change and checks its outputs.
 
 ### CLI
 
+The `persistora` CLI ships in the API image (`docker compose exec -e PERSISTORA_API_KEY
+persistora persistora …`) or builds with `cargo build --release -p persistora-cli`. With
+`PERSISTORA_URL` and `PERSISTORA_API_KEY` set ([without echoing the key](docs/QUICKSTART.md#2-credentials)):
+
 ```bash
-export PERSISTORA_URL=http://127.0.0.1:8080 PERSISTORA_API_KEY=cvx_...
 persistora agent create --name support-bot --role writer      # admin key required
 persistora memory add --type semantic "The user prefers dark mode" --importance 0.8
 persistora memory search "what theme does the user like?" --limit 5
@@ -165,9 +161,13 @@ persistora memory get <id> --as-of 2026-12-01T00:00:00Z
 
 ### Python
 
+Installed from the checkout (`pip install -e sdk/python` in a virtual environment); not
+on PyPI, and a package of that name there is not ours.
+
 ```python
+import os
 from persistora import Persistora
-db = Persistora("http://127.0.0.1:8080", api_key="cvx_...")
+db = Persistora("http://127.0.0.1:8080", api_key=os.environ["PERSISTORA_API_KEY"])
 m = db.memories.create("semantic", "Alice's team runs PostgreSQL 18", user_id="alice")
 db.memories.update(m["memory"]["id"], content="Alice's team runs PostgreSQL 17",
                    change_reason="user corrected", expected_version=1)

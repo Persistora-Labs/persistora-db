@@ -99,7 +99,7 @@ PostgreSQL + pgvector that:
 > snapshots, branches and OIDC are [experimental](#experimental-in-040-alpha1).
 > [What is and is not verified](#verification-status).
 
-**Try it in five minutes:** `bash scripts/quickstart.sh`, then open Studio at
+**Try it:** `bash scripts/quickstart.sh`, then open Studio at
 http://127.0.0.1:3000 and follow [the demo](docs/DEMO.md).
 ```
 

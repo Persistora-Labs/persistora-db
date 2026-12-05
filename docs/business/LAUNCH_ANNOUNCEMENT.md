@@ -34,7 +34,7 @@ memory service for AI agents, built on PostgreSQL ≥15 and pgvector.
 - **Audited.** Every change writes an audit event with ids and outcomes, never memory content.
 - **Works offline.** No external AI service is required (`embedding_provider=none`). Embeddings are optional and can come from a local model.
 - **Ways in:** REST `/v1` with OpenAPI, the Python SDK (`persistora`) and TypeScript SDK (`@persistora-labs/sdk`), a Rust client, the `persistora` CLI, an MCP server (stdio and Streamable HTTP), and **Persistora Studio**, a browser console for operators.
-- **Ways to run it:** Docker Compose (a five-minute quickstart, CI-tested), a Helm chart (migration Job, NetworkPolicy, restricted pod security), and runbooks for backup, upgrade and scaling.
+- **Ways to run it:** Docker Compose (a quickstart that CI runs verbatim from a clean clone), a Helm chart (migration Job, NetworkPolicy, restricted pod security), and runbooks for backup, upgrade and scaling.
 
 ### Experimental in this release
 

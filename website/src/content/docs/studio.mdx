@@ -26,7 +26,7 @@ production-ready enterprise console.
 
 | How | Command | URL |
 |---|---|---|
-| Five-minute quickstart (Compose: PostgreSQL, Persistora, Studio, demo seed) | `bash scripts/quickstart.sh` | `http://127.0.0.1:3000` |
+| Quickstart (Compose: PostgreSQL, Persistora, Studio, demo seed) | `bash scripts/quickstart.sh` | `http://127.0.0.1:3000` |
 | Container against an existing server | `docker build -f studio/Dockerfile -t persistora-studio .` then `docker run --read-only --tmpfs /tmp --cap-drop ALL -p 127.0.0.1:3000:8080 -e PERSISTORA_API_UPSTREAM=http://<api-host>:8080 persistora-studio` | `http://127.0.0.1:3000` |
 | Kubernetes (Helm, disabled by default) | `--set studio.enabled=true` | your Ingress host |
 | Development | `cd studio && npm ci && PERSISTORA_STUDIO_API=http://127.0.0.1:8080 npm run dev` | `http://127.0.0.1:5173` |

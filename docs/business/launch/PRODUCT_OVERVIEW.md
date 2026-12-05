@@ -57,7 +57,7 @@ storage may change in any later release without a deprecation period.
 (explorer, timelines, conflict resolution, context playground, graph, audit, plus the
 experimental SQL, events, lifecycle, snapshot and branch screens).
 
-**Ways to run it:** Docker Compose five-minute quickstart (CI-tested) · Helm chart
+**Ways to run it:** Docker Compose quickstart (run verbatim in CI) · Helm chart
 (migration Job, restricted Pod Security, NetworkPolicy) · runbooks for backup, upgrade
 and scaling.
 

@@ -13,7 +13,8 @@ import Status from "../../components/Status.astro";
 
 <Aside type="caution" title="PyPI: available after the first release is published">
 The package is **not published**. Publishing to PyPI is a maintainer decision. Until
-then, install it from a checkout.
+then, install it from a checkout, and do not run `pip install persistora`: the name is
+not registered by us, and a package of that name on PyPI would be someone else's.
 </Aside>
 
 Once the alpha is published, a pre-release needs an explicit version (or `--pre`):
@@ -23,19 +24,27 @@ Once the alpha is published, a pre-release needs an explicit version (or `--pre`
 pip install persistora==0.4.0a1
 ```
 
-From a checkout (works today):
+From a checkout (works today), in a virtual environment (system Python on recent Debian
+and Ubuntu refuses `pip install` outside one):
 
 ```bash
 git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
+python3 -m venv .venv && . .venv/bin/activate
 pip install ./sdk/python        # or: pip install -e sdk/python, or add sdk/python to PYTHONPATH
 ```
+
+With the framework adapters, install both in **one** command
+(`pip install -e sdk/python -e integrations/python`); installing the adapters alone makes
+pip look for `persistora` on PyPI. A full walkthrough with a LangGraph agent is in the
+[quickstart](../quickstart/#5-connect-an-agent).
 
 ## Use
 
 ```python
+import os
 from persistora import Persistora
 
-db = Persistora("http://127.0.0.1:8080", api_key="cvx_...")
+db = Persistora("http://127.0.0.1:8080", api_key=os.environ["PERSISTORA_API_KEY"])  # an agent key
 m = db.memories.create("semantic", "The user prefers dark mode", importance=0.8)
 hits = db.memories.search("what theme does the user like?", limit=5)
 db.memories.update(m["memory"]["id"], content="The user prefers light mode",

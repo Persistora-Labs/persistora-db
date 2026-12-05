@@ -30,7 +30,7 @@ every claim. This page summarizes it.
   NetworkPolicy, rollback, reinstall) including Studio and its browser tests.
 - Studio Playwright suite against the real container: credential handling, reader
   isolation, WCAG 2 A/AA checks in light and dark, the 11-step [demo](../demo/).
-- The five-minute Compose quickstart from a clean checkout.
+- The Compose quickstart from a clean checkout.
 - Release drills: upgrade from v0.2, a real v0.2 binary next to v0.3, two replicas,
   native HTTPS, backup with a read-only role and restore into a fresh cluster, PostgreSQL
   `verify-full`. Drill sizes are small: they prove the procedures, not their duration at
@@ -63,7 +63,7 @@ authentication for agents. Experimental APIs may change in later releases. Full 
 | v0.1 | Memory CRUD, bitemporal versions and `as_of`, deterministic hybrid search, multi-tenant auth with RLS, audit, metrics, REST/OpenAPI, Rust client, CLI, MCP, Python SDK, Compose, CI | <Status kind="implemented" label="Done (unreleased)" /> |
 | v0.2 | Consistent search snapshots, embedding-space enforcement, governance API, pre-auth limiter, least-privilege roles, metrics listener, graceful drain, hardened multi-arch image, Helm chart with Kind e2e, release workflow | <Status kind="implemented" label="Done (unreleased)" /> |
 | v0.3 — memory intelligence | Structured facts and deterministic conflicts, supersession, typed relationship graph, context compilation, consolidation proposals (read-only), labelled evaluations | <Status kind="implemented" label="Done (unreleased)" /> |
-| Phase 4 — Studio and developer experience | TypeScript SDK, Studio with Playwright tests, optional Helm component, five-minute quickstart | <Status kind="implemented" label="Done (unreleased)" /> |
+| Phase 4 — Studio and developer experience | TypeScript SDK, Studio with Playwright tests, optional Helm component, Compose quickstart | <Status kind="implemented" label="Done (unreleased)" /> |
 | Phase 5 — performance and evaluations | Adaptive retrieval with diagnostics, context formats with escaping, evaluations and a Qdrant comparison smoke | <Status kind="implemented" label="Done (unreleased)" /> |
 | Phase 7 | Batch ingestion, transcript segmentation, MCP over Streamable HTTP, evaluations (the v0.3 feature baseline: core scope of `0.4.0-alpha.1`) | <Status kind="implemented" label="Done (unreleased)" /> |
 | v0.4 — query surface (in the proposed `0.4.0-alpha.1`) | Read-only SQL subset, change feed, lifecycle policies with dry run, snapshots, writable branches with explicit merge, OIDC for agents, more MCP tools, JSONL import/export | <Status kind="experimental" /> |
