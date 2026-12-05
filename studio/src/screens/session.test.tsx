@@ -3,15 +3,16 @@
 //   key must still reach the operator exactly once, on the lock screen, and no request
 //   may go out with the revoked key;
 // - a 401 from the live event stream (key revoked or agent disabled while streaming)
-//   locks the session like every other 401.
+//   locks the session like every other 401;
+// - 15 minutes without input lock the session and discard the key; input restarts the clock.
 // The API is a fetch stub that accepts only the keys in `valid`. Keys are synthetic.
 import type { Agent } from "@persistora-labs/sdk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { SessionProvider } from "../lib/session";
+import { IDLE_LOCK_MS, SessionProvider } from "../lib/session";
 
 const OLD = "test-old-key-not-a-real-credential";
 const NEW = "test-new-key-not-a-real-credential";
@@ -103,7 +104,7 @@ afterEach(() => {
   expect(unexpected).toEqual([]);
 });
 
-async function signedInAt(path: string) {
+function renderAt(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -116,6 +117,10 @@ async function signedInAt(path: string) {
   );
   fireEvent.change(screen.getByLabelText("Agent API key"), { target: { value: OLD } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+}
+
+async function signedInAt(path: string) {
+  renderAt(path);
   await screen.findByTestId("whoami");
 }
 
@@ -189,4 +194,36 @@ describe("event monitor: a 401 from the stream locks the session", () => {
       expect(calls.some((c) => c.path === "/v1/events/stream")).toBe(true);
     });
   }
+});
+
+describe("idle lock: 15 minutes without input", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("locks and discards the key; any input restarts the clock", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    renderAt("/agents");
+    await vi.waitFor(() => screen.getByTestId("whoami")); // advances the fake clock while it waits
+    // The sign-in commit happened outside act(), so React runs its effects (which arm the
+    // idle timer) on its own scheduler (setImmediate, not faked here): let it run first.
+    const { setImmediate: nextMacrotask } = globalThis as unknown as { setImmediate(cb: () => void): void }; // Node's
+    await act(async () => {
+      for (let i = 0; i < 3; i++) await new Promise<void>((resolve) => nextMacrotask(resolve));
+    });
+    const advance = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    advance(IDLE_LOCK_MS - 1_000);
+    expect(screen.queryByTestId("whoami")).not.toBeNull();
+    fireEvent.keyDown(window, { key: "Tab" }); // input: the 15 minutes start again
+    advance(IDLE_LOCK_MS - 1_000);
+    expect(screen.queryByTestId("whoami")).not.toBeNull();
+    advance(2_000);
+    expect(screen.queryByTestId("whoami")).toBeNull();
+    expect((screen.getByLabelText("Agent API key") as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("status").textContent).toContain(`Locked after ${IDLE_LOCK_MS / 60_000} minutes without activity`);
+    assertNotPersisted(OLD);
+  });
 });

@@ -1,5 +1,9 @@
 # Troubleshooting
 
+This page is for Kubernetes. For the Docker Compose quickstart (first run, credentials,
+Studio sign-in, ports, memory, pip), see
+[QUICKSTART.md §7](../QUICKSTART.md#7-troubleshooting).
+
 Start with: `kubectl -n <ns> get pods,jobs`, `kubectl -n <ns> describe pod <pod>`,
 `kubectl -n <ns> logs <pod> --all-containers`, and the metrics on port 9090.
 Every response carries `x-request-id`; server logs include it.

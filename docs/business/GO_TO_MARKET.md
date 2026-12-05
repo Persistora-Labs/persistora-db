@@ -15,7 +15,7 @@ Related: [COMPETITIVE_POSITIONING.md](COMPETITIVE_POSITIONING.md) ·
 
 ## 1. Motion
 
-1. **Developer-led open source first.** People try Persistora DB from <https://github.com/Persistora-Labs/persistora-db>, the README and the five-minute quickstart, with no sales contact.
+1. **Developer-led open source first.** People try Persistora DB from <https://github.com/Persistora-Labs/persistora-db>, the README and the quickstart, with no sales contact.
 2. **Design partners.** A small number of teams run it on their own (synthetic or anonymized) workloads and tell us what blocks adoption ([DESIGN_PARTNER_PROGRAM.md](DESIGN_PARTNER_PROGRAM.md)).
 3. **Commercial offers, if validated.** Only after the business-model hypotheses pass their tests ([BUSINESS_MODEL.md](BUSINESS_MODEL.md)).
 

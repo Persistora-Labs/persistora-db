@@ -204,6 +204,12 @@ function GroupDetail({ group, onDone }: { group: Group; onDone: (d: { text: stri
                   <Button onClick={() => setAction({ kind: "contradicts", source: subject.id, target: a.existing_memory_id, a })}>Mark as contradiction</Button>
                 )}
               </div>
+              {a.conflict_type !== "duplicate" && !canModify(olderOwner) && (
+                <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400" data-testid="supersede-not-allowed">
+                  Only the agent that owns <Mono>{shortId(olderId)}</Mono> or a tenant admin can supersede it. Sign in with one of those
+                  keys to resolve this conflict; the server refuses anyone else (403).
+                </p>
+              )}
             </li>
           );
         })}

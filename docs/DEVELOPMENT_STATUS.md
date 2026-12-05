@@ -1,12 +1,160 @@
 # Development Status
 
-Last updated: 2026-12-05 (Phase 1 evidence and Phase 2 security review, PR #54) · Version: **0.4.0-alpha.1**, the
+Last updated: 2026-12-05 (Phase 4 customer onboarding, branch `codex/phase4-onboarding`) · Version: **0.4.0-alpha.1**, the
 proposed first public alpha (untagged; no release or package has been published). Launch backlog and progress:
 [LAUNCH_SPRINT.md](LAUNCH_SPRINT.md).
 
 This file is the single source of truth for what is done and what has been verified.
 Update it in the same change as the code. Never mark an item verified without a run that
 proves it.
+
+## Phase 4: customer onboarding and usability (2026-12-05, branch `codex/phase4-onboarding`)
+
+**Status: technically verified by an agent-run rehearsal in CI; not validated by a human
+evaluator; the progression gate is not satisfied** (Phase 3's evidence record is
+incomplete, below). Nothing here is a production-readiness claim.
+
+### Prerequisites (Phases 1–3), checked from executed evidence
+
+| Phase | Merged | CI evidence | Record | Verdict |
+|---|---|---|---|---|
+| 1 Core correctness | PR #52, `2606901` | main CI on `2606901`: success | Phase 1 section below (acceptance matrix) | Complete |
+| 2 Security review | PR #54, `f1bbe51` | main CI on `f1bbe51`: success | Phase 2 section below (surface matrix, findings) | Complete |
+| 3 Operations | PR #55, `7e10414` (2026-12-05 15:30 UTC) | PR CI on `948ce16`: 20/20 jobs (run 47533700306); main push CI on `7e10414`: 20/20 (run 47536615794) | **Missing.** The PR body still reads "draft, in progress … the acceptance matrix and the evidence will replace this text once CI has run"; this file has no Phase 3 section; HANDOVER.md called it a draft PR | **Incomplete**: code and CI evidence exist, the acceptance matrix and evidence record do not |
+
+What remains for Phase 3: write its acceptance matrix and evidence (drill 5 and the
+Compose operations drill results from the runs above, what was and was not tested) into
+this file and the PR #55 description. This branch does not write it: the Phase 3 author
+decides what its acceptance criteria were.
+
+### Method
+
+1. **Before: the published instructions, literally.** A temporary workflow
+   (`onboarding-before`, commits `0797c75` and `b015d3d` on this branch, removed before
+   review) ran every published path from `git clone` of the published repository on a
+   fresh GitHub-hosted runner, typing what the docs say and logging every substitution it
+   had to make. Run [47538401071](https://github.com/Persistora-Labs/persistora-db/actions/runs/47538401071)
+   (main at `7e10414`): Ubuntu 26.04.1, 4 vCPU AMD EPYC 7763, 15 GiB RAM, Docker 29.4.2,
+   Compose 5.1.3, git 2.56.1, curl 8.18.0, Python 3.14.4. Stock `ubuntu:24.04` and
+   `ubuntu:26.04` containers checked the distribution Python. An earlier run
+   (47537722190) stopped early on a harness bug and gave a second cold build time.
+2. **Locally on Windows 11** (this machine, no Docker, no WSL): `bash scripts/quickstart.sh`
+   in Git Bash stops at once with "Docker is required"; `python3` is the Microsoft Store
+   stub. Nothing Windows-native is claimed.
+3. **After: the new canonical guide, executed.** CI job `onboarding` clones the commit
+   under test and runs every marked block of [QUICKSTART.md](QUICKSTART.md) verbatim, in
+   one shell session, checking each documented "Expected output"
+   (`scripts/drills/onboarding.py`). It then runs the guide's CLI commands, the Studio
+   first-run journey (`studio/e2e/onboarding.spec.ts`, Playwright against the evaluator's
+   own Compose stack) and warm timings. The website page's commands must match the guide
+   (`onboarding.py check-sync`, in the `check` job).
+
+### Before and after
+
+| Step of the journey | Before (published docs, run 47538401071) | After |
+|---|---|---|
+| Prerequisites and limits | Requirements line only; no platform statement; "about five minutes" in README, landing page, docs index, quickstart page | Tested platform (Linux + Docker), macOS untested, Windows not native (WSL 2 untested); disk, ports, versions; alpha and Experimental disclosures; measured times with conditions |
+| Install | `scripts/quickstart.sh` worked: ready in 271 s cold (233 s in run 47537722190) | Same script, one canonical guide; README and website point to it |
+| Credentials | Operator token vs agent key not explained; docs `export PERSISTORA_API_KEY=cvx_...` (shell history) | Credential table; keys kept in shell variables or read without echo; lost-key recovery |
+| Compose by hand | Tenant creation literally returned **401**: the token is in `.env`, not the shell | Token read from `.env`; executed in CI |
+| Studio sign-in | Worked | Same; API-down and timeout errors now explained (below) |
+| Store/retrieve a fact | Terminal: generic memory, no fact; Studio: possible | Terminal and Studio walkthrough with `customer:globex · support_tier`, executed and checked |
+| Conflict + authorized correction | **No terminal steps published**; Studio only (demo page) | Terminal: contradiction, a writer's **403**, admin supersedes; Studio: disabled button explains why; both executed |
+| History and audit | Not in the quickstart | Versions, `valid_to`, compiled context, `memory.supersede` success and denied events, checked |
+| CLI | `persistora: command not found` (**exit 127**); after a local build, **409** on the reused tenant name `acme` | CLI run inside the API container with the key passed through the environment; executed in CI |
+| Python SDK / adapters | `pip install` outside a venv; fails on stock Ubuntu 24.04 and 26.04 (`externally-managed-environment`); `python` does not exist there | venv, `python3` only, SDK and adapters in one pip command; dependency-confusion warning |
+| Agent integration | The adapters README path worked (venv, pinned frameworks, LangGraph example) | Same path in the guide, executed and checked |
+| Failures | Studio showed nginx's raw `504 Gateway Time-out` page after ~60 s when the API was down; no Compose troubleshooting | Plain-language message with the next step; troubleshooting table; ops page links to it |
+
+### Confirmed defects and fixes
+
+| # | Defect (evidence) | Fix | Regression test |
+|---|---|---|---|
+| 1 | Compose-by-hand tenant creation returns 401: `$PERSISTORA_ADMIN_TOKEN` is not in the shell (run 47538401071, step a2) | [QUICKSTART.md](QUICKSTART.md) reads it from `.env`; README and website no longer duplicate the steps | `onboarding` job, steps `helpers`/`keys` |
+| 2 | CLI section: binary not on `PATH` (exit 127); key exported into shell history (step c1) | CLI inside the API image via `docker compose exec -e PERSISTORA_API_KEY`; `read -rs` | `onboarding` job, CLI step |
+| 3 | Duplicate tenant name `acme` across sections: 409 (step c3) | Unique names (`walkthrough-<epoch>`); troubleshooting row | `onboarding` job |
+| 4 | `python` (not `python3`) and `pip install` outside a venv fail on stock Ubuntu 24.04/26.04; `venv` needs `python3-venv` (step x1) | `python3` everywhere in the guide, venv, prerequisite named | `onboarding` job, step `integration` |
+| 5 | No terminal path for the conflict workflow (notes of run 47538401071) | Terminal walkthrough: fact, conflict, 403, supersede, state, history, audit | `onboarding` job, steps `fact`…`state` |
+| 6 | Studio: API down → nginx's raw HTML 504 page as the error after ~60 s (step b5) | `errorMessage` explains proxy 502/503/504, no answer, timeout ([ui.tsx](../studio/src/components/ui.tsx)) | `studio/src/screens/onboarding.test.tsx` (fails on the old code) |
+| 7 | Studio: a partly filled structured fact was dropped silently (`fact: undefined`), so the memory was invisible to conflict detection | The form refuses and names the missing fields; `aria-invalid` | `onboarding.test.tsx`, `e2e/onboarding.spec.ts` |
+| 8 | Studio: a writer saw a disabled **Supersede** without a reason | Note: only the owner or a tenant admin may supersede; the server refuses others (403) | `e2e/onboarding.spec.ts` |
+| 9 | Studio: a new tenant's Memory Explorer said "No memories match." | Role-aware empty state | `e2e/onboarding.spec.ts` |
+| 10 | "About five minutes" without conditions; measured 233–271 s cold to ready on a 4 vCPU runner, before any reading or typing | Claims removed; measured times with conditions in the guide | — |
+| 11 | Four quickstarts disagreed (README, landing page, website page, docs) | One canonical guide; others link to it | `check-sync` (website), `onboarding` job (guide) |
+| 12 | `pip install persistora` shown as "after release"; the PyPI and npm names are unregistered (404), so a third party could publish them | Warnings in the guide, python-sdk page, SDK and adapter READMEs | — |
+| 13 | No test of Studio's 15-minute idle lock | — (behavior correct) | `session.test.tsx` "idle lock" (fails if input does not restart the clock) |
+
+Not a source defect: the live website's API reference overflows on phones; the fix
+(`website/src/pages/api.astro`) is on `main` and awaits a website deployment, which this
+phase does not do.
+
+### Measured times (agent-run, CI)
+
+| Milestone (from `git clone`) | Before, run 47538401071 | After, `onboarding` job |
+|---|---|---|
+| API and Studio ready, demo seeded (cold: no images, no build cache) | 271 s (233 s in run 47537722190) | 210 s (run 47541496823, Intel Xeon 6975P-C runner) |
+| First authenticated memory stored and retrieved | 274 s (seeded key, generic memory) | 210 s (terminal walkthrough; the agent types instantly once ready) |
+| Conflict resolved with authorization; state, history and audit checked | not documented for the terminal | 210 s |
+| LangGraph example passed | ~20 s of venv + pip + example after the stack (546 s mark, including a second stack start) | 226 s (16 s for venv, pinned frameworks and the example) |
+| Warm: stopped → ready | 8 s (`down`, then `--no-seed`) | 9 s |
+| Warm: second clone → ready and seeded (images and build cache present) | 3 s (rerun in the same checkout) | 7 s (a second clone, data reset) |
+
+Disk after the cold build: images 101 MB (API), 114 MB (Studio), 657 MB (PostgreSQL +
+pgvector); build cache 3.6 GB.
+
+### Acceptance matrix
+
+| Requirement | Evidence | Result |
+|---|---|---|
+| Prerequisites and limitations understandable | QUICKSTART.md "Before you start", alpha notice, credential table | Done (docs) |
+| Install the supported self-hosted stack | `onboarding` job, step `install` | Pass (run 47541496823) |
+| Obtain credentials securely | Keys printed once; the guide keeps keys in shell variables (never printed, never in history); the harness redacts key-shaped strings from its logs and artifact; CI masks the keys it creates | Pass (run 47541496823) |
+| Sign in to Studio; invalid key | `e2e/onboarding.spec.ts`; `security.spec.ts` (bad key, lock) | Pass (run 47541496823) |
+| Reader vs writer vs admin | `e2e/onboarding.spec.ts` (reader badge, writer cannot supersede, admin can); terminal 403 | Pass (run 47541496823) |
+| Empty states | `e2e/onboarding.spec.ts` | Pass (run 47541496823) |
+| Store and retrieve a structured fact | guide steps `fact`; Studio spec | Pass (run 47541496823) |
+| Conflict review and explicit, confirmed supersession | guide steps `conflict`, `correction`; Studio spec (confirmation dialog) | Pass (run 47541496823) |
+| Current state, history, audit | guide step `state`; Studio spec (timeline, version list, audit filter) | Pass (run 47541496823) |
+| Loading, error, timeout, retry | `onboarding.test.tsx` (proxy 502/504, no answer, timeout); SDK retries 429/502/503/504 for safe requests (SDK tests) | Pass locally (27/27 Studio unit tests) |
+| Revoked credentials, idle lock | `security.spec.ts` (revoked key locks); `session.test.tsx` (idle lock, 401 from the event stream) | Pass locally |
+| One-time key display, self-rotation | `session.test.tsx` "self-rotation" | Pass locally |
+| One agent integration from a clean environment | guide step `integration` (venv, pinned LangGraph, example checks its own output) | Pass (run 47541496823) |
+| Adapter failure codes | run 47538401071 step f2: server down → `unavailable`, bad key → `unauthenticated`, no key → `missing_credential`; messages contain no key | Pass (before run; unchanged code) |
+| Recover from common failures | Troubleshooting table; API-down message | Done (docs, unit test) |
+
+### Responsive and accessibility
+
+- `e2e/onboarding.spec.ts` (phone, 390 × 844): sign-in, a reader's explorer and the
+  new-memory dialog do not scroll sideways; every fact field is on screen; Escape closes
+  the dialog. The fact fieldset stacks to one column below `sm`.
+- Error notices use `role="alert"`; the partial-fact message is an alert and the fields
+  get `aria-invalid`. Existing `a11y.spec.ts` (axe, light and dark), `responsive.spec.ts`
+  (every screen at 390 px) still run in `live-clients`.
+- No screenshot tests were added.
+
+### Evidence gaps
+
+- **No first-time human evaluator has completed the workflow.** Everything above is an
+  agent-run rehearsal on a CI runner: it proves the commands and outputs, not that a
+  person understands them, finds the keys, or finishes in the times shown. This is not
+  customer validation.
+- macOS (Docker Desktop) and Windows (WSL 2) are untested.
+- The website is not redeployed by this phase; the live site shows the old quickstart
+  until a maintainer deploys.
+
+Short checklist for a first-time evaluator (record the answers, the machine and the
+times in this file):
+
+1. Machine, OS, Docker version; whether images were already present.
+2. Following only [QUICKSTART.md](QUICKSTART.md): time to "Ready", and to the first
+   Studio sign-in.
+3. Studio §4 steps 1–5 completed without help? Where did you hesitate?
+4. Could you tell the operator token from an agent key? Where did you keep the keys?
+5. Terminal walkthrough: did every "Expected output" match?
+6. LangGraph step: passed? Time?
+7. One failure you met (or forced, e.g. `docker compose stop persistora`): did the
+   message and the troubleshooting table get you out?
+8. Anything that looked like a guarantee you would not rely on.
 
 ## Phase 2: security and data protection review (2026-12-05, branch `codex/phase2-security`, PR #54)
 

@@ -27,7 +27,9 @@ server; set `PERSISTORA_TEST_URL` and `PERSISTORA_TEST_ADMIN_TOKEN` to also run 
 
 ## Packaging
 
-`pip install ./sdk/python` installs from a checkout. CI builds the sdist and wheel,
+`pip install ./sdk/python` installs from a checkout (use a virtual environment; with the
+framework adapters, install both in one command: `pip install -e sdk/python -e
+integrations/python`). CI builds the sdist and wheel,
 runs `twine check --strict` and imports the installed wheel on every change (job
 `python sdk package`; artifact `python-sdk-dist`). The package is **not published**:
 publishing to PyPI is a maintainer decision (docs/RELEASE_PROCESS.md), ideally with

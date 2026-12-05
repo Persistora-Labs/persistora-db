@@ -42,8 +42,12 @@ pip install -r integrations/python/requirements-ci.txt     # or only the framewo
 pip install -e sdk/python -e integrations/python
 ```
 
-`persistora` 0.4.0a1 on PyPI is planned with the v0.4.0-alpha.1 release; until it is
-published, install it from `sdk/python` as above.
+Neither `persistora` nor `persistora-integrations` is on PyPI (publishing `persistora`
+0.4.0a1 is planned with the v0.4.0-alpha.1 release). Install both from the checkout **in
+one pip command**, as above: installing the adapters alone makes pip look for `persistora`
+on PyPI, where a package of that name would not be ours. The
+[quickstart](../../docs/QUICKSTART.md#5-connect-an-agent) runs exactly these commands with
+the LangGraph example in CI.
 
 ## Use
 

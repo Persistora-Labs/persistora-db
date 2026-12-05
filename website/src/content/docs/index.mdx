@@ -117,9 +117,10 @@ all reflect the resolution.
 
 [Walk through the 11-step demo →](demo/)
 
-## Try it in about five minutes
+## Try it on your machine
 
-Requirements: Docker with Compose v2, `python3`, `curl`. This builds everything from source.
+Requirements: Linux (or WSL 2, untested) with Docker and Compose v2, `git`, `python3`,
+`curl`. This builds everything from source; the first build takes a few minutes.
 
 ```bash
 git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
@@ -127,7 +128,7 @@ bash scripts/quickstart.sh   # PostgreSQL + Persistora + Studio, seeds a demo te
 ```
 
 Open Studio at `http://127.0.0.1:3000` and sign in with the printed admin key.
-CI runs this script from a clean checkout on every change. [Full quickstart →](quickstart/)
+CI runs the full quickstart verbatim from a clean clone on every change. [Full quickstart →](quickstart/)
 
 ## What Persistora does not claim
 

@@ -1,203 +1,147 @@
 ---
 title: Quickstart
-description: Run Persistora with Studio and demo data in about five minutes with Docker Compose, by hand, or from source against your own PostgreSQL.
+description: Run Persistora DB, Studio and demo data on your machine with Docker Compose, then store a customer fact, resolve a conflict with authorization and connect an agent.
 ---
 
-import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Aside, Steps } from "@astrojs/starlight/components";
 
-Three paths, all building from source: the **five-minute script** (Compose + Studio +
-demo data), **Docker Compose** by hand, or **from source** against your own PostgreSQL.
-All end with an agent storing and recalling memories.
+The canonical guide is
+[docs/QUICKSTART.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/QUICKSTART.md);
+this page uses the same commands (CI checks that they match), and CI's `onboarding` job
+runs that guide verbatim from `git clone` on every change and checks its outputs.
 
-<Aside type="note" title="Verified in CI">
-`scripts/quickstart.sh` runs from a clean checkout in CI on every change (job
-`quickstart`: generated secrets, all services ready, seed, Studio serving and proxying
-the API). The from-source path is exercised by `scripts/e2e.sh` in the `integration` job.
+<Aside type="caution" title="Alpha">
+0.4.0-alpha.1 is a proposed alpha: nothing is tagged or published and it is **not
+production-ready**. Features marked Experimental may change. Use synthetic data only.
+Conflicts are detected only between **structured facts** that writers supply; nothing
+is extracted from free text.
 </Aside>
 
-## Five minutes: `scripts/quickstart.sh`
+## Before you start
 
-Requirements: Docker with Compose v2, `python3`, `curl`.
+- **Linux x86_64 with Docker Engine and the Compose v2 plugin** is tested on every change
+  (GitHub-hosted Ubuntu runner, 4 vCPU, 16 GB RAM). macOS with Docker Desktop is not
+  tested by us.
+- **Windows is not supported natively** (the scripts are bash). WSL 2 with Docker
+  Desktop's WSL integration, running every command in the WSL shell, should work but is
+  not tested by us.
+- You need `git`, `bash`, `curl` 7.76+, `python3` 3.9+ (and its `venv` module for the
+  agent step), about 5 GB of free disk, free local ports 8080 and 3000, and network access
+  on the first run. No account and no AI service.
+
+Three kinds of credential, kept apart:
+
+| Credential | Where | Use it for |
+|---|---|---|
+| **Operator token** `PERSISTORA_ADMIN_TOKEN` | `.env` (generated, mode 600, git-ignored) | Creating tenants only. Never paste it into Studio or give it to an agent |
+| **Agent API key** `cvx_…` | Shown **once** when created; the server keeps only a hash | Studio sign-in, SDKs, CLI, MCP. One per agent |
+| Database passwords | `.env` | Nothing you type |
+
+## 1. Install and start
 
 ```bash
 git clone https://github.com/Persistora-Labs/persistora-db && cd persistora-db
 bash scripts/quickstart.sh
 ```
 
-The script writes `.env` with random secrets (mode 600, git-ignored; an existing `.env`
-is kept), builds and starts PostgreSQL, the migration job, the server and Studio, waits
-for readiness, and seeds a tenant with an admin, two writer agents and a reader, plus the
-synthetic memories of the [product demo](../demo/). **The agent keys are printed once and
-stored nowhere.**
+The script writes `.env` with random secrets, builds the images from your checkout,
+starts PostgreSQL + pgvector, the migration job, the API and Studio, waits until the API
+is ready and seeds a demo tenant with synthetic data. It ends by printing four agent keys
+(`admin`, `support-agent`, `billing-agent`, `auditor`) **once** and `Ready in …s`. The
+first build takes a few minutes; measured times and their conditions are in the
+[canonical guide](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/QUICKSTART.md#measured-times).
 
-Then open **http://127.0.0.1:3000** and sign in with the admin key.
-`--no-seed` skips the demo data; `docker compose down -v` removes everything.
+```bash
+curl -s http://127.0.0.1:8080/ready; echo
+```
 
-## Docker Compose by hand
+`{"status":"ready","version":"0.4.0-alpha.1"}` means ready.
+
+## 2. Keep the keys safe
+
+Copy the keys you need into a password manager now: they cannot be shown again. Never
+put a key in a URL, a chat, a screenshot or a committed file. Studio keeps it in page
+memory only. Lost them? `bash scripts/quickstart.sh` again keeps your data and seeds a
+**new** demo tenant with new keys.
+
+## 3. Sign in to Studio
+
+Open **http://127.0.0.1:3000** and paste the `admin` key. A wrong key: "The key was not
+accepted." Studio locks after 15 minutes idle, on any `401` and on reload.
+
+## 4. A fact, a conflict, an authorized correction
 
 <Steps>
 
-1. Create the environment file and replace every `change-me` value
-   (`POSTGRES_PASSWORD`, `PERSISTORA_DB_PASSWORD`, `PERSISTORA_OWNER_DB_PASSWORD`,
-   `PERSISTORA_ADMIN_TOKEN` of at least 32 characters):
-
-   ```bash
-   cp .env.example .env
-   python -c "import secrets; print(secrets.token_urlsafe(32))"   # generate each value
-   docker compose up -d --build
-   curl -s http://127.0.0.1:8080/ready
-   ```
-
-   Compose refuses to start if a required secret is missing. PostgreSQL is not published
-   to the host; the API listens on `127.0.0.1:8080`. The default embedding provider in
-   Compose is `hash` (offline, lexical).
-
-2. Create a tenant (operator). The response contains the tenant admin's `api_key`,
-   **shown once**:
-
-   ```bash
-   curl -s -X POST http://127.0.0.1:8080/v1/admin/tenants \
-     -H "Authorization: Bearer $PERSISTORA_ADMIN_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{"name": "acme"}'
-   ```
-
-3. Create a writer agent (tenant admin):
-
-   ```bash
-   export PERSISTORA_API_KEY=cvx_...   # the admin key from step 2
-   curl -s -X POST http://127.0.0.1:8080/v1/agents \
-     -H "Authorization: Bearer $PERSISTORA_API_KEY" -H "Content-Type: application/json" \
-     -d '{"name": "support-bot", "role": "writer"}'
-   ```
-
-4. Store and search as that agent:
-
-   ```bash
-   export PERSISTORA_API_KEY=cvx_...   # the support-bot key
-   curl -s -X POST http://127.0.0.1:8080/v1/memories \
-     -H "Authorization: Bearer $PERSISTORA_API_KEY" -H "Content-Type: application/json" \
-     -H "Idempotency-Key: note-1" \
-     -d '{"memory_type": "semantic", "content": "Customer Ada prefers email over phone.",
-          "user_id": "ada", "importance": 0.8}'
-
-   curl -s -X POST http://127.0.0.1:8080/v1/memories/search \
-     -H "Authorization: Bearer $PERSISTORA_API_KEY" -H "Content-Type: application/json" \
-     -d '{"query": "how should we contact Ada", "filters": {"user_id": "ada"}, "limit": 5}'
-   ```
-
-   Each hit includes `score` and a `breakdown` of keyword, vector, recency, importance and confidence.
+1. Sign in as **support-agent**. Memory Explorer → **New memory**: Visibility `tenant`,
+   Content `Globex is on the standard support tier.`, Entity `customer:globex`,
+   Attribute `support_tier`, Value `standard`.
+2. **Lock**, sign in as **billing-agent**, find it with **Fact entity**
+   `customer:globex`, and create the same fact with Value `premium`.
+3. **Conflict Resolution** → `customer:globex · support_tier`: a `contradiction`. The
+   billing agent may not supersede the support agent's memory; Studio says why.
+4. **Lock**, sign in as **admin**, **Supersede** and confirm. Nothing is deleted.
+5. The **Timeline** answers `premium` for now; the old memory keeps both versions;
+   **Security & Audit** shows `memory.supersede` · `success`, with ids only.
 
 </Steps>
 
-PowerShell users: use `Invoke-RestMethod` with
-`-Headers @{ Authorization = "Bearer $env:PERSISTORA_API_KEY" }` and
-`-ContentType application/json`, or the CLI below.
+The same workflow from the terminal, with each key kept in a shell variable, is
+[§4 of the canonical guide](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/QUICKSTART.md#from-the-terminal).
 
-## Clients
+## 5. Connect an agent
 
-<Tabs>
-<TabItem label="CLI">
+<Aside type="caution" title="Install from the checkout">
+The Python SDK (`persistora`), the adapters (`persistora-integrations`) and the
+TypeScript SDK are **not on PyPI or npm**. A package of that name on a public registry is
+not ours. Install the SDK and the adapters from the checkout in one pip command, in a
+virtual environment.
+</Aside>
 
-The image contains the `persistora` CLI; locally, build it with `cargo build -p persistora-cli`.
-
-```bash
-export PERSISTORA_URL=http://127.0.0.1:8080
-persistora admin create-tenant --name acme            # needs PERSISTORA_ADMIN_TOKEN
-persistora agent whoami                               # needs PERSISTORA_API_KEY
-persistora memory add --type episodic "Ada reported a login bug on 2026-11-30" --user-id ada
-persistora memory search "login bug" --limit 5
-persistora memory update <id> --content "Ada's login bug was fixed in 2.3.1" --reason "fixed"
-persistora memory history <id>
-persistora memory get <id> --as-of 2026-12-01T00:00:00Z
-```
-
-</TabItem>
-<TabItem label="Python">
+In the same shell as the terminal walkthrough (it sets `API` and `OPERATOR_TOKEN`), the
+LangGraph example creates its own tenant, uses no model, and checks every line it prints:
 
 ```bash
-pip install -e sdk/python      # from the checkout; standard library only, not on PyPI yet
+python3 -m venv .venv && . .venv/bin/activate
+pip install -q -r integrations/python/requirements-ci.txt
+pip install -q -e sdk/python -e integrations/python
+PERSISTORA_URL=$API PERSISTORA_ADMIN_TOKEN=$OPERATOR_TOKEN \
+  python3 integrations/python/examples/langgraph_support_agent.py
+deactivate
 ```
+
+It ends with `OK: LangGraph store example passed`. In your own agent, use one agent key
+per agent (never the operator token):
 
 ```python
-from persistora import Persistora
+from persistora_integrations import AgentMemory
+from persistora_integrations.langgraph_store import PersistoraStore
 
-db = Persistora("http://127.0.0.1:8080", api_key="cvx_...")
-m = db.memories.create("semantic", "Ada prefers email", user_id="ada", importance=0.8)
-hits = db.memories.search("contact preference", user_id="ada", limit=5)
-for h in hits["results"]:
-    print(round(h["score"], 3), h["memory"]["content"])
+memory = AgentMemory.from_env()          # PERSISTORA_URL and PERSISTORA_API_KEY
+app = graph.compile(store=PersistoraStore(memory))
 ```
 
-More: [Python SDK](../python-sdk/).
+Other paths: [Python SDK](../python-sdk/), [TypeScript SDK](../typescript-sdk/),
+[MCP](../mcp/).
 
-</TabItem>
-<TabItem label="TypeScript">
+## 6. Stop, restart, reset
 
-```bash
-cd sdk/typescript && npm ci && npm run build && npm pack   # not on npm yet
-```
+- `docker compose down` keeps the data; `bash scripts/quickstart.sh --no-seed` starts
+  again and your keys keep working.
+- `docker compose down -v` **deletes all data** irreversibly. Then delete `.env` and
+  `.venv`.
 
-```ts
-import { PersistoraClient } from "@persistora-labs/sdk";
+## Troubleshooting
 
-const cvx = new PersistoraClient({ baseUrl: "http://127.0.0.1:8080", apiKey: process.env.PERSISTORA_API_KEY });
-await cvx.memories.create({ memory_type: "semantic", content: "Ada prefers email" });
-const hits = await cvx.memories.search({ query: "contact preference", limit: 5 });
-```
+| Symptom | What to do |
+|---|---|
+| `Docker is required` / `Docker Compose v2 is required` | Install Docker with the Compose plugin; on Windows use WSL 2 |
+| `bind: address already in use` | Set `PERSISTORA_PORT` / `PERSISTORA_STUDIO_PORT` in `.env` |
+| Build killed, `exit code: 137` | Give Docker more memory |
+| `/ready` answers `503` | `docker compose logs migrate persistora` |
+| Studio: "The key was not accepted" | Use an agent key (`cvx_…`), not the operator token |
+| Studio: "Studio could not reach the Persistora API" | `docker compose ps`, `docker compose up -d` |
+| `error: externally-managed-environment` | Use the virtual environment from step 5 |
 
-More: [TypeScript SDK](../typescript-sdk/).
-
-</TabItem>
-<TabItem label="MCP">
-
-Build `persistora-mcp` (`cargo build --release -p persistora-mcp`) and register it with your
-MCP host. Details: [MCP integration](../mcp/).
-
-</TabItem>
-</Tabs>
-
-## Demo across a restart
-
-```bash
-PERSISTORA_ADMIN_TOKEN=... python examples/agent_demo.py seed
-docker compose restart persistora
-python examples/agent_demo.py recall
-```
-
-`seed` stores and corrects memories; `recall` (after a restart) retrieves them,
-time-travels with `as_of`, and exits non-zero if any check fails. `scripts/e2e.sh` runs it in CI.
-
-## From source (no Docker)
-
-<Steps>
-
-1. PostgreSQL ≥15 with pgvector ≥0.8 (0.8.7 is used in CI).
-
-2. Create the database and the two least-privilege roles. Neither is a superuser, which
-   would bypass row-level security:
-
-   ```bash
-   createdb cognivex   # as a superuser
-   # as a superuser: creates cognivex_owner (migrations) and cognivex (runtime, DML only)
-   psql -v ON_ERROR_STOP=1 -v owner_pw='...' -v app_pw='...' -d cognivex -f deploy/sql/roles.sql
-   ```
-
-3. Apply migrations as the owner role, then run the server as the runtime role:
-
-   ```bash
-   PERSISTORA_DATABASE_URL=postgres://cognivex_owner:...@127.0.0.1:5432/cognivex \
-     cargo run --release -p persistora-server -- migrate
-
-   export PERSISTORA_DATABASE_URL=postgres://cognivex:...@127.0.0.1:5432/cognivex
-   export PERSISTORA_ADMIN_TOKEN=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
-   export PERSISTORA_EMBEDDING_PROVIDER=hash
-   cargo run --release -p persistora-server -- serve
-   ```
-
-</Steps>
-
-Windows notes (GNU toolchain + WinLibs) are in
-[AGENTS.md](https://github.com/Persistora-Labs/persistora-db/blob/main/AGENTS.md#4-build-and-test).
-Configuration reference: [operations runbook](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/operations/RUNBOOK.md).
-Source: [QUICKSTART.md](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/QUICKSTART.md).
+The full table, the Compose-by-hand, CLI, SDK and from-source paths are in the
+[canonical guide](https://github.com/Persistora-Labs/persistora-db/blob/main/docs/QUICKSTART.md).

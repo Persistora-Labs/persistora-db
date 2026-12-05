@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 4 customer onboarding (branch `codex/phase4-onboarding`)
+
+### Fixed
+- **One quickstart, executed.** docs/QUICKSTART.md is the canonical guide: prerequisites
+  and tested platforms, the three credentials, Studio sign-in, a structured customer fact,
+  a conflict, a writer's 403 and the admin's supersession, current state, history and
+  audit, a LangGraph agent, restart and reset, troubleshooting. CI's new `onboarding` job
+  runs it verbatim from `git clone` and checks every documented output. The README and the
+  website link to it (the website page uses the same commands, checked in CI).
+- **Published paths that failed when followed literally:** creating a tenant by hand
+  returned 401 (the operator token is in `.env`, not the shell); the CLI section ran a
+  binary that is not on `PATH` and reused a tenant name (409); `python` and `pip install`
+  outside a virtual environment fail on stock Ubuntu 24.04 and 26.04.
+- **Studio:** when the API is down, Studio explains it instead of showing nginx's raw
+  504 page; a partly filled structured fact is refused with the missing fields instead of
+  being dropped; a writer who may not supersede is told why; a new tenant's explorer says
+  what to do next; the fact fields stack on phones.
+- **Claims:** "about five minutes" removed; measured times with their conditions are in
+  the guide. Warnings that the PyPI and npm package names are not ours yet.
+
+### Tests
+- `scripts/drills/onboarding.py` (runs the guide, checks outputs, redacts keys;
+  `check-sync`), `studio/e2e/onboarding.spec.ts` (the Studio first run, desktop and
+  390 px), `studio/src/screens/onboarding.test.tsx` (error messages, partial facts), and
+  an idle-lock test in `session.test.tsx`.
+
 ## [Unreleased] — Phase 3 operations verification (PR #55, branch `codex/phase3-operations`)
 
 ### Fixed

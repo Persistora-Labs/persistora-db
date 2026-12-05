@@ -97,7 +97,7 @@ Remaining:
 
 Done (CI evidence in DEVELOPMENT_STATUS): TypeScript SDK; Persistora Studio with
 Playwright security/accessibility/demo tests against its container; optional Helm
-component; five-minute Compose quickstart; Python SDK listing/stats/audit and packaging
+component; Compose quickstart; Python SDK listing/stats/audit and packaging
 checks; offline agent integration; positioning and demo script.
 
 Next: publish the Studio image from `release.yml` (maintainer), Studio in the Kind e2e,

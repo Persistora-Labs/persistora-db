@@ -17,4 +17,7 @@ paths = [
 ]
 # TokenEstimator enum names from the API (`token_estimator: "approx_chars_div_4"`) match
 # generic-api-key; exact match only, so no real secret can hide behind them.
-regexes = ['''^approx_(chars_div_4|utf8_bytes_div_3)$''']
+# `cvx_wrong` is a deliberately invalid agent key used to test the "wrong key" answer
+# (curl-auth-header; commit 0797c75 of the Phase 4 onboarding rehearsal). A real key is
+# `cvx_` plus a long random part, so this exact match cannot hide one.
+regexes = ['''^approx_(chars_div_4|utf8_bytes_div_3)$''', '''^cvx_wrong$''']

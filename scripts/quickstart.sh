@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Five-minute quickstart: generate secrets, start PostgreSQL + Persistora + Studio with
+# Quickstart (docs/QUICKSTART.md): generate secrets, start PostgreSQL + Persistora + Studio with
 # Docker Compose, wait until ready, and seed a demo tenant.
 #
 #   bash scripts/quickstart.sh            # first run creates .env with random secrets
