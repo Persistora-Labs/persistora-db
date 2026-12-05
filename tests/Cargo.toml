@@ -78,6 +78,10 @@ path = "security/oidc.rs"
 name = "adversarial"
 path = "security/adversarial.rs"
 
+[[test]]
+name = "workflow"
+path = "workflow/customer_conflict.rs"
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
