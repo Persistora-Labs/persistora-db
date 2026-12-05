@@ -139,15 +139,29 @@ export function Loading({ label = "Loading" }: { label?: string }) {
 }
 
 /** An error from the API, shown with its stable code and request id (for audit lookups). */
+/** A sentence for the operator. The server's own message is shown as it is; an answer
+ * that did not come from Persistora (a proxy error page, no answer at all) is explained
+ * instead of being shown raw. */
+export function errorMessage(e: PersistoraError | null): string {
+  if (!e) return "Unexpected error";
+  if (e.status === 404) return "Not found, or not readable with this agent's permissions.";
+  if (e.status === 403) return "This agent's role does not allow that action.";
+  // No Persistora error body (the SDK then reports `http_<status>`): the answer came from
+  // Studio's proxy, which serves its own page when it cannot reach the API.
+  const fromProxy = e.status !== undefined && e.code === `http_${e.status}`;
+  if (fromProxy && (e.status === 502 || e.status === 503 || e.status === 504)) {
+    return "Studio could not reach the Persistora API. Check that the API server is running and ready (GET /ready), then try again.";
+  }
+  if (fromProxy) return "The request was refused before it reached Persistora (no Persistora error body).";
+  if (e.code === "network_error") return "No answer from Studio's server. Check that Studio is still running and reachable, then try again.";
+  if (e.code === "timeout") return `No answer in time (${e.message}). The API may be overloaded or unreachable; try again.`;
+  return e.message;
+}
+
 export function ErrorNotice({ error }: { error: unknown }) {
   if (!error) return null;
   const e = error instanceof PersistoraError ? error : null;
-  const message =
-    e?.status === 404
-      ? "Not found, or not readable with this agent's permissions."
-      : e?.status === 403
-        ? "This agent's role does not allow that action."
-        : (e?.message ?? "Unexpected error");
+  const message = errorMessage(e);
   return (
     <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
       <p className="font-medium">{message}</p>

@@ -229,7 +229,17 @@ export function Memories() {
               {list.isFetchingNextPage ? "Loading…" : "Load more"}
             </Button>
           )}
-          {rows.length === 0 && !(submittedQuery ? search.isPending : list.isPending) && <Empty>No memories match.</Empty>}
+          {rows.length === 0 &&
+            !(submittedQuery ? search.isPending : list.isPending) &&
+            (submittedQuery || type || entity.trim() || factOnly ? (
+              <Empty>No memories match.</Empty>
+            ) : (
+              <Empty>
+                {canWrite
+                  ? "No memories this agent can read yet. Create one with New memory, or let an agent write through the API."
+                  : "No memories this agent can read yet. A reader sees memories shared with the tenant and its own."}
+              </Empty>
+            ))}
         </div>
         <div>{selected ? <MemoryDetail id={selected} onDeleted={() => navigate("/memories")} /> : <Empty>Select a memory to see its details and history.</Empty>}</div>
       </div>
@@ -446,6 +456,9 @@ function str(v: FormDataEntryValue | null): string | undefined {
 function CreateMemoryDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (m: Memory) => void }) {
   const { client } = useClient();
   const qc = useQueryClient();
+  // Which fact fields are missing when the fact was only partly filled in (never dropped
+  // silently: a memory without its fact is invisible to conflict detection).
+  const [factMissing, setFactMissing] = useState<string[]>([]);
   const create = useMutation({
     mutationFn: (req: CreateMemoryRequest) => client.memories.create(req),
     onSuccess: (r) => {
@@ -460,6 +473,11 @@ function CreateMemoryDialog({ onClose, onCreated }: { onClose: () => void; onCre
     const entity = str(f.get("entity"));
     const attribute = str(f.get("attribute"));
     const value = str(f.get("value"));
+    const parts = { entity, attribute, value };
+    const filled = Object.values(parts).filter(Boolean).length;
+    const missing = filled > 0 && filled < 3 ? Object.keys(parts).filter((k) => !parts[k as keyof typeof parts]) : [];
+    setFactMissing(missing);
+    if (missing.length > 0) return;
     create.mutate({
       memory_type: (f.get("memory_type") as MemoryType) ?? "semantic",
       content: String(f.get("content") ?? ""),
@@ -496,11 +514,23 @@ function CreateMemoryDialog({ onClose, onCreated }: { onClose: () => void; onCre
         <div className="col-span-2">
           <Field label="Content">{(id) => <Textarea id={id} name="content" rows={4} required maxLength={65536} />}</Field>
         </div>
-        <fieldset className="col-span-2 grid grid-cols-3 gap-2 rounded-md border border-zinc-200 p-2 dark:border-zinc-800">
-          <legend className="px-1 text-xs font-medium">Structured fact (optional; enables conflict detection)</legend>
-          <Field label="Entity">{(id) => <Input id={id} name="entity" placeholder="customer:acme" />}</Field>
-          <Field label="Attribute">{(id) => <Input id={id} name="attribute" placeholder="billing_preference" />}</Field>
-          <Field label="Value">{(id) => <Input id={id} name="value" placeholder="annual" />}</Field>
+        <fieldset className="col-span-2 grid grid-cols-1 gap-2 rounded-md border border-zinc-200 p-2 sm:grid-cols-3 dark:border-zinc-800">
+          <legend className="px-1 text-xs font-medium">Structured fact (optional; all three fields enable conflict detection)</legend>
+          <Field label="Entity">
+            {(id) => <Input id={id} name="entity" placeholder="customer:acme" aria-invalid={factMissing.includes("entity") || undefined} />}
+          </Field>
+          <Field label="Attribute">
+            {(id) => <Input id={id} name="attribute" placeholder="billing_plan" aria-invalid={factMissing.includes("attribute") || undefined} />}
+          </Field>
+          <Field label="Value">
+            {(id) => <Input id={id} name="value" placeholder="annual" aria-invalid={factMissing.includes("value") || undefined} />}
+          </Field>
+          {factMissing.length > 0 && (
+            <p role="alert" className="text-xs text-red-800 sm:col-span-3 dark:text-red-200">
+              A structured fact needs its entity, attribute and value (missing: {factMissing.join(", ")}). Fill in all three, or leave all
+              three empty to store the memory without a fact. Nothing was saved.
+            </p>
+          )}
         </fieldset>
         <Field label="Source">{(id) => <Input id={id} name="source" placeholder="crm-sync" />}</Field>
         <Field label="Valid from (default: now)">{(id) => <Input id={id} name="valid_from" type="datetime-local" step={1} />}</Field>
