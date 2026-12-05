@@ -1,13 +1,20 @@
-# Handover (Phases 1–3 of the pilot readiness work, 2026-12-05)
+# Handover (Phases 1–4 of the pilot readiness work, 2026-12-05)
 
 ## Now
 
 - **Pilot readiness phases** (DEVELOPMENT_STATUS.md has the evidence of each):
   - Phase 1, core correctness: merged in PR #52 (`2606901`).
   - Phase 2, security review: merged in PR #54 (`f1bbe51`).
-  - Phase 3, operations: draft PR #55 (`codex/phase3-operations`). It covers the Compose
-    pilot path, crash and outage recovery, logical backup and restore of every surface,
-    the change-feed reset, and upgrade and rollback evidence.
+  - Phase 3, operations: merged in PR #55 (`7e10414`; PR CI 20/20 on `948ce16`, main CI
+    20/20 on `7e10414`). It covers the Compose pilot path, crash and outage recovery,
+    logical backup and restore of every surface, the change-feed reset, and upgrade and
+    rollback evidence. **Its acceptance matrix and evidence record were never written**
+    (the PR body still says "draft, in progress"; no Phase 3 section in
+    DEVELOPMENT_STATUS.md).
+  - Phase 4, onboarding: branch `codex/phase4-onboarding` (draft PR). One canonical
+    [QUICKSTART.md](QUICKSTART.md) that CI's `onboarding` job runs verbatim from
+    `git clone`, Studio first-run fixes, no "five minutes" claims. Agent-run only: no human
+    evaluator yet; the checklist is in DEVELOPMENT_STATUS.md.
 
   The pilot restrictions from Phase 2 still apply. Phase 3 adds none of its own beyond
   BACKUP_RESTORE.md's change-feed note.
@@ -22,6 +29,10 @@
 - **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first**: the 15-row
   acceptance matrix and the maintainer's remaining steps, in order. The only FAIL there is
   the environments: required reviewers are missing, and `pypi`/`npm` do not exist.
+- **Quickstart is executable.** Every `<!-- step: … -->` block of docs/QUICKSTART.md runs in
+  CI's `onboarding` job and its "Expected output" is checked; the website page must use
+  the same commands (`python3 scripts/drills/onboarding.py check-sync`). Change the guide,
+  the script output and the expectations together.
 - **Demo:** `scripts/demo-cli.sh` is demo B of `docs/business/launch/LIVE_DEMO_3MIN.md`,
   executable and asserted, and CI's `quickstart` job runs it. If you change a CLI flag
   or an API field it uses, update the script, the demo doc and the deck together.
