@@ -35,6 +35,8 @@ jobs:
         run: python3 -m unittest discover -s integrations/python/tests -v
       - name: Crate, chart and SDK versions agree
         run: bash scripts/check-versions.sh
+      - name: Website quickstart uses the canonical commands (docs/QUICKSTART.md)
+        run: python3 scripts/drills/onboarding.py check-sync
 
   integration:
     name: integration (PostgreSQL + pgvector)
@@ -784,6 +786,99 @@ jobs:
         run: docker compose logs --tail 200 || true
       - if: always()
         run: docker compose down -v || true
+
+  onboarding:
+    name: onboarding (docs/QUICKSTART.md verbatim from a clean clone, timed; Studio first run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # The clone's last path component must be persistora-db: the guide runs `cd persistora-db`.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src/persistora-db
+      - name: Record the runner and the commit under test
+        run: |
+          set -u
+          . /etc/os-release
+          {
+            echo "### Onboarding rehearsal conditions"
+            echo
+            echo "- Agent-run rehearsal on a GitHub-hosted runner, not a human evaluator."
+            echo "- $PRETTY_NAME, $(uname -m), $(nproc) vCPU ($(lscpu | sed -n 's/^Model name: *//p')), $(free -g | awk '/^Mem:/ {print $2}') GiB RAM, $(df -h --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ') free disk"
+            echo "- $(docker version --format 'Docker {{.Server.Version}}'), $(docker compose version), $(git --version), $(curl --version | head -1 | cut -d' ' -f1-2), $(python3 --version)"
+            echo "- Docker images present before the run: $(docker images -q | wc -l) (cold: nothing of this project is cached)"
+            echo "- Commit under test: $(git -C src/persistora-db rev-parse HEAD)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Follow docs/QUICKSTART.md verbatim from git clone (cold; every expected output checked)
+        run: |
+          set -eu
+          # Clone the commit under test instead of the published default branch (logged by the harness).
+          git -C src/persistora-db switch -q -c under-test
+          python3 src/persistora-db/scripts/drills/onboarding.py run \
+            --workdir "$RUNNER_TEMP/evaluator" --out "$RUNNER_TEMP/onboarding" \
+            --repo-url "file://$GITHUB_WORKSPACE/src/persistora-db"
+      - name: The guide's CLI commands (inside the API container, key passed through the environment)
+        working-directory: ${{ runner.temp }}/evaluator/persistora-db
+        run: |
+          set -eu
+          token=$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env)
+          echo "::add-mask::$token"
+          PERSISTORA_API_KEY=$(curl -fsS -X POST http://127.0.0.1:8080/v1/admin/tenants \
+            -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+            -d "{\"name\": \"cli-check-$(date +%s)\"}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["api_key"])')
+          echo "::add-mask::$PERSISTORA_API_KEY"
+          export PERSISTORA_API_KEY
+          # Verbatim from docs/QUICKSTART.md "CLI" (the `read -rs` line is the interactive part).
+          docker compose exec -e PERSISTORA_API_KEY persistora persistora agent whoami | tee whoami.json
+          docker compose exec -e PERSISTORA_API_KEY persistora persistora memory search "support tier" --limit 5
+          grep -q '"role": "admin"' whoami.json && rm whoami.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Studio first run (e2e/onboarding.spec.ts against the evaluator's stack)
+        working-directory: src/persistora-db/studio
+        env:
+          PERSISTORA_TEST_URL: http://127.0.0.1:8080
+          STUDIO_BASE_URL: http://127.0.0.1:3000
+        run: |
+          set -eu
+          token=$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' "$RUNNER_TEMP/evaluator/persistora-db/.env")
+          echo "::add-mask::$token"
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          start=$(date +%s)
+          PERSISTORA_TEST_ADMIN_TOKEN="$token" npx playwright test e2e/onboarding.spec.ts
+          echo "- Studio first-run journey (Playwright, two tests): $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Warm timings (stopped -> ready; second clone with images and build cache present)
+        run: |
+          set -eu
+          redact() { sed -E 's/cvx_[A-Za-z0-9_-]{8,}/cvx_<redacted>/g'; }
+          cd "$RUNNER_TEMP/evaluator/persistora-db"
+          docker compose down
+          start=$(date +%s)
+          bash scripts/quickstart.sh --no-seed > "$RUNNER_TEMP/restart.log" 2>&1 || { redact < "$RUNNER_TEMP/restart.log"; exit 1; }
+          echo "- Warm: \`docker compose down\`, then \`bash scripts/quickstart.sh --no-seed\` -> ready: $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker compose down -v
+          mkdir -p "$RUNNER_TEMP/warm" && cd "$RUNNER_TEMP/warm"
+          start=$(date +%s)
+          git clone -q "file://$GITHUB_WORKSPACE/src/persistora-db" && cd persistora-db
+          bash scripts/quickstart.sh > "$RUNNER_TEMP/warm.log" 2>&1 || { redact < "$RUNNER_TEMP/warm.log"; exit 1; }
+          echo "- Warm: second \`git clone\` -> ready and seeded (images and build cache present, data reset): $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep 'Ready in' "$RUNNER_TEMP/warm.log"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # Redacted step logs and timings only; no Playwright traces (they would hold request headers).
+          name: onboarding
+          path: ${{ runner.temp }}/onboarding/
+          if-no-files-found: ignore
+          retention-days: 30
+      - if: always()
+        run: |
+          for d in "$RUNNER_TEMP/warm/persistora-db" "$RUNNER_TEMP/evaluator/persistora-db"; do
+            [ -f "$d/docker-compose.yml" ] || continue
+            (cd "$d" && docker compose ps -a && docker compose logs --tail 100 && docker compose down -v) || true
+          done
 
   release-drills:
     name: release readiness drills (upgrade, mixed versions, replicas, HTTPS, backup/restore, PG TLS)
