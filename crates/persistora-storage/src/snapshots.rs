@@ -195,9 +195,11 @@ fn push_live_readable(qb: &mut QueryBuilder<Postgres>, p: &Principal, now: DateT
 const ITEM_SELECT: &str = "c.version AS current_version, \
      (c.deleted_at IS NOT NULL) AS current_deleted, \
      (SELECT cv.change_kind FROM memory_versions cv \
-      WHERE cv.memory_id = c.id AND cv.superseded_at IS NULL) AS current_kind \
+      WHERE cv.tenant_id = c.tenant_id AND cv.memory_id = c.id \
+      AND cv.superseded_at IS NULL) AS current_kind \
      FROM memory_snapshot_items si \
-     JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+     JOIN memory_versions m ON m.tenant_id = si.tenant_id AND m.memory_id = si.memory_id \
+       AND m.version = si.version \
      JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id";
 
 fn item_from_row(r: &PgRow) -> Result<SnapshotMemory> {
@@ -393,7 +395,8 @@ impl Store {
         let snap = open_snapshot(&mut tx, p, id).await?;
         let mut cq = QueryBuilder::<Postgres>::new(
             "SELECT count(*) FROM memory_snapshot_items si \
-             JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+             JOIN memory_versions m ON m.tenant_id = si.tenant_id \
+               AND m.memory_id = si.memory_id AND m.version = si.version \
              JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id",
         );
         push_items_base(&mut cq, p, id);
@@ -531,7 +534,8 @@ impl Store {
         );
         qb.push_bind(now).push(
             ")) AS removed FROM memory_snapshot_items si \
-             JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+             JOIN memory_versions m ON m.tenant_id = si.tenant_id \
+               AND m.memory_id = si.memory_id AND m.version = si.version \
              JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id",
         );
         push_items_base(&mut qb, p, id);

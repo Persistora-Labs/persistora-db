@@ -1,6 +1,7 @@
 use crate::audit::{self, AuditEvent};
 use crate::rows::{
-    MEM_COLS, SNAPSHOT_SQL, VER_COLS, memory_from_row, strip_embedding, version_from_row,
+    CLOSE_CURRENT_VERSION_SQL, MEM_COLS, SNAPSHOT_SQL, VER_COLS, memory_from_row, strip_embedding,
+    version_from_row,
 };
 use crate::segments::{SegmentEmbeddings, insert_segments, replace_segments, segment_rows};
 use crate::{Ctx, Isolation, Result, Store, StoreError, with_retry};
@@ -71,17 +72,23 @@ pub(crate) async fn lock_key(conn: &mut PgConnection, key: &str) -> Result<()> {
     Ok(())
 }
 
+/// Closes the current version of memory `id` of tenant `tenant_id` and records the
+/// `memories` row as its next version. Both statements filter by tenant explicitly
+/// (AGENTS.md invariant 2), although every caller has already loaded the memory under
+/// the same tenant in this transaction.
 pub(crate) async fn snapshot(
     conn: &mut PgConnection,
     id: Uuid,
+    tenant_id: Uuid,
     kind: ChangeKind,
     by: Option<Uuid>,
     reason: Option<&str>,
     ts: DateTime<Utc>,
 ) -> Result<()> {
-    sqlx::query("UPDATE memory_versions SET superseded_at = $1 WHERE memory_id = $2 AND superseded_at IS NULL")
+    sqlx::query(CLOSE_CURRENT_VERSION_SQL)
         .bind(ts)
         .bind(id)
+        .bind(tenant_id)
         .execute(&mut *conn)
         .await?;
     sqlx::query(SNAPSHOT_SQL)
@@ -90,6 +97,7 @@ pub(crate) async fn snapshot(
         .bind(reason)
         .bind(ts)
         .bind(id)
+        .bind(tenant_id)
         .execute(&mut *conn)
         .await?;
     Ok(())
@@ -292,7 +300,16 @@ impl Store {
             return Ok(out);
         };
         let memory = memory_from_row(&row)?;
-        snapshot(&mut tx, id, ChangeKind::Create, Some(p.agent_id), None, ts).await?;
+        snapshot(
+            &mut tx,
+            id,
+            p.tenant_id,
+            ChangeKind::Create,
+            Some(p.agent_id),
+            None,
+            ts,
+        )
+        .await?;
         let segments = match &r.segmentation {
             Some(cfg) => {
                 let rows = segment_rows(id, &r.content, cfg, new.segment_embeddings.as_ref());
@@ -526,6 +543,7 @@ impl Store {
         snapshot(
             &mut tx,
             id,
+            p.tenant_id,
             ChangeKind::Update,
             Some(p.agent_id),
             patch.change_reason.as_deref(),
@@ -615,7 +633,16 @@ impl Store {
             .bind(ts)
             .fetch_one(&mut *tx)
             .await?;
-            snapshot(&mut tx, id, ChangeKind::Delete, Some(p.agent_id), None, ts).await?;
+            snapshot(
+                &mut tx,
+                id,
+                p.tenant_id,
+                ChangeKind::Delete,
+                Some(p.agent_id),
+                None,
+                ts,
+            )
+            .await?;
             audit::write(
                 &mut tx,
                 &AuditEvent::success(ctx, "memory.delete", Some(id)),
@@ -751,7 +778,16 @@ impl Store {
             .bind(tenant_id)
             .execute(&mut *tx)
             .await?;
-            snapshot(&mut tx, id, ChangeKind::Expire, None, Some("expired"), ts).await?;
+            snapshot(
+                &mut tx,
+                id,
+                tenant_id,
+                ChangeKind::Expire,
+                None,
+                Some("expired"),
+                ts,
+            )
+            .await?;
             audit::write(
                 &mut tx,
                 &AuditEvent {

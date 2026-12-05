@@ -567,7 +567,16 @@ impl Store {
                 (v, ChangeKind::Update, "memory.update")
             }
         };
-        snapshot(&mut tx, id, kind, Some(p.agent_id), Some(&reason), now).await?;
+        snapshot(
+            &mut tx,
+            id,
+            p.tenant_id,
+            kind,
+            Some(p.agent_id),
+            Some(&reason),
+            now,
+        )
+        .await?;
         audit::write(
             &mut tx,
             &AuditEvent::success(ctx, audit_action, Some(id)).with_details(json!({

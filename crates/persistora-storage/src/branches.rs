@@ -240,7 +240,8 @@ async fn branch_counts(
     if !p.role.is_admin() {
         qb.push(
             " AND (bc.kind = 'add' OR EXISTS (SELECT 1 FROM memory_snapshot_items si \
-             JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+             JOIN memory_versions m ON m.tenant_id = si.tenant_id \
+               AND m.memory_id = si.memory_id AND m.version = si.version \
              JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id \
              WHERE si.tenant_id = bc.tenant_id AND si.snapshot_id = bc.snapshot_id \
              AND si.memory_id = bc.target_id AND (m.agent_id = ",
@@ -384,7 +385,8 @@ async fn readable_base(
     }
     let mut qb = QueryBuilder::<Postgres>::new(format!(
         "SELECT {VER_COLS} FROM memory_snapshot_items si \
-         JOIN memory_versions m ON m.memory_id = si.memory_id AND m.version = si.version \
+         JOIN memory_versions m ON m.tenant_id = si.tenant_id \
+           AND m.memory_id = si.memory_id AND m.version = si.version \
          JOIN memories c ON c.tenant_id = si.tenant_id AND c.id = si.memory_id"
     ));
     push_items_base(&mut qb, p, snapshot);
@@ -1558,6 +1560,7 @@ async fn merge_create(
     snapshot(
         &mut *conn,
         id,
+        p.tenant_id,
         ChangeKind::Create,
         Some(p.agent_id),
         Some(reason),
@@ -1691,6 +1694,7 @@ async fn merge_update(
     snapshot(
         &mut *conn,
         id,
+        p.tenant_id,
         ChangeKind::Update,
         Some(p.agent_id),
         Some(reason),
@@ -1758,6 +1762,7 @@ async fn merge_delete(
     snapshot(
         &mut *conn,
         id,
+        p.tenant_id,
         ChangeKind::Delete,
         Some(p.agent_id),
         Some(reason),

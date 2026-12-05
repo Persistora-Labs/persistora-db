@@ -24,8 +24,15 @@ pub const VER_COLS: &str = "m.memory_id AS id, m.tenant_id, m.agent_id, m.user_i
     m.change_kind, m.changed_by, m.change_reason, m.recorded_at, m.superseded_at, \
     m.fact_entity, m.fact_attribute, m.fact_value";
 
+/// Closes the current version of one memory before [`SNAPSHOT_SQL`] records the next.
+/// Binds: $1 superseded_at, $2 memory id, $3 tenant id (explicit tenant filter,
+/// AGENTS.md invariant 2).
+pub const CLOSE_CURRENT_VERSION_SQL: &str = "UPDATE memory_versions SET superseded_at = $1 \
+    WHERE tenant_id = $3 AND memory_id = $2 AND superseded_at IS NULL";
+
 /// Copies the current `memories` row into `memory_versions`.
-/// Binds: $1 change_kind, $2 changed_by, $3 change_reason, $4 recorded_at, $5 memory id.
+/// Binds: $1 change_kind, $2 changed_by, $3 change_reason, $4 recorded_at, $5 memory id,
+/// $6 tenant id (explicit tenant filter, AGENTS.md invariant 2).
 pub const SNAPSHOT_SQL: &str = "INSERT INTO memory_versions (memory_id, version, tenant_id, \
     agent_id, change_kind, changed_by, change_reason, user_id, memory_type, content, metadata, \
     embedding, embedding_dim, embedding_model, embedding_model_version, source, provenance, \
@@ -35,7 +42,7 @@ pub const SNAPSHOT_SQL: &str = "INSERT INTO memory_versions (memory_id, version,
     metadata, embedding, embedding_dim, embedding_model, embedding_model_version, source, \
     provenance, confidence, importance, visibility, occurred_at, valid_from, valid_to, \
     expires_at, created_at, $4, NULL, fact_entity, fact_attribute, fact_value \
-    FROM memories WHERE id = $5";
+    FROM memories WHERE id = $5 AND tenant_id = $6";
 
 /// [`SNAPSHOT_SQL`] for many memories of one tenant: `$5` is a `uuid[]`, `$6` the tenant.
 pub const SNAPSHOT_MANY_SQL: &str = "INSERT INTO memory_versions (memory_id, version, tenant_id,     agent_id, change_kind, changed_by, change_reason, user_id, memory_type, content, metadata,     embedding, embedding_dim, embedding_model, embedding_model_version, source, provenance,     confidence, importance, visibility, occurred_at, valid_from, valid_to, expires_at,     created_at, recorded_at, superseded_at, fact_entity, fact_attribute, fact_value)     SELECT id, version, tenant_id, agent_id, $1, $2, $3, user_id, memory_type, content,     metadata, embedding, embedding_dim, embedding_model, embedding_model_version, source,     provenance, confidence, importance, visibility, occurred_at, valid_from, valid_to,     expires_at, created_at, $4, NULL, fact_entity, fact_attribute, fact_value     FROM memories WHERE id = ANY($5) AND tenant_id = $6 ORDER BY id";

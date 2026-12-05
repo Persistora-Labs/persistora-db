@@ -30,6 +30,8 @@ mod rows;
 mod search;
 mod segments;
 mod snapshots;
+#[cfg(test)]
+mod tenant_filter_guard;
 
 pub use audit::AuditEvent;
 pub use batch::{BatchOutcome, BatchWrite};
