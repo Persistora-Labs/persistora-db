@@ -511,7 +511,11 @@ pub fn verify(token: &str, cfg: &IssuerConfig, keys: &JwkSet) -> Result<Verified
 /// public unicast only. Loopback, private (RFC 1918, ULA), link-local (including cloud
 /// metadata at 169.254.169.254), CGNAT, unspecified, multicast, broadcast,
 /// documentation, benchmarking and reserved ranges are refused, also when IPv4 is
-/// wrapped in IPv6.
+/// wrapped in IPv6 (mapped, compatible, NAT64 `64:ff9b::/32` including the local-use
+/// `64:ff9b:1::/48`, 6to4 `2002::/16` and Teredo `2001::/32`, which are refused whole).
+/// Also refused: deprecated site-local `fec0::/10`, discard-only `100::/64`, the IPv6
+/// benchmarking, ORCHID and documentation (`3fff::/20`) blocks and the deprecated 6to4
+/// relay anycast `192.88.99.0/24`.
 pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
@@ -526,6 +530,7 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
                 || o[0] == 0
                 || (o[0] == 100 && (64..=127).contains(&o[1]))
                 || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+                || (o[0] == 192 && o[1] == 88 && o[2] == 99)
                 || (o[0] == 198 && (18..=19).contains(&o[1]))
                 || o[0] >= 240)
         }
@@ -539,8 +544,16 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
                 || v6.is_multicast()
                 || (s[0] & 0xfe00) == 0xfc00
                 || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
                 || (s[0] == 0x2001 && s[1] == 0x0db8)
                 || (s[0] == 0x0064 && s[1] == 0xff9b)
+                || s[0] == 0x2002
+                || (s[0] == 0x2001 && s[1] == 0)
+                || (s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0)
+                || (s[0] == 0x2001 && (s[1] & 0xfff0) == 0x0020)
+                || (s[0] == 0x2001 && (s[1] & 0xfff0) == 0x0010)
+                || (s[0] & 0xfff0) == 0x3ff0
+                || s[..4] == [0x0100, 0, 0, 0]
                 || s[..6] == [0, 0, 0, 0, 0, 0])
         }
     }
@@ -837,6 +850,20 @@ pub(crate) mod tests {
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
             "64:ff9b::a9fe:a9fe",
+            // Phase 2 (F-A5): IPv4 wrapped by 6to4, Teredo and local-use NAT64, and the
+            // remaining special-purpose blocks.
+            "2002:a9fe:a9fe::1",
+            "2002:7f00:1::",
+            "2002:0808:0808::1",
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+            "64:ff9b:1::a00:1",
+            "fec0::1",
+            "100::1",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
+            "3fff::1",
+            "192.88.99.1",
         ] {
             assert!(!is_public_ip(ip.parse().unwrap()), "{ip} must be refused");
         }
@@ -845,6 +872,8 @@ pub(crate) mod tests {
             "1.1.1.1",
             "2606:4700::1111",
             "::ffff:8.8.8.8",
+            "2001:4860:4860::8888",
+            "2a00:1450::1",
         ] {
             assert!(is_public_ip(ip.parse().unwrap()), "{ip} must be allowed");
         }
