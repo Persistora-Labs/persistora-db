@@ -668,3 +668,84 @@ async fn expire_and_delete_keep_history_and_never_postpone() {
         serde_json::json!("delete")
     );
 }
+
+/// Phase 2 (F-C3): apply re-checks "policy enabled" under a lock on the policy row. A
+/// disable that is in flight when an apply reaches the item makes the apply wait, and the
+/// apply then sees the policy disabled; without the lock it applied on the stale read.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
+async fn apply_waits_for_and_honours_a_concurrent_policy_disable() {
+    let ts = start().await;
+    let admin = new_tenant(&ts).await;
+    let a = new_agent(&ts, &admin, Role::Writer, None).await;
+    let m = a
+        .create_memory(&mem("note", MemoryType::Episodic, Visibility::Tenant, 0.1))
+        .await
+        .unwrap()
+        .memory;
+    let p = admin
+        .create_lifecycle_policy(&policy(
+            "lower",
+            LifecycleAction::LowerImportance,
+            low_importance(),
+        ))
+        .await
+        .unwrap();
+    let tid = admin.whoami().await.unwrap().tenant_id;
+    let pool = ts.store.pool();
+
+    // A disable that has not committed yet holds the policy row.
+    let mut disable = pool.begin().await.unwrap();
+    sqlx::query("SELECT set_config('cognivex.tenant_id', $1, true)")
+        .bind(tid.to_string())
+        .execute(&mut *disable)
+        .await
+        .unwrap();
+    let n = sqlx::query(
+        "UPDATE lifecycle_policies SET enabled = false WHERE tenant_id = $1 AND id = $2",
+    )
+    .bind(tid)
+    .bind(p.id)
+    .execute(&mut *disable)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(n, 1);
+
+    // The apply must block on that row (not read the committed `enabled = true` and go on).
+    let applying = apply(&a, vec![item(p.id, m.id, 1)], Some(false));
+    tokio::pin!(applying);
+    let waits_for_policy_lock = async {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < deadline {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event_type = 'Lock' AND pid <> pg_backend_pid() \
+                 AND query LIKE '%FROM lifecycle_policies%FOR SHARE%'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if waiting > 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("apply never waited for the policy row lock");
+    };
+    tokio::select! {
+        r = &mut applying => panic!(
+            "apply finished while a disable held the policy row: {:?}",
+            r.results.iter().map(|x| x.outcome.as_str()).collect::<Vec<_>>()
+        ),
+        () = waits_for_policy_lock => {}
+    }
+    disable.commit().await.unwrap();
+
+    let r = applying.await;
+    assert_eq!(r.results[0].outcome, "policy_disabled");
+    assert_eq!((r.applied, r.skipped), (0, 1));
+    let now = a.get_memory(m.id, None, false).await.unwrap();
+    assert_eq!(now.version, 1, "the memory was not changed");
+    assert!((now.importance - 0.1).abs() < 1e-6);
+}
