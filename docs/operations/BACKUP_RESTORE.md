@@ -1,7 +1,8 @@
 # Backup, restore and disaster recovery
 
-All Persistora state is in PostgreSQL: tenants, agents, API-key hashes, memories, the
-append-only version history and the audit log. The API pods are stateless. Backups are
+All Persistora state is in PostgreSQL: tenants, agents, API-key hashes, OIDC bindings,
+memories with their versions, facts, relations, segments and embeddings, the audit log,
+the change feed, lifecycle policies, snapshots and branches. The API pods are stateless. Backups are
 therefore PostgreSQL backups; Persistora adds no backup tooling of its own.
 
 **No zero-data-loss claim is made.** Your RPO/RTO are those of the PostgreSQL setup you
@@ -31,6 +32,10 @@ bad migrations or corruption that replicates. Keep PITR in addition.
 
 Provider figures are the providers' published characteristics, not Persistora measurements.
 
+A JSONL export (`persistora memory export`, [IMPORT_EXPORT.md](../IMPORT_EXPORT.md)) is
+**not** a backup. It holds only the memories the exporting agent can read now, without
+ids, history, agents, keys, audit, relations, snapshots or branches.
+
 ## Logical backup and restore (any mode)
 
 **Which role backs up.** Every table with tenant data uses `FORCE ROW LEVEL SECURITY`,
@@ -51,40 +56,79 @@ pg_dump -Fc -h "$DB_HOST" -U cognivex_backup -d cognivex -f persistora-$(date -u
 Run `pg_dump` from a client whose major version is at least the server's (for example
 inside the database container). Restore into a **new** cluster or database, as a
 superuser (or the managed service's admin role): `COPY` into FORCE-RLS tables is refused
-for roles subject to RLS, and the dump recreates ownership and grants.
+for roles subject to RLS, and the dump recreates ownership and grants. Keep dumps
+encrypted and out of CI artifacts and tickets: they contain every tenant's memory content.
+
+**Restore procedure** (the one procedure; RUNBOOK.md links here):
 
 ```bash
-# Target: an empty database named cognivex with the Persistora roles
+# 1. Stop writers to the source if you are moving, not recovering (scale the API to 0).
+# 2. A NEW, empty target: a fresh cluster (or a new database), with the Persistora roles.
+#    Never restore over a database that holds data you may still need.
 createdb cognivex
 psql -v ON_ERROR_STOP=1 -v owner_pw="$OWNER_PW" -v app_pw="$APP_PW" -d cognivex -f deploy/sql/roles.sql
+# 3. Restore as a superuser (or the managed service's admin role).
 pg_restore -U postgres -d cognivex --exit-on-error persistora-....dump
-# Change feed (v0.4+): positions are transaction ids of the SOURCE cluster. Empty the
-# feed so consumers resynchronise (old cursors then get 410 cursor_expired; docs/EVENTS.md).
-psql -U postgres -d cognivex -c "TRUNCATE memory_events, memory_event_horizons"
+# 4. Change feed (logical restores only): empty it and expire every pre-restore cursor.
+psql -U postgres -v ON_ERROR_STOP=1 -d cognivex -f deploy/sql/reset-event-feed.sql
 ```
 
-Physical backups, PITR, replicas and `pg_upgrade` keep transaction ids, so the change
-feed needs no step there.
+`roles.sql` grants `CONNECT` on a database named `cognivex`; for another name, adjust
+that grant. The dump recreates every table, ownership (`cognivex_owner`), grants,
+row-level security and its policies, constraints, indexes, triggers and sequence
+positions. Physical backups, PITR, replicas and `pg_upgrade` keep transaction ids, so
+the change feed needs no step there.
 
-**Verified** by `scripts/release-drills.sh` (CI job `release-drills`, drill 5): populated
-database (upgraded from v0.2), dump with `cognivex_backup`, restore into a fresh
-PostgreSQL 18 + pgvector cluster, then row counts and MD5 checksums of all eight tables
-(tenants, agents, API keys, memories, versions, relations, audit, migrations) are equal,
-`FORCE ROW LEVEL SECURITY` is still set, `schema-status` passes for the runtime role and
-every memory, history and visibility rule is re-verified through the API. Timings from
-that run are in DEVELOPMENT_STATUS.md (tiny data set; not a capacity statement).
+**Change-feed cursors after a logical restore.** Feed positions are transaction ids of
+the cluster that wrote them, and a logical restore does not keep them.
+`reset-event-feed.sql` empties the feed and records a horizon at the reset for every
+tenant. Any cursor below it gets 410 `cursor_expired`, which covers the usual case and a
+restore into another database of the same cluster. The exception is a cursor whose
+transaction id is above the target's counter at the reset, which happens when the source
+had used more transaction ids than the target. That cursor is refused as foreign only
+until the target has used that many; after that it is accepted silently. **Resynchronise
+every consumer after a logical restore** (`after=now` plus a listing; docs/EVENTS.md)
+instead of relying on the 410 alone. Emptying the feed without the horizon (the step
+documented before) has the same gap for every cursor once the target's counter passes
+it; the release drill reproduces that.
 
-Then validate before switching traffic:
+**Verify before switching traffic:**
 
 ```bash
-PERSISTORA_DATABASE_URL="$RESTORE_RUNTIME_URL" persistora-server schema-status   # exit 0, JSON
-psql "$RESTORE_OWNER_URL" -c "SELECT count(*) FROM _sqlx_migrations WHERE success"
-# Spot-check through the API with an existing agent key: GET /v1/memories/<id>
+PERSISTORA_DATABASE_URL="$RESTORE_RUNTIME_URL" persistora-server schema-status   # exit 0, "ready": true
+psql -U postgres -d cognivex -c "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relrowsecurity AND NOT relforcerowsecurity"   # no rows
+psql -U postgres -d cognivex -c "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname LIKE 'cognivex%'"   # only cognivex_backup may have BYPASSRLS
 ```
 
-Row-level security, the audit trigger and `FORCE ROW LEVEL SECURITY` are part of the
-schema and restored with it. Verify with `\d+ memories` and `SELECT relforcerowsecurity
-FROM pg_class WHERE relname = 'memories'`.
+Then compare row counts of every table with the source (taken while writes were
+stopped), start one API replica against the restored database, check a few known
+memories, an agent key, a revoked key (401) and a private memory read by another agent
+(404), and only then route traffic. `scripts/release-drills.sh` (drill 5) is a worked
+example of each check, including a per-table checksum.
+
+**Verified** by `scripts/release-drills.sh` (CI job `release-drills`, drill 5):
+- The source is the upgraded and populated drill database. Every current durable
+  surface is seeded through the API:
+  - agents and the key lifecycle (overlapping and revoking rotations, a disabled agent);
+  - active and revoked OIDC bindings;
+  - facts, supersession, relations, segments and embeddings, history and soft deletes;
+  - lifecycle policies, snapshots, and a branch with pending and merged changes;
+  - two tenants.
+- The backup role reads every tenant, and `UPDATE`, `DELETE`, `INSERT` and `CREATE` are
+  refused for it.
+- The dump is restored into a fresh PostgreSQL 18 + pgvector cluster. Before any API
+  traffic, two things are compared and must be equal:
+  - every table of a schema inventory, by count and a checksum of all rows (no table
+    list is hard-coded);
+  - every schema object: owners, grants, RLS, policies, constraints, indexes, triggers,
+    functions, sequence positions and extensions.
+- The change-feed gap above is reproduced, then the reset script is applied. Consumers
+  resynchronise by listing and by SSE.
+- Every recorded API view and the access rules are re-verified on the restored data:
+  credentials, private memories, snapshots, branches and tenant isolation.
+
+Timings and sizes are in DEVELOPMENT_STATUS.md. The data set is small; the timings are
+not a capacity or RTO statement.
 
 ## Point-in-time recovery (operator error, bad deploy)
 

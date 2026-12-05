@@ -3,6 +3,36 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Phase 3 operations verification (PR #55, branch `codex/phase3-operations`)
+
+### Fixed
+- **Change feed after a logical restore.** The documented step only emptied the feed and
+  claimed that old cursors then get 410 `cursor_expired`. That holds only while the
+  restored cluster's transaction counter is below the cursor. Once the counter passes it,
+  or when the target is another database of the same cluster, a pre-restore cursor was
+  accepted silently. The new `deploy/sql/reset-event-feed.sql` also records a horizon for
+  every tenant, so those cursors get the 410. The remaining case and the instruction to
+  resynchronise every consumer are documented (EVENTS.md, BACKUP_RESTORE.md).
+- **Compose builds name their commit.** `scripts/quickstart.sh` passes the git commit to
+  the image builds. Before, the images' revision label and the server's startup log said
+  `unknown`.
+- **Operations docs.** RUNBOOK.md restored as the runtime role, which cannot work under
+  FORCE ROW LEVEL SECURITY; it now links to the one procedure in BACKUP_RESTORE.md. Stale
+  "untested" statements about restore and HTTPS are gone. The hard-coded table count is
+  replaced by the schema inventory. UPGRADES.md separates configuration upgrades, binary
+  upgrades, API-tier rollback and database recovery, each with its evidence.
+
+### Tests
+- Release drill 5 seeds every current durable surface. It checks an API crash, graceful
+  drain and an API-tier rollback (v0.2 on the current schema). It restores into a fresh
+  cluster and compares every table and the schema objects before any API traffic,
+  reproduces and fixes the change-feed cursor gap, and re-verifies every surface and its
+  access rules through the API.
+- `scripts/drills/compose-ops.sh` (CI `quickstart`) covers build identity, pinned
+  versions, roles, secrets in logs, an API SIGKILL, a PostgreSQL outage (readiness,
+  liveness, refused writes, recovery, idempotent retry), a PostgreSQL SIGKILL, and a
+  graceful stop.
+
 ## [Unreleased] — Phase 2 security review (PR #54, branch `codex/phase2-security`; also carries the Phase 1 evidence)
 
 ### Security

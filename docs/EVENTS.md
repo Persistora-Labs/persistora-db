@@ -80,13 +80,27 @@ SDKs reconnect); `cursor_expired` and `unauthorized` are not.
   affected. Monitor long transactions (`pg_stat_activity.xact_start`).
 - **Cursors contain transaction ids.** They reveal the database's aggregate transaction
   rate over time (not any tenant's data). Treat cursors as opaque.
-- **Logical restore into a new cluster.** Positions are PostgreSQL transaction ids,
-  which are preserved by physical backups, PITR, replicas (CloudNativePG) and
-  `pg_upgrade`, but restart in a new cluster restored with `pg_dump`/`pg_restore`. After
-  such a restore, run `TRUNCATE memory_events, memory_event_horizons;` as the owner
-  role before serving traffic: consumers then resynchronise. A cursor kept from before
-  the restore is answered with 410 `cursor_expired` rather than waiting for events that
-  never come (tested).
+- **Logical restore.** Positions are PostgreSQL transaction ids. Physical backups,
+  PITR, replicas (CloudNativePG) and `pg_upgrade` preserve them. A database restored
+  with `pg_dump`/`pg_restore` continues with the *target* cluster's transaction ids, so
+  restored positions are meaningless there. Before serving traffic, run
+  `deploy/sql/reset-event-feed.sql` as the superuser that ran the restore.
+
+  The script empties the feed and records a horizon at the reset for every tenant. A
+  cursor kept from before the restore then gets 410 `cursor_expired`, as long as its
+  transaction id is below that point. That includes a restore into another database
+  of the same cluster.
+
+  A cursor above the point is refused as foreign while the target's counter is below
+  it. Such a cursor comes from a source cluster that had used more transaction ids than
+  the target. Once the target passes that id, the cursor is accepted and delivers later
+  events without the signal.
+
+  **Resynchronise every consumer after a logical restore** (`after=now` plus a
+  listing). Do not rely on the 410 alone. Emptying the feed without the horizon (the
+  earlier instruction) has that gap for every cursor once the target's counter passes
+  it. The release drill reproduces the gap, then checks the script, the 410 and
+  delivery after resynchronisation by listing and by SSE (BACKUP_RESTORE.md).
 - **No history before the feature.** The migration does not backfill events for
   existing memories.
 - **Per-replica stream limits** (like rate limits, AGENTS.md invariant 16). Opening a

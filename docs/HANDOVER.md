@@ -1,11 +1,24 @@
-# Handover (post-transfer verification and v0.4.0-alpha.1 readiness, 2026-12-04)
+# Handover (Phases 1–3 of the pilot readiness work, 2026-12-05)
 
 ## Now
 
-- **Phase 13 (post-release work, all draft PRs):** read
-  [POST_RELEASE_HANDOVER_2026-12.md](POST_RELEASE_HANDOVER_2026-12.md) for the PRs
-  (#44–#49), the release-SHA recommendation (`168b6ce`), the 30/60/90-day plan and the
-  [performance and intelligence plan](research/PERFORMANCE_AND_INTELLIGENCE_PLAN_2026-12.md).
+- **Pilot readiness phases** (DEVELOPMENT_STATUS.md has the evidence of each):
+  - Phase 1, core correctness: merged in PR #52 (`2606901`).
+  - Phase 2, security review: merged in PR #54 (`f1bbe51`).
+  - Phase 3, operations: draft PR #55 (`codex/phase3-operations`). It covers the Compose
+    pilot path, crash and outage recovery, logical backup and restore of every surface,
+    the change-feed reset, and upgrade and rollback evidence.
+
+  The pilot restrictions from Phase 2 still apply. Phase 3 adds none of its own beyond
+  BACKUP_RESTORE.md's change-feed note.
+- **`main` has moved past the release candidate.** `168b6ce` (below) predates Phases 1
+  and 2. No migration was added since. Whether to tag `168b6ce` or a later `main` commit
+  is the maintainer's decision (RELEASE_CHECKLIST.md).
+- **Phase 13 (post-release work)** was combined into PR #50 and merged; its per-topic PRs
+  #44–#49 are closed. Background in
+  [POST_RELEASE_HANDOVER_2026-12.md](POST_RELEASE_HANDOVER_2026-12.md) (the 30/60/90-day
+  plan and the
+  [performance and intelligence plan](research/PERFORMANCE_AND_INTELLIGENCE_PLAN_2026-12.md)).
 - **Read [FINAL_STATUS_2026-12-05.md](FINAL_STATUS_2026-12-05.md) first**: the 15-row
   acceptance matrix and the maintainer's remaining steps, in order. The only FAIL there is
   the environments: required reviewers are missing, and `pypi`/`npm` do not exist.

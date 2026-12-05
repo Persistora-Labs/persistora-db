@@ -4,8 +4,8 @@ Persistora is **not** declared production-ready. Kubernetes specifics:
 [deployment/KUBERNETES.md](../deployment/KUBERNETES.md); see also
 [BACKUP_RESTORE](BACKUP_RESTORE.md), [SCALING](SCALING.md), [UPGRADES](UPGRADES.md),
 [TROUBLESHOOTING](TROUBLESHOOTING.md). This runbook describes how the
-implemented system is meant to be operated; procedures marked *untested* have not been
-exercised in CI.
+implemented system is meant to be operated. What CI exercises, and what it does not, is
+listed in §9; anything not listed there is untested.
 
 ## 1. Configuration
 
@@ -42,7 +42,7 @@ Empty values are treated as unset. Server binary: `persistora-server serve`.
 | `PERSISTORA_READ_AUDIT_ASYNC_COMMIT` | false | Opt-in. Read transactions (get, search, versions, context, conflicts) commit without waiting for the WAL flush (`SET LOCAL synchronous_commit = off`). Reads stay audited and each audit row is still atomic with its read, but a PostgreSQL crash (not an app crash) may lose the read-audit rows of roughly the last 3 × `wal_writer_delay` (600 ms by default). Writes and their audit rows always commit synchronously. Leave off where read audit must survive a database crash |
 | `PERSISTORA_LOG_FORMAT` | `text` | `json` for log shippers |
 | `PERSISTORA_LOG` | `info` | tracing filter, e.g. `persistora=debug,info` |
-| `PERSISTORA_TLS_CERT` / `PERSISTORA_TLS_KEY` | unset | Requires `--features tls` (enabled in the image); HTTPS serving not covered by an automated test |
+| `PERSISTORA_TLS_CERT` / `PERSISTORA_TLS_KEY` | unset | Requires `--features tls` (enabled in the image). HTTPS serving is exercised end to end by the release drills (drill 4: trusted CA accepted; no CA, wrong CA, host-name mismatch and plaintext refused) |
 
 Per-agent settings (`rate_limit_per_minute`, `query_timeout_ms`, capped at 30 s by the
 server) are set when the agent is created and changed with `PATCH /v1/agents/{id}`.
@@ -57,8 +57,10 @@ Other commands: `persistora-server migrate`, `schema-status [--wait-secs N]`,
 - Bare metal / VM: run `persistora-server serve` under a supervisor (systemd) with the
   environment above; put a TLS-terminating reverse proxy (with request-rate limits) in front.
 - Probes: liveness `GET /health`, readiness `GET /ready`.
-- Shutdown: SIGTERM/Ctrl-C triggers graceful shutdown (in-flight requests finish, reaper
-  stops); the log line "shut down cleanly" confirms it.
+- Shutdown: SIGTERM/Ctrl-C triggers graceful shutdown: `/ready` fails at once (`/health`
+  stays 200), requests are still served for `PERSISTORA_SHUTDOWN_DELAY_SECS`, then
+  in-flight requests finish, the reaper stops and the log says "shut down cleanly".
+  Behind a load balancer, set the delay longer than its health-check interval.
 - Bootstrap without the admin API: `persistora-server create-tenant --name acme` (uses
   `PERSISTORA_DATABASE_URL`; prints the admin key once).
 
@@ -72,19 +74,20 @@ create it, so pre-create it as a superuser (Compose's `init-db.sh` does).
 
 ## 4. Backup and restore
 
-Persistora has no backup tooling of its own; use PostgreSQL's.
-
-```bash
-# Logical backup (consistent snapshot)
-pg_dump -Fc -d "$URL" -f persistora-$(date +%F).dump
-# Restore into an empty database that has the vector extension and the app role
-pg_restore --no-owner --role=cognivex -d "$NEW_URL" persistora-YYYY-MM-DD.dump
-```
+Persistora has no backup tooling of its own; use PostgreSQL's. The one procedure is
+[BACKUP_RESTORE.md](BACKUP_RESTORE.md): back up as the dedicated read-only
+`cognivex_backup` role, restore into a **new** database as a superuser (or the managed
+service's admin role), reset the change feed with `deploy/sql/reset-event-feed.sql`, and
+verify before switching traffic. Neither the runtime role nor the owner role can back up
+or restore (FORCE ROW LEVEL SECURITY); earlier versions of this page restored as the
+runtime role, which does not work.
 
 For point-in-time recovery use WAL archiving (`archive_mode`, `archive_command`) or a tool
-such as pgBackRest/WAL-G, or your managed provider's PITR. Restore drills are *untested*
-for v0.1 — practice them before relying on them. HNSW indexes are rebuilt on restore and
-can take a while on large tables.
+such as pgBackRest/WAL-G, or your managed provider's PITR; Persistora CI does not exercise
+those. HNSW indexes are rebuilt on restore and can take a while on large tables. A JSONL
+export (`persistora memory export`, [IMPORT_EXPORT.md](../IMPORT_EXPORT.md)) is not a
+database backup: it holds the caller's readable current memories only, without ids,
+version history, agents, keys, audit, relations, snapshots or branches.
 
 ## 5. Data deletion policy
 
@@ -161,3 +164,19 @@ so the cause is inferred).
 | 502 `embedding_provider_error` | `openai` provider URL/model/key wrong or provider down |
 | Vector search returns few results with filters | pgvector < 0.8 (no iterative scan) or very selective filter — see QUERY_ENGINE.md |
 | 429 with many replicas | Limits are per process; lower per-agent limit accordingly |
+
+## 9. What is exercised in CI
+
+Executed evidence and run ids are in DEVELOPMENT_STATUS.md. Everything else on this page
+is a description of intended operation, not tested.
+
+| Procedure | Where | Covers |
+|---|---|---|
+| Compose install from a clean checkout | CI `quickstart` | generated secrets (no defaults, `.env` mode 600), build labelled with the commit, migrations by the one-shot service before the API starts, API and Studio ready, the live demo (two agents, a fact conflict, an admin supersession, a restart) |
+| Compose failures | CI `quickstart`, `scripts/drills/compose-ops.sh` | pinned PostgreSQL/pgvector, role attributes, no secret in container logs; API SIGKILL; PostgreSQL stopped (`/ready` 503, `/health` 200, writes refused with a 5xx, recovery without an API restart, idempotent retry creates once); PostgreSQL SIGKILL (crash recovery keeps acknowledged writes); graceful stop |
+| Logical backup and restore | CI `release-drills`, drill 5 | every table and the schema objects compared after a restore into a fresh cluster; change-feed reset; API re-verification of every current surface and its access rules |
+| Graceful drain and API crash | CI `release-drills`, drill 5 | readiness fails during the shutdown delay while requests are served; a batch sent before SIGTERM commits; SIGKILL loses no acknowledged write |
+| Upgrade and API-tier rollback | CI `release-drills`, drills 1, 2 and 5 | v0.2 binary → current binary on populated data; v0.2 serving the current schema next to and instead of the current binary |
+| HTTPS, PostgreSQL TLS | CI `release-drills`, drills 4 and 6 | as described in §1 and SECURITY_MODEL.md |
+| Kubernetes install, upgrade, `helm rollback`, app and database restarts, database outage | CI `kubernetes e2e (kind)` | configuration-only upgrades with one image (UPGRADES.md) |
+| Not exercised | — | PITR and WAL archiving, managed-service snapshots, physical backups, multi-node failover, cross-region recovery, `READ_AUDIT_ASYNC_COMMIT=true` under a database crash |
