@@ -778,6 +778,8 @@ jobs:
             PERSISTORA_URL=http://127.0.0.1:8080 \
             PERSISTORA_ADMIN_TOKEN="$(sed -n 's/^PERSISTORA_ADMIN_TOKEN=//p' .env)" \
             bash scripts/demo-cli.sh
+      - name: Compose operations drill (build identity, roles, secrets, API/PostgreSQL crash and outage, drain)
+        run: bash scripts/drills/compose-ops.sh
       - if: always()
         run: docker compose logs --tail 200 || true
       - if: always()
