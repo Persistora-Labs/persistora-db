@@ -700,11 +700,18 @@ async fn two_agents_conflict_operator_resolves_and_history_audit_and_restart_hol
             "versions of {id}"
         );
     }
-    let supersede = rows
+    // Refused attempts (B's 403 in step 7) are audited too, as `denied` without a
+    // resource or details; exactly one supersession succeeded (the retry wrote nothing).
+    let supersedes: Vec<_> = rows
         .iter()
-        .find(|r| r.0 == "memory.supersede")
-        .expect("supersede audit event");
+        .filter(|r| r.0 == "memory.supersede" && r.2 == "success")
+        .collect();
+    assert_eq!(supersedes.len(), 1, "successful supersede audit events");
+    let supersede = supersedes[0];
+    assert_eq!(supersede.1, Some(m1.id));
     assert_eq!(supersede.3["superseded_by"], m2.id.to_string());
+    assert_eq!(supersede.3["version"], 3);
+    assert_eq!(supersede.3["validity_ended"], true);
     let forbidden = [
         A_CONTENT,
         B_CONTENT,
