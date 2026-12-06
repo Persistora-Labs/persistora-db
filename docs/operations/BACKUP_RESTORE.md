@@ -130,6 +130,69 @@ example of each check, including a per-table checksum.
 Timings and sizes are in DEVELOPMENT_STATUS.md. The data set is small; the timings are
 not a capacity or RTO statement.
 
+## Compose pilot stack
+
+The stack started by `scripts/quickstart.sh` ([QUICKSTART.md](../QUICKSTART.md)) is the
+supported pilot path ([PILOT_READINESS.md](../PILOT_READINESS.md)). Its `pgdata` volume
+is not a backup. Run these from the checkout that holds `.env`, on a single-user machine
+(the backup password is visible to `ps` inside the PostgreSQL container while psql
+starts). `scripts/drills/compose-backup.sh` runs the same commands in CI (job
+`quickstart`) and checks every result.
+
+```bash
+# Once: the read-only backup role. Keep its password with the stack's other secrets.
+read -rs BACKUP_PW && export BACKUP_PW          # paste a generated password, Enter
+docker compose exec -T -e BACKUP_PW postgres \
+  sh -c 'psql -q -U postgres -d cognivex -v ON_ERROR_STOP=1 -v backup_pw="$BACKUP_PW"' \
+  < deploy/sql/backup-role.sql
+
+# Each backup: one consistent snapshot; the API keeps serving.
+mkdir -p backups && chmod 700 backups
+PGPASSWORD=$BACKUP_PW docker compose exec -T -e PGPASSWORD postgres \
+  pg_dump -h 127.0.0.1 -U cognivex_backup -d cognivex -Fc \
+  > backups/persistora-$(date -u +%Y%m%dT%H%MZ).dump
+```
+
+**Check that a backup restores** (into a disposable database of the same cluster; the
+pilot database is not touched):
+
+```bash
+DUMP=backups/persistora-....dump
+docker compose exec -T postgres createdb -U postgres persistora_restore_check
+docker compose cp "$DUMP" postgres:/tmp/restore-check.dump
+docker compose exec -T postgres pg_restore -U postgres -d persistora_restore_check --exit-on-error /tmp/restore-check.dump
+docker compose exec -T postgres rm -f /tmp/restore-check.dump
+docker compose exec -T postgres psql -q -U postgres -d persistora_restore_check -v ON_ERROR_STOP=1 < deploy/sql/reset-event-feed.sql
+PERSISTORA_DATABASE_URL="postgres://cognivex:$(sed -n 's/^PERSISTORA_DB_PASSWORD=//p' .env)@postgres:5432/persistora_restore_check" \
+  docker compose exec -T -e PERSISTORA_DATABASE_URL persistora persistora-server schema-status   # "ready":true
+docker compose exec -T postgres dropdb -U postgres persistora_restore_check
+```
+
+The CI drill also compares every table (row count and a checksum of all rows) and every
+schema object of the restored database with the source, taken with the API stopped. The
+commands above check only that the dump restores and that the server accepts the schema.
+
+**Recover the stack from a backup** (**not executed in CI**; the steps are those of
+[the one restore procedure](#logical-backup-and-restore-any-mode), which release drill 5
+runs on the same pinned image):
+
+1. `docker compose down` stops the stack and keeps its volume. Never add `-v` here.
+2. `docker compose -p persistora-recovered up -d --wait postgres` starts PostgreSQL in a
+   new, empty volume. The compose file fixes the project name to `persistora`, so a new
+   directory alone would reuse the old volume; `-p` gives a new one. `init-db.sh` creates
+   the roles from `.env` (step 2 of the procedure).
+3. Copy the dump in and `pg_restore` it as `postgres` into `cognivex`, as in the restore
+   check above but with `-p persistora-recovered` and `-d cognivex`; then run
+   `reset-event-feed.sql` on it.
+4. `docker compose -p persistora-recovered up -d --wait`, then verify (`schema-status`,
+   a known memory, a revoked key, a private memory) before anyone uses it. Pass the same
+   `-p` to every later `docker compose` command.
+
+**Retention and cleanup are yours.** Nothing rotates or deletes dumps. A dump holds every
+tenant's memory content: keep it encrypted and outside the checkout, delete old ones
+(for example `find backups -name 'persistora-*.dump' -mtime +14 -delete`), and delete all
+of them when the pilot ends. `docker compose down -v` does not delete them.
+
 ## Point-in-time recovery (operator error, bad deploy)
 
 1. Stop writes: scale the Deployment to 0 (`kubectl scale deploy/persistora-db --replicas=0`).

@@ -939,3 +939,56 @@ async fn quotas_hold_and_the_schema_is_tenant_closed() {
         }
     }
 }
+
+/// Deleting a branch re-opens its snapshot, like every other branch read and write
+/// (AGENTS.md invariant 28; Phase 5 review). A creator who can no longer open the
+/// snapshot gets 404 and the branch stays; a tenant admin can still delete it. Before
+/// the fix, the demoted creator's delete succeeded.
+#[tokio::test]
+#[ignore = "requires PostgreSQL+pgvector (PERSISTORA_TEST_DATABASE_URL)"]
+async fn deleting_a_branch_rechecks_its_snapshot() {
+    let ts = start().await;
+    let admin = new_tenant(&ts).await;
+    let creator = new_agent(&ts, &admin, Role::Admin, None).await;
+    let creator_id = creator.whoami().await.unwrap().id;
+    create(&admin, "admin private rollout note", Visibility::Private).await;
+
+    // The admin's private snapshot: the second admin may open and branch it.
+    let s = snapshot(&admin, "admin-private", None).await;
+    let br = branch(&creator, s.id, "while-admin").await;
+    assert_eq!(creator.get_branch(br.id).await.unwrap().id, br.id);
+
+    // Demoted to writer, the creator can no longer open the snapshot, so no branch
+    // read or write, deletion included, may open the branch.
+    admin
+        .update_agent(
+            creator_id,
+            &UpdateAgentRequest {
+                role: Some(Role::Writer),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("demote");
+    assert_eq!(
+        creator.get_branch(br.id).await.unwrap_err().status(),
+        Some(404)
+    );
+    assert_eq!(
+        creator.delete_branch(br.id).await.unwrap_err().status(),
+        Some(404),
+        "a creator who cannot open the snapshot cannot delete the branch"
+    );
+    assert_eq!(
+        admin.get_branch(br.id).await.unwrap().id,
+        br.id,
+        "the refused delete removed nothing"
+    );
+
+    // The tenant admin can.
+    admin.delete_branch(br.id).await.expect("admin deletes");
+    assert_eq!(
+        admin.get_branch(br.id).await.unwrap_err().status(),
+        Some(404)
+    );
+}

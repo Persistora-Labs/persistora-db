@@ -177,7 +177,11 @@ need tamper evidence.
   `superseded by <id>` and a second supersession attempt gets `409 already_superseded`
   naming the current successor. If the successor is private, a reader of the superseded
   memory learns that id (never its content: reading it is `404`). The owner or an admin
-  chose that link.
+  chose that link. This conflicts with AGENTS.md invariant 6 (no existence leaks across
+  visibility) and is **open, pending an owner decision** between refusing a less visible
+  successor, redacting the id, or amending the invariant (PILOT_READINESS.md §4, D1).
+  Until then, agents that must not learn about each other's private memories belong in
+  different tenants.
 - **Audit tamper evidence**: the owner role and superusers can alter `audit_events`;
   `persistora-server prune-audit` (owner role) deletes old events and records an
   `audit.prune` event. Ship events externally if you need tamper evidence.

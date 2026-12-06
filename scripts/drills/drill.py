@@ -29,6 +29,10 @@ Subcommands (all exit non-zero on the first failed check):
                                  Compose operations drill: acknowledged writes survive
                                  crashes; a write during an outage is refused, absent
                                  afterwards, and an idempotent retry creates it once
+  pilot-exit BASE                pilot end through the API: a revoked key and a disabled
+                                 agent get 401 at once; the tenant's last admin cannot
+                                 revoke its own last key or disable itself (409), so
+                                 ending all access means stopping or removing the stack
 Only realistic synthetic data is used. Keys stay in the manifest file; nothing here
 prints a key, token or database URL.
 """
@@ -673,12 +677,48 @@ def retry(base, state_path):
     print("after recovery: the refused write was absent, one retry created it, the next replayed it")
 
 
+def pilot_exit(base):
+    """Pilot end through the API, on a synthetic tenant (docs/PILOT_READINESS.md, Exit)."""
+    admin, _ = new_tenant(base)
+    me = ok(base, "GET", "/v1/agents/me", admin)["id"]
+    w_key, w_id = new_agent(base, admin, "pilot-exit-writer", "writer")
+    r_key, r_id = new_agent(base, admin, "pilot-exit-reader", "reader")
+    mem(base, w_key, content="Pilot exit check: synthetic customer note")
+    for k in (w_key, r_key):
+        ok(base, "GET", "/v1/agents/me", k)
+    # Revoke every active key of the writer: 401 on its next request.
+    keys = [k for k in ok(base, "GET", f"/v1/agents/{w_id}/keys", admin)["keys"] if k["revoked_at"] is None]
+    check(len(keys) == 1, f"writer has {len(keys)} active keys")
+    call(base, "DELETE", f"/v1/agents/{w_id}/keys/{keys[0]['id']}", key=admin)
+    expect_error(base, "GET", "/v1/agents/me", w_key, 401)
+    # Disable the reader: 401 with a key that was never revoked.
+    ok(base, "PATCH", f"/v1/agents/{r_id}", admin, {"disabled": True})
+    expect_error(base, "GET", "/v1/agents/me", r_key, 401)
+    # The tenant's last admin cannot lock itself out through the API.
+    mine = [k for k in ok(base, "GET", f"/v1/agents/{me}/keys", admin)["keys"] if k["revoked_at"] is None]
+    check(len(mine) == 1, f"admin has {len(mine)} active keys")
+    refusals = []
+    for method, path, body in (("DELETE", f"/v1/agents/{me}/keys/{mine[0]['id']}", None),
+                               ("PATCH", f"/v1/agents/{me}", {"disabled": True})):
+        try:
+            call(base, method, path, key=admin, body=body)
+            check(False, f"{method} {path}: the last admin locked itself out")
+        except HttpError as e:
+            check(e.status == 409 and e.code in ("self_lockout", "last_admin"),
+                  f"{method} {path}: expected 409, got {e.status} {e.code}")
+            refusals.append(f"{method} 409 {e.code}")
+    ok(base, "GET", "/v1/agents/me", admin)
+    print("pilot exit: revoked writer key -> 401; disabled reader -> 401; last admin: "
+          + ", ".join(refusals) + "; its key still works until the API is stopped or the stack removed")
+
+
 def main():
     cmd, *args = sys.argv[1:]
     {"populate": populate, "verify": verify, "features": features, "mixed": mixed,
      "replicas": replicas, "seed-current": seed_current, "verify-current": verify_current,
      "feed": feed, "resync": resync, "drain": drain, "record": record, "ack": ack,
-     "acked": acked, "outage-write": outage_write, "retry": retry}[cmd](*args)
+     "acked": acked, "outage-write": outage_write, "retry": retry,
+     "pilot-exit": pilot_exit}[cmd](*args)
 
 
 if __name__ == "__main__":
