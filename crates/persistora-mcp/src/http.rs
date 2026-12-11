@@ -627,6 +627,32 @@ mod tests {
         }
     }
 
+    /// RUSTSEC-2026-0650: before serde_json 1.0.157, a body nesting
+    /// "$serde_json::private::RawValue" strings escaped the 128-level depth limit and
+    /// overflowed the stack (sqlx enables raw_value). It must be a parse error, and the
+    /// server must keep serving.
+    #[tokio::test]
+    async fn raw_value_nesting_cannot_overflow_the_stack() {
+        let mut nested = "1".to_string();
+        for _ in 0..400 {
+            let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+                .replace('\\', "\\u005c")
+                .replace('"', "\\u0022");
+            nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+        }
+        assert!(
+            nested.len() < MAX_BODY_BYTES,
+            "the attack fits in one request"
+        );
+        let url = serve().await;
+        let r = post(&url, Some("cvx_a"), &nested).send().await.unwrap();
+        assert_eq!(r.status(), 400);
+        let v: Value = r.json().await.unwrap();
+        assert_eq!(v["error"]["code"], -32700);
+        let r = post(&url, Some("cvx_a"), INIT).send().await.unwrap();
+        assert_eq!(r.status(), 200);
+    }
+
     /// Accepts "good", refuses "narrow" for scope, rejects everything else.
     struct Checked;
     impl BackendFactory for Checked {
