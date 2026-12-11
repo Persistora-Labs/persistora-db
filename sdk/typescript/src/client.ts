@@ -50,6 +50,14 @@ interface InternalRequest extends RequestOptions {
 
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
 
+/** `s` without its trailing `/`s. A loop, not `/\/+$/`: that regex backtracks
+ * quadratically on a long run of `/` that does not end the string. */
+function trimTrailingSlashes(s: string): string {
+  let end = s.length;
+  while (end > 0 && s.charCodeAt(end - 1) === 0x2f) end--;
+  return s.slice(0, end);
+}
+
 /**
  * Typed client for the Persistora REST API (`/v1`).
  *
@@ -80,7 +88,7 @@ export class PersistoraClient {
   readonly branches: BranchesApi;
 
   constructor(options: ClientOptions) {
-    this.baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
+    this.baseUrl = trimTrailingSlashes(options.baseUrl ?? "");
     this.#apiKey = options.apiKey;
     this.#adminToken = options.adminToken;
     this.#timeoutMs = options.timeoutMs ?? 30_000;

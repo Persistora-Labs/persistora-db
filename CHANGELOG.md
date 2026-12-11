@@ -3,6 +3,31 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Code scanning and Dependabot fixes (branch `security/codeql-dependabot-2026-12`)
+
+### Security
+- **serde_json 1.0.157** (workspace floor raised from 1.0.154): RUSTSEC-2026-0650. A body
+  nesting `"$serde_json::private::RawValue"` strings escaped the 128-level depth limit and
+  overflowed the stack, crashing the process. sqlx turns on serde_json's `raw_value`
+  feature, so this was reachable from `POST /mcp`, which parses the body before any
+  credential is checked in API-key mode, and from authenticated API requests through
+  `metadata` / `provenance` fields (`serde_json::Value`). Also fixes
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0659.
+- Yanked crates updated so `cargo deny` passes again: serde, serde_core and serde_derive
+  1.0.229 → 1.0.230, ecdsa 0.17.0 → 0.17.1.
+- **TypeScript SDK:** the client trims trailing `/` from `baseUrl` with a loop instead of
+  `/\/+$/`, which backtracked quadratically on a long run of `/` (CodeQL
+  `js/polynomial-redos`).
+- **Website:** `css-what` pinned to `^8.1.0` with an npm override (GHSA-2xp8-p559-r942,
+  GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4). Astro pulls it in through svgo, whose latest
+  release still asks for `^7`.
+
+### Tests
+- `crates/persistora-mcp/src/http.rs`: the advisory's 400-layer RawValue payload (1.7 MB) gets a
+  400 from `POST /mcp`, and the server keeps serving.
+- `sdk/typescript/test/unit/client.test.ts`: trailing slashes are dropped, and a 200 000
+  `/` base URL is handled in linear time.
+
 ## [Unreleased] — Phase 4 customer onboarding (branch `codex/phase4-onboarding`)
 
 ### Fixed
