@@ -44,6 +44,16 @@ describe("requests", () => {
     expect(JSON.parse(String(m.calls[0]!.init.body))).toEqual({ memory_type: "semantic", content: "x" });
   });
 
+  it("drops trailing slashes from the base URL, in linear time", () => {
+    expect(new PersistoraClient({ baseUrl: "http://cvx.test///" }).baseUrl).toBe("http://cvx.test");
+    expect(new PersistoraClient({ baseUrl: "/" }).baseUrl).toBe("");
+    // A long run of "/" that does not end the string made the old /\/+$/ backtrack quadratically.
+    const odd = `http://cvx.test${"/".repeat(200_000)}x`;
+    const started = performance.now();
+    expect(new PersistoraClient({ baseUrl: odd }).baseUrl).toBe(odd);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("encodes path segments and query parameters", async () => {
     const m = mockFetch(json(200, { id: "a/b" }));
     await client(m.fn).memories.get("a/b", { asOf: new Date("2026-12-01T00:00:00Z"), includeEmbedding: true });

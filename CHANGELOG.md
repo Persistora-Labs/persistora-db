@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [Unreleased] — Code scanning and Dependabot fixes (branch `security/codeql-dependabot-2026-12`)
+
+### Security
+- **TypeScript SDK:** the client trims trailing `/` from `baseUrl` with a loop instead of
+  `/\/+$/`, which backtracked quadratically on a long run of `/` (CodeQL
+  `js/polynomial-redos`).
+- **Website:** `css-what` pinned to `^8.1.0` with an npm override (GHSA-2xp8-p559-r942,
+  GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4). Astro pulls it in through svgo, whose latest
+  release still asks for `^7`.
+
+### Tests
+- `sdk/typescript/test/unit/client.test.ts`: trailing slashes are dropped, and a 200 000
+  `/` base URL is handled in linear time.
+
 ## [Unreleased] — Phase 4 customer onboarding (branch `codex/phase4-onboarding`)
 
 ### Fixed
