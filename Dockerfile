@@ -15,7 +15,7 @@
 # Build:  docker buildx build --build-arg PERSISTORA_GIT_COMMIT=$(git rev-parse HEAD) -t persistora:dev .
 
 # Image references stay literal in FROM lines so Dependabot can update tag + digest.
-FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS build
+FROM rust:1.100-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS build
 # aws-lc-rs (TLS) needs cmake, perl, make and a C compiler (gcc is in the rust image).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends cmake perl make \
